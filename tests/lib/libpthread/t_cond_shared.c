@@ -40,6 +40,8 @@
 
 #include <errno.h>
 #include <pthread.h>
+#include <sched.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
@@ -526,6 +528,150 @@ ATF_TC_BODY(pshared_cancel, tc)
 	PTHREAD_REQUIRE(pthread_mutex_destroy(&cn_mtx));
 }
 
+/*
+ * The example of pthread_cond_destroy in POSIX: a broadcast to all who
+ * wait, the mutex unlocked, and the condition variable destroyed and
+ * its memory given back at once.
+ */
+enum { BD_THREADS = 4, BD_ROUNDS = 2000 };
+
+static struct {
+	pthread_mutex_t	mtx;
+	pthread_cond_t	*cv;
+	int		waiting;
+	int		gone;
+} bd;
+
+static void *
+bd_wait(void *arg)
+{
+
+	PTHREAD_REQUIRE(pthread_mutex_lock(&bd.mtx));
+	bd.waiting++;
+	while (!bd.gone)
+		PTHREAD_REQUIRE(pthread_cond_wait(bd.cv, &bd.mtx));
+	PTHREAD_REQUIRE(pthread_mutex_unlock(&bd.mtx));
+	return NULL;
+}
+
+ATF_TC(pshared_broadcast_destroy);
+ATF_TC_HEAD(pshared_broadcast_destroy, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a shared condition variable is destroyed and unmapped right "
+	    "after a broadcast");
+	atf_tc_set_md_var(tc, "timeout", "120");
+}
+ATF_TC_BODY(pshared_broadcast_destroy, tc)
+{
+	pthread_t t[BD_THREADS];
+	int i, n, waiting;
+
+	mutex_init(&bd.mtx, PTHREAD_PROCESS_SHARED, PTHREAD_MUTEX_STALLED);
+	for (n = 0; n < BD_ROUNDS; n++) {
+		bd.waiting = bd.gone = 0;
+		bd.cv = mmap(NULL, sizeof(*bd.cv), PROT_READ | PROT_WRITE,
+		    MAP_SHARED | MAP_ANON, -1, 0);
+		ATF_REQUIRE(bd.cv != MAP_FAILED);
+		cond_init(bd.cv, PTHREAD_PROCESS_SHARED, CLOCK_MONOTONIC);
+		for (i = 0; i < BD_THREADS; i++)
+			PTHREAD_REQUIRE(pthread_create(&t[i], NULL, bd_wait,
+			    NULL));
+		do {
+			sched_yield();
+			PTHREAD_REQUIRE(pthread_mutex_lock(&bd.mtx));
+			if ((waiting = bd.waiting) == BD_THREADS) {
+				bd.gone = 1;
+				PTHREAD_REQUIRE(pthread_cond_broadcast(bd.cv));
+			}
+			PTHREAD_REQUIRE(pthread_mutex_unlock(&bd.mtx));
+		} while (waiting != BD_THREADS);
+		PTHREAD_REQUIRE(pthread_cond_destroy(bd.cv));
+		ATF_REQUIRE(munmap(bd.cv, sizeof(*bd.cv)) == 0);
+		for (i = 0; i < BD_THREADS; i++)
+			PTHREAD_REQUIRE(pthread_join(t[i], NULL));
+	}
+	PTHREAD_REQUIRE(pthread_mutex_destroy(&bd.mtx));
+}
+
+/*
+ * A process that dies while its thread waits can't count itself out.
+ * Nobody is blocked then, but whether that is an error or not, destroy
+ * has to return, and the condition variable to work until it succeeds.
+ */
+ATF_TC(pshared_dead_waiter);
+ATF_TC_HEAD(pshared_dead_waiter, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "destroying a shared condition variable returns after a waiting "
+	    "process was killed");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(pshared_dead_waiter, tc)
+{
+	struct shared *sh = shared_alloc();
+	struct timespec ts;
+	int error, status;
+	pid_t pid;
+
+	mutex_init(&sh->mtx, PTHREAD_PROCESS_SHARED, PTHREAD_MUTEX_STALLED);
+	cond_init(&sh->cv, PTHREAD_PROCESS_SHARED, CLOCK_MONOTONIC);
+
+	ATF_REQUIRE((pid = fork()) != -1);
+	if (pid == 0) {
+		(void)pthread_mutex_lock(&sh->mtx);
+		sh->waiting = 1;
+		for (;;)
+			(void)pthread_cond_wait(&sh->cv, &sh->mtx);
+	}
+	while (!sh->waiting)
+		usleep(1000);
+	/* The mutex is free once it waits. */
+	PTHREAD_REQUIRE(pthread_mutex_lock(&sh->mtx));
+	PTHREAD_REQUIRE(pthread_mutex_unlock(&sh->mtx));
+	ATF_REQUIRE(kill(pid, SIGKILL) == 0);
+	ATF_REQUIRE_EQ(waitpid(pid, &status, 0), pid);
+
+	error = pthread_cond_destroy(&sh->cv);
+	ATF_CHECK_MSG(error == 0 || error == EBUSY, "destroy: %d", error);
+	if (error == EBUSY) {
+		PTHREAD_REQUIRE(pthread_mutex_lock(&sh->mtx));
+		ts = deadline_in(CLOCK_MONOTONIC, 50);
+		ATF_CHECK_EQ(pthread_cond_timedwait(&sh->cv, &sh->mtx, &ts),
+		    ETIMEDOUT);
+		PTHREAD_REQUIRE(pthread_mutex_unlock(&sh->mtx));
+	}
+}
+
+ATF_TC(pshared_invalid_time);
+ATF_TC_HEAD(pshared_invalid_time, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "waits with nanoseconds out of range fail with EINVAL");
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+ATF_TC_BODY(pshared_invalid_time, tc)
+{
+	static const long bad[] = { -1, 1000000000L };
+	pthread_mutex_t m;
+	pthread_cond_t cv;
+	struct timespec ts;
+	size_t i;
+
+	mutex_init(&m, PTHREAD_PROCESS_SHARED, PTHREAD_MUTEX_STALLED);
+	cond_init(&cv, PTHREAD_PROCESS_SHARED, CLOCK_REALTIME);
+	PTHREAD_REQUIRE(pthread_mutex_lock(&m));
+	for (i = 0; i < __arraycount(bad); i++) {
+		ts = deadline_in(CLOCK_REALTIME, 1000);
+		ts.tv_nsec = bad[i];
+		ATF_CHECK_EQ(pthread_cond_timedwait(&cv, &m, &ts), EINVAL);
+		ATF_CHECK(pthread_mutex_held_np(&m));
+	}
+	PTHREAD_REQUIRE(pthread_mutex_unlock(&m));
+	PTHREAD_REQUIRE(pthread_cond_destroy(&cv));
+	PTHREAD_REQUIRE(pthread_mutex_destroy(&m));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -538,6 +684,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, robust_owner_died_process);
 	ATF_TP_ADD_TC(tp, robust_owner_died_thread);
 	ATF_TP_ADD_TC(tp, pshared_cancel);
+	ATF_TP_ADD_TC(tp, pshared_broadcast_destroy);
+	ATF_TP_ADD_TC(tp, pshared_dead_waiter);
+	ATF_TP_ADD_TC(tp, pshared_invalid_time);
 
 	return atf_no_error();
 }

@@ -88,6 +88,7 @@ __strong_alias(__libc_cond_destroy,pthread_cond_destroy)
  * attribute's ptca_private.
  */
 #define	PTC_PSHARED		0x40000000
+#define	PTC_DESTROY		0x80000000U	/* in ptc_nwaiters */
 #define	PTC_CLOCK(priv)		((clockid_t)((intptr_t)(priv) & ~PTC_PSHARED))
 #define	PTC_SHARED(cond)	(((intptr_t)(cond)->ptc_private & PTC_PSHARED) != 0)
 
@@ -126,14 +127,53 @@ pthread_cond_init(pthread_cond_t *cond, const pthread_condattr_t *attr)
 int
 pthread_cond_destroy(pthread_cond_t *cond)
 {
+	/* See below: how long to wait for the next waiter to leave. */
+	const struct timespec patience = { .tv_sec = 1, .tv_nsec = 0 };
+	unsigned int n;
+	int error, serrno;
+
 	if (__predict_false(__uselibcstub))
 		return __libc_cond_destroy_stub(cond);
 
 	pthread__error(EINVAL, "Invalid condition variable",
 	    cond->ptc_magic == _PT_COND_MAGIC);
 	if (PTC_SHARED(cond)) {
-		pthread__error(EBUSY, "Destroying condition variable in use",
-		    atomic_load_relaxed(&cond->ptc_nwaiters) == 0);
+		/*
+		 * A condition variable may be destroyed as soon as its
+		 * waiters are awakened (POSIX), but they still have to
+		 * count themselves out: wait until they have.  Waking
+		 * them again keeps this from waiting for a sleeper, and
+		 * PTC_DESTROY has the last to leave wake this thread.
+		 *
+		 * A thread whose process died while it waited stays counted
+		 * for ever.  So if nobody leaves for a while, give up, and
+		 * leave the condition variable as it was: a waiter that is
+		 * only stopped may still come back to it.
+		 */
+		serrno = errno;
+		error = 0;
+		if (atomic_or_uint_nv(&cond->ptc_nwaiters, PTC_DESTROY) !=
+		    PTC_DESTROY) {
+			atomic_inc_uint(&cond->ptc_seq);
+			(void)__futex((volatile int *)&cond->ptc_seq,
+			    FUTEX_WAKE, INT_MAX, NULL, NULL, 0, 0);
+			while ((n = atomic_load_relaxed(&cond->ptc_nwaiters))
+			    != PTC_DESTROY) {
+				if (__futex(
+				    (volatile int *)&cond->ptc_nwaiters,
+				    FUTEX_WAIT, (int)n, &patience, NULL, 0,
+				    0) == -1 && errno == ETIMEDOUT &&
+				    atomic_cas_uint(&cond->ptc_nwaiters, n,
+				    n & ~PTC_DESTROY) == n) {
+					error = EBUSY;
+					break;
+				}
+			}
+		}
+		errno = serrno;
+		if (error != 0)
+			return error;
+		membar_acquire();
 	} else {
 		pthread__error(EBUSY, "Destroying condition variable in use",
 		    cond->ptc_waiters == NULL);
@@ -181,12 +221,16 @@ pthread__cond_shared_wait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 		error = errno;
 
 	cancel = atomic_load_relaxed(&self->pt_cancel) & PT_CANCEL_CANCELLED;
-	atomic_dec_uint(&cond->ptc_nwaiters);
 	if (__predict_false(cancel | error) &&
 	    atomic_load_relaxed(seqp) != seq &&
-	    atomic_load_relaxed(&cond->ptc_nwaiters) != 0)
+	    atomic_load_relaxed(&cond->ptc_nwaiters) > 1)
 		(void)__futex((volatile int *)seqp, FUTEX_WAKE, 1, NULL, NULL,
 		    0, 0);
+	/* The last touch: the condition variable may be destroyed now. */
+	membar_release();
+	if (atomic_dec_uint_nv(&cond->ptc_nwaiters) == PTC_DESTROY)
+		(void)__futex((volatile int *)&cond->ptc_nwaiters, FUTEX_WAKE,
+		    1, NULL, NULL, 0, 0);
 
 	lerror = pthread_mutex_lock(mutex);
 	if (cancel) {

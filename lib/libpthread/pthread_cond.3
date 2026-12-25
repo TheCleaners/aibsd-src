@@ -52,7 +52,7 @@
 .\" SUCH DAMAGE.
 .\"
 .\" ----------------------------------------------------------------------------
-.Dd December 4, 2026
+.Dd December 24, 2026
 .Dt PTHREAD_COND 3
 .Os
 .Sh NAME
@@ -260,9 +260,10 @@ The
 function may fail if:
 .Bl -tag -width Er
 .It Bq Er EBUSY
-The variable
-.Fa cond
-is locked by another thread.
+Threads wait on
+.Fa cond .
+For one shared between processes, this is also returned if a process has
+ended while one of its threads waited: that thread stays counted.
 .It Bq Er EINVAL
 The value specified by
 .Fa cond
