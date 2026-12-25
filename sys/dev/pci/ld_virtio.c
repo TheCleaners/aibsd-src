@@ -182,6 +182,9 @@ struct ld_virtio_softc {
 	}			sc_sync_use;
 	kcondvar_t		sc_sync_wait;
 	kmutex_t		sc_sync_wait_lock;
+	bool			sc_dying;	/* sc_sync_wait_lock */
+	u_int			sc_ndiscard;	/* sc_sync_wait_lock:
+						   discards being queued */
 	uint8_t			sc_sync_status;
 	uint8_t			*sc_typename;
 
@@ -214,6 +217,7 @@ static int ld_virtio_vq_done(struct virtqueue *);
 static int ld_virtio_dump(struct ld_softc *, void *, daddr_t, int);
 static int ld_virtio_start(struct ld_softc *, struct buf *);
 static int ld_virtio_ioctl(struct ld_softc *, u_long, void *, int32_t, bool);
+static int ld_virtio_discard1(struct ld_softc *, struct buf *);
 static int ld_virtio_info(struct ld_softc *, bool);
 static int ld_virtio_discard(struct ld_softc *, struct buf *);
 
@@ -883,6 +887,40 @@ ld_virtio_dump(struct ld_softc *ld, void *data, daddr_t blkno, int blkcnt)
 	return r;
 }
 
+/*
+ * Complete a request that the device never will, with an error.  The
+ * device is reset and its interrupts are gone.
+ */
+static void
+ld_virtio_fail(struct ld_virtio_softc *sc, struct virtio_blk_req *vr)
+{
+	struct virtio_softc *vsc = sc->sc_virtio;
+	struct buf *bp = vr->vr_bp;
+
+	vr->vr_bp = NULL;
+
+	if (bp == DUMMY_VR_BP) {
+		mutex_enter(&sc->sc_sync_wait_lock);
+		sc->sc_sync_status = VIRTIO_BLK_S_IOERR;
+		sc->sc_sync_use = SYNC_DONE;
+		cv_broadcast(&sc->sc_sync_wait);
+		mutex_exit(&sc->sc_sync_wait_lock);
+		return;
+	}
+
+	bus_dmamap_unload(virtio_dmat(vsc), vr->vr_payload);
+	bp->b_error = ENXIO;
+	bp->b_resid = bp->b_bcount;
+
+	if (vr->vr_datap != NULL) {
+		kmem_free(vr->vr_datap, vr->vr_datas);
+		vr->vr_datap = NULL;
+		vr->vr_datas = 0;
+		lddiscardend(&sc->sc_ld, bp);
+	} else
+		lddone(&sc->sc_ld, bp);
+}
+
 static int
 ld_virtio_detach(device_t self, int flags)
 {
@@ -891,13 +929,55 @@ ld_virtio_detach(device_t self, int flags)
 	bus_dma_tag_t dmat = virtio_dmat(sc->sc_virtio);
 	int r, i, qsize;
 
+	/* Only the queue may be left if the attach failed. */
+	if (ld->sc_start == NULL) {
+		if (sc->sc_vq.vq_vaddr != NULL)
+			virtio_free_vq_after_reset(sc->sc_virtio, &sc->sc_vq);
+		return 0;
+	}
+
 	qsize = sc->sc_vq.vq_num;
 	r = ldbegindetach(ld, flags);
 	if (r != 0)
 		return r;
-	virtio_reset(sc->sc_virtio);
-	virtio_free_vq(sc->sc_virtio, &sc->sc_vq);
 
+	/*
+	 * No new requests: ldbegindetach() stopped the transfers, and
+	 * sc_dying stops the rest.  Then let the device finish what it
+	 * has, while it runs and its interrupts are still there.
+	 */
+	mutex_enter(&sc->sc_sync_wait_lock);
+	sc->sc_dying = true;
+	cv_broadcast(&sc->sc_sync_wait);
+	while (sc->sc_ndiscard > 0)
+		cv_wait(&sc->sc_sync_wait, &sc->sc_sync_wait_lock);
+	while (sc->sc_sync_use != SYNC_FREE) {
+		if (cv_timedwait(&sc->sc_sync_wait, &sc->sc_sync_wait_lock,
+		    30 * hz))
+			break;
+	}
+	mutex_exit(&sc->sc_sync_wait_lock);
+	if (!lddrain(ld, 30 * hz))
+		aprint_error_dev(self, "requests still active, aborting\n");
+
+	/*
+	 * Reset the device and wait for the interrupt handlers.  What
+	 * is left now will never complete: do it here, with an error.
+	 */
+	virtio_child_detach(sc->sc_virtio);
+	for (i = 0; i < qsize; i++) {
+		if (sc->sc_reqs[i].vr_bp != NULL)
+			ld_virtio_fail(sc, &sc->sc_reqs[i]);
+	}
+	mutex_enter(&sc->sc_sync_wait_lock);
+	while (sc->sc_sync_use != SYNC_FREE)
+		cv_wait(&sc->sc_sync_wait, &sc->sc_sync_wait_lock);
+	mutex_exit(&sc->sc_sync_wait_lock);
+
+	/* Closes open instances, which may ask for a last cache flush. */
+	ldenddetach(ld);
+
+	virtio_free_vq_after_reset(sc->sc_virtio, &sc->sc_vq);
 	for (i = 0; i < qsize; i++) {
 		bus_dmamap_destroy(dmat,
 				   sc->sc_reqs[i].vr_cmdsts);
@@ -908,15 +988,11 @@ ld_virtio_detach(device_t self, int flags)
 			 sizeof(struct virtio_blk_req) * qsize);
 	bus_dmamem_free(dmat, &sc->sc_reqs_seg, 1);
 
-	ldenddetach(ld);
-
 	if (sc->sc_typename != NULL)
 		kmem_strfree(sc->sc_typename);
 
 	cv_destroy(&sc->sc_sync_wait);
 	mutex_destroy(&sc->sc_sync_wait_lock);
-
-	virtio_child_detach(sc->sc_virtio);
 
 	return 0;
 }
@@ -936,7 +1012,7 @@ ld_virtio_flush(struct ld_softc *ld, bool poll)
 		return 0;
 
 	mutex_enter(&sc->sc_sync_wait_lock);
-	while (sc->sc_sync_use != SYNC_FREE) {
+	while (sc->sc_sync_use != SYNC_FREE && !sc->sc_dying) {
 		if (poll) {
 			mutex_exit(&sc->sc_sync_wait_lock);
 			if (virtio_vq_is_enqueued(vsc, vq))
@@ -945,6 +1021,10 @@ ld_virtio_flush(struct ld_softc *ld, bool poll)
 			continue;
 		}
 		cv_wait(&sc->sc_sync_wait, &sc->sc_sync_wait_lock);
+	}
+	if (sc->sc_dying) {
+		mutex_exit(&sc->sc_sync_wait_lock);
+		return ENXIO;
 	}
 	sc->sc_sync_use = SYNC_BUSY;
 	mutex_exit(&sc->sc_sync_wait_lock);
@@ -961,6 +1041,11 @@ ld_virtio_flush(struct ld_softc *ld, bool poll)
 			    VIRTIO_BLK_CTRL_SEGMENTS);
 		if (r != EAGAIN)
 			break;
+		if (sc->sc_dying) {
+			/* Detaching: don't wait for a dead device. */
+			r = ENXIO;
+			break;
+		}
 		if (poll) {
 			if (virtio_vq_is_enqueued(vsc, vq))
 				ld_virtio_vq_done(vq);
@@ -1057,7 +1142,11 @@ ld_virtio_setcache(struct ld_softc *ld, int bits)
 static int
 ld_virtio_ioctl(struct ld_softc *ld, u_long cmd, void *addr, int32_t flag, bool poll)
 {
+	struct ld_virtio_softc * const sc = device_private(ld->sc_dv);
 	int error;
+
+	if (sc->sc_dying)
+		return ENXIO;
 
 	switch (cmd) {
 	case DIOCCACHESYNC:
@@ -1082,6 +1171,31 @@ ld_virtio_ioctl(struct ld_softc *ld, u_long cmd, void *addr, int32_t flag, bool 
 
 static int
 ld_virtio_discard(struct ld_softc *ld, struct buf *bp)
+{
+	struct ld_virtio_softc * const sc = device_private(ld->sc_dv);
+	int r;
+
+	/* Discards are not counted by ld(4); make detach wait for us. */
+	mutex_enter(&sc->sc_sync_wait_lock);
+	if (sc->sc_dying) {
+		mutex_exit(&sc->sc_sync_wait_lock);
+		return ENXIO;
+	}
+	sc->sc_ndiscard++;
+	mutex_exit(&sc->sc_sync_wait_lock);
+
+	r = ld_virtio_discard1(ld, bp);
+
+	mutex_enter(&sc->sc_sync_wait_lock);
+	if (--sc->sc_ndiscard == 0)
+		cv_broadcast(&sc->sc_sync_wait);
+	mutex_exit(&sc->sc_sync_wait_lock);
+
+	return r;
+}
+
+static int
+ld_virtio_discard1(struct ld_softc *ld, struct buf *bp)
 {
 	struct ld_virtio_softc * const sc = device_private(ld->sc_dv);
 	struct virtio_softc * const vsc = sc->sc_virtio;

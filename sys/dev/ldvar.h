@@ -77,6 +77,7 @@ struct ld_softc {
 int	ldadjqparam(struct ld_softc *, int);
 void	ldattach(struct ld_softc *, const char *);
 int	ldbegindetach(struct ld_softc *, int);
+bool	lddrain(struct ld_softc *, int);
 void	ldenddetach(struct ld_softc *);
 void	lddone(struct ld_softc *, struct buf *);
 void	lddiscardend(struct ld_softc *, struct buf *);

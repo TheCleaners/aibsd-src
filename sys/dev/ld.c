@@ -212,6 +212,34 @@ ldbegindetach(struct ld_softc *sc, int flags)
 	return 0;
 }
 
+/*
+ * Wait until no transfer is left in the hardware queue, for at most
+ * timo ticks.  Returns false if some are left.  For drivers that must
+ * let the device finish, between ldbegindetach() and ldenddetach().
+ */
+bool
+lddrain(struct ld_softc *sc, int timo)
+{
+	const int start = getticks();
+	int left;
+	bool empty;
+
+	if ((sc->sc_flags & LDF_ENABLED) == 0)
+		return true;
+
+	mutex_enter(&sc->sc_mutex);
+	while (sc->sc_queuecnt > 0) {
+		left = timo - (getticks() - start);
+		if (left <= 0)
+			break;
+		(void)cv_timedwait(&sc->sc_drain, &sc->sc_mutex, left);
+	}
+	empty = (sc->sc_queuecnt == 0);
+	mutex_exit(&sc->sc_mutex);
+
+	return empty;
+}
+
 void
 ldenddetach(struct ld_softc *sc)
 {
