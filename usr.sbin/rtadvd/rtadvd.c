@@ -1670,7 +1670,16 @@ ra_output(struct rainfo *rai, bool solicited)
 	if (solicited) {
 		/* unicast solicited RA's as per RFC 7772 */
 		while ((sol = TAILQ_FIRST(&rai->soliciter)) != NULL) {
-			sndmhdr.msg_name = (void *)&sol->addr;
+			/*
+			 * One without an address yet, as firmware that
+			 * boots from the network, is answered through the
+			 * group (RFC 4861, 6.2.6).
+			 */
+			if (IN6_IS_ADDR_UNSPECIFIED(&sol->addr.sin6_addr))
+				sndmhdr.msg_name =
+				    (void *)&sin6_linklocal_allnodes;
+			else
+				sndmhdr.msg_name = (void *)&sol->addr;
 			i = prog_sendmsg(sock, &sndmhdr, 0);
 			if (i < 0 || (size_t)i != rai->ra_datalen)  {
 				if (i < 0) {
