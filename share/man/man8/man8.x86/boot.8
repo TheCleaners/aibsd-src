@@ -32,7 +32,7 @@
 .\"
 .\"     @(#)boot_i386.8	8.2 (Berkeley) 4/19/94
 .\"
-.Dd October 9, 2025
+.Dd December 25, 2026
 .Dt BOOT 8 x86
 .Os
 .Sh NAME
@@ -781,6 +781,15 @@ and may impact system security.
 [Only available for BIOS and UEFI boot]
 Pass an explicit root specification to the kernel.
 See BTINFO_ROOTDEVICE for details.
+.Pp
+On UEFI,
+.Ar spec
+can also be
+.Li nfs:// Ns Bo Ar address Bc Ns Ar /path ,
+a root on
+.Tn NFS
+over IPv6; see
+.Xr diskless 8 .
 .It Ic splash Ar file
 [Only available for BIOS and UEFI boot]
 Load a graphical image from the specified
@@ -853,6 +862,14 @@ In an emergency, the bootstrap methods described in the
 installation notes for the x86 architectures
 can be used to boot from floppy or other media,
 or over the network.
+.Ss Network boot over IPv6
+The UEFI bootstraps go on over IPv6 when the firmware loaded them over
+IPv6.
+They pass what they learnt, address, router and root, to the kernel as
+.Dv BTINFO_NETBOOT6 .
+See
+.Xr diskless 8
+for what the network has to provide.
 .Ss Locating the root file system
 The kernel uses information from the bootloader to locate the
 file system to mount as root.
@@ -1013,6 +1030,7 @@ partition.
 .Xr pciback 4 ,
 .Xr userconf 4 ,
 .Xr boot.cfg 5 ,
+.Xr diskless 8 ,
 .Xr halt 8 ,
 .Xr installboot 8 ,
 .Xr reboot 8 ,

@@ -25,7 +25,7 @@
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 .\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 10, 2026
+.Dd December 25, 2026
 .Dt DISKLESS 8
 .Os
 .Sh NAME
@@ -331,6 +331,8 @@ mount of the root file system.
 The kernel repeats much of the work done by the boot program
 because there is no standard way for the boot program to pass
 the information it gathered on to the kernel.
+A root over IPv6 is the exception, see
+.Sx Booting over IPv6 .
 .Pp
 In general, the GENERIC kernel
 .Xr config 1
@@ -379,7 +381,9 @@ The kernel then looks for an interface with the same link address and,
 when one attaches, brings it up and gives it the root's address,
 netmask, MTU and default route again, so that the root goes on without
 anything from userland, which cannot run while the root is away.
-An interface that userland has given an IPv4 address in the meantime,
+An interface that userland has given an IPv4 address
+.Pq over IPv6: the root's address
+in the meantime,
 even while the kernel waits for its link, is taken as it is.
 An interface that goes again before it is set up is left alone, as is
 another adapter that takes its name.
@@ -403,6 +407,95 @@ setting
 .Li vfs.nfs.root.reattach
 to 0 leaves a returning interface alone, and setting it back to 1 while
 the path is lost looks for the interface again at once.
+.Ss Booting over IPv6
+The
+.Tn UEFI
+boot programs of the
+.Tn x86 ,
+.Tn \&ARM
+and
+.Tn RISC-V
+ports, and kernels with
+.Cd options INET6 ,
+can do phases 2 and 3 over IPv6, also on a network without IPv4.
+.Pp
+Firmware that boots over IPv6 gets an address by stateful DHCPv6, and the
+.Tn URL
+of the boot program,
+.Li tftp:// Ns Bo Ar address Bc Ns Pa /bootx64.efi ,
+in option 59 of the reply (RFC 5970).
+A boot program that came this way keeps the firmware's address and asks
+the network where the root is.
+DHCPv6 has no option for a root path; the root is a boot file
+.Tn URL
+too:
+.Pp
+.D1 Li nfs:// Ns Bo Ar address Bc Ns Ar /path
+.Pp
+The DHCPv6 server knows who asks by the user class, option 15.
+The boot program sends
+.Dq NetBSD: Ns Ar machine Ns :libsa ,
+the kernel
+.Dq NetBSD: Ns Ar machine Ns :kernel: Ns Ar release ,
+and the firmware sends none.
+If the boot file
+.Tn URL
+is something else, a parameter
+.Pq option 60
+.Dq root=nfs:// Ns Bo Ar address Bc Ns Ar /path
+does as well, but must not be sent to the firmware, which may take the
+first parameter for the size of the file.
+The address in a
+.Tn URL
+must be a number, not a name.
+.Pp
+If IPv6 has no root to offer, the boot program asks
+.Tn DHCP
+over IPv4, and if that names a root, all goes on over IPv4.
+So firmware that tries IPv6 first can load the boot program that way on a
+network whose root is on IPv4.
+If neither names a root, kernel and
+.Xr boot.cfg 5
+come from the
+.Tn TFTP
+server that the firmware used.
+.Pp
+The boot program tells the kernel its address, the router and the root,
+and the kernel does not ask again.
+A kernel without this information, on a machine that did not boot from
+the network, say, tries IPv4 first and then asks router advertisements
+and DHCPv6.
+With the root given in the kernel's configuration
+.Pq see Dv NFS_BOOTSTATIC_ROOT6 in Xr options 4
+or with the
+.Ic root
+command of the boot program
+.Pq see Xr x86/boot 8
+it asks only for an address, over IPv6, at once.
+If the root over IPv6 can not be mounted, the kernel tries IPv4.
+.Pp
+An address from DHCPv6 says nothing about the prefix on the link or about
+a router.
+Both come from router advertisements.
+The prefix that the server's own address is in should be announced as
+on-link: if it is not, the client does not answer when the server looks
+for it.
+On a link that has an IPv6 router nothing has to be added for this, and
+no other machine should send advertisements: every host on the link
+listens to them, and could lose its default route or get a wrong one.
+On a link without a router,
+.Xr rtadvd 8
+on the server can announce the prefix.
+Some firmware waits about ten seconds for a router, and goes on without.
+.Pp
+With several prefixes, client and server should use addresses of the same
+one.
+An address that the boot program or the kernel makes for itself is from
+the prefix nearest to the server's address.
+.Pp
+The address that the kernel sets does not expire.
+.Xr dhcpcd 8
+can run on the interface and adds its own.
 .Sh SERVER CONFIGURATION
 Before a client can bootstrap over the network,
 its server must be configured.
@@ -418,6 +511,8 @@ see
 .It Sy Protocol Ta Sy Program Ta Sy Startup
 .It RARP Ta rarpd Ta Xr rc.conf 5
 .It DHCP Ta dhcpd Ta Xr rc.conf 5
+.It DHCPv6 Ta dhcpd Fl 6 Ta \&
+.It Router advertisements Ta rtadvd Ta Xr rc.conf 5
 .It BOOTP Ta bootpd Ta Xr inetd.conf 5
 .It TFTP Ta tftpd Ta Xr inetd.conf 5
 .It Sun RPC Ta rpcbind Ta Xr rc.conf 5
@@ -589,6 +684,31 @@ to that platform.
 Please see your platform's
 .Xr boot 8
 for details.
+.Ss DHCPv6
+.Xr dhcpd 8
+answers DHCPv6 when started with
+.Fl 6 .
+A configuration for a client that boots over IPv6 with its root on the
+same server, in
+.Xr dhcpd.conf 5 :
+.Bd -literal -offset indent
+option dhcp6.user-class code 15 = string;
+
+subnet6 2001:db8:0:6::/64 {
+	range6 2001:db8:0:6::100 2001:db8:0:6::1ff;
+	if exists dhcp6.user-class {
+		option dhcp6.bootfile-url
+		    "nfs://[2001:db8:0:6::1]/export/myclient/root";
+	} else {
+		option dhcp6.bootfile-url
+		    "tftp://[2001:db8:0:6::1]/bootx64.efi";
+	}
+}
+.Ed
+.Pp
+If the first of the two
+.Tn URL Ns s
+is left out, the client takes its root over IPv4.
 .Ss TFTP
 If booting a
 .Tn Sun
@@ -892,6 +1012,7 @@ location of boot programs offered by
 .Xr rbootd 8 ,
 .Xr reboot 8 ,
 .Xr rpc.bootparamd 8 ,
+.Xr rtadvd 8 ,
 .Xr tftpd 8
 .Rs
 .%R RFC
