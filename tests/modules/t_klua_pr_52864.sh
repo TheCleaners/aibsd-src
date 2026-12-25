@@ -52,6 +52,33 @@ luastate_cleanup() {
 	modunload lua >/dev/null 2>&1 || true
 }
 
+atf_test_case twoopen cleanup
+twoopen_head() {
+	atf_set "descr" "Use lua(4) while another process has it open"
+	atf_set "require.user" "root"
+	atf_set "timeout" "60"
+}
+
+twoopen_body() {
+	[ -c /dev/lua ] || atf_skip "there is no /dev/lua"
+	err=$( modstat -e 2>&1 )
+	if [ $? -gt 0 ]; then
+		atf_skip "${err##modstat:}"
+	fi
+	sysctl -q kern.lua.verbose
+	if [ $? -eq 1 ]; then
+		atf_check -s exit:0 modload lua
+	fi
+	exec 3</dev/lua
+	atf_check -s exit:0 -o ignore luactl
+	exec 3<&-
+}
+
+twoopen_cleanup() {
+	modunload lua >/dev/null 2>&1 || true
+}
+
 atf_init_test_cases() {
 	atf_add_test_case luastate
+	atf_add_test_case twoopen
 }

@@ -235,50 +235,27 @@ lua_detach(device_t self, int flags)
 int
 luaopen(dev_t dev, int flag, int mode, struct lwp *l)
 {
-	struct lua_softc *sc;
-	int error = 0;
 
 	if (minor(dev) > 0)
 		return ENXIO;
 
-	sc = device_lookup_private(&lua_cd, minor(dev));
-	if (sc == NULL)
+	if (device_lookup(&lua_cd, minor(dev)) == NULL)
 		return ENXIO;
 
-	mutex_enter(&sc->sc_lock);
-	while (sc->sc_inuse == true) {
-		error = cv_wait_sig(&sc->sc_inuse_cv, &sc->sc_lock);
-		if (error)
-			break;
-	}
-	if (!error)
-		sc->sc_inuse = true;
-	mutex_exit(&sc->sc_lock);
-
-	if (error)
-		return error;
 	return 0;
 }
 
 int
 luaclose(dev_t dev, int flag, int mode, struct lwp *l)
 {
-	struct lua_softc *sc;
 
-	if (minor(dev) > 0)
-		return ENXIO;
-	sc = device_lookup_private(&lua_cd, minor(dev));
-	mutex_enter(&sc->sc_lock);
-	sc->sc_inuse = false;
-	cv_signal(&sc->sc_inuse_cv);
-	mutex_exit(&sc->sc_lock);
 	return 0;
 }
 
-int
-luaioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
+static int
+lua_doioctl(struct lua_softc *sc, u_long cmd, void *data, int flag,
+    struct lwp *l)
 {
-	struct lua_softc *sc;
 	struct lua_info *info;
 	struct lua_create *create;
 	struct lua_require *require;
@@ -294,10 +271,6 @@ luaioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 	int error, n;
 	klua_State *K;
 
-	sc = device_lookup_private(&lua_cd, minor(dev));
-	if (!device_is_active(sc->sc_dev))
-		return EBUSY;
-
 	switch (cmd) {
 	case LUAINFO:
 		if (!(flag & FREAD))
@@ -310,7 +283,7 @@ luaioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 		} else {
 			n = 0;
 			LIST_FOREACH(s, &lua_states, lua_next) {
-				if (n > info->num_states)
+				if (n >= info->num_states)
 					break;
 				n++;
 			}
@@ -322,7 +295,7 @@ luaioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 			    == 0) {
 				n = 0;
 				LIST_FOREACH(s, &lua_states, lua_next) {
-					if (n > info->num_states)
+					if (n >= info->num_states)
 						break;
 					strcpy(states[n].name, s->lua_name);
 					strcpy(states[n].desc, s->lua_desc);
@@ -331,8 +304,8 @@ luaioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 				}
 				copyout(states, info->states,
 				    sizeof(*states) * n);
-				kmem_free(states, sizeof(*states) * n);
 			}
+			kmem_free(states, sizeof(*states) * info->num_states);
 		}
 		break;
 	case LUACREATE:
@@ -507,6 +480,42 @@ luaioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 		return ENXIO;
 	}
 	return 0;
+}
+
+/*
+ * One thread at a time, since the lists of states and modules have no lock.
+ * This is not done in luaopen: while a second open sleeps, the first one is
+ * not the last that has the device open, and its close never gets here.
+ */
+int
+luaioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
+{
+	struct lua_softc *sc;
+	int error;
+
+	sc = device_lookup_private(&lua_cd, minor(dev));
+	if (!device_is_active(sc->sc_dev))
+		return EBUSY;
+
+	mutex_enter(&sc->sc_lock);
+	while (sc->sc_inuse) {
+		error = cv_wait_sig(&sc->sc_inuse_cv, &sc->sc_lock);
+		if (error) {
+			mutex_exit(&sc->sc_lock);
+			return error;
+		}
+	}
+	sc->sc_inuse = true;
+	mutex_exit(&sc->sc_lock);
+
+	error = lua_doioctl(sc, cmd, data, flag, l);
+
+	mutex_enter(&sc->sc_lock);
+	sc->sc_inuse = false;
+	cv_signal(&sc->sc_inuse_cv);
+	mutex_exit(&sc->sc_lock);
+
+	return error;
 }
 
 static int
