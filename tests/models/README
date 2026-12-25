@@ -497,6 +497,18 @@ dev/VioifDetach.tla	Detaching vioif(4) while the device raises
 			queues after the child detach without touching
 			the device.
 
+dev/LdDetach.tla	The forced detach of an ld(4) in use, against
+			transfers and opens that begin while it goes on
+			(dk_start's queue, lddone, ldbegindetach,
+			ldenddetach): the queue and its locks are not
+			used once they are gone, and every transfer,
+			every open and the detach return -- if
+			transfers fail from the beginning of the detach
+			on, the queue is run then, the handlers are
+			waited for, descriptors are revoked before the
+			queue is freed, vdevgone() waits for the opens
+			in progress, and none begins after it.
+
 dev/VconsDraw.tla	A virtual console drawn from a soft interrupt
 			when its text changes rather than every frame
 			(VCONS_DRAW_INTR): one drawing at a time, a
