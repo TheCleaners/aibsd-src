@@ -72,4 +72,6 @@ int rumptest_nd_state(const char *, int, unsigned);
 int rumptest_nd_probe_now(const char *, unsigned *);
 unsigned rumptest_nd_lost(const char *);
 
+void rumptest_vmem(const char *);
+
 #endif /* _TESTS_RUMP_KERNSPACE_KERNSPACE_H_ */

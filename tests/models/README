@@ -97,6 +97,11 @@ kern/PoolGrow.tla	Growing a pool (pool_grow): callers that may sleep
 			fails but for its own failed page, at most two
 			calls to the backing allocator at once, the flag
 			cleared only by its owner, every caller returns.
+kern/VmemFit.seq.c	Where in a free segment of a vmem arena an
+			allocation with an alignment, a phase, a boundary
+			and a range goes (vmem_fit), for every value of
+			each: the place is inside all of them, and none is
+			reported only if there is none.
 kern/Recmutex.tla	A recursive mutex (recmutex_enter,
 			recmutex_exit, recmutex_cv_wait,
 			recmutex_sleep): threads enter, enter again,

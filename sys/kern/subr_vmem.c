@@ -923,7 +923,7 @@ vmem_fit(const bt_t *bt, vmem_size_t size, vmem_size_t align,
     vmem_size_t phase, vmem_size_t nocross,
     vmem_addr_t minaddr, vmem_addr_t maxaddr, vmem_addr_t *addrp)
 {
-	vmem_addr_t start;
+	vmem_addr_t start, from;
 	vmem_addr_t end;
 
 	KASSERT(size > 0);
@@ -946,13 +946,23 @@ vmem_fit(const bt_t *bt, vmem_size_t size, vmem_size_t align,
 		return SET_ERROR(ENOMEM);
 	}
 
+	/*
+	 * Rounding up near the end of the address space can go past it and
+	 * come out below where it started: then there is no such address in
+	 * the block.  (tests/models/kern/VmemFit.seq.c)
+	 */
+	from = start;
 	start = VMEM_ALIGNUP(start - phase, align) + phase;
-	if (start < bt->bt_start) {
-		start += align;
+	if (start < from) {
+		return SET_ERROR(ENOMEM);
 	}
 	if (VMEM_CROSS_P(start, start + size - 1, nocross)) {
 		KASSERT(align < nocross);
+		from = start;
 		start = VMEM_ALIGNUP(start - phase, nocross) + phase;
+		if (start < from) {
+			return SET_ERROR(ENOMEM);
+		}
 	}
 	if (start <= end && end - start >= size - 1) {
 		KASSERT((start & (align - 1)) == phase);

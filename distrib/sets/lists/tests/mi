@@ -4815,6 +4815,7 @@
 ./usr/tests/rump/rumpkern/t_threads			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_tsleep			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_vm				tests-rump-tests	atf,rump
+./usr/tests/rump/rumpkern/t_vmem				tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_workqueue			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpkern/t_xcall			tests-rump-tests	atf,rump
 ./usr/tests/rump/rumpnet				tests-rump-tests	compattestfile,atf
