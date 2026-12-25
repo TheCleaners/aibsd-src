@@ -207,6 +207,8 @@ endorsed part of the API.
 .Pp
 Specifies an interrupt priority level that will block all interrupt
 handlers that could potentially access the pool.
+It must not be higher than
+.Dv IPL_VM .
 The
 .Nm
 facility provides its own synchronization.

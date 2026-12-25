@@ -2258,6 +2258,9 @@ pool_cache_bootstrap(pool_cache_t pc, size_t size, u_int align,
 	struct pool *pp;
 	unsigned int ppflags;
 
+	/* The groups of a CPU are protected by splvm() and nothing else. */
+	KASSERTMSG(ipl <= IPL_VM, "%s: IPL %d", wchan, ipl);
+
 	pp = &pc->pc_pool;
 	ppflags = flags;
 	if (ctor == NULL) {
