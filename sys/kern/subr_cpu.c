@@ -677,6 +677,7 @@ cpu_topology_setrank(const u_int *rank)
 		old = llc->llc_order;
 		atomic_store_release(&llc->llc_order, order[llc->llc_index]);
 		order[llc->llc_index] = old;
+		atomic_store_relaxed(&llc->llc_speed, top[llc->llc_index]);
 		atomic_store_relaxed(&llc->llc_fast, best != least &&
 		    top[llc->llc_index] == best);
 	} while ((llc = llc->llc_next) != cpu_llcs);

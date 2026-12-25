@@ -127,8 +127,8 @@ cpu_name(struct cpu_info *ci)
  *
  * Each CPU has a slot; the CPUs of a core are side by side in one word of
  * the bitmaps, which may leave slots empty.  Set up by cpu_topology_init()
- * and constant from then on, except for llc_order and llc_fast: how fast the
- * CPUs are may be found out later.  Read llc_order with
+ * and constant from then on, except for llc_order, llc_fast and llc_speed:
+ * how fast the CPUs are may be found out later.  Read llc_order with
  * atomic_load_consume(), and use it with preemption disabled or cpu_lock
  * held.
  */
@@ -153,6 +153,7 @@ struct cpu_llc {
 	volatile uint32_t *llc_idle;	/* the idle CPUs, see sched_setidle() */
 	struct cpu_llc_order *llc_order; /* NULL if no core is faster */
 	bool		llc_fast;	/* others lack such fast cores */
+	u_int		llc_speed;	/* rank of the fastest core, or 0 */
 };
 
 extern struct cpu_llc *cpu_llcs;	/* number 0; NULL before set up */

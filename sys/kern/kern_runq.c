@@ -2021,6 +2021,12 @@ sched_sysctl_llc(void)
 		    "if they differ"),
 		    sched_sysctl_llc_cores, 0, __UNCONST(llc), 0,
 		    CTL_CREATE, CTL_EOL);
+		(void)sysctl_createv(NULL, 0, &group, NULL,
+		    CTLFLAG_PERMANENT, CTLTYPE_INT, "speed",
+		    SYSCTL_DESCR("Speed of the fastest CPU, to compare with "
+		    "other groups, 0 if not known"),
+		    NULL, 0, __UNCONST(&llc->llc_speed), 0,
+		    CTL_CREATE, CTL_EOL);
 	} while ((llc = llc->llc_next) != cpu_llcs);
 }
 

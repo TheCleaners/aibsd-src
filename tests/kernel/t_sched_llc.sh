@@ -69,6 +69,55 @@ cores_body() {
 	$known || atf_skip "no core is known to be faster than another"
 }
 
+atf_test_case fast cleanup
+fast_head() {
+	atf_set "descr" "kern.sched.fast_llc: programs start on fast CPUs"
+	atf_set "require.user" "root"
+}
+fast_body() {
+	local best cpu cpus count i least n speed
+
+	count=$(sysctl -n kern.sched.llc.count 2>/dev/null) ||
+	    atf_skip "no kern.sched.llc"
+	best=0
+	least=999999
+	i=0
+	while [ "$i" -lt "$count" ]; do
+		speed=$(sysctl -n "kern.sched.llc.llc$i.speed") ||
+		    atf_fail "no speed of group $i"
+		if [ "$speed" -gt "$best" ]; then
+			best=$speed
+			cpus=$(sysctl -n "kern.sched.llc.llc$i.cpus")
+		elif [ "$speed" -eq "$best" ] && [ "$best" -gt 0 ]; then
+			cpus=$cpus,$(sysctl -n "kern.sched.llc.llc$i.cpus")
+		fi
+		[ "$speed" -ge "$least" ] || least=$speed
+		i=$((i + 1))
+	done
+	[ "$least" -lt "$best" ] || atf_skip "no group is faster than another"
+	expand "$cpus" >fast
+
+	for n in fast_llc spread_llc; do
+		echo "kern.sched.$n=$(sysctl -n kern.sched.$n)" >>saved
+	done
+	atf_check -o ignore sysctl -w kern.sched.spread_llc=1
+	atf_check -o ignore sysctl -w kern.sched.fast_llc=1000
+
+	# Most of them: something else may run there for a moment.
+	n=0
+	i=0
+	while [ $i -lt 20 ]; do
+		sh -c 'i=0; while [ $i -lt 20000 ]; do i=$((i + 1)); done;
+		    ps -o cpuid= -p $$' | tr -d ' ' >cpu
+		! grep -qx "$(cat cpu)" fast || n=$((n + 1))
+		i=$((i + 1))
+	done
+	[ $n -ge 15 ] || atf_fail "$n of 20 started on CPUs $cpus"
+}
+fast_cleanup() {
+	[ ! -s saved ] || xargs -n 1 sysctl -w <saved
+}
+
 # kern.sched.home turned on, or the test skipped
 home_on() {
 	sysctl -n kern.sched.home >home.old 2>/dev/null ||
@@ -192,6 +241,7 @@ home_changes_cleanup() {
 atf_init_test_cases() {
 	atf_add_test_case groups
 	atf_add_test_case cores
+	atf_add_test_case fast
 	atf_add_test_case home_trial
 	atf_add_test_case home_affinity
 	atf_add_test_case home_changes
