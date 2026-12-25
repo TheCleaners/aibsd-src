@@ -121,7 +121,7 @@ int debug_exit = 0;
 #endif
 
 static int find_stopped_child(struct proc *, idtype_t, id_t, int,
-    struct proc **, struct wrusage *, siginfo_t *);
+    struct proc **, int *, struct wrusage *, siginfo_t *);
 static void proc_free(struct proc *, struct wrusage *);
 static void proc_remchild(struct proc *, struct proc *);
 
@@ -697,7 +697,7 @@ do_sys_waitid(idtype_t idtype, id_t id, int *pid, int *status, int options,
 
 	mutex_enter(&proc_lock);
 	error = find_stopped_child(curproc, idtype, id, options, &child,
-	    wru, si);
+	    status, wru, si);
 	if (child == NULL) {
 		mutex_exit(&proc_lock);
 		*pid = 0;
@@ -716,9 +716,7 @@ do_sys_waitid(idtype_t idtype, id_t id, int *pid, int *status, int options,
 			proc_free(child, wru);
 		}
 	} else {
-		/* Don't mark SIGCONT if we are being stopped */
-		*status = (child->p_xsig == SIGCONT && child->p_stat != SSTOP) ?
-		    W_CONTCODE() : W_STOPCODE(child->p_xsig);
+		/* find_stopped_child() has set the status. */
 		mutex_exit(&proc_lock);
 	}
 	return 0;
@@ -1030,13 +1028,14 @@ debugged_child_exists(idtype_t idtype, id_t id, int options, siginfo_t *si,
 
 /*
  * Scan list of child processes for a child process that has stopped or
- * exited.  Used by sys_wait4 and 'compat' equivalents.
+ * exited.  Used by sys_wait4 and 'compat' equivalents.  For one that has
+ * stopped or continued, *status is set.
  *
  * Must be called with the proc_lock held, and may release while waiting.
  */
 static int
 find_stopped_child(struct proc *parent, idtype_t idtype, id_t id, int options,
-    struct proc **child_p, struct wrusage *wru, siginfo_t *si)
+    struct proc **child_p, int *status, struct wrusage *wru, siginfo_t *si)
 {
 	struct proc *child, *dead;
 	int error;
@@ -1104,17 +1103,29 @@ find_stopped_child(struct proc *parent, idtype_t idtype, id_t id, int options,
 				}
 			}
 
+			/*
+			 * The child runs, and may be about to stop again.
+			 * It changes p_sflag and p_xsig with only its p_lock
+			 * held, so look and take the report under that.
+			 */
 			if ((options & WCONTINUED) != 0 &&
-			    child->p_stat != SSTOP &&
-			    child->p_xsig == SIGCONT &&
-			    (child->p_sflag & PS_CONTINUED)) {
-				if ((options & WNOWAIT) == 0)
+			    child->p_stat != SSTOP) {
+				bool continued;
+
+				mutex_enter(child->p_lock);
+				continued = child->p_xsig == SIGCONT &&
+				    (child->p_sflag & PS_CONTINUED) != 0;
+				if (continued && (options & WNOWAIT) == 0)
 					child->p_sflag &= ~PS_CONTINUED;
-				if (si) {
-					si->si_status = child->p_xsig;
-					si->si_code = CLD_CONTINUED;
+				mutex_exit(child->p_lock);
+				if (continued) {
+					*status = W_CONTCODE();
+					if (si) {
+						si->si_status = SIGCONT;
+						si->si_code = CLD_CONTINUED;
+					}
+					break;
 				}
-				break;
 			}
 
 			if ((options & (WTRAPPED|WSTOPPED)) != 0 &&
@@ -1126,6 +1137,7 @@ find_stopped_child(struct proc *parent, idtype_t idtype, id_t id, int options,
 					child->p_waited = 1;
 					parent->p_nstopchild--;
 				}
+				*status = W_STOPCODE(child->p_xsig);
 				if (si) {
 					si->si_status = child->p_xsig;
 					si->si_code =
