@@ -89,6 +89,7 @@ __KERNEL_RCSID(0, "$NetBSD: nfs_srvsubs.c,v 1.17 2023/03/23 19:52:42 riastradh E
 #include <sys/once.h>
 #include <sys/kauth.h>
 #include <sys/atomic.h>
+#include <sys/cprng.h>
 
 #include <uvm/uvm_extern.h>
 
@@ -386,6 +387,36 @@ nfs_ispublicfh(const nfsrvfh_t *nsfh)
 		if (*cp++ != 0)
 			return false;
 	return true;
+}
+
+/*
+ * The write verifier.  Clients keep data that was written UNSTABLE until
+ * a COMMIT with the same verifier, and write it again if the verifier is
+ * another one, because the server may have lost it.  So it has to stay
+ * the same as long as the system runs, whatever happens to the clock,
+ * and be a new one after a reboot, even if the clock starts over.
+ */
+static uint32_t nfsrv_writeverf[NFSX_V3WRITEVERF / NFSX_UNSIGNED];
+
+static int
+nfsrv_initwriteverf(void)
+{
+	struct timeval tv;
+
+	CTASSERT(__arraycount(nfsrv_writeverf) == 2);
+	getmicroboottime(&tv);
+	nfsrv_writeverf[0] = tv.tv_sec;
+	nfsrv_writeverf[1] = cprng_fast32();
+	return 0;
+}
+
+void
+nfsrv_putwriteverf(u_int32_t *tl)
+{
+	static ONCE_DECL(once);
+
+	RUN_ONCE(&once, nfsrv_initwriteverf);
+	memcpy(tl, nfsrv_writeverf, sizeof(nfsrv_writeverf));
 }
 
 int

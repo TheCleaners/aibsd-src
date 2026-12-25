@@ -306,6 +306,7 @@ void nfs_cookieheuristic(struct vnode *, int *, struct lwp *, kauth_cred_t);
 u_int32_t nfs_getxid(void);
 void nfs_renewxid(struct nfsreq *);
 
+void nfsrv_putwriteverf(u_int32_t *);
 int nfsrv_composefh(struct vnode *, nfsrvfh_t *, bool);
 int nfsrv_comparefh(const nfsrvfh_t *, const nfsrvfh_t *);
 void nfsrv_copyfh(nfsrvfh_t *, const nfsrvfh_t *);

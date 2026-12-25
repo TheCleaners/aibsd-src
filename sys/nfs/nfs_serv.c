@@ -1001,15 +1001,7 @@ nfsrv_write(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct lwp *lw
 			*tl++ = txdr_unsigned(stable);
 		else
 			*tl++ = txdr_unsigned(NFSV3WRITE_FILESYNC);
-		/*
-		 * Actually, there is no need to txdr these fields,
-		 * but it may make the values more human readable,
-		 * for debugging purposes.
-		 */
-		struct timeval btv;
-		getmicroboottime(&btv);
-		*tl++ = txdr_unsigned(btv.tv_sec);
-		*tl = txdr_unsigned(btv.tv_usec);
+		nfsrv_putwriteverf(tl);
 	} else {
 		nfsm_build(fp, struct nfs_fattr *, NFSX_V2FATTR);
 		nfsm_srvfillattr(&va, fp);
@@ -1304,15 +1296,7 @@ loop1:
 			    nfsm_build(tl, u_int32_t *, 4 * NFSX_UNSIGNED);
 			    *tl++ = txdr_unsigned(nfsd->nd_len);
 			    *tl++ = txdr_unsigned(swp->nd_stable);
-			    /*
-			     * Actually, there is no need to txdr these fields,
-			     * but it may make the values more human readable,
-			     * for debugging purposes.
-			     */
-			    struct timeval btv;
-			    getmicroboottime(&btv);
-			    *tl++ = txdr_unsigned(btv.tv_sec);
-			    *tl = txdr_unsigned(btv.tv_usec);
+			    nfsrv_putwriteverf(tl);
 			} else {
 			    nfsm_build(fp, struct nfs_fattr *, NFSX_V2FATTR);
 			    nfsm_srvfillattr(&va, fp);
@@ -3306,10 +3290,7 @@ nfsrv_commit(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct lwp *l
 	nfsm_srvwcc_data(for_ret, &bfor, aft_ret, &aft);
 	if (!error) {
 		nfsm_build(tl, u_int32_t *, NFSX_V3WRITEVERF);
-		struct timeval btv;
-		getmicroboottime(&btv);
-		*tl++ = txdr_unsigned(btv.tv_sec);
-		*tl = txdr_unsigned(btv.tv_usec);
+		nfsrv_putwriteverf(tl);
 	} else {
 		return (0);
 	}

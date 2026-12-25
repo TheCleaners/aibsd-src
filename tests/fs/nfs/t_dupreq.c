@@ -7,7 +7,8 @@
 /*
  * The NFS server, asked in its own language: version 3 requests made by
  * hand and sent over UDP and TCP, IPv4 and IPv6, so that they can be
- * repeated like a client does that got no answer.
+ * repeated like a client does that got no answer.  Then some answers
+ * are looked at more closely than our client does.
  *
  * One rump kernel has the server, the exported FFS, and the sockets of
  * all clients.  They talk over lo0 and are told apart by its addresses.
@@ -574,6 +575,36 @@ getattr_call(uint32_t xid, const struct fh *fh)
 	return &b;
 }
 
+static const struct buf *
+commit_call(uint32_t xid, const struct fh *fh)
+{
+	static struct buf b;
+
+	start(&b, xid, NFSPROC_COMMIT, 0);
+	putopaque(&b, fh->data, fh->len);
+	put64(&b, 0);			/* the whole file */
+	put32(&b, 0);
+	return &b;
+}
+
+/* Skip the attributes after the operation, and those before it. */
+static void
+get_attr(struct buf *b)
+{
+
+	if (get32(b))
+		(void)get(b, NFSX_V3FATTR);
+}
+
+static void
+get_wcc(struct buf *b)
+{
+
+	if (get32(b))
+		(void)get(b, 6 * 4);	/* size, mtime, ctime */
+	get_attr(b);
+}
+
 /*
  * The exported files, seen by the server
  */
@@ -930,6 +961,49 @@ bad_record(enum transport tr)
 }
 TEST_TCP(bad_record, "A record that is no request does not hold others up")
 
+/*
+ * The verifier of a WRITE that is not stable yet and of the COMMIT must be
+ * the same, or the client sends the data again.  It may change only when
+ * the server lost data, not when its clock is set.
+ */
+ATF_TC(write_verifier);
+ATF_TC_HEAD(write_verifier, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "Setting the clock does not change the write verifier");
+	atf_tc_set_md_var(tc, "require.progs", "newfs");
+}
+ATF_TC_BODY(write_verifier, tc)
+{
+	struct client cl;
+	struct fh fh;
+	struct timespec ts;
+	uint8_t verf[NFSX_V3WRITEVERF];
+
+	setup(tc);
+	client_open(&cl, TCP4, 1);
+	touch(EXPORT "/data");
+	getfh_path(EXPORT "/data", &fh);
+
+	ATF_REQUIRE_EQ(ask(&cl, write_call(1, &fh, 0, "data",
+	    NFSV3WRITE_UNSTABLE), &first), NFS_OK);
+	get_wcc(&first);
+	ATF_CHECK_EQ(get32(&first), 4);		/* count */
+	get32(&first);				/* committed */
+	memcpy(verf, get(&first, sizeof(verf)), sizeof(verf));
+
+	RL(rump_sys_clock_gettime(CLOCK_REALTIME, &ts));
+	ts.tv_sec += 3600;
+	RL(rump_sys_clock_settime(CLOCK_REALTIME, &ts));
+
+	ATF_REQUIRE_EQ(ask(&cl, commit_call(2, &fh), &first), NFS_OK);
+	get_wcc(&first);
+	ATF_CHECK(memcmp(verf, get(&first, sizeof(verf)), sizeof(verf)) == 0);
+
+	client_close(&cl);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -940,6 +1014,7 @@ ATF_TP_ADD_TCS(tp)
 	ADD_ALL(tp, running);
 	ATF_TP_ADD_TC(tp, memory);
 	ADD_TCP(tp, bad_record);
+	ATF_TP_ADD_TC(tp, write_verifier);
 
 	return atf_no_error();
 }
