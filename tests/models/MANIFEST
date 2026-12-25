@@ -223,6 +223,11 @@ kern/PszDeferKick.tla	sys/kern/subr_pserialize.c		pserialize_defer_start		6da2b1
 kern/IdleIpi.genmc.c	sys/arch/x86/acpi/acpi_cpu_md.c		acpicpu_md_cstate_io		2c4eaf9cbbe7e85cc855b513366524577b359f774f59612e4c86034955431c85
 kern/IdleIpi.genmc.c	sys/arch/x86/x86/x86_machdep.c		cpu_need_resched		29969dc3085ff8ea2726e2525ef4612d81d860171441876055cbcae2443b3e8a
 kern/IdleIpi.genmc.c	sys/kern/kern_runq.c		sched_resched_cpu		cecee18557dfc0e5ac902a5f947d96982223b8a7b0806f458ac8d4a3267b33b7
+kern/KuserClock.genmc.c	sys/kern/kern_tc.c		tc_share_begin		072296248e1ec7b00395e372dcde096c8bf5f919d3a4778c523678bd6c63cd08
+kern/KuserClock.genmc.c	sys/kern/kern_tc.c		tc_share_end		e44d6eb49f115e83c389062a724b340cf39abca6c479dbdac62fa12e4df0b223
+kern/KuserClock.genmc.c	sys/kern/kern_tc.c		tc_windup		7e4314d1d365d26c28951d75a3d935beb3f66e8602e6d037e13b3cf45f2933de
+kern/KuserClock.genmc.c	sys/kern/kern_tc.c		tc_setclock		226dea97f00246cd7819d44e38a452063d7abbbf639b51ba0439e4bf7092372b
+kern/KuserClock.genmc.c	lib/libc/sys/kuserpage.c		__kuserclock		6e9b6b6f8e2b8578d93381db718bed1e32dce1875f30baa5c995544e4b3cb31d
 kern/PszDeferKick.genmc.c	sys/kern/subr_pserialize.c		pserialize_defer		ec897f02f4fa0dd1ced5f2e3c84cd84c8762ae0aa23c01389b3f7bb62b122bf9
 kern/PszDeferKick.genmc.c	sys/kern/subr_pserialize.c		psz_defer_kick		d9d2c16331b9632575323cd9ffc1102285bf5b4120b6baf4f93fb88b3a03a98b
 kern/PszDeferKick.genmc.c	sys/kern/subr_pserialize.c		psz_defer_thread		cce25ad1969ff655a0255e49af785db4204e02e5b505e73d51e378f058f434bd

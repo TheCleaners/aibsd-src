@@ -133,6 +133,15 @@ kern/IdleIpi.genmc.c	Waking an x86 CPU from an idle state that only
 			without either full barrier, and with the flag
 			that asks for the interrupt set too late.
 
+kern/KuserClock.genmc.c	Programs that compute the time from the page
+			the kernel shares, in C under weak memory: what
+			they accept belongs to one version of the clock,
+			and no mix of page and system calls sees time go
+			backwards.  Fails without any one of the
+			barriers, without the check for an odd
+			generation, and if the change of the page begins
+			after that of the kernel's clock.
+
 kern/PszDeferKick.genmc.c
 			The same push, kick and take in C under weak
 			memory (C11, IMM, ARMv8): a callback still queued
