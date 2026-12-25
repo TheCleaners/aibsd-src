@@ -369,7 +369,6 @@ struct cpu_info {
 #define	CPUF_SP		0x0004		/* CPU is only processor */
 #define	CPUF_PRIMARY	0x0008		/* CPU is active primary processor */
 
-#define	CPUF_SYNCTSC	0x0800		/* Synchronize TSC */
 #define	CPUF_PRESENT	0x1000		/* CPU is present */
 #define	CPUF_RUNNING	0x2000		/* CPU is running */
 #define	CPUF_PAUSE	0x4000		/* CPU is paused in DDB */

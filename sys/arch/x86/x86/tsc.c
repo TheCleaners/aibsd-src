@@ -58,7 +58,6 @@ static u_int	tsc_get_timecount(struct timecounter *);
 static uint64_t	tsc_get_timecount64(struct timecounter *);
 
 
-static uint64_t	tsc_dummy_cacheline __cacheline_aligned;
 uint64_t	tsc_freq __read_mostly;	/* exported for sysctl */
 #ifdef BOOT_DURATION
 extern uint32_t	starttsc_lo;
@@ -72,8 +71,8 @@ uint32_t	(*cpu_counter32)(void) = cpu_counter32_cpuid;
 
 int tsc_user_enabled = 1;
 
-static volatile int64_t	tsc_sync_val;
 static volatile struct cpu_info	*tsc_sync_cpu;
+int64_t		tsc_sync_ahead[2];	/* bounds of the last comparison */
 
 static struct timecounter tsc_timecounter = {
 	.tc_get_timecount = tsc_get_timecount,
@@ -281,106 +280,119 @@ tsc_sync_drift(int64_t drift)
 }
 
 /*
+ * Compare the TSC of a CPU that starts with that of the boot processor.
+ *
+ * The two hand a time stamp back and forth.  Each reads its TSC after it
+ * has seen the other's, so a true clock would show a later time, by what
+ * the message took at least.  If the AP's TSC is ahead by O, then
+ *
+ *	ap - bp = latency + O	and	bp - ap = latency - O
+ *
+ * and the least of each over many rounds gives an upper and a lower bound
+ * of O.  If 0 is between them no message between the two is fast enough to
+ * show any difference: they are in step, and correcting the TSC by an
+ * estimate would only put them out of step, and the clock of the kernel out
+ * of step with that of programs, which read the TSC themselves.  Otherwise
+ * the middle is the estimate.
+ */
+static struct {
+	volatile uint32_t	turn;
+	volatile uint64_t	val;
+} tsc_sync __cacheline_aligned;
+
+/* Post a value and pass the turn.  x86 keeps the order of stores. */
+static inline void
+tsc_sync_post(uint32_t turn, uint64_t val)
+{
+
+	tsc_sync.val = val;
+	__insn_barrier();
+	tsc_sync.turn = turn;
+}
+
+/* Wait for the turn, and return the value that came with it. */
+static inline uint64_t
+tsc_sync_wait(uint32_t turn)
+{
+
+	while (tsc_sync.turn != turn)
+		__insn_barrier();
+	__insn_barrier();
+	return tsc_sync.val;
+}
+
+/*
  * Called during startup of APs, by the boot processor.  Interrupts
  * are disabled on entry.
  */
-static void __noinline
-tsc_read_bp(struct cpu_info *ci, uint64_t *bptscp, uint64_t *aptscp)
-{
-	uint64_t bptsc;
-
-	if (atomic_swap_ptr(&tsc_sync_cpu, ci) != NULL) {
-		panic("tsc_sync_bp: 1");
-	}
-
-	/* Prepare a cache miss for the other side. */
-	(void)atomic_swap_uint((void *)&tsc_dummy_cacheline, 0);
-
-	/* Flag our readiness. */
-	atomic_or_uint(&ci->ci_flags, CPUF_SYNCTSC);
-
-	/* Wait for other side then read our TSC. */
-	while ((atomic_load_relaxed(&ci->ci_flags) & CPUF_SYNCTSC) != 0) {
-		__insn_barrier();
-	}
-	bptsc = rdtsc();
-
-	/* Wait for the results to come in. */
-	while (atomic_load_relaxed(&tsc_sync_cpu) == ci) {
-		x86_pause();
-	}
-	if (atomic_load_relaxed(&tsc_sync_cpu) != NULL) {
-		panic("tsc_sync_bp: 2");
-	}
-
-	*bptscp = bptsc;
-	*aptscp = tsc_sync_val;
-}
-
-void
+void __noinline
 tsc_sync_bp(struct cpu_info *ci)
 {
-	int64_t bptsc, aptsc, val, diff;
+	int64_t d, bpmin, apmin, skew;
+	uint64_t ap;
+	uint32_t turn = 0;
 
 	if (!cpu_hascounter())
 		return;
 
-	val = INT64_MAX;
-	for (int i = 0; i < TSC_SYNC_ROUNDS; i++) {
-		tsc_read_bp(ci, &bptsc, &aptsc);
-		diff = bptsc - aptsc;
-		if (ABS(diff) < ABS(val)) {
-			val = diff;
-		}
-	}
+	/* Let the AP in. */
+	KASSERT(atomic_load_relaxed(&tsc_sync_cpu) == NULL);
+	tsc_sync.turn = 0;
+	membar_sync();
+	atomic_store_relaxed(&tsc_sync_cpu, ci);
 
-	ci->ci_data.cpu_cc_skew = val;
+	bpmin = INT64_MAX;
+	for (int i = 0; i < TSC_SYNC_ROUNDS; i++) {
+		tsc_sync_post(++turn, rdtsc());
+		ap = tsc_sync_wait(++turn);
+		d = (int64_t)(rdtsc() - ap);
+		bpmin = MIN(bpmin, d);
+	}
+	/* A post must not overtake the one before: ask for the result. */
+	tsc_sync_post(++turn, 0);
+	apmin = (int64_t)tsc_sync_wait(++turn);
+
+	/* Let it go. */
+	atomic_store_relaxed(&tsc_sync_cpu, NULL);
+	membar_sync();
+
+	skew = (bpmin >= 0 && apmin >= 0) ? 0 : (bpmin - apmin) / 2;
+	ci->ci_data.cpu_cc_skew = skew;
+	tsc_sync_ahead[0] = -bpmin;
+	tsc_sync_ahead[1] = apmin;
 }
 
 /*
  * Called during startup of AP, by the AP itself.  Interrupts are
  * disabled on entry.
  */
-static void __noinline
-tsc_post_ap(struct cpu_info *ci)
-{
-	uint64_t tsc;
-
-	/* Wait for go-ahead from primary. */
-	while ((atomic_load_relaxed(&ci->ci_flags) & CPUF_SYNCTSC) == 0) {
-		__insn_barrier();
-	}
-
-	/* Instruct primary to read its counter. */
-	atomic_and_uint(&ci->ci_flags, ~CPUF_SYNCTSC);
-
-	/*
-	 * Suffer a cache miss, then read TSC.  Only the miss matters:
-	 * a 32-bit load is atomic on i386 too.
-	 */
-	__insn_barrier();
-	tsc = atomic_load_relaxed((volatile uint32_t *)&tsc_dummy_cacheline);
-	__insn_barrier();
-	tsc += rdtsc();
-
-	/* Post result.  Ensure the whole value goes out atomically. */
-	(void)atomic_swap_64(&tsc_sync_val, tsc);
-
-	if (atomic_swap_ptr(&tsc_sync_cpu, NULL) != ci) {
-		panic("tsc_sync_ap");
-	}
-}
-
-void
+void __noinline
 tsc_sync_ap(struct cpu_info *ci)
 {
+	int64_t d, apmin;
+	uint64_t bp;
+	uint32_t turn = 0;
 
 	if (!cpu_hascounter())
 		return;
 
+	while (atomic_load_relaxed(&tsc_sync_cpu) != ci)
+		x86_pause();
+	membar_sync();
+
+	apmin = INT64_MAX;
 	for (int i = 0; i < TSC_SYNC_ROUNDS; i++) {
-		tsc_post_ap(ci);
+		bp = tsc_sync_wait(++turn);
+		d = (int64_t)(rdtsc() - bp);
+		apmin = MIN(apmin, d);
+		tsc_sync_post(++turn, rdtsc());
 	}
+	(void)tsc_sync_wait(++turn);
+	tsc_sync_post(++turn, (uint64_t)apmin);
+
+	/* Don't take part in the next one by mistake. */
+	while (atomic_load_relaxed(&tsc_sync_cpu) == ci)
+		x86_pause();
 }
 
 static void

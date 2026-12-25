@@ -38,6 +38,8 @@ void	tsc_tc_init(void);
 void	tsc_sync_ap(struct cpu_info *);
 void	tsc_sync_bp(struct cpu_info *);
 void	tsc_sync_drift(int64_t);
+
+extern int64_t	tsc_sync_ahead[2];
 void	tsc_user_enable(void);
 void	tsc_user_disable(void);
 void	tsc_tc_reset(void);

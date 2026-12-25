@@ -871,10 +871,8 @@ cpu_start_secondary(struct cpu_info *ci)
 #endif
 	} else {
 		/*
-		 * Synchronize time stamp counters. Invalidate cache and do
-		 * twice (in tsc_sync_bp) to minimize possible cache effects.
-		 * Disable interrupts to try and rule out any external
-		 * interference.
+		 * Compare time stamp counters.  Disable interrupts to try
+		 * and rule out any external interference.
 		 */
 		psl = x86_read_psl();
 		x86_disable_intr();
@@ -911,8 +909,11 @@ cpu_boot_secondary(struct cpu_info *ci)
 		tsc_sync_bp(ci);
 		x86_write_psl(psl);
 		drift -= ci->ci_data.cpu_cc_skew;
-		aprint_debug_dev(ci->ci_dev, "TSC skew=%lld drift=%lld\n",
-		    (long long)ci->ci_data.cpu_cc_skew, (long long)drift);
+		aprint_debug_dev(ci->ci_dev, "TSC skew=%lld drift=%lld "
+		    "(ahead by %lld to %lld)\n",
+		    (long long)ci->ci_data.cpu_cc_skew, (long long)drift,
+		    (long long)tsc_sync_ahead[0],
+		    (long long)tsc_sync_ahead[1]);
 		tsc_sync_drift(drift);
 	}
 }
