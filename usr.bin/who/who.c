@@ -107,6 +107,7 @@ main(int argc, char *argv[])
 	int c, only_current_term, show_labels, quick_mode, default_mode;
 	int et = 0;
 
+	err_stdout(EXIT_FAILURE);
 	setlocale(LC_ALL, "");
 
 	only_current_term = show_term = show_idle = show_labels = 0;

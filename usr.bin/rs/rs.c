@@ -112,6 +112,7 @@ static void	  putfile(void);
 int
 main(int argc, char *argv[])
 {
+	err_stdout(EXIT_FAILURE);
 	getargs(argc, argv);
 	getfile();
 	if (flags & SHAPEONLY) {

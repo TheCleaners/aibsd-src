@@ -182,6 +182,7 @@ main(int argc, char **argv)
 	const char *opt_f = NULL, *opt_t = NULL, *opt_o = NULL;
 	FILE *fi, *fo;
 
+	err_stdout(EXIT_FAILURE);
 	setlocale(LC_ALL, "");
 	setprogname(argv[0]);
 

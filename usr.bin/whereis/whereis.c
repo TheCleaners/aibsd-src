@@ -68,6 +68,8 @@ main(int argc, char *argv[])
 	gid_t egid = getegid();
 	uid_t euid = geteuid();
 
+	err_stdout(EXIT_FAILURE);
+
 	/* To make access(2) do what we want */
 	if (setregid(egid, egid) == -1)
 		err(1, "Can't set gid to %lu", (unsigned long)egid);

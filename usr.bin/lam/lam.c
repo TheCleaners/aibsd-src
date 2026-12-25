@@ -80,6 +80,7 @@ main(int argc, char *argv[])
 {
 	struct	openfile *ip;
 
+	err_stdout(EXIT_FAILURE);
 	getargs(argv);
 	if (!morefiles)
 		error("lam - laminate files", "");

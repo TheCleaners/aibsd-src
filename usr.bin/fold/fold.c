@@ -69,6 +69,7 @@ main(int argc, char **argv)
 	int width;
 	char *p;
 
+	err_stdout(EXIT_FAILURE);
 	setlocale(LC_CTYPE, "");
 	setprogname(argv[0]);
 

@@ -415,6 +415,7 @@ main(int argc, char *argv[])
 	char *afname, *afnames;
 	u_long pcbaddr;
 
+	err_stdout(EXIT_FAILURE);
 	if (prog_init) {
 		if (prog_init() == -1)
 			err(1, "init failed");

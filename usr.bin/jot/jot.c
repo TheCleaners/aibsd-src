@@ -90,6 +90,7 @@ main(int argc, char *argv[])
 	double	x;
 	long	i;
 
+	err_stdout(EXIT_FAILURE);
 	getargs(argc, argv);
 	if (randomize) {
 		x = ender - begin;

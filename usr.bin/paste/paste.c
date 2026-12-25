@@ -66,6 +66,7 @@ main(int argc, char **argv)
 {
 	int ch, seq;
 
+	err_stdout(EXIT_FAILURE);
 	seq = 0;
 	while ((ch = getopt(argc, argv, "d:s")) != -1) {
 		switch (ch) {

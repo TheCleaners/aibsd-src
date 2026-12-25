@@ -81,6 +81,7 @@ main(int argc, char *argv[])
 	void (*fcn)(FILE *, const char *);
 	int ch, rval;
 
+	err_stdout(EXIT_FAILURE);
 	fcn = NULL;
 	(void)setlocale(LC_ALL, "");
 

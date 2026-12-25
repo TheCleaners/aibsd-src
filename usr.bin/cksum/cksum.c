@@ -164,6 +164,7 @@ main(int argc, char **argv)
 	int i, check_warn, do_check;
 	int print_flags;
 
+	err_stdout(EXIT_FAILURE);
 	cfncn = NULL;
 	pfncn = NULL;
 	pflag = nohashstdin = 0;

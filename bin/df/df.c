@@ -101,6 +101,7 @@ main(int argc, char *argv[])
 	char *mntpt;
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 	(void)setlocale(LC_ALL, "");
 
 	(void)strpct_round(STRPCT_RAZ);	/* POSIX: %'s round away from zero */

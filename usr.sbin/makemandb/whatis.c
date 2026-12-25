@@ -85,6 +85,7 @@ main(int argc, char *argv[])
 	int ch, retval;
 	const char *manconf = MANCONF;
 
+	err_stdout(EXIT_FAILURE);
 	while ((ch = getopt(argc, argv, "C:")) != -1) {
 		switch (ch) {
 		case 'C':

@@ -73,6 +73,7 @@ main (int argc, char *argv[])
 	size_t prevlen, thislen;
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 	ifp = ofp = NULL;
 	obsolete(argv);
 	while ((ch = getopt(argc, argv, "cdf:s:u")) != -1)

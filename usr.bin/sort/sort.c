@@ -77,6 +77,7 @@ __RCSID("$NetBSD: sort.c,v 1.65 2026/01/19 20:21:16 jkoshy Exp $");
 #include <sys/stat.h>
 #include <sys/resource.h>
 
+#include <err.h>
 #include <locale.h>
 #include <paths.h>
 #include <signal.h>
@@ -127,6 +128,7 @@ main(int argc, char *argv[])
 	struct rlimit rl;
 	struct stat st;
 
+	err_stdout(2);
 	setlocale(LC_ALL, "");
 
 	/* bump RLIMIT_NOFILE to maximum our hard limit allows */

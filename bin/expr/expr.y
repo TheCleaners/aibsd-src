@@ -391,6 +391,7 @@ int
 main(int argc, const char * const *argv)
 {
 	setprogname(argv[0]);
+	err_stdout(3);
 	(void)setlocale(LC_ALL, "");
 
 	if (argc == 1) {

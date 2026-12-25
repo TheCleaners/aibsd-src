@@ -466,6 +466,7 @@
 ./usr/tests/usr.bin/shmif_pcapin
 ./usr/tests/usr.bin/sort
 ./usr/tests/usr.bin/stat
+./usr/tests/usr.bin/stdout
 ./usr/tests/usr.bin/tar
 ./usr/tests/usr.bin/timeout
 ./usr/tests/usr.bin/tmux

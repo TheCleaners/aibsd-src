@@ -46,6 +46,7 @@ __RCSID("$NetBSD: hexdump.c,v 1.19 2016/03/04 02:54:38 dholland Exp $");
 
 #include <sys/types.h>
 
+#include <err.h>
 #include <errno.h>
 #include <locale.h>
 #include <stdlib.h>
@@ -66,6 +67,7 @@ main(int argc, char *argv[])
 	FS *tfs;
 	char *p;
 
+	err_stdout(EXIT_FAILURE);
 	setlocale(LC_ALL, "");
 
 	isod = 0;

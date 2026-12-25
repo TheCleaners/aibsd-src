@@ -82,6 +82,7 @@ main(int argc, char **argv)
 	const char *p;
 
 	setprogname(*argv);
+	err_stdout(EXIT_FAILURE);
 
 	if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &win) == -1 || !win.ws_col) {
 		if ((p = getenv("COLUMNS")) != NULL)

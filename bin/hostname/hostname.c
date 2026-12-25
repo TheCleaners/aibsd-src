@@ -60,6 +60,7 @@ main(int argc, char *argv[])
 	char *p, hostname[MAXHOSTNAMELEN + 1];
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 	sflag = 0;
 	while ((ch = getopt(argc, argv, "s")) != -1)
 		switch (ch) {

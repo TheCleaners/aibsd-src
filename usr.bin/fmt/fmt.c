@@ -105,6 +105,7 @@ main(int argc, char **argv)
 	int compat = 1;
 	int c;
 
+	err_stdout(EXIT_FAILURE);
 	goal_length = GOAL_LENGTH;
 	max_length = MAX_LENGTH;
 	buf_init(&outbuf);

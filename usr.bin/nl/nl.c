@@ -137,6 +137,7 @@ main(int argc, char *argv[])
 	unsigned long uval;
 	char *ep;
 
+	err_stdout(EXIT_FAILURE);
 	(void)setlocale(LC_ALL, "");
 
 	/*

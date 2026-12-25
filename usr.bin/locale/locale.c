@@ -227,6 +227,7 @@ main(int argc, char *argv[])
 	int	ch;
 	int	tmp;
 
+	err_stdout(EXIT_FAILURE);
 	while ((ch = getopt(argc, argv, "ackm")) != -1) {
 		switch (ch) {
 		case 'a':

@@ -80,6 +80,7 @@ main(int argc, char *argv[])
 	int qflag = 0;
 	int vflag = 0;
 
+	err_stdout(EXIT_FAILURE);
 	(void)setlocale(LC_ALL, "");
 	obsolete(argv);
 	linecnt = 10;

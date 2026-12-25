@@ -77,6 +77,7 @@ main(int argc, char *argv[])
 	char **p, **start;
 	int ch;
 
+	err_stdout(EXIT_FAILURE);
 	(void)time(&now);	/* initialize the time-of-day */
 	(void)setlocale(LC_ALL, "");
 

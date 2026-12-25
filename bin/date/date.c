@@ -99,6 +99,7 @@ main(int argc, char *argv[])
 	char *default_tz;
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 	(void)setlocale(LC_ALL, "");
 
 	default_tz = getenv("TZ");

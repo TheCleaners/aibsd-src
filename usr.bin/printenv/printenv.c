@@ -64,6 +64,7 @@ main(int argc, char *argv[])
 	size_t len;
 	int ch;
 
+	err_stdout(EXIT_FAILURE);
 	while ((ch = getopt(argc, argv, "")) != -1)
 		switch(ch) {
 		case '?':

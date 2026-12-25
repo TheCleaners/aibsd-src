@@ -57,6 +57,7 @@ main(int argc, char *argv[])
 	int ch, eflags = 0;
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 	while ((ch = getopt(argc, argv, "eHhm")) != -1)
 		switch((char)ch) {
 		case 'e':

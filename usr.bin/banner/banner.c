@@ -62,6 +62,7 @@ __RCSID("$NetBSD: banner.c,v 1.15 2012/02/29 08:55:25 wiz Exp $");
 #endif
 #endif /* not lint */
 
+#include <err.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -163,7 +164,8 @@ scan_out(int scfd, char *scsp, int dlm)
 		    strp++;
 		}
 		*strp++ = '\n';	
-		(void) write(scfd, outbuf, strp-outbuf);
+		if (write(scfd, outbuf, strp-outbuf) != strp-outbuf)
+			err(EXIT_FAILURE, "stdout");
 	}
 }
 
@@ -176,6 +178,7 @@ main(int argc, char **argv)
 	char word[10+1];		/* strings limited to 10 chars */
 	int c;
 
+	err_stdout(EXIT_FAILURE);
 	while ((c = getopt(argc, argv, "b:f:l")) != -1) {
 	    switch (c) {
 	    case 'f':

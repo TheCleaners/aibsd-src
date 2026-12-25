@@ -45,6 +45,7 @@ __RCSID("$NetBSD: tail.c,v 1.21 2023/08/07 19:11:25 tnn Exp $");
 
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <err.h>
 #include <errno.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -71,6 +72,7 @@ main(int argc, char *argv[])
 	int vflag = 0;
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 	off = 0;
 	/*
 	 * Tail's options are weird.  First, -n10 is the same as -n-10, not

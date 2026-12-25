@@ -213,6 +213,7 @@ main(int argc, char *argv[])
 	char *p;
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 
 	if (signal(SIGINT, SIG_IGN) != SIG_IGN)
 		signal(SIGINT, onintr);

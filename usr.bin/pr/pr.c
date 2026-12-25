@@ -54,6 +54,7 @@ __RCSID("$NetBSD: pr.c,v 1.27 2022/05/23 19:52:35 andvar Exp $");
 #include <sys/stat.h>
 
 #include <ctype.h>
+#include <err.h>
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -137,6 +138,7 @@ main(int argc, char *argv[])
 {
 	int ret_val;
 
+	err_stdout(EXIT_FAILURE);
 	if (signal(SIGINT, SIG_IGN) != SIG_IGN)
 		(void)signal(SIGINT, terminate);
 	ret_val = setup(argc, argv);

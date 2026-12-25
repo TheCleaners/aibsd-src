@@ -210,6 +210,7 @@ main(int argc, char *argv[])
 	int lsF, fmtchar, usestat, fn, nonl, quiet;
 	const char *statfmt, *options, *synopsis;
 
+	err_stdout(EXIT_FAILURE);
 	am_readlink = 0;
 	lsF = 0;
 	fmtchar = '\0';

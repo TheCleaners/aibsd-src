@@ -122,6 +122,7 @@ main(int argc, char *argv[])
 	BUF bufs[2];
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 
 	fp = NULL;
 	while ((ch = getopt(argc, argv, "dlqr")) != -1)

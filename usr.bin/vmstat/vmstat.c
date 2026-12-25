@@ -345,6 +345,7 @@ main(int argc, char *argv[])
 	const char *histname, *hashname;
 	char errbuf[_POSIX2_LINE_MAX];
 
+	err_stdout(EXIT_FAILURE);
 	histname = hashname = NULL;
 	memf = nlistf = NULL;
 	reps = todo = verbose = wide = 0;

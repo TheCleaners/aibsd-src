@@ -116,6 +116,7 @@ main(int argc, char *argv[])
 
 
 	/* Determine the locale's decimal point. */
+	err_stdout(EXIT_FAILURE);
 	locale = localeconv();
 	if (locale && locale->decimal_point && locale->decimal_point[0] != '\0')
 		decimal_point = locale->decimal_point;

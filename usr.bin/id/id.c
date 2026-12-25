@@ -73,6 +73,7 @@ main(int argc, char *argv[])
 
 	Gflag = gflag = nflag = pflag = rflag = uflag = 0;
 
+	err_stdout(EXIT_FAILURE);
 	if (strcmp(getprogname(), "groups") == 0) {
 		Gflag = 1;
 		nflag = 1;

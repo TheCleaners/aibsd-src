@@ -36,6 +36,7 @@ __RCSID("$NetBSD: main.c,v 1.5 2016/09/05 01:00:07 sevan Exp $");
 #endif /* not lint */
 
 #include <sys/types.h>
+#include <err.h>
 #include <fts.h>
 
 #include "ls.h"
@@ -45,6 +46,7 @@ int
 main(int argc, char *argv[])
 {
 
+	err_stdout(1);
 	return ls_main(argc, argv);
 	/* NOTREACHED */
 }

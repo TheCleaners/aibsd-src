@@ -64,6 +64,7 @@ main(int argc, char **argv)
 	int cflag, dflag, sflag, isstring2;
 	STR *s1, *s2;
 
+	err_stdout(EXIT_FAILURE);
 	cflag = dflag = sflag = 0;
 	while ((ch = getopt(argc, argv, "cds")) != -1)
 		switch (ch) {

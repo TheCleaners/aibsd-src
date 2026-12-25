@@ -56,6 +56,7 @@ main(int argc, char *argv[])
 	int ch;
 	char *p;
 
+	err_stdout(EXIT_FAILURE);
 	setlocale(LC_ALL, "");
 
 	while ((ch = getopt(argc, argv, "")) != -1)

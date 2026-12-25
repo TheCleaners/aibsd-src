@@ -50,6 +50,7 @@ main (int argc, char *argv[])
 	/* skip progname */
 	argv++;
 
+	err_stdout(EXIT_FAILURE);
 	if (*argv == NULL)
 		asa(stdin);
 	else

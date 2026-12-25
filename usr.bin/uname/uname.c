@@ -68,6 +68,7 @@ main(int argc, char **argv)
 	int space = 0;
 	int print_mask = 0;
 
+	err_stdout(EXIT_FAILURE);
 	(void)setlocale(LC_ALL, "");
 
 	while ((c = getopt(argc,argv,"amnprsv")) != -1) {

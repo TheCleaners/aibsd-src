@@ -88,6 +88,7 @@ main(int argc, char *argv[])
 {
 	int ch;
 
+	err_stdout(EXIT_FAILURE);
 	setlocale(LC_ALL, "");
 
 	while ((ch = getopt(argc, argv, "lwcmL")) != -1)

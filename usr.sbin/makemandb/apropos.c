@@ -163,6 +163,7 @@ main(int argc, char *argv[])
 	size_t i;
 	int s;
 	callback_data cbdata;
+	err_stdout(EXIT_FAILURE);
 	cbdata.out = stdout;		// the default output stream
 	cbdata.count = 0;
 	apropos_flags aflags;

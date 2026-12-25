@@ -70,6 +70,7 @@ main(int argc, char *argv[])
 	struct stat sb;
 	int base64, ch, mode;
 
+	err_stdout(EXIT_FAILURE);
 	mode = 0;
 	base64 = 0;
 	setlocale(LC_ALL, "");

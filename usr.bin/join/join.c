@@ -128,6 +128,7 @@ main(int argc, char *argv[])
 	F1 = &input1;
 	F2 = &input2;
 
+	err_stdout(EXIT_FAILURE);
 	aflag = vflag = 0;
 	obsolete(argv);
 	while ((ch = getopt(argc, argv, "\01a:e:j:1:2:o:t:v:")) != -1) {

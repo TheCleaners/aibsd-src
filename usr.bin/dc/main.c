@@ -28,6 +28,7 @@ __RCSID("$NetBSD: main.c,v 1.2 2017/04/10 16:37:48 christos Exp $");
 int
 main(int argc, char *argv[])
 {
+	err_stdout(EXIT_FAILURE);
 	setproctitle("dc");
 
 #ifdef __OpenBSD__

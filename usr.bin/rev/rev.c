@@ -64,6 +64,7 @@ main(int argc, char *argv[])
 	size_t len;
 	int ch, rval;
 
+	err_stdout(EXIT_FAILURE);
 	setlocale(LC_ALL, "");
 	setprogname(argv[0]);
 

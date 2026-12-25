@@ -213,6 +213,7 @@ main(int argc, char *argv[])
 	char *ttname;
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 	(void)setlocale(LC_ALL, "");
 
 	if ((ioctl(STDOUT_FILENO, TIOCGWINSZ, (char *)&ws) == -1 &&

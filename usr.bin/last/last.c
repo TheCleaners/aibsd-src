@@ -152,6 +152,7 @@ main(int argc, char *argv[])
 	int hostsize = UT_HOSTSIZE;
 	int numeric = 0;
 
+	err_stdout(EXIT_FAILURE);
 	maxrec = -1;
 
 	while ((ch = getopt(argc, argv, "0123456789f:H:h:L:nN:Tt:x")) != -1)

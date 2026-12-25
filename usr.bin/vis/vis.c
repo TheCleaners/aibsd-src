@@ -70,6 +70,7 @@ main(int argc, char *argv[])
 	int ch;
 	int rval;
 
+	err_stdout(EXIT_FAILURE);
 	while ((ch = getopt(argc, argv, "bcde:F:fhlMmNnoSstw")) != -1)
 		switch((char)ch) {
 		case 'b':

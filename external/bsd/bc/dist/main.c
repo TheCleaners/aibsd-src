@@ -35,6 +35,7 @@
 
 #include "bcdefs.h"
 #include <signal.h>
+#include <err.h>
 #include <errno.h>
 #include "proto.h"
 #include "getopt.h"
@@ -172,7 +173,9 @@ main (int argc, char **argv)
   char *env_value;
   char *env_argv[30];
   int   env_argc;
-  
+
+  err_stdout (1);
+
   /* Interactive? */
   if (isatty(0) && isatty(1)) 
     interactive = TRUE;

@@ -64,6 +64,7 @@ main(int argc, char *argv[])
 	size_t n, column;
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 
 	/* handle obsolete syntax */
 	while (argc > 1 &&

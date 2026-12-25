@@ -149,6 +149,7 @@ main(int argc, char **argv)
 	char errbuf[_POSIX2_LINE_MAX];
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 
 	/* Are we w(1) or uptime(1)? */
 	progname = getprogname();

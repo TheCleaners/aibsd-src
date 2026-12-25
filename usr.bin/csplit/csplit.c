@@ -107,6 +107,7 @@ main(int argc, char *argv[])
 	char *ep, *p;
 	FILE *ofp;
 
+	err_stdout(EXIT_FAILURE);
 	(void)setlocale(LC_ALL, "");
 
 	kflag = sflag = 0;

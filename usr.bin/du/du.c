@@ -84,6 +84,7 @@ main(int argc, char *argv[])
 	const char *noargv[2];
 
 	Hflag = Lflag = aflag = cflag = dflag = gkmflag = nflag = sflag = 0;
+	err_stdout(EXIT_FAILURE);
 	totalblocks = 0;
 	ftsoptions = FTS_PHYSICAL;
 	depth = INT_MAX;

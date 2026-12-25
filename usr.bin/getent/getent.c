@@ -116,6 +116,7 @@ main(int argc, char *argv[])
 	struct getentdb	*curdb;
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 
 	if (argc < 2)
 		usage();

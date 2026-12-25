@@ -224,6 +224,7 @@ main(int argc, char **argv)
 	int yearly = 0;
 	char *when, *eoi;
 
+	err_stdout(EXIT_FAILURE);
 	before = after = 0;
 	use_reform = yflag = year = 0;
 	when = NULL;

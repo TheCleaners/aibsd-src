@@ -197,6 +197,7 @@ main(int argc, char **argv)
 	int cnt;
 	gid_t egid = getegid();
 
+	err_stdout(EXIT_FAILURE);
 	(void)setegid(getgid());
 	arg = 0;
 	what = KERN_PROC_ALL;

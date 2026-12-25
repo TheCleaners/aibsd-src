@@ -82,6 +82,7 @@ main(int argc, char **argv)
 	unsigned long i;
 
 	setprogname(argv[0]);
+	err_stdout(EXIT_FAILURE);
 
 	while ((c = getopt(argc, argv, "at:")) != -1) {
 		switch (c) {
