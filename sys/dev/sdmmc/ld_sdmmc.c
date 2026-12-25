@@ -378,6 +378,14 @@ ld_sdmmc_detach(device_t dev, int flags)
 		cv_wait(&sc->sc_cv, &sc->sc_lock);
 	mutex_exit(&sc->sc_lock);
 
+	/*
+	 * A task leaves the queue before it calls lddone().  Wait for
+	 * the one that may still be in there.
+	 */
+	for (i = 0; i < __arraycount(sc->sc_task); i++)
+		(void)sdmmc_del_task(sc->sc_sf->sc, &sc->sc_task[i].task,
+		    NULL);
+
 	/* Done!  Destroy the disk.  */
 	ldenddetach(ld);
 
