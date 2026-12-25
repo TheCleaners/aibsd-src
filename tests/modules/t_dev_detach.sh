@@ -15,9 +15,12 @@
 # variable nothing is run.  Further variables:
 #
 #	dev_detach.rounds	number of times (default 10)
+#	dev_detach.detach	device to detach (default: the device itself);
+#				a parent takes the device along, like a USB
+#				device that is unplugged
 #	dev_detach.rescan	device to rescan, which finds the device again
-#				(default: its parent; for a function of a USB
-#				device with several, the hub)
+#				(default: the parent of the detached one; for a
+#				function of a USB device with several, the hub)
 #
 # Meant for a virtual machine with emulated devices, or a machine to
 # spare: a kernel that gets this wrong panics, or keeps processes that
@@ -48,8 +51,10 @@ setup()
 	dev=${arg%%=*}
 	nodes=$(echo ${arg#*=} | tr , ' ')
 	[ "$dev" != "$arg" ] || atf_fail "$arg names no nodes"
-	parent=$(drvctl -n -p $dev device-parent) ||
-	    atf_fail "there is no $dev"
+	drvctl -p $dev >/dev/null || atf_fail "there is no $dev"
+	detach=$(atf_config_get dev_detach.detach $dev)
+	parent=$(drvctl -n -p $detach device-parent) ||
+	    atf_fail "there is no $detach"
 	rescan=$(atf_config_get dev_detach.rescan $parent)
 	for node in $nodes; do
 		[ -c $node ] || atf_fail "there is no $node"
@@ -91,7 +96,7 @@ reap()
 force_detach()
 {
 	atf_check -s exit:0 -o ignore -e ignore \
-	    modload -s dev=$dev "$@" $(atf_get_srcdir)/$helper/$helper.kmod
+	    modload -s dev=$detach "$@" $(atf_get_srcdir)/$helper/$helper.kmod
 	atf_check -s exit:0 modunload $helper
 }
 
