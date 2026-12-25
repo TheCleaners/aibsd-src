@@ -1666,8 +1666,12 @@ repeat:
 	 * If we are no longer traced, abandon this event signal.
 	 *
 	 * This avoids killing a process after detaching the debugger.
+	 *
+	 * Likewise if this LWP has been told to exit, or to stay for a
+	 * core dump: it must not stop any more, see issignal().
 	 */
-	if (__predict_false(!ISSET(p->p_slflag, PSL_TRACED))) {
+	if (__predict_false(!ISSET(p->p_slflag, PSL_TRACED) ||
+	    ISSET(l->l_flag, LW_WEXIT | LW_WCORE))) {
 		mutex_exit(p->p_lock);
 		mutex_exit(&proc_lock);
 		return;
@@ -1816,7 +1820,13 @@ sigswitch_unlock_and_switch_away(struct lwp *l)
 	KASSERT(p->p_nrlwps > 0);
 	KASSERT(l->l_blcnt == 0);
 
-	if (p->p_stat == SSTOP || (p->p_sflag & PS_STOPPING) != 0) {
+	/*
+	 * This LWP may have been told to exit, or to stay for a core dump,
+	 * while sigswitch() waited for proc_lock.  Then it goes on, see
+	 * issignal().
+	 */
+	if ((p->p_stat == SSTOP || (p->p_sflag & PS_STOPPING) != 0) &&
+	    (l->l_flag & (LW_WEXIT | LW_WCORE)) == 0) {
 		p->p_nrlwps--;
 		lwp_lock(l);
 		KASSERT(l->l_stat == LSONPROC || l->l_stat == LSSLEEP);
@@ -1861,8 +1871,7 @@ sigchecktrace(void)
  * they aren't returned.  This is checked after each entry to the system for
  * a syscall or trap.
  *
- * We will also return -1 if the process is exiting and the current LWP must
- * follow suit.
+ * An LWP that has been told to exit gets 0, whatever is pending.
  */
 int
 issignal(struct lwp *l)
@@ -1886,6 +1895,20 @@ issignal(struct lwp *l)
 			if (sp == NULL)
 				l->l_tracesig = 0;
 			(void)sigget(sp, NULL, signo, NULL);
+		}
+
+		/*
+		 * If this LWP has been told to exit, or to stay for a core
+		 * dump, take nothing any more and go on to lwp_userret().
+		 * The LWP that told it is waiting for that: it would not
+		 * learn that this one stopped, and as it still runs itself,
+		 * the process would never come to a stop.  The signals stay
+		 * for the LWP that goes on, if there is one.
+		 */
+		if ((l->l_flag & (LW_WEXIT | LW_WCORE)) != 0) {
+			signo = 0;
+			sp = NULL;
+			break;
 		}
 
 		/*
@@ -2673,8 +2696,12 @@ repeat:
 	 * If we are no longer traced, abandon this event signal.
 	 *
 	 * This avoids killing a process after detaching the debugger.
+	 *
+	 * Likewise if this LWP has been told to exit, or to stay for a
+	 * core dump: it must not stop any more, see issignal().
 	 */
-	if (__predict_false(!ISSET(p->p_slflag, PSL_TRACED))) {
+	if (__predict_false(!ISSET(p->p_slflag, PSL_TRACED) ||
+	    ISSET(l->l_flag, LW_WEXIT | LW_WCORE))) {
 		mutex_exit(p->p_lock);
 		return;
 	}

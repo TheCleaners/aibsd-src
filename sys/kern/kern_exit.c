@@ -222,6 +222,11 @@ exit1(struct lwp *l, int exitcode, int signo)
 		panic("init died (signal %d, exit %d)", signo, exitcode);
 	}
 
+	/*
+	 * A stop that has not come to its end does not go on: the parent
+	 * is told of the exit instead.
+	 */
+	p->p_sflag &= ~PS_STOPPING;
 	p->p_sflag |= PS_WEXIT;
 
 	/*
