@@ -649,6 +649,8 @@ sigpending1(struct lwp *l, sigset_t *ss)
 	mutex_enter(p->p_lock);
 	*ss = l->l_sigpend.sp_set;
 	sigplusset(&p->p_sigpend.sp_set, ss);
+	if (l->l_tracesig != 0)
+		sigaddset(ss, l->l_tracesig);
 	mutex_exit(p->p_lock);
 }
 

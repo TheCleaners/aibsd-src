@@ -542,6 +542,7 @@ void
 lwp_unstop(struct lwp *l)
 {
 	struct proc *p = l->l_proc;
+	bool pending;
 
 	KASSERT(mutex_owned(&proc_lock));
 	KASSERT(mutex_owned(p->p_lock));
@@ -562,10 +563,15 @@ lwp_unstop(struct lwp *l)
 	p->p_stat = SACTIVE;
 	p->p_sflag &= ~PS_STOPPING;
 
+	/* Signals that arrived meanwhile have not told the LWP. */
+	pending = sigispending(l, 0) != 0;
+	if (pending)
+		signotify(l);
+
 	if (l->l_wchan == NULL) {
 		/* setrunnable() will release the lock. */
 		setrunnable(l);
-	} else if (p->p_xsig && (l->l_flag & LW_SINTR) != 0) {
+	} else if (pending && (l->l_flag & LW_SINTR) != 0) {
 		/* setrunnable() so we can receive the signal */
 		setrunnable(l);
 	} else {

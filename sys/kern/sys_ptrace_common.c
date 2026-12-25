@@ -939,6 +939,32 @@ ptrace_regs(struct lwp *l, struct lwp **lt, int rq, struct ptrace_methods *ptm,
 }
 #endif
 
+/*
+ * The LWP that is to get a signal from the debugger: the one that took the
+ * signal reported, or that PT_SET_SIGINFO named.  If that named the whole
+ * process or the LWP is gone, one that does not have the signal masked.
+ */
+static struct lwp *
+ptrace_siglwp(struct proc *t, struct lwp *lt, int signo)
+{
+	struct lwp *l2;
+
+	KASSERT(mutex_owned(t->p_lock));
+
+	if (t->p_sigctx.ps_lwp != 0 &&
+	    (l2 = lwp_find(t, t->p_sigctx.ps_lwp)) != NULL)
+		return l2;
+
+	LIST_FOREACH(l2, &t->p_lwps, l_sibling) {
+		if (lwp_alive(l2) &&
+		    (l2->l_flag & (LW_WSUSPEND | LW_DBGSUSPEND)) == 0 &&
+		    !sigismember(&l2->l_sigmask, signo))
+			return l2;
+	}
+
+	return lt;
+}
+
 static int
 ptrace_sendsig(struct lwp *l, int req, struct proc *t, struct lwp *lt, int signo, int resume_all)
 {
@@ -947,34 +973,40 @@ ptrace_sendsig(struct lwp *l, int req, struct proc *t, struct lwp *lt, int signo
 	/* Finally, deliver the requested signal (or none). */
 	if (t->p_stat == SSTOP) {
 		/*
-		 * Unstop the process.  If it needs to take a
-		 * signal, make all efforts to ensure that at
-		 * an LWP runs to see it.
-		 */
-		t->p_xsig = signo;
-
-		/*
 		 * signo > 0 check prevents a potential panic, as
 		 * sigismember(&...,0) is invalid check and signo
 		 * can be equal to 0 as a special case of no-signal.
 		 */
 		if (signo > 0 && sigismember(&stopsigmask, signo)) {
+			/* It stays stopped, now for this signal. */
+			t->p_xsig = signo;
 			if (t->p_waited) {
 				t->p_waited = 0;
 				t->p_pptr->p_nstopchild++;
 			}
 			child_psignal(t, 0);
 			cv_broadcast(&t->p_pptr->p_waitcv);
-		} else if (resume_all)
+			return 0;
+		}
+
+		/*
+		 * Unstop the process.  proc_unstop() gets the LWP that has
+		 * a signal to take it.
+		 */
+		t->p_xsig = 0;
+		if (signo != 0 && signo != SIGKILL &&
+		    !sigismember(&t->p_sigctx.ps_sigignore, signo))
+			ptrace_siglwp(t, lt, signo)->l_tracesig = signo;
+		if (resume_all)
 			proc_unstop(t);
 		else
 			lwp_unstop(lt);
 
-		if (req != PT_KILL || signo != SIGKILL)
+		if (signo != SIGKILL)
 			return 0;
 	}
 
-	KASSERT(req == PT_KILL || req == PT_STOP || req == PT_ATTACH);
+	KASSERT(signo == SIGKILL || req == PT_STOP || req == PT_ATTACH);
 
 	KSI_INIT(&ksi);
 	ksi.ksi_signo = signo;

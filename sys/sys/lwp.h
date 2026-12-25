@@ -170,6 +170,7 @@ struct lwp {
 
 	/* Signals. */
 	int		l_sigrestore;	/* p: need to restore old sig mask */
+	int		l_tracesig;	/* p: signal given by the debugger */
 	sigset_t	l_sigwaitset;	/* p: signals being waited for */
 	kcondvar_t	l_sigcv;	/* p: for sigsuspend() */
 	struct ksiginfo	*l_sigwaited;	/* p: delivered signals from set */

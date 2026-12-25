@@ -707,8 +707,8 @@ sigclearall(struct proc *p, const sigset_t *mask, ksiginfoq_t *kq)
  *	and that the signal has been posted to the appropriate queue before
  *	LW_PENDSIG is set.
  *
- *	This should only ever be called with (l == curlwp), unless the
- *	result does not matter (procfs, sysctl).
+ *	This should only ever be called with (l == curlwp) or p_lock held,
+ *	unless the result does not matter (procfs, sysctl).
  */
 int
 sigispending(struct lwp *l, int signo)
@@ -720,6 +720,8 @@ sigispending(struct lwp *l, int signo)
 
 	tset = l->l_sigpend.sp_set;
 	sigplusset(&p->p_sigpend.sp_set, &tset);
+	if (l->l_tracesig != 0)
+		sigaddset(&tset, l->l_tracesig);
 	sigminusset(&p->p_sigctx.ps_sigignore, &tset);
 	sigminusset(&l->l_sigmask, &tset);
 
@@ -1828,14 +1830,15 @@ sigswitch_unlock_and_switch_away(struct lwp *l)
 }
 
 /*
- * Check for a signal from the debugger.
+ * Check for a signal that the debugger gave to this LWP, see
+ * ptrace_sendsig().  It stays in l_tracesig until postsig() acts on it, or
+ * issignal() discards it, and while it is masked.
  */
 static int
 sigchecktrace(void)
 {
 	struct lwp *l = curlwp;
 	struct proc *p = l->l_proc;
-	int signo;
 
 	KASSERT(mutex_owned(p->p_lock));
 
@@ -1843,24 +1846,10 @@ sigchecktrace(void)
 	if (sigismember(&p->p_sigpend.sp_set, SIGKILL))
 		return 0;
 
-	/*
-	 * If we are no longer being traced, or the parent didn't
-	 * give us a signal, or we're stopping, look for more signals.
-	 */
-	if ((p->p_slflag & PSL_TRACED) == 0 || p->p_xsig == 0 ||
-	    (p->p_sflag & PS_STOPPING) != 0)
+	if (l->l_tracesig == 0 || sigismember(&l->l_sigmask, l->l_tracesig))
 		return 0;
 
-	/*
-	 * If the new signal is being masked, look for other signals.
-	 * `p->p_sigctx.ps_siglist |= mask' is done in setrunnable().
-	 */
-	signo = p->p_xsig;
-	p->p_xsig = 0;
-	if (sigismember(&l->l_sigmask, signo)) {
-		signo = 0;
-	}
-	return signo;
+	return l->l_tracesig;
 }
 
 /*
@@ -1893,6 +1882,8 @@ issignal(struct lwp *l)
 	for (;;) {
 		/* Discard any signals that we have decided not to take. */
 		if (signo != 0) {
+			if (sp == NULL)
+				l->l_tracesig = 0;
 			(void)sigget(sp, NULL, signo, NULL);
 		}
 
@@ -2000,8 +1991,9 @@ issignal(struct lwp *l)
 		 * If traced, always stop, and stay stopped until released
 		 * by the debugger.  If the our parent is our debugger waiting
 		 * for us and we vforked, don't hang as we could deadlock.
+		 * A signal that comes from the debugger is not reported to it.
 		 */
-		if (traced && signo != SIGKILL &&
+		if (traced && sp != NULL && signo != SIGKILL &&
 		    !(ISSET(p->p_lflag, PL_PPWAIT) &&
 		     (p->p_pptr == p->p_opptr))) {
 			/*
@@ -2009,20 +2001,16 @@ issignal(struct lwp *l)
 			 * siginfo queue, because the debugger can send
 			 * it later.
 			 */
-			if (sp)
-				sigdelset(&sp->sp_set, signo);
+			sigdelset(&sp->sp_set, signo);
 			p->p_xsig = signo;
 
 			/* Handling of signal trace */
 			sigswitch(0, signo, false);
 			mutex_enter(p->p_lock);
 
-			/* Check for a signal from the debugger. */
-			if ((signo = sigchecktrace()) == 0)
-				continue;
-
-			/* Signals from the debugger are "out of band". */
-			sp = NULL;
+			/* Look again, also for a signal from the debugger. */
+			signo = 0;
+			continue;
 		}
 
 		prop = sigprop[signo];
@@ -2151,6 +2139,7 @@ postsig(int signo)
 	l->l_ru.ru_nsignals++;
 	if (l->l_sigpendset == NULL) {
 		/* From the debugger */
+		l->l_tracesig = 0;
 		if (p->p_sigctx.ps_faked &&
 		    signo == p->p_sigctx.ps_info._signo) {
 			KSI_INIT(&ksi);
@@ -2566,7 +2555,7 @@ void
 proc_unstop(struct proc *p)
 {
 	struct lwp *l;
-	int sig;
+	sigset_t left, take;
 
 	KASSERT(mutex_owned(&proc_lock));
 	KASSERT(mutex_owned(p->p_lock));
@@ -2576,7 +2565,13 @@ proc_unstop(struct proc *p)
 
 	p->p_stat = SACTIVE;
 	p->p_sflag &= ~PS_STOPPING;
-	sig = p->p_xsig;
+
+	/*
+	 * Signals that arrived while the process was stopped have told no
+	 * LWP.  For each of those sent to the process, get one that can take
+	 * it to do so, and out of its sleep if need be.
+	 */
+	left = p->p_sigpend.sp_set;
 
 	LIST_FOREACH(l, &p->p_lwps, l_sibling) {
 		lwp_lock(l);
@@ -2584,13 +2579,22 @@ proc_unstop(struct proc *p)
 			lwp_unlock(l);
 			continue;
 		}
+		if (l->l_wchan == NULL || (l->l_flag & LW_SINTR) != 0) {
+			take = l->l_sigpend.sp_set;
+			if (l->l_tracesig != 0)
+				sigaddset(&take, l->l_tracesig);
+			sigplusset(&left, &take);
+			sigminusset(&p->p_sigctx.ps_sigignore, &take);
+			sigminusset(&l->l_sigmask, &take);
+			if (firstsig(&take) != 0) {
+				sigminusset(&take, &left);
+				signotify(l);
+				setrunnable(l);
+				continue;
+			}
+		}
 		if (l->l_wchan == NULL) {
 			setrunnable(l);
-			continue;
-		}
-		if (sig && (l->l_flag & LW_SINTR) != 0) {
-			setrunnable(l);
-			sig = 0;
 		} else {
 			l->l_stat = LSSLEEP;
 			p->p_nrlwps++;
