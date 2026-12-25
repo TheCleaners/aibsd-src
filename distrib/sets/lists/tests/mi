@@ -4715,6 +4715,7 @@
 ./usr/tests/net/net/t_pktinfo				tests-net-tests		compattestfile,atf
 ./usr/tests/net/net/t_pktinfo_send			tests-net-tests		atf,rump
 ./usr/tests/net/net/t_raw				tests-net-tests		atf,rump
+./usr/tests/net/net/t_rt_update				tests-net-tests		atf,compattestfile
 ./usr/tests/net/net/t_socket_afinet			tests-net-tests		compattestfile,atf,rump
 ./usr/tests/net/net/t_tcp				tests-net-tests		compattestfile,atf
 ./usr/tests/net/net/t_udp				tests-net-tests		compattestfile,atf
