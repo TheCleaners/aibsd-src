@@ -1559,7 +1559,7 @@ wapbl_truncate(struct wapbl *wl, size_t minfree)
 	size_t avail;
 	off_t head;
 	off_t tail;
-	int error = 0;
+	int error;
 
 	KASSERT(minfree <= (wl->wl_circ_size - wl->wl_reserved_bytes));
 	KASSERT(rw_write_held(&wl->wl_rwlock));
@@ -1576,6 +1576,12 @@ wapbl_truncate(struct wapbl *wl, size_t minfree)
 		return 0;
 	}
 	minfree -= avail;
+
+	/*
+	 * After an error the log may hold the only good copy of a
+	 * block, in an entry that counts as reclaimable.  Never move
+	 * the tail then, even if there is enough to reclaim.
+	 */
 	while (wl->wl_error_count == 0 &&
 	    wl->wl_reclaimable_bytes < minfree) {
 		WAPBL_PRINTF(WAPBL_PRINT_TRUNCATE,
@@ -1585,11 +1591,12 @@ wapbl_truncate(struct wapbl *wl, size_t minfree)
 			wl, wl->wl_reclaimable_bytes, minfree));
 		cv_wait(&wl->wl_reclaimable_cv, &wl->wl_mtx);
 	}
-	if (wl->wl_reclaimable_bytes < minfree) {
-		KASSERT(wl->wl_error_count);
+	if (wl->wl_error_count != 0) {
+		mutex_exit(&wl->wl_mtx);
 		/* XXX maybe get actual error from buffer instead someday? */
-		error = SET_ERROR(EIO);
+		return SET_ERROR(EIO);
 	}
+	KASSERT(wl->wl_reclaimable_bytes >= minfree);
 	head = wl->wl_head;
 	tail = wl->wl_tail;
 	delta = wl->wl_reclaimable_bytes;
@@ -1606,9 +1613,6 @@ wapbl_truncate(struct wapbl *wl, size_t minfree)
 	KDASSERT(wl->wl_reserved_bytes <=
 	    wapbl_space_used(wl->wl_circ_size, head, tail));
 	mutex_exit(&wl->wl_mtx);
-
-	if (error)
-		return error;
 
 	/*
 	 * This is where head, tail and delta are unprotected
@@ -1815,6 +1819,23 @@ wapbl_flush(struct wapbl *wl, int waitfor)
 	 * if we want to call flush from inside a transaction
 	 */
 	rw_enter(&wl->wl_rwlock, RW_WRITER);
+
+	/*
+	 * Once a metadata write has failed, the disk is out of date and
+	 * only the log has the block.  The buffer is gone too, so what
+	 * was read since may be the old block from the disk, and this
+	 * transaction may be based on it.  Commit nothing more; the
+	 * next mount replays the log as it is.
+	 */
+	mutex_enter(&wl->wl_mtx);
+	if (wl->wl_error_count != 0)
+		error = SET_ERROR(EIO);
+	mutex_exit(&wl->wl_mtx);
+	if (error) {
+		rw_exit(&wl->wl_rwlock);
+		return error;
+	}
+
 	wl->wl_flush(wl->wl_mount, TAILQ_FIRST(&wl->wl_dealloclist));
 
 	/*
@@ -1892,10 +1913,21 @@ wapbl_flush(struct wapbl *wl, int waitfor)
 	    (intmax_t)head, (intmax_t)tail, (intmax_t)off,
 	    flushsize);
 
-	/* Opportunistically move the tail forward if we can */
+	/*
+	 * Opportunistically move the tail forward if we can.  Look for
+	 * an error under the same lock: wapbl_biodone() posts it before
+	 * it makes the entry reclaimable.
+	 */
 	mutex_enter(&wl->wl_mtx);
 	delta = wl->wl_reclaimable_bytes;
+	if (wl->wl_error_count != 0)
+		error = SET_ERROR(EIO);
 	mutex_exit(&wl->wl_mtx);
+	if (error) {
+		/* Nothing may be left in transit. */
+		(void)wapbl_buffered_flush(wl, true);
+		goto out;
+	}
 	wapbl_advance_tail(wl->wl_circ_size, wl->wl_circ_off, delta,
 	    &head, &tail);
 
