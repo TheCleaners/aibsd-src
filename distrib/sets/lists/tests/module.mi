@@ -29,6 +29,7 @@
 ./usr/tests/modules/bpf_write_tester/bpf_write_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/copy_nofault_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/copy_nofault_tester/copy_nofault_tester.kmod	tests-sys-tests	atf,rump
+./usr/tests/modules/h_midi			tests-sys-tests		atf,rump
 ./usr/tests/modules/k_helper			tests-sys-tests		atf,rump
 ./usr/tests/modules/k_helper/k_helper.kmod	tests-sys-tests		atf,rump
 ./usr/tests/modules/k_helper2			tests-sys-tests		atf,rump
@@ -67,7 +68,10 @@
 ./usr/tests/modules/t_recmutex			tests-sys-tests		atf,rump
 ./usr/tests/modules/mbuf_jumbo_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/mbuf_jumbo_tester/mbuf_jumbo_tester.kmod tests-sys-tests	atf,rump
+./usr/tests/modules/midi_tester			tests-sys-tests		atf,rump
+./usr/tests/modules/midi_tester/midi_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/t_mbuf_jumbo		tests-sys-tests		atf,rump
+./usr/tests/modules/t_midi			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_wlan			tests-sys-tests		atf,rump
 ./usr/tests/modules/wlan_tester			tests-sys-tests		atf,rump
 ./usr/tests/modules/wlan_tester/wlan_tester.kmod	tests-sys-tests		atf,rump

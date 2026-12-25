@@ -105,6 +105,7 @@ int		mididetach(device_t, int);
 static int	midiactivate(device_t, enum devact);
 
 static dev_type_open(midiopen);
+static dev_type_cancel(midicancel);
 static dev_type_close(midiclose);
 static dev_type_read(midiread);
 static dev_type_write(midiwrite);
@@ -121,6 +122,7 @@ midi_unit(dev_t dev)
 
 const struct cdevsw midi_cdevsw = {
 	.d_open = midiopen,
+	.d_cancel = midicancel,
 	.d_close = midiclose,
 	.d_read = midiread,
 	.d_write = midiwrite,
@@ -825,7 +827,7 @@ midiopen(dev_t dev, int flags, int ifmt, struct lwp *l)
 	DPRINTFN(3,("midiopen %p\n", sc));
 
 	mutex_enter(sc->lock);
-	if (sc->dying) {
+	if (sc->dying || sc->closing) {
 		mutex_exit(sc->lock);
 		return (EIO);
 	}
@@ -876,11 +878,32 @@ midiopen(dev_t dev, int flags, int ifmt, struct lwp *l)
 
 	error = hw->open(sc->hw_hdl, flags, midi_in, midi_out, sc);
 	if (error) {
+		sc->isopen = 0;
 		mutex_exit(sc->lock);
 		return error;
 	}
 
 	mutex_exit(sc->lock);
+	return 0;
+}
+
+/*
+ * End what sleeps in the driver, so that it has left by the time of
+ * midiclose.  An open which the hardware driver lets sleep ends by itself.
+ */
+static int
+midicancel(dev_t dev, int flags, int ifmt, struct lwp *l)
+{
+	struct midi_softc *sc;
+
+	sc = device_lookup_private(&midi_cd, MIDIUNIT(dev));
+
+	mutex_enter(sc->lock);
+	sc->closing = 1;
+	cv_broadcast(&sc->wchan);
+	cv_broadcast(&sc->rchan);
+	mutex_exit(sc->lock);
+
 	return 0;
 }
 
@@ -896,6 +919,12 @@ midiclose(dev_t dev, int flags, int ifmt, struct lwp *l)
 	DPRINTFN(3,("midiclose %p\n", sc));
 
 	mutex_enter(sc->lock);
+	sc->closing = 0;
+	if (!sc->isopen) {
+		/* The open failed, or this is the second close. */
+		mutex_exit(sc->lock);
+		return 0;
+	}
 	/* midi_start_output(sc); anything buffered => pbus already set! */
 	while (sc->pbus) {
 		if (sc->dying)
@@ -931,7 +960,7 @@ midiread(dev_t dev, struct uio *uio, int ioflag)
 	    (unsigned long)uio->uio_resid));
 
 	mutex_enter(sc->lock);
-	if (sc->dying) {
+	if (sc->dying || sc->closing) {
 		mutex_exit(sc->lock);
 		return EIO;
 	}
@@ -988,7 +1017,7 @@ midiread(dev_t dev, struct uio *uio, int ioflag)
 				mutex_enter(sc->lock);
 				if (error)
 					break;
-				if (sc->dying) {
+				if (sc->dying || sc->closing) {
 					error = EIO;
 					break;
 				}
@@ -1001,7 +1030,7 @@ midiread(dev_t dev, struct uio *uio, int ioflag)
 			mutex_enter(sc->lock);
 			if (error)
 				break;
-			if (sc->dying) {
+			if (sc->dying || sc->closing) {
 				error = EIO;
 				break;
 			}
@@ -1028,7 +1057,7 @@ midiread(dev_t dev, struct uio *uio, int ioflag)
 			MIDI_BUF_CONSUMER_REFRESH(mb,idx); /* what'd we get? */
 		}
 		MIDI_BUF_CONSUMER_REFRESH(mb,buf);
-		if (sc->dying) {
+		if (sc->dying || sc->closing) {
 			error = EIO;
 			break;
 		}
@@ -1475,7 +1504,7 @@ midiwrite(dev_t dev, struct uio *uio, int ioflag)
 	    (unsigned long)uio->uio_resid));
 
 	mutex_enter(sc->lock);
-	if (sc->dying) {
+	if (sc->dying || sc->closing) {
 		mutex_exit(sc->lock);
 		return EIO;
 	}
@@ -1514,7 +1543,7 @@ midiwrite(dev_t dev, struct uio *uio, int ioflag)
 				pollout = 0;
 			} else
 				error = cv_wait_sig(&sc->wchan, sc->lock);
-			if (sc->dying)
+			if (sc->dying || sc->closing)
 				error = EIO;
 			if (error) {
 				/*

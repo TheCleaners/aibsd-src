@@ -80,7 +80,9 @@ struct sequencer_softc {
 	kcondvar_t lchan;
 	int	dvlock;
 	int	dying;
+	int	closing;	/* sequencercancel to sequencerclose */
 	u_int	isopen;		/* Open indicator */
+	dev_t	opendev;	/* as what it is open */
 	int	flags;		/* Open flags */
 	int	mode;
 #define SEQ_OLD 0

@@ -174,6 +174,7 @@ static int midiseq_loadpatch(struct midi_dev *, struct sysex_info *,
 void midiseq_in(struct midi_dev *, u_char *, int);
 
 static dev_type_open(sequenceropen);
+static dev_type_cancel(sequencercancel);
 static dev_type_close(sequencerclose);
 static dev_type_read(sequencerread);
 static dev_type_write(sequencerwrite);
@@ -183,6 +184,7 @@ static dev_type_kqfilter(sequencerkqfilter);
 
 const struct cdevsw sequencer_cdevsw = {
 	.d_open = sequenceropen,
+	.d_cancel = sequencercancel,
 	.d_close = sequencerclose,
 	.d_read = sequencerread,
 	.d_write = sequencerwrite,
@@ -203,7 +205,7 @@ static void
 sequencerdestroy(struct sequencer_softc *sc)
 {
 
-	callout_halt(&sc->sc_callout, &sc->lock);
+	callout_halt(&sc->sc_callout, NULL);
 	callout_destroy(&sc->sc_callout);
 	softint_disestablish(sc->sih);
 	cv_destroy(&sc->rchan);
@@ -211,6 +213,7 @@ sequencerdestroy(struct sequencer_softc *sc)
 	cv_destroy(&sc->lchan);
 	if (sc->pcq)
 		pcq_destroy(sc->pcq);
+	mutex_destroy(&sc->lock);
 	kmem_free(sc, sizeof(*sc));
 }
 
@@ -239,7 +242,7 @@ sequencercreate(int unit)
 static struct sequencer_softc *
 sequencerget(int unit)
 {
-	struct sequencer_softc *sc;
+	struct sequencer_softc *sc, *new;
 
 	KASSERTMSG(unit >= 0, "unit=%d", unit);
 
@@ -255,16 +258,24 @@ sequencerget(int unit)
 	}
 	mutex_exit(&sequencer_lock);
 
-	/*
-	 * XXXSMP -- nothing excludes another thread from creating the
-	 * same unit here
-	 */
-	if ((sc = sequencercreate(unit)) == NULL)
+	if ((new = sequencercreate(unit)) == NULL)
 		return NULL;
 
+	/* Another thread may have created it meanwhile. */
 	mutex_enter(&sequencer_lock);
-	LIST_INSERT_HEAD(&sequencers, sc, sc_link);
+	LIST_FOREACH(sc, &sequencers, sc_link) {
+		if (sc->sc_unit == unit)
+			break;
+	}
+	if (sc == NULL) {
+		sc = new;
+		new = NULL;
+		LIST_INSERT_HEAD(&sequencers, sc, sc_link);
+	}
 	mutex_exit(&sequencer_lock);
+
+	if (new != NULL)
+		sequencerdestroy(new);
 
 	return sc;
 }
@@ -347,6 +358,7 @@ sequenceropen(dev_t dev, int flags, int ifmt, struct lwp *l)
 	else
 		sc->mode = SEQ_NEW;
 	sc->isopen++;
+	sc->opendev = dev;
 	sc->flags = flags & (FREAD|FWRITE);
 	sc->pbus = 0;
 	sc->async = 0;
@@ -413,7 +425,7 @@ seq_drain(struct sequencer_softc *sc)
 	DPRINTFN(3, ("seq_drain: %p, len=%d\n", sc, SEQ_QLEN(&sc->outq)));
 	seq_startoutput(sc);
 	error = 0;
-	while (!SEQ_QEMPTY(&sc->outq) && !error)
+	while (!SEQ_QEMPTY(&sc->outq) && !sc->closing && !error)
 		error = cv_timedwait_sig(&sc->wchan, &sc->lock, 60*hz);
 	return error;
 }
@@ -466,6 +478,28 @@ seq_startoutput(struct sequencer_softc *sc)
 	}
 }
 
+/*
+ * End what sleeps in here with sc_dvlock held, which sequencerclose needs.
+ */
+static int
+sequencercancel(dev_t dev, int flags, int ifmt, struct lwp *l)
+{
+	struct sequencer_softc *sc;
+
+	if ((sc = sequencerget(SEQUENCERUNIT(dev))) == NULL)
+		return 0;
+
+	mutex_enter(&sc->lock);
+	if (sc->isopen && sc->opendev == dev) {
+		sc->closing = 1;
+		cv_broadcast(&sc->rchan);
+		cv_broadcast(&sc->wchan);
+	}
+	mutex_exit(&sc->lock);
+
+	return 0;
+}
+
 static int
 sequencerclose(dev_t dev, int flags, int ifmt, struct lwp *l)
 {
@@ -477,6 +511,15 @@ sequencerclose(dev_t dev, int flags, int ifmt, struct lwp *l)
 
 	if ((error = sequencer_enter(dev, &sc)) != 0)
 		return error;
+	if (!sc->isopen || sc->opendev != dev) {
+		/*
+		 * The open failed, or this is the second close.  It may be
+		 * open as the other one of /dev/music and /dev/sequencer.
+		 */
+		sequencer_exit(sc);
+		return 0;
+	}
+	sc->closing = 0;
 	seq_drain(sc);
 	if (sc->timeout) {
 		callout_halt(&sc->sc_callout, &sc->lock);
@@ -503,6 +546,7 @@ sequencerclose(dev_t dev, int flags, int ifmt, struct lwp *l)
 	}
 
 	mutex_enter(&sc->lock);
+	sc->nmidi = 0;
 	sc->isopen = 0;
 	sequencer_exit(sc);
 
@@ -633,6 +677,10 @@ sequencerread(dev_t dev, struct uio *uio, int ioflag)
 		return EINVAL; /* XXX unimplemented */
 	}
 	while (SEQ_QEMPTY(q)) {
+		if (sc->closing) {
+			error = EIO;
+			break;
+		}
 		if (ioflag & IO_NDELAY) {
 			error = EWOULDBLOCK;
 			break;
@@ -704,7 +752,11 @@ sequencerwrite(dev_t dev, struct uio *uio, int ioflag)
 					error = EWOULDBLOCK;
 					break;
 				}
-				error = cv_wait_sig(&sc->wchan, &sc->lock);
+				if (sc->closing)
+					error = EIO;
+				else
+					error = cv_wait_sig(&sc->wchan,
+					    &sc->lock);
 				if (error) {
 					 break;
 				}

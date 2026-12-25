@@ -186,6 +186,7 @@ struct midi_softc {
 	int	isopen;		/* Open indicator */
 	int	flags;		/* Open flags */
 	int	dying;
+	int	closing;	/* midicancel to midiclose */
 	struct	midi_buffer outbuf;
 	struct	midi_buffer inbuf;
 	int	props;
