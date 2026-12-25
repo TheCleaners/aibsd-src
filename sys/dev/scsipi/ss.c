@@ -88,6 +88,13 @@ static dev_type_close(ssclose);
 static dev_type_read(ssread);
 static dev_type_ioctl(ssioctl);
 
+static int
+ss_unit(dev_t dev)
+{
+
+	return SSUNIT(dev);
+}
+
 const struct cdevsw ss_cdevsw = {
 	.d_open = ssopen,
 	.d_close = ssclose,
@@ -100,6 +107,8 @@ const struct cdevsw ss_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &ss_cd,
+	.d_devtounit = ss_unit,
 	.d_flag = D_OTHER | D_MPSAFE
 };
 
@@ -206,8 +215,13 @@ ssdetach(device_t self, int flags)
 	/* locate the major number */
 	cmaj = cdevsw_lookup_major(&ss_cdevsw);
 
+	/* Nuke the vnodes for any open instances */
+	mn = device_unit(self) * SSNMINOR;
+	vdevgone(cmaj, mn, mn+SSNMINOR-1, VCHR);
+
 	/* kill any pending restart */
 	callout_halt(&ss->sc_callout, NULL);
+	callout_destroy(&ss->sc_callout);
 
 	mutex_enter(chan_mtx(chan));
 
@@ -220,10 +234,6 @@ ssdetach(device_t self, int flags)
 	mutex_exit(chan_mtx(chan));
 
 	bufq_free(ss->buf_queue);
-
-	/* Nuke the vnodes for any open instances */
-	mn = SSUNIT(device_unit(self));
-	vdevgone(cmaj, mn, mn+SSNMINOR-1, VCHR);
 
 	return 0;
 }
