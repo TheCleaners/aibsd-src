@@ -149,7 +149,6 @@ fail:
 static void
 pci_msi_free_vectors(struct pic *msi_pic, pci_intr_handle_t *pihs, int count)
 {
-	pci_intr_handle_t pih;
 	int i;
 	const char *intrstr;
 	char intrstr_buf[INTRIDBUF];
@@ -160,8 +159,8 @@ pci_msi_free_vectors(struct pic *msi_pic, pci_intr_handle_t *pihs, int count)
 		intr_free_msi_block(msi_pic);
 #endif
 	for (i = 0; i < count; i++) {
-		pih = pci_msi_calculate_handle(msi_pic, i);
-		intrstr = x86_pci_msi_string(NULL, pih, intrstr_buf,
+		/* Not always message i, see pci_msix_alloc_map(). */
+		intrstr = x86_pci_msi_string(NULL, pihs[i], intrstr_buf,
 		    sizeof(intrstr_buf));
 		intr_free_io_intrsource(intrstr);
 	}
