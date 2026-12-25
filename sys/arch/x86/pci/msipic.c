@@ -84,12 +84,13 @@ struct msipic {
 	bus_size_t mp_bssize;
 	struct pic *mp_pic;
 
-	int mp_capoff;		/* offset of the MSI capability */
+	int mp_capoff;		/* offset of the MSI/MSI-X capability */
 	bool mp_maskable;	/* whether each message can be masked */
 	uint32_t mp_allmask;	/* MSI: the mask bits the device has */
 	uint32_t mp_masked;	/* MSI: those that are set */
 	uint32_t mp_routed;	/* MSI: the messages with a route [cpu_lock] */
 	int mp_vecbase;		/* MSI: the vector of message 0 [cpu_lock] */
+	bool mp_enabled;	/* MSI-X: enabled by us [cpu_lock] */
 
 	LIST_ENTRY(msipic) mp_list;
 };
@@ -130,6 +131,7 @@ static void msi_hwunmask(struct pic *, int);
 static void msi_addroute(struct pic *, struct cpu_info *, int, int, int);
 static void msi_delroute(struct pic *, struct cpu_info *, int, int, int);
 
+static pcireg_t msix_change_ctl(struct pic *, pcireg_t, pcireg_t);
 static void msix_set_vecctl_mask(struct pic *, int, int);
 static void msix_hwmask(struct pic *, int);
 static void msix_hwunmask(struct pic *, int);
@@ -623,6 +625,39 @@ msipic_destruct_msi_pic(struct pic *msi_pic)
 	msipic_destruct_common_msi_pic(msi_pic);
 }
 
+/*
+ * MSI-X
+ *
+ * Each message has an entry with address, data and mask bit in a table
+ * in the device's memory.  Clearing the enable bit does more than stop
+ * the messages: the device may forget what it has to send, for all of
+ * them, and signal it by INTx.  So MSI-X is enabled with the first route
+ * and stays so until the pic is destroyed.  To write an entry it is
+ * enough to mask that one.
+ */
+
+/*
+ * Clear and set bits in the control register.  Returns the new value.
+ */
+static pcireg_t
+msix_change_ctl(struct pic *pic, pcireg_t clear, pcireg_t set)
+{
+	struct msipic * const msipic = pic->pic_msipic;
+	const pcitag_t tag = msipic->mp_pa.pa_tag;
+	const pci_chipset_tag_t pc = msipic->mp_pa.pa_pc;
+	const int off = msipic->mp_capoff;
+	pcireg_t ctl;
+
+	ctl = pci_conf_read(pc, tag, off + PCI_MSIX_CTL);
+	ctl = (ctl & ~clear) | set;
+#ifdef XENPV
+	pci_conf_write16(pc, tag, off + PCI_MSIX_CTL + 2, ctl >> 16);
+#else
+	pci_conf_write(pc, tag, off + PCI_MSIX_CTL, ctl);
+#endif
+	return ctl;
+}
+
 #define MSIX_VECCTL_HWMASK 1
 #define MSIX_VECCTL_HWUNMASK 0
 static void
@@ -673,21 +708,49 @@ msix_hwunmask(struct pic *pic, int msix_vec)
 	msix_set_vecctl_mask(pic, msix_vec, MSIX_VECCTL_HWUNMASK);
 }
 
+#ifndef XENPV
+/*
+ * Enable MSI-X with every entry masked.  They are after a reset, but may
+ * not be after firmware or another driver has used them.  The function
+ * mask covers the time until then; MSI-X is enabled before the table is
+ * touched because not every device lets it be written otherwise.
+ */
+static void
+msix_enable(struct pic *pic)
+{
+	struct msipic * const msipic = pic->pic_msipic;
+	pcireg_t ctl;
+
+	ctl = msix_change_ctl(pic, 0,
+	    PCI_MSIX_CTL_ENABLE | PCI_MSIX_CTL_FUNCMASK);
+	for (u_int i = 0; i < PCI_MSIX_CTL_TBLSIZE(ctl); i++) {
+		const bus_size_t reg = i * PCI_MSIX_TABLE_ENTRY_SIZE +
+		    PCI_MSIX_TABLE_ENTRY_VECTCTL;
+		const uint32_t vecctl = bus_space_read_4(msipic->mp_bstag,
+		    msipic->mp_bshandle, reg);
+
+		if ((vecctl & PCI_MSIX_VECTCTL_MASK) == 0) {
+			bus_space_write_4(msipic->mp_bstag,
+			    msipic->mp_bshandle, reg,
+			    vecctl | PCI_MSIX_VECTCTL_MASK);
+		}
+	}
+	BUS_SPACE_WRITE_FLUSH(msipic->mp_bstag, msipic->mp_bshandle);
+	msix_change_ctl(pic, PCI_MSIX_CTL_FUNCMASK, 0);
+}
+#endif
+
 static void
 msix_addroute(struct pic *pic, struct cpu_info *ci,
 	     int msix_vec, int idt_vec, int type)
 {
-	pci_chipset_tag_t pc;
-	struct pci_attach_args *pa;
-	pcitag_t tag;
 #ifndef XENPV
-	bus_space_tag_t bstag;
-	bus_space_handle_t bshandle;
+	struct msipic * const msipic = pic->pic_msipic;
+	const bus_space_tag_t bstag = msipic->mp_bstag;
+	const bus_space_handle_t bshandle = msipic->mp_bshandle;
 	uint64_t entry_base;
 	pcireg_t addr, data;
 #endif
-	pcireg_t ctl;
-	int off, err __diagused;
 
 	if (msix_vec < 0) {
 		DPRINTF(("%s: invalid MSI-X table index, devid=%d vecid=%d",
@@ -695,20 +758,24 @@ msix_addroute(struct pic *pic, struct cpu_info *ci,
 		return;
 	}
 
-	pa = &pic->pic_msipic->mp_pa;
-	pc = pa->pa_pc;
-	tag = pa->pa_tag;
-	err = pci_get_capability(pc, tag, PCI_CAP_MSIX, &off, NULL);
-	KASSERT(err != 0);
+#ifdef XENPV
+	/* The hypervisor writes the table. */
+	msix_change_ctl(pic, PCI_MSIX_CTL_FUNCMASK, PCI_MSIX_CTL_ENABLE);
+#else
+	KASSERT(mutex_owned(&cpu_lock));
 
-#ifndef XENPV
-	/* Disable MSI-X before writing MSI-X table */
-	ctl = pci_conf_read(pc, tag, off + PCI_MSIX_CTL);
-	ctl &= ~PCI_MSIX_CTL_ENABLE;
-	pci_conf_write(pc, tag, off + PCI_MSIX_CTL, ctl);
+	if (!msipic->mp_enabled) {
+		msix_enable(pic);
+		msipic->mp_enabled = true;
+	} else {
+		/* The driver may have reset the device since. */
+		msix_change_ctl(pic, PCI_MSIX_CTL_FUNCMASK,
+		    PCI_MSIX_CTL_ENABLE);
+	}
 
-	bstag = pic->pic_msipic->mp_bstag;
-	bshandle = pic->pic_msipic->mp_bshandle;
+	/* It should be masked, but that is for the device to say. */
+	msix_hwmask(pic, msix_vec);
+
 	entry_base = PCI_MSIX_TABLE_ENTRY_SIZE * msix_vec;
 
 	/*
@@ -732,18 +799,7 @@ msix_addroute(struct pic *pic, struct cpu_info *ci,
 	bus_space_write_4(bstag, bshandle,
 	    entry_base + PCI_MSIX_TABLE_ENTRY_DATA, data);
 	BUS_SPACE_WRITE_FLUSH(bstag, bshandle);
-#endif /* !XENPV */
-
-	ctl = pci_conf_read(pc, tag, off + PCI_MSIX_CTL);
-	if (ctl & PCI_MSIX_CTL_FUNCMASK) {
-		ctl &= ~PCI_MSIX_CTL_FUNCMASK;
-	}
-	ctl |= PCI_MSIX_CTL_ENABLE;
-#ifdef XENPV
-	pci_conf_write16(pc, tag, off + PCI_MSIX_CTL + 2, ctl >> 16);
-#else
-	pci_conf_write(pc, tag, off + PCI_MSIX_CTL, ctl);
-#endif
+#endif /* XENPV */
 }
 
 /*
@@ -820,6 +876,7 @@ msipic_construct_msix_pic(const struct pci_attach_args *pa)
 	    MSIPICNAMEBUF - 1);
 	msix_pic->pic_name = msix_pic->pic_msipic->mp_pic_name;
 	msix_pic->pic_msipic->mp_maskable = true;
+	msix_pic->pic_msipic->mp_capoff = off;
 
 	tbl = pci_conf_read(pc, tag, off + PCI_MSIX_TBLOFFSET);
 	table_offset = tbl & PCI_MSIX_TBLOFFSET_MASK;
@@ -921,6 +978,10 @@ msipic_destruct_msix_pic(struct pic *msix_pic)
 
 	KASSERT(msipic_is_msi_pic(msix_pic));
 	KASSERT(msix_pic->pic_type == PIC_MSIX);
+
+	/* INTx, and MSI, work only without. */
+	msix_change_ctl(msix_pic, PCI_MSIX_CTL_ENABLE | PCI_MSIX_CTL_FUNCMASK,
+	    0);
 
 	msipic = msix_pic->pic_msipic;
 	_x86_memio_unmap(msipic->mp_bstag, msipic->mp_bshandle,
