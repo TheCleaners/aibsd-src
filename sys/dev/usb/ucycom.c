@@ -170,6 +170,8 @@ const struct cdevsw ucycom_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = ttykqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &ucycom_cd,
+	.d_devtounit = tty_unit,
 	.d_flag = D_TTY
 };
 
@@ -264,23 +266,21 @@ ucycom_detach(device_t self, int flags)
 	struct ucycom_softc *sc = device_private(self);
 	struct tty *tp = sc->sc_tty;
 	int maj, mn;
-	int s;
 
 	DPRINTF(("ucycom_detach: sc=%p flags=%d tp=%p\n", sc, flags, tp));
 
 	sc->sc_dying = 1;
 
-	s = splusb();
 	if (tp != NULL) {
 		ttylock(tp);
 		CLR(tp->t_state, TS_CARR_ON);
 		CLR(tp->t_cflag, CLOCAL | MDMBUF);
 		ttyflush(tp, FREAD|FWRITE);
 		ttyunlock(tp);
+
+		/* Wake them, opens that wait for a carrier too. */
+		ttycancel(tp);
 	}
-	/* Wait for processes to go away. */
-	usb_detach_waitold(sc->sc_dev);
-	splx(s);
 
 	/* locate the major number */
 	maj = cdevsw_lookup_major(&ucycom_cdevsw);
