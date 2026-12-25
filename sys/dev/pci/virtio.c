@@ -1403,6 +1403,14 @@ virtio_child_attach_start(struct virtio_softc *sc, device_t child, int ipl,
 	char buf[1024];
 
 	KASSERT(sc->sc_child == NULL);
+
+	/* Another try after a child that failed: begin anew. */
+	if (sc->sc_child_state == VIRTIO_CHILD_ATTACH_FAILED) {
+		virtio_device_reset(sc);
+		virtio_set_status(sc, VIRTIO_CONFIG_DEVICE_STATUS_ACK);
+		virtio_set_status(sc, VIRTIO_CONFIG_DEVICE_STATUS_DRIVER);
+		sc->sc_child_state = VIRTIO_NO_CHILD;
+	}
 	KASSERT(sc->sc_child_state == VIRTIO_NO_CHILD);
 
 	sc->sc_child = child;
