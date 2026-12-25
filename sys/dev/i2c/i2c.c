@@ -86,6 +86,7 @@ __KERNEL_RCSID(0, "$NetBSD: i2c.c,v 1.109 2026/10/22 17:19:27 riastradh Exp $");
 #include <sys/device.h>
 #include <sys/event.h>
 #include <sys/conf.h>
+#include <sys/vnode.h>
 #include <sys/malloc.h>
 #include <sys/kmem.h>
 #include <sys/kthread.h>
@@ -158,6 +159,8 @@ const struct cdevsw iic_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &iic_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -820,11 +823,20 @@ iic_attach(device_t parent, device_t self, void *aux)
 static int
 iic_detach(device_t self, int flags)
 {
-	int error;
+	int error, maj, mn;
 
 	error = config_detach_children(self, flags);
 	if (error)
 		return error;
+
+	/*
+	 * Close the node of the bus, and wait for all who use it.  This
+	 * can't be undone, so what was attached meanwhile has to go.
+	 */
+	maj = cdevsw_lookup_major(&iic_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
+	(void)config_detach_children(self, flags | DETACH_FORCE);
 
 	pmf_device_deregister(self);
 
@@ -1069,16 +1081,19 @@ iic_modcmd(modcmd_t cmd, void *opaque)
 			mutex_exit(&iic_mtx);
 			return EBUSY;
 		}
+		/*
+		 * The lock can't be kept: detach waits for opens and
+		 * closes, which take it.  Who opens a bus from here on
+		 * finds it gone, or has it closed by detach.
+		 */
+		mutex_exit(&iic_mtx);
 #ifdef _MODULE
 		error = config_fini_component(cfdriver_ioconf_iic,
 		    cfattach_ioconf_iic, cfdata_ioconf_iic);
-		if (error != 0) {
-			mutex_exit(&iic_mtx);
+		if (error != 0)
 			break;
-		}
 		devsw_detach(NULL, &iic_cdevsw);
 #endif
-		mutex_exit(&iic_mtx);
 		break;
 	default:
 		error = ENOTTY;
