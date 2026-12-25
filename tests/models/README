@@ -575,6 +575,45 @@ kern/ShmNames.tla	The names of POSIX shared memory objects in the
 			reference, and O_EXCL has one winner per life
 			of a name.
 
+libpthread/SharedRwlock.tla
+			The process-shared read/write lock of
+			libpthread (pthread_rwlock.c): readers, writers,
+			waits that time out and signals.  Nobody sleeps
+			for ever on a free lock, a reader does not pass
+			a writer that waits, and at the end no bit or
+			count is left behind.
+libpthread/SharedRwlock.genmc.c
+			The same lock in C under weak memory: a reader
+			sees all or nothing of what a writer wrote, and
+			none sleeps on a free lock.
+libpthread/SharedBarrier.tla
+			The process-shared barrier of libpthread
+			(pthread_barrier.c), used by more threads than
+			it waits for, and destroyed by one that has
+			returned: a thread returns only when its round
+			is full, each round has one serial thread,
+			full rounds let everyone go, and nothing touches
+			the barrier after destroy.
+libpthread/SharedBarrier.genmc.c
+			The same barrier in C under weak memory: a
+			thread that returned sees what the others of its
+			round wrote before, and the memory may be freed
+			after destroy.  Destroy that does not wait and a
+			relaxed count out fail on C11 and IMM only.
+libpthread/SharedCond.tla
+			The process-shared condition variable of
+			libpthread (pthread_cond.c): no signal is lost
+			to a waiter that times out or is cancelled, and
+			after a broadcast it may be destroyed and freed
+			at once.
+libpthread/SharedMutex.tla
+			The process-shared and the robust mutex
+			(pthread_mutex.c) with threads killed at any
+			step and the kernel cleaning up after them
+			(sys_futex.c): one owner at a time, the next one
+			is told of a death inside, and nobody sleeps for
+			ever on a robust mutex that is free.
+
 Running them
 
 	TLA2TOOLS=/path/to/tla2tools.jar ./run-models
