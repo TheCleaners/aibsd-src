@@ -32,6 +32,8 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: pci_msi_machdep.c,v 1.11 2026/09/20 11:00:32 skrll Exp $");
 
+#include <sys/param.h>
+#include <sys/bitops.h>
 #include <sys/kernel.h>
 #include <sys/kmem.h>
 
@@ -79,8 +81,13 @@ md_pci_msi_lookup(const struct pci_attach_args *pa)
 static int
 md_pci_msi_alloc_common(pci_intr_handle_t **ihps, int *count, const struct pci_attach_args *pa, bool exact)
 {
-	pci_intr_handle_t *vectors;
+	pci_intr_handle_t *vectors = NULL;
 	struct md_pci_msi *msi;
+	int hw_max, n;
+
+	/* The number of messages is a power of 2. */
+	KASSERT(*count > 0);
+	KASSERT(powerof2(*count));
 
 	if ((pa->pa_flags & PCI_FLAGS_MSI_OKAY) == 0)
 		return ENODEV;
@@ -89,7 +96,22 @@ md_pci_msi_alloc_common(pci_intr_handle_t **ihps, int *count, const struct pci_a
 	if (msi == NULL || msi->msi_alloc == NULL)
 		return EINVAL;
 
-	vectors = msi->msi_alloc(msi, count, pa, exact);
+	hw_max = pci_msi_count(pa->pa_pc, pa->pa_tag);
+	if (hw_max == 0)
+		return ENODEV;
+	if (*count > hw_max) {
+		if (exact)
+			return EINVAL;
+		*count = hw_max;
+	}
+
+	/* Enough may be free, but not side by side: try with fewer. */
+	for (n = *count; n > 0; n >>= 1) {
+		*count = n;
+		vectors = msi->msi_alloc(msi, count, pa, exact);
+		if (vectors != NULL || exact)
+			break;
+	}
 	if (vectors == NULL)
 		return ENOMEM;
 
@@ -237,10 +259,15 @@ pci_intr_alloc(const struct pci_attach_args *pa, pci_intr_handle_t **ihps, int *
 
 	if (msi_count == -1)
 		msi_count = pci_msi_count(pa->pa_pc, pa->pa_tag);
-	if (msi_count > 0 && (error = pci_msi_alloc_exact(pa, ihps, msi_count)) == 0) {
-		if (counts != NULL)
-			counts[PCI_INTR_TYPE_MSI] = msi_count;
-		return 0;
+	if (msi_count > 0) {
+		/* A power of 2, and fewer if need be. */
+		msi_count = 1 << ilog2(msi_count);
+		error = pci_msi_alloc(pa, ihps, &msi_count);
+		if (error == 0) {
+			if (counts != NULL)
+				counts[PCI_INTR_TYPE_MSI] = msi_count;
+			return 0;
+		}
 	}
 
 	if (intx_count > 0 && (error = pci_intx_alloc(pa, ihps)) == 0) {
