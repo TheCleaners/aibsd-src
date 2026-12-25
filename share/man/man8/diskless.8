@@ -939,6 +939,18 @@ myserver:/usr                   /usr nfs  rw 0 0
 /swap                           none swap sw 0 0
 .Ed
 .Pp
+The root file system stays as the kernel mounted it: only the options are
+taken from its line, and not the server or its address.
+So the same line does for a root over IPv4 and over IPv6.
+.Pp
+A client that has its root over IPv6 has no IPv4 address from booting.
+If it is to have one, configure the interface in
+.Pa /etc/ifconfig.xxN
+or start
+.Xr dhcpcd 8 ,
+see
+.Xr rc.conf 5 .
+.Pp
 Note, you
 .Em must
 specify the swap file in
@@ -947,12 +959,19 @@ or it will not be used!
 See
 .Xr swapctl 8 .
 .Pp
-It may be useful to set
-.Dq flushroutes=NO
-in
-.Pa /etc/rc.conf
-to avoid the default route supplied by the boot setup
-disappearing mid-boot.
+A machine without a hardware random number generator waits at each boot
+until it has gathered enough randomness, which can take a minute, unless
+there is a seed from before in
+.Pa /var/db/entropy-file .
+Once such a client is up, write some random data from another machine to
+its
+.Pa /dev/random
+as root; the seed that it saves is good from then on.
+Each client needs its own seed, and nobody else may read it.
+See
+.Xr entropy 7
+and
+.Xr rndctl 8 .
 .Sh FILES
 .Bl -tag -width /usr/mdec/rbootd -compact
 .It Pa /etc/hosts

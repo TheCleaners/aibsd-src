@@ -178,7 +178,14 @@ mount_nfs_dogetargs(struct nfs_args *nfsargsp, int mntflags, const char *spec)
 	static struct sockaddr_storage sa;
 	char *tspec;
 
-	if ((mntflags & MNT_GETARGS) != 0) {
+	/*
+	 * An update keeps the server, the protocol version and the file
+	 * handle, so don't ask the server for them.  It may only be there
+	 * under another address: that in fstab(5) is IPv4, say, and the
+	 * root file system was mounted over IPv6 by the kernel, with no
+	 * IPv4 so far.
+	 */
+	if ((mntflags & (MNT_GETARGS | MNT_UPDATE)) != 0) {
 		memset(&sa, 0, sizeof(sa));
 		nfsargsp->addr = (struct sockaddr *)&sa;
 		nfsargsp->addrlen = sizeof(sa);

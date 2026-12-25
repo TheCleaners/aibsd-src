@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)mount_nfs.8	8.3 (Berkeley) 3/29/95
 .\"
-.Dd December 24, 2026
+.Dd December 25, 2026
 .Dt MOUNT_NFS 8
 .Os
 .Sh NAME
@@ -66,6 +66,12 @@ This command is normally executed by
 It implements the mount protocol as described in RFC 1094, Appendix A and
 .%T "NFS: Network File System Version 3 Protocol Specification" ,
 Appendix I.
+.Pp
+If only the options of a mounted file system are changed, with
+.Dq mount -u ,
+the server is not asked again, and
+.Ar rhost:path
+is not used.
 .Pp
 The options are:
 .Bl -tag -width indent
