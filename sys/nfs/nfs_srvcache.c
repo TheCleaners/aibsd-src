@@ -82,7 +82,8 @@ static struct mowner nfsd_cache_mowner = MOWNER_INIT("nfsd", "cache");
 #endif /* defined(MBUFTRACE) */
 
 #define	NETFAMILY(rp) \
-		(((rp)->rc_flags & RC_INETADDR) ? AF_INET : -1)
+		(((rp)->rc_flags & RC_INETADDR) ? AF_INET : \
+		mtod((rp)->rc_nam, const struct sockaddr *)->sa_family)
 
 static struct nfsrvcache *nfsrv_lookupcache(struct nfsrv_descript *nd);
 static void nfsrv_unlockcache(struct nfsrvcache *rp);
@@ -138,17 +139,26 @@ static const int nfsv2_repstat[NFS_NPROCS] = {
 	false,	/* STATFS */
 };
 
+/* Forget the reply, but not whose request it was. */
 static void
-cleanentry(struct nfsrvcache *rp)
+cleanreply(struct nfsrvcache *rp)
 {
 
 	if ((rp->rc_flags & RC_REPMBUF) != 0) {
 		m_freem(rp->rc_reply);
 	}
-	if ((rp->rc_flags & RC_NAM) != 0) {
-		m_free(rp->rc_nam);
-	}
 	rp->rc_flags &= ~(RC_REPSTATUS|RC_REPMBUF);
+}
+
+static void
+cleanentry(struct nfsrvcache *rp)
+{
+
+	cleanreply(rp);
+	if ((rp->rc_flags & RC_NAM) != 0) {
+		m_freem(rp->rc_nam);
+	}
+	rp->rc_flags &= ~(RC_INETADDR|RC_NAM);
 }
 
 /*
@@ -350,7 +360,7 @@ nfsrv_updatecache(struct nfsrv_descript *nd, int repvalid, struct mbuf *repmbuf)
 	rp = nfsrv_lookupcache(nd);
 	mutex_exit(&nfsrv_reqcache_lock);
 	if (rp) {
-		cleanentry(rp);
+		cleanreply(rp);
 		rp->rc_state = RC_DONE;
 		/*
 		 * If we have a valid reply update status and save

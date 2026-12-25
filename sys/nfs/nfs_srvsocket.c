@@ -270,7 +270,7 @@ done:
 }
 
 #define	NFS_MAX_FRAG	64	/* Maximum number of pending fragments */
-#define	NFS_MAX_STREAM	(1024 * 1014)	/* Max streaming packet length */
+#define	NFS_MAX_STREAM	(1024 * 1024)	/* Max streaming packet length */
 
 /*
  * Try and extract an RPC request from the mbuf data list received on a

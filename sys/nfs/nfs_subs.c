@@ -1739,6 +1739,7 @@ netaddr_match(int family, union nethostaddr *haddr, struct mbuf *nam)
 		if (sin6_1->sin6_family == AF_INET6 &&
 		    IN6_ARE_ADDR_EQUAL(&sin6_1->sin6_addr, &sin6_2->sin6_addr))
 			return 1;
+		break;
 	    }
 	default:
 		break;
