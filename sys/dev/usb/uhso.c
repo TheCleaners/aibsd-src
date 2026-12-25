@@ -380,6 +380,8 @@ static dev_type_stop(uhso_tty_stop);
 static dev_type_tty(uhso_tty_tty);
 static dev_type_poll(uhso_tty_poll);
 
+Static int uhso_unit(dev_t);
+
 const struct cdevsw uhso_cdevsw = {
 	.d_open = uhso_tty_open,
 	.d_close = uhso_tty_close,
@@ -392,6 +394,8 @@ const struct cdevsw uhso_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = ttykqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &uhso_cd,
+	.d_devtounit = uhso_unit,
 	.d_flag = D_TTY
 };
 
@@ -527,6 +531,13 @@ uhso_attach(device_t parent, device_t self, void *aux)
 		aprint_error_dev(self, "couldn't establish power handler\n");
 }
 
+Static int
+uhso_unit(dev_t dev)
+{
+
+	return UHSOUNIT(dev);
+}
+
 static int
 uhso_detach(device_t self, int flags)
 {
@@ -541,8 +552,17 @@ uhso_detach(device_t self, int flags)
 
 	for (i = 0; i < UHSO_PORT_MAX; i++) {
 		hp = sc->sc_port[i];
-		if (hp != NULL)
-			(*hp->hp_abort)(hp);
+		if (hp == NULL)
+			continue;
+		(*hp->hp_abort)(hp);
+		if (hp->hp_tp != NULL) {
+			/* Wake opens that wait for a carrier, too. */
+			ttylock(hp->hp_tp);
+			CLR(hp->hp_tp->t_state, TS_CARR_ON);
+			CLR(hp->hp_tp->t_cflag, CLOCAL | MDMBUF);
+			ttyunlock(hp->hp_tp);
+			ttycancel(hp->hp_tp);
+		}
 	}
 
 	s = splusb();
