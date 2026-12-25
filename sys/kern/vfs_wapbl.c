@@ -1790,6 +1790,7 @@ wapbl_flush(struct wapbl *wl, int waitfor)
 {
 	struct buf *bp;
 	struct wapbl_entry *we;
+	struct wapbl_dealloc *wd;
 	off_t off;
 	off_t head;
 	off_t tail;
@@ -1935,6 +1936,10 @@ wapbl_flush(struct wapbl *wl, int waitfor)
 	error = wapbl_write_commit(wl, head, tail);
 	if (error)
 		goto out;
+
+	/* The revocations are on the disk now. */
+	while ((wd = TAILQ_FIRST(&wl->wl_dealloclist)) != NULL)
+		wapbl_deallocation_free(wl, wd, true);
 
 	we = pool_get(&wapbl_entry_pool, PR_WAITOK);
 
@@ -2719,7 +2724,7 @@ wapbl_write_revocations(struct wapbl *wl, off_t *offp)
 {
 	struct wapbl_wc_blocklist *wc =
 	    (struct wapbl_wc_blocklist *)wl->wl_wc_scratch;
-	struct wapbl_dealloc *wd, *lwd;
+	struct wapbl_dealloc *wd;
 	int blocklen = 1<<wl->wl_log_dev_bshift;
 	off_t off = *offp;
 	int error;
@@ -2729,7 +2734,14 @@ wapbl_write_revocations(struct wapbl *wl, off_t *offp)
 	if (wl->wl_dealloccnt == 0)
 		return 0;
 
-	while ((wd = TAILQ_FIRST(&wl->wl_dealloclist)) != NULL) {
+	/*
+	 * Keep the list.  These blocks reach the disk only in
+	 * wapbl_write_commit(), and if that fails wl_flush_abort needs
+	 * the list to take the blocks back, and the next flush needs it
+	 * to write the revocations again.
+	 */
+	wd = TAILQ_FIRST(&wl->wl_dealloclist);
+	while (wd != NULL) {
 		wc->wc_type = WAPBL_WC_REVOCATIONS;
 		wc->wc_len = blocklen;
 		wc->wc_blkcount = 0;
@@ -2749,14 +2761,6 @@ wapbl_write_revocations(struct wapbl *wl, off_t *offp)
 		error = wapbl_circ_write(wl, wc, blocklen, &off);
 		if (error)
 			return error;
-
-		/* free all successfully written deallocs */
-		lwd = wd;
-		while ((wd = TAILQ_FIRST(&wl->wl_dealloclist)) != NULL) {
-			if (wd == lwd)
-				break;
-			wapbl_deallocation_free(wl, wd, true);
-		}
 	}
 	*offp = off;
 	return 0;
