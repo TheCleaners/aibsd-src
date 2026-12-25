@@ -31,3 +31,18 @@ a$		$n	bNa
 b$		$n	bNa	b
 a*(^b$)c*	-	b	b
 a*\(^b$\)c*	b	b	b
+# the string that every match contains, in lines without and with a match
+x*abc$		n	abcdNxabcNabc	xabc
+^abc		n	xabcNabcN	abc
+^x*abc$		n	xabcyNabcdNyabc
+^x*abc$		n	yabcNxxabc	xxabc
+^x*abc		-	yNxabc
+x*abc$		-	xabcNy
+x*abc$		$n	xabcNy	xabc
+x*abc$		$n	yNxabc
+^x*abc		^n	xabcNxxabc	xxabc
+\bx*abc\b	n	xabcyNzabcNabcN	abc
+(x)abc\1	n	xabcNxabcxN	xabcx	x
+([ab])*abc$	n	abcxNbabcNabc	babc	b
+x*abc\'		n	xabcNabc	abc
+\`x*abc		n	yabcNxabc

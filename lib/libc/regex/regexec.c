@@ -145,6 +145,46 @@ match(struct re_cache *c, const unsigned char *s, size_t len, size_t nmatch,
 	    nmatch, pmatch);
 }
 
+/*
+ * The same for an RE that has a must, found at must for the first time,
+ * and that cannot match a newline: only the lines with the must can have a
+ * match.  A line goes to match() with its newline, so that it does not
+ * look like the end of the subject.
+ */
+static int
+matchlines(struct re_cache *c, const unsigned char *s, size_t len,
+    const unsigned char *must, size_t nmatch, regmatch_t *pmatch, int eflags,
+    uint8_t before)
+{
+	const struct re_guts *g = c->g;
+	const unsigned char *const end = s + len;
+	const unsigned char *line = s, *next, *p;
+	const uint8_t bol = (g->cflags & REG_NEWLINE) != 0 ? RC_BOL : 0;
+	size_t i;
+	int error;
+
+	do {
+		for (p = must; p != line && p[-1] != '\n'; p--)
+			continue;
+		line = p;
+		next = memchr(must, '\n', (size_t)(end - must));
+		next = next == NULL ? end : next + 1;
+		error = match(c, line, (size_t)(next - line), nmatch, pmatch,
+		    eflags, line == s ? before : bol);
+		if (error == 0 && line != s)
+			for (i = 0; i < nmatch; i++)
+				if (pmatch[i].rm_so != -1) {
+					pmatch[i].rm_so += line - s;
+					pmatch[i].rm_eo += line - s;
+				}
+		if (error != REG_NOMATCH)
+			return error;
+		line = next;
+		must = memmem(line, (size_t)(end - line), g->must, g->mustlen);
+	} while (must != NULL);
+	return REG_NOMATCH;
+}
+
 int
 regexec(const regex_t * __restrict preg, const char * __restrict string,
     size_t nmatch, regmatch_t pmatch[__restrict], int eflags)
@@ -198,8 +238,10 @@ regexec(const regex_t * __restrict preg, const char * __restrict string,
 	if (error == 0) {
 		for (i = 1; i < nmatch; i++)
 			pmatch[i].rm_so = pmatch[i].rm_eo = -1;
-		error = match(c, s + start, len, nmatch, pmatch, eflags,
-		    before);
+		error = p != NULL && g->oneline ?
+		    matchlines(c, s + start, len, (const unsigned char *)p,
+		    nmatch, pmatch, eflags, before) :
+		    match(c, s + start, len, nmatch, pmatch, eflags, before);
 	}
 	__regex_release(&c->tmp, (struct re_mark){ NULL, 0 });
 	__regex_givecache(g, c);

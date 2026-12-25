@@ -166,6 +166,7 @@ struct re_guts {
 	uint8_t		 mode;
 	uint8_t		 context;	/* the RC_* that assertions ask for */
 	bool		 literal;	/* the RE is just its must */
+	bool		 oneline;	/* no match contains a newline */
 	bool		 nosub;
 	int		 cflags;
 	struct re_cache	*cache;		/* see regexec.c */

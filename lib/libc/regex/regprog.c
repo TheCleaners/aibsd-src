@@ -463,9 +463,12 @@ __regex_assemble(struct re_guts *g)
 	struct assembler as;
 	struct re_set *sets;
 	struct work *w;
-	uint32_t any = 0;
+	uint32_t any = 0, i;
 
 	memset(&as, 0, sizeof(as));
+	for (i = 0; i < g->nsets && !__regex_inset(&g->sets[i], '\n'); i++)
+		continue;
+	g->oneline = i == g->nsets;
 	g->nprog = g->root->size;
 	g->prog = __regex_alloc(&g->mem, (size_t)g->nprog + 1,
 	    sizeof(*g->prog));
