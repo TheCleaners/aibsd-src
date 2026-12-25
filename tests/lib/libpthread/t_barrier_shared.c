@@ -38,6 +38,7 @@
 
 #include <errno.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -188,12 +189,96 @@ ATF_TC_BODY(pshared_destroy_unmap, tc)
 	}
 }
 
+/*
+ * More processes than the barrier waits for.  They share out a number
+ * of waits that fills its rounds, so at the end nobody is left waiting.
+ * A wait returns only when its round is full: at no time have more
+ * waits returned than belong to the full rounds of those begun.
+ */
+enum { CR_PROCS = 5, CR_COUNT = 2, CR_WAITS = 200000 };
+
+struct crowd {
+	pthread_barrier_t b;
+	unsigned int	taken;
+	unsigned int	begun;
+	unsigned int	returned;
+	unsigned int	serial;
+	unsigned int	early;
+};
+
+static void
+cr_waits(struct crowd *sh)
+{
+	unsigned int begun, returned;
+	int error;
+
+	while (__atomic_fetch_add(&sh->taken, 1, __ATOMIC_SEQ_CST) <
+	    CR_WAITS) {
+		__atomic_fetch_add(&sh->begun, 1, __ATOMIC_SEQ_CST);
+		error = pthread_barrier_wait(&sh->b);
+		returned = __atomic_add_fetch(&sh->returned, 1,
+		    __ATOMIC_SEQ_CST);
+		begun = __atomic_load_n(&sh->begun, __ATOMIC_SEQ_CST);
+		if (returned > begun / CR_COUNT * CR_COUNT)
+			__atomic_fetch_add(&sh->early, 1, __ATOMIC_SEQ_CST);
+		if (error == PTHREAD_BARRIER_SERIAL_THREAD)
+			__atomic_fetch_add(&sh->serial, 1, __ATOMIC_SEQ_CST);
+		else if (error != 0)
+			_exit(1);
+	}
+	_exit(0);
+}
+
+ATF_TC(pshared_crowd);
+ATF_TC_HEAD(pshared_crowd, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a shared barrier used by more processes than it waits for");
+	atf_tc_set_md_var(tc, "timeout", "300");
+}
+ATF_TC_BODY(pshared_crowd, tc)
+{
+	struct crowd *sh = shared_map(sizeof(*sh));
+	unsigned int last, now;
+	pid_t pid[CR_PROCS];
+	int i, idle, status;
+
+	barrier_init(&sh->b, PTHREAD_PROCESS_SHARED, CR_COUNT);
+	for (i = 0; i < CR_PROCS; i++) {
+		ATF_REQUIRE((pid[i] = fork()) != -1);
+		if (pid[i] == 0)
+			cr_waits(sh);
+	}
+	/* Stuck if nothing returns for 20 seconds. */
+	for (last = 0, idle = 0; idle < 2000; usleep(10000)) {
+		now = __atomic_load_n(&sh->returned, __ATOMIC_SEQ_CST);
+		if (now == CR_WAITS)
+			break;
+		idle = now == last ? idle + 1 : 0;
+		last = now;
+	}
+	if (sh->returned != CR_WAITS)
+		for (i = 0; i < CR_PROCS; i++)
+			(void)kill(pid[i], SIGKILL);
+	for (i = 0; i < CR_PROCS; i++) {
+		ATF_REQUIRE_EQ(waitpid(pid[i], &status, 0), pid[i]);
+		ATF_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	}
+	ATF_CHECK_EQ_MSG(sh->returned, CR_WAITS, "%u of %u waits returned",
+	    sh->returned, CR_WAITS);
+	ATF_CHECK_EQ_MSG(sh->early, 0, "%u waits returned early", sh->early);
+	ATF_CHECK_EQ(sh->serial, CR_WAITS / CR_COUNT);
+	if (sh->returned == CR_WAITS)
+		PTHREAD_REQUIRE(pthread_barrier_destroy(&sh->b));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, attributes);
 	ATF_TP_ADD_TC(tp, pshared_rounds);
 	ATF_TP_ADD_TC(tp, pshared_destroy_unmap);
+	ATF_TP_ADD_TC(tp, pshared_crowd);
 
 	return atf_no_error();
 }
