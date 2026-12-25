@@ -1250,6 +1250,7 @@ distributed on and moved between CPUs.
 .It kern.sched.steal_near	   integer	 yes
 .It kern.sched.kick_idle	   integer	 yes
 .It kern.sched.spread_llc	   integer	 yes
+.It kern.sched.fast_core	   integer	 yes
 .El
 .Pp
 The variables are as follows:
@@ -1372,6 +1373,14 @@ If not 0, a new process starts on an idle core where most of the CPUs that
 share a last level cache are idle, and new threads of a process start near
 the thread that creates them.
 If 0, the default, both start on the first idle core of a package.
+.It Li kern.sched.fast_core ( dynamic )
+Of several idle cores that share a last level cache, the variables above
+take the one the thread last ran on, and else the next one.
+If
+.Li kern.sched.fast_core
+is not 0, they take the fastest instead of the next one, in the order of
+.Li kern.sched.llc.llc0.cores .
+The default is 0.
 .It Li kern.sched.pri_max ( dynamic )
 Maximal POSIX real-time priority.
 See

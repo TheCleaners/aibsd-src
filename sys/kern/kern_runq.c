@@ -126,6 +126,7 @@ static u_int	wake_idle;	/* Look for an idle CPU at wakeup */
 static u_int	steal_near;	/* Steal within the cache group at once */
 static u_int	kick_idle;	/* Tell an idle CPU if an LWP has to wait */
 static u_int	spread_llc;	/* Spread processes over cache groups */
+static u_int	fast_core;	/* Look for the fastest idle core */
 #endif
 
 #ifdef KDTRACE_HOOKS
@@ -532,24 +533,86 @@ sched_migratable(const struct lwp *l, struct cpu_info *ci)
 }
 
 /*
+ * May LWP "l", or if NULL one that is in no processor set, run on a CPU?
+ */
+static inline bool
+sched_idle_usable(const struct lwp *l, struct cpu_info *ci)
+{
+
+	return l != NULL ? sched_migratable(l, ci) :
+	    ci->ci_schedstate.spc_psid == PS_NONE &&
+	    !cpu_is_type(ci, SPCF_OFFLINE);
+}
+
+/*
+ * sched_llc_idlecpu() by the speed of the cores: the CPU and then the core
+ * at "start", if that is a slot, and after it the others, the fastest first.
+ */
+static struct cpu_info *
+sched_llc_fastcpu(const struct lwp *l, const struct cpu_llc *llc,
+    const struct cpu_llc_order *lo, u_int start, bool core)
+{
+	struct cpu_info *ci;
+	uint32_t idle;
+	u_int i, slot;
+
+	if (!core && start < llc->llc_nslot &&
+	    (atomic_load_relaxed(&llc->llc_idle[CPU_LLC_WORD(start)]) &
+	    CPU_LLC_BIT(start)) != 0 &&
+	    sched_idle_usable(l, llc->llc_cpu[start]))
+		return llc->llc_cpu[start];
+
+	for (i = 0; i <= lo->lo_ncore; i++) {
+		slot = i == 0 ? start : lo->lo_slot[i - 1];
+		if (slot >= llc->llc_nslot)
+			continue;
+		idle = atomic_load_relaxed(&llc->llc_idle[
+		    CPU_LLC_WORD(slot)]) & llc->llc_core[slot];
+		if (core && idle != llc->llc_core[slot])
+			continue;
+		for (; idle != 0; idle &= idle - 1) {
+			ci = llc->llc_cpu[rounddown2(slot, CPU_LLC_BITS) +
+			    ffs32(idle) - 1];
+			if ((!core || cpu_is_1stclass(ci)) &&
+			    sched_idle_usable(l, ci))
+				return ci;
+		}
+	}
+	return NULL;
+}
+
+/*
  * Find an idle CPU in a cache group that LWP "l", or if NULL one that is
  * in no processor set, may run on: if "core" a first class CPU whose whole
- * core is idle, else any.  Start at the slot given and go round, so that
- * not everybody takes the same one.
+ * core is idle, else any.  Start with "ci" if it is in the group, and go on
+ * from there, so that not everybody takes the same one, or with the fastest
+ * core if they differ.
  *
  * What the map says may be out of date when the caller gets there.  Then
  * the LWP waits behind another, as it would have if none had been idle.
  */
 static struct cpu_info *
-sched_llc_idlecpu(const struct lwp *l, const struct cpu_llc *llc, u_int start,
-    bool core)
+sched_llc_idlecpu(const struct lwp *l, const struct cpu_llc *llc,
+    const struct cpu_info *ci, bool core)
 {
 	const u_int nword = howmany(llc->llc_nslot, CPU_LLC_BITS);
-	struct cpu_info *ci;
+	const struct cpu_llc_order *lo;
+	struct cpu_info *tci;
 	uint32_t idle, left;
-	u_int i, slot, w;
+	u_int i, slot, start, w;
 
-	if (start >= llc->llc_nslot)
+	start = ci->ci_llc_slot;
+	if (atomic_load_relaxed(&fast_core) != 0 &&
+	    (lo = atomic_load_consume(&llc->llc_order)) != NULL) {
+		return sched_llc_fastcpu(l, llc, lo,
+		    ci->ci_llc == llc ? start : llc->llc_nslot, core);
+	}
+
+	if (ci->ci_llc == llc && core) {
+		/* From the first CPU of the core on. */
+		start = rounddown2(start, CPU_LLC_BITS) +
+		    ffs32(llc->llc_core[start]) - 1;
+	} else if (start >= llc->llc_nslot)
 		start = 0;
 	w = CPU_LLC_WORD(start);
 
@@ -564,14 +627,12 @@ sched_llc_idlecpu(const struct lwp *l, const struct cpu_llc *llc, u_int start,
 			left = idle;
 		for (; left != 0; left &= left - 1) {
 			slot = w * CPU_LLC_BITS + ffs32(left) - 1;
-			ci = llc->llc_cpu[slot];
-			if (core && (!cpu_is_1stclass(ci) ||
+			tci = llc->llc_cpu[slot];
+			if (core && (!cpu_is_1stclass(tci) ||
 			    (llc->llc_core[slot] & ~idle) != 0))
 				continue;
-			if (l != NULL ? sched_migratable(l, ci) :
-			    ci->ci_schedstate.spc_psid == PS_NONE &&
-			    !cpu_is_type(ci, SPCF_OFFLINE))
-				return ci;
+			if (sched_idle_usable(l, tci))
+				return tci;
 		}
 		if (++w == nword)
 			w = 0;
@@ -590,7 +651,7 @@ sched_far_idlecpu(const struct lwp *l, const struct cpu_info *ci, bool core)
 
 	for (llc = ci->ci_llc->llc_next; llc != ci->ci_llc;
 	    llc = llc->llc_next) {
-		tci = sched_llc_idlecpu(l, llc, ci->ci_llc_slot, core);
+		tci = sched_llc_idlecpu(l, llc, ci, core);
 		if (tci != NULL)
 			return tci;
 	}
@@ -604,14 +665,9 @@ sched_far_idlecpu(const struct lwp *l, const struct cpu_info *ci, bool core)
 static struct cpu_info *
 sched_idlecore(const struct lwp *l, const struct cpu_info *ci, bool far)
 {
-	const struct cpu_llc *llc = ci->ci_llc;
 	struct cpu_info *tci;
-	u_int start;
 
-	/* From the first CPU of the core on. */
-	start = rounddown2(ci->ci_llc_slot, CPU_LLC_BITS) +
-	    ffs32(llc->llc_core[ci->ci_llc_slot]) - 1;
-	tci = sched_llc_idlecpu(l, llc, start, true);
+	tci = sched_llc_idlecpu(l, ci->ci_llc, ci, true);
 	if (tci == NULL && far)
 		tci = sched_far_idlecpu(l, ci, true);
 	return tci;
@@ -638,7 +694,7 @@ sched_idlecpu(const struct lwp *l, struct cpu_info *ci, bool nearfirst)
 
 	if ((tci = sched_idlecore(l, ci, !nearfirst)) != NULL)
 		return tci;
-	tci = sched_llc_idlecpu(l, ci->ci_llc, ci->ci_llc_slot, false);
+	tci = sched_llc_idlecpu(l, ci->ci_llc, ci, false);
 	if (tci != NULL)
 		return tci;
 	if (nearfirst && (tci = sched_far_idlecpu(l, ci, true)) != NULL)
@@ -678,8 +734,8 @@ sched_spreadcpu(const struct lwp *l)
 		}
 	} while ((llc = llc->llc_next) != ci->ci_llc);
 
-	if (best != NULL && (tci = sched_llc_idlecpu(l, best,
-	    ci->ci_llc_slot, true)) != NULL)
+	if (best != NULL &&
+	    (tci = sched_llc_idlecpu(l, best, ci, true)) != NULL)
 		return tci;
 	return sched_idlecpu(l, ci, false);
 }
@@ -1074,7 +1130,7 @@ sched_kick_tick(struct cpu_info *ci)
 
 	/* Mostly there is none: see before taking the lock. */
 	if (spc->spc_psid == PS_NONE &&
-	    sched_llc_idlecpu(NULL, ci->ci_llc, 0, false) == NULL &&
+	    sched_llc_idlecpu(NULL, ci->ci_llc, ci, false) == NULL &&
 	    sched_far_idlecpu(NULL, ci, false) == NULL)
 		return;
 
@@ -1672,6 +1728,13 @@ SYSCTL_SETUP(sysctl_sched_setup, "sysctl sched setup")
 		SYSCTL_DESCR("New processes start where most CPUs that share "
 		    "a last level cache are idle"),
 		NULL, 0, &spread_llc, 0,
+		CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+		CTLTYPE_INT, "fast_core",
+		SYSCTL_DESCR("Of the idle cores with one last level cache "
+		    "take the fastest"),
+		NULL, 0, &fast_core, 0,
 		CTL_CREATE, CTL_EOL);
 #endif
 	sysctl_createv(clog, 0, &node, NULL,
