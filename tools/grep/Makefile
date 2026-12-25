@@ -4,6 +4,4 @@
 HOSTPROGNAME=   ${_TOOL_PREFIX}grep
 HOST_SRCDIR=    usr.bin/grep
 
-HOST_CPPFLAGS+=	-DWITHOUT_NLS -DWITHOUT_BZ2 -DWITHOUT_GZIP
-
 .include "${.CURDIR}/../Makefile.host"
