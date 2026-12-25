@@ -236,7 +236,7 @@ struct re_cache {
 	uint32_t	*pool;		/* the states' lists */
 	uint32_t	 stride, nstates, astates, atrans, nhash;
 	uint32_t	 npool, apool;
-	uint32_t	 start[8];	/* by RC_WORD | RC_BOL | RC_BOS */
+	uint32_t	 start[2][8];	/* by RC_WORD | RC_BOL | RC_BOS */
 	/* scratch */
 	uint32_t	*list, *list2, *list3, *stack;
 	uint32_t	*seen;
@@ -265,6 +265,8 @@ void	__regex_freecache(struct re_cache *) __dso_hidden;
 int	__regex_class(struct re_cache *, uint32_t, uint32_t *) __dso_hidden;
 int	__regex_search(struct re_cache *, const unsigned char *, size_t,
 	    int, uint8_t, bool, bool, size_t *, size_t *) __dso_hidden;
+int	__regex_start(struct re_cache *, const unsigned char *, size_t, size_t,
+	    size_t, int, uint8_t, size_t *) __dso_hidden;
 int	__regex_before(struct re_cache *, const unsigned char *, size_t,
 	    uint8_t *) __dso_hidden;
 int	__regex_decode(struct re_cache *, const unsigned char *, size_t,

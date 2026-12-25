@@ -8,3 +8,14 @@ a\(**\)b	b	ab	ab
 **a		b	a	a
 ***a		bC	BADRPT
 a\(***\)b	bC	BADRPT
+
+# Where a match starts, if much before it looks like the start of one
+a*b|c		-	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac	c
+a*b|ca*		-	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaca	ca
+a*b|(c)(a*)	-	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaca	ca	c,a
+(a*b)|b*c	-	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaadaabbc	aab	aab
+a*b|c		-	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+\ba*b|c		-	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaSab	ab
+(a|aa|aaa)*b|(c|d)c	-	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaadc	dc	-,d
+x*foo|x*bar	-	xxfooxxbar	xxfoo
+x*foo|x*bar	-	xxfoxxbar	xxbar

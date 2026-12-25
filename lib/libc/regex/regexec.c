@@ -94,11 +94,15 @@ match(struct re_cache *c, const unsigned char *s, size_t len, size_t nmatch,
 	}
 
 	/* Where does it start? */
+	start = RE_UNKNOWN;
 	if (root->flags & RN_ANCHORED)
 		start = 0;
 	else if (g->mode == RE_BYTES && root->width != RE_VARIES)
 		start = end - root->width;
-	else {
+	else if (g->mode != RE_MULTIBYTE && (error = __regex_start(c, s, len,
+	    low, end, eflags, ctx, &start)) != 0)
+		return error;
+	if (start == RE_UNKNOWN) {
 		error = __regex_decode(c, s, len, low, end, eflags, ctx, &t);
 		if (error == 0)
 			error = __regex_first(c, &t, &first);

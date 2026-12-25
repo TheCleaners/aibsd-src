@@ -561,9 +561,9 @@ intern(struct re_cache *c, const uint32_t *list, uint32_t len, uint32_t key,
 	return 0;
 }
 
-/* The state that a search starts in. */
+/* The state that a search starts in.  here: no match may begin later. */
 static int
-startstate(struct re_cache *c, uint8_t ctx, uint32_t *word)
+startstate(struct re_cache *c, uint8_t ctx, bool here, uint32_t *word)
 {
 	const struct re_guts *g = c->g;
 	const uint8_t used = ctx & g->context & (RC_WORD | RC_BOL | RC_BOS);
@@ -573,7 +573,7 @@ startstate(struct re_cache *c, uint8_t ctx, uint32_t *word)
 
 	if (c->stride <= c->nsig && (error = reset(c)) != 0)
 		return error;
-	if ((*word = c->start[used]) != 0)
+	if ((*word = c->start[here][used]) != 0)
 		return 0;
 	re_newgen(c);
 	n = closure(c, 0, ctx, false, c->list, 0, &match);
@@ -582,10 +582,10 @@ startstate(struct re_cache *c, uint8_t ctx, uint32_t *word)
 	sort(c->list, n);
 	if (n != 0)
 		c->list[n++] = MARK;
-	error = intern(c, c->list, n, used | K_FRESH | (match ||
+	error = intern(c, c->list, n, used | K_FRESH | (match || here ||
 	    (g->root->flags & RN_ANCHORED) ? 0 : K_SEEDING), word, &dropped);
 	if (error == 0)
-		c->start[used] = *word;
+		c->start[here][used] = *word;
 	return error;
 }
 
@@ -730,7 +730,7 @@ __regex_search(struct re_cache *c, const unsigned char *s, size_t len,
 	*low = 0;
 	*end = RE_NONE;
 	memset(&mbs, 0, sizeof(mbs));
-	if ((error = startstate(c, before, &w)) != 0)
+	if ((error = startstate(c, before, false, &w)) != 0)
 		return error;
 	for (;;) {
 		/* In state w at p. */
@@ -796,6 +796,67 @@ __regex_search(struct re_cache *c, const unsigned char *s, size_t len,
 		p += k;
 	}
 	return *end == RE_NONE ? REG_NOMATCH : 0;
+}
+
+/*
+ * Where does the match start that __regex_search() has found?  No earlier
+ * than low, and nothing matches from a place before it.  So try one place
+ * after the other: mostly the first is right, or it takes a few characters
+ * to see that it is not.  If it takes many, *start gets RE_UNKNOWN.
+ */
+int
+__regex_start(struct re_cache *c, const unsigned char *s, size_t len,
+    size_t low, size_t end, int eflags, uint8_t before, size_t *start)
+{
+	const uint32_t eos = (eflags & REG_NOTEOL) ? RE_CLASS_NOTEOL :
+	    RE_CLASS_EOS;
+	size_t p, k, next, steps = 0;
+	uint32_t w, t, cls, wc;
+	mbstate_t mbs;
+	int error;
+
+	memset(&mbs, 0, sizeof(mbs));
+	for (*start = low; *start < end; *start = next) {
+		if ((error = startstate(c, before, true, &w)) != 0)
+			return error;
+		/* What the next place to try needs. */
+		error = nextclass(c, s + *start, len - *start, &mbs, &cls, &k,
+		    &wc);
+		if (error != 0)
+			return error;
+		next = *start + k;
+		before = re_passed(c->ctx[cls]);
+
+		for (p = *start; !(w & (T_MATCH | T_DEAD)); p += k) {
+			if (p == len) {
+				cls = eos;
+				k = 0;
+			} else {
+				error = nextclass(c, s + p, len - p, &mbs,
+				    &cls, &k, &wc);
+				if (error != 0)
+					return error;
+				if (cls >= c->stride &&
+				    (error = widen(c, &w)) != 0)
+					return error;
+			}
+			if ((t = c->trans[(w & T_ROW) + cls]) == 0 &&
+			    (error = step(c, w, cls, &t)) != 0)
+				return error;
+			w = t;
+			if (w & T_BEFORE)
+				return 0;
+			if (p >= end)
+				break;
+			if (++steps > 2 * (end - low) + 16) {
+				*start = RE_UNKNOWN;
+				return 0;
+			}
+		}
+		if (w & T_MATCH)
+			return 0;
+	}
+	return 0;
 }
 
 /*
