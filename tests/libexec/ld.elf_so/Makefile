@@ -191,8 +191,6 @@ PROGS+=			h_r_rel_nopack
 SRCS.h_r_rel_pack=	h_r_rel.c
 SRCS.h_r_rel_nopack=	h_r_rel.c
 
-h_r_rel_pack: CTFMERGE=:	# PR toolchain/59364: ctf tools needs update
-h_r_rel_pack.link: CTFMERGE=:	# PR toolchain/59364: ctf tools needs update
 COPTS.h_r_rel.c+=	-fpie
 LDFLAGS.h_r_rel_pack=	-pie ${LD_PACK_RELATIVE_RELOCS}
 LDFLAGS.h_r_rel_nopack=	-pie ${LD_NOPACK_RELATIVE_RELOCS}

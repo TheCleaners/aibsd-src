@@ -71,6 +71,8 @@ _libelf_xlate_shtype(uint32_t sht)
 		return (ELF_T_REL);
 	case SHT_RELA:
 		return (ELF_T_RELA);
+	case SHT_RELR:		/* Addresses and bitmaps of their size. */
+		return (ELF_T_ADDR);
 	case SHT_STRTAB:
 		return (ELF_T_BYTE);
 	case SHT_SYMTAB:

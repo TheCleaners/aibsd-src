@@ -44,9 +44,6 @@ PROGS+=		${"${MKPIE}" != no:?h_hello_stapie:}
 PROGS+=		${"${MKPIE}" != no:?h_ifunc_stapie:}
 PROGS+=		${"${MKPIE}" != no:?h_preinit_stapie:}
 
-h_hello_relr: CTFMERGE=:	# PR toolchain/59364: ctf tools needs update
-h_hello_relr.link: CTFMERGE=:	# PR toolchain/59364: ctf tools needs update
-
 SRCS.h_hello_dyn+=		h_hello.c
 SRCS.h_hello_dynpie+=		h_hello.c
 SRCS.h_hello_relr+=		h_hello.c
