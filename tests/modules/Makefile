@@ -43,7 +43,8 @@ TESTS_C+=	t_timecounter
 TESTS_SH=	t_abi_uvm
 TESTS_SH+=	t_affinity
 TESTS_SH+=	t_compat_load
-TESTS_SH+=	t_ld_detach
+TESTS_SH+=	t_dev_detach
+TESTS_SH+=	t_disk_detach
 TESTS_SH+=	t_modload
 TESTS_SH+= 	t_klua_pr_52864
 TESTS_SH+=	t_recmutex
@@ -52,6 +53,12 @@ TESTS_SH+=	t_mbuf_jumbo
 TESTS_SH+=	t_taskqueue
 TESTS_SH+=	t_threadpool
 TESTS_SH+=	t_wlan
+
+PROGS=		h_devwait
+MAN.h_devwait=	# none
+BINDIR=		${TESTSDIR}
+LDADD.h_devwait=	-lpthread
+DPADD.h_devwait=	${LIBPTHREAD}
 
 SUBDIR=		k_helper
 SUBDIR+=	k_helper2
