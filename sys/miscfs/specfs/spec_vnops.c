@@ -964,6 +964,27 @@ spec_open(void *v)
 	 * We can't resolve this by making spec_close wait for .d_open
 	 * to complete before examining sd_opencnt, because .d_open can
 	 * hang indefinitely, e.g. for a tty.
+	 *
+	 * The same holds if the device was never opened successfully,
+	 * but some thread is still in the driver through another vnode
+	 * of this device, which has been revoked since:
+	 *
+	 *	Thread 1		Thread 2	Thread 3
+	 *	VOP_OPEN(vp1)		VOP_OPEN(vp2)
+	 *	  .d_open ...		  .d_open ...
+	 *						vdevgone
+	 *						  revoke vp1
+	 *						  --sd_opencnt != 0
+	 *						  => no .d_close
+	 *				  .d_open -> error
+	 *				  --sd_opencnt == 0
+	 *						  revoke vp2
+	 *						  => not open
+	 *						free softc
+	 *	  ... .d_open
+	 *
+	 * The revoke of vp1 left it to the last close to interrupt
+	 * thread 1 and to wait for it, and that is ours.
 	 */
 	mutex_enter(&device_lock);
 	if (sn->sn_gone) {
@@ -983,12 +1004,18 @@ spec_open(void *v)
 		    sn->sn_opencnt, sd->sd_opencnt);
 		KASSERT(!sd->sd_closing);
 		sd->sd_opened = true;
-	} else if (sd->sd_opencnt == 1 && sd->sd_opened) {
+	} else if (sd->sd_opencnt == 1 &&
+	    (sd->sd_opened || atomic_load_relaxed(&sd->sd_iocnt) > 0)) {
 		/*
 		 * We're the last reference to a _previous_ open even
-		 * though this one failed, so we have to close it.
-		 * Don't decrement the reference count here --
-		 * spec_close will do that.
+		 * though this one failed, or to one that is still
+		 * going on, so we have to close it.  Don't decrement
+		 * the reference count here -- spec_close will do that.
+		 *
+		 * We gave our own I/O reference up above, and nobody
+		 * can take a new one without a reference to an open
+		 * vnode of this device, of which ours is the last, so
+		 * sd_iocnt can only go down to zero from here.
 		 */
 		KASSERT(sn->sn_opencnt == 1);
 		needclose = true;
@@ -1010,7 +1037,8 @@ spec_open(void *v)
 	 * and another thread concurrently closed the vnode while we
 	 * were in the middle of reopening it, the other thread will
 	 * see sd_opencnt > 0 and thus decide not to call .d_close --
-	 * it is now our responsibility to do so.
+	 * it is now our responsibility to do so.  Likewise if another
+	 * thread is still in .d_open through a vnode that was revoked.
 	 *
 	 * XXX The flags passed to VOP_CLOSE here are wrong, but
 	 * drivers can't rely on FREAD|FWRITE anyway -- e.g., consider

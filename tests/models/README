@@ -509,6 +509,19 @@ dev/ReqLife.tla		A request to a disk or USB controller between the
 			the ways of nvme(4), xhci(4), ata(4) and the
 			detach of ld_virtio(4).
 
+vfs/SpecDetach.tla	Device nodes opened, closed and revoked while
+			the device is detached (spec_open, spec_close,
+			spec_node_revoke, vdevgone,
+			device_lookup_acquire), through several vnodes
+			of one device: once vdevgone() has returned
+			nobody is in the driver's open or read, no
+			open holds a reference to the device, and all
+			opens and the detach end -- if an open counts
+			as I/O, the last close waits for that, an open
+			that fails and is the last closes the device
+			for one that still goes on, and the driver
+			gives .d_devtounit.
+
 vfs/NfsRootPath.tla	A diskless root's network path
 			(nfs_bootroot.c): interfaces with the path's
 			link address detach and attach again, an

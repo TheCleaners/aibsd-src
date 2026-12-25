@@ -512,3 +512,12 @@ x86/MsiMove.tla	sys/arch/x86/pci/msipic.c		msi_delroute		1d4b9d9db5205f0467ed92b
 x86/MsiMove.tla	sys/arch/x86/pci/msipic.c		msi_hwmask		ed694893769474c5c63d28987dd481628aed552c3b29c36873630e1f7f3b9489
 x86/MsiMove.tla	sys/arch/x86/pci/msipic.c		msi_hwunmask		ffe3ac2de97ed1c2c0ad6725ef390c9909c98408538993470bcbf41345c7d1c0
 x86/MsiMove.tla	sys/arch/x86/pci/msipic.c		msi_write_mask		b650448b287457ee4af4622ad183307f47c6dec407c4bfcfda79c0f17089b03f
+vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_open		69c64850c4202996054560a2263e2e3ca3452818e0e2d7595f56a883aec6e88f
+vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_close		ceb855f3c3414dc19246bd8812c2b2d35535fd89192c54973ee7e1758faf7ca7
+vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_node_revoke		7766e4a79c21d445f604a52f1a1beba4c2efeea4256e80b53f5ab4aa0a32f515
+vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_node_lookup_by_dev		2eccc06fb7a0691a12a65e7352ae17f0365a0890179a3c3e90f188c8943981ff
+vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_io_enter		ee2ac233c163b75255499029cb48f79b3c87635ad09033f042b9611086c51d6e
+vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_io_drain		d8fa03bea32d449e08f32b33a2e30d360258af197aeef88f755d09c4017c04bf
+vfs/SpecDetach.tla	sys/kern/vfs_subr.c		vdevgone		58548c055d9dee5439b88568225666c2edaea5455cffa7ebd6dfb85684a07f30
+vfs/SpecDetach.tla	sys/kern/subr_devsw.c		cdev_open		df5d16851e4f7fd8d19a71f74bee24ee28df1836066a7093b367619c29eccf70
+vfs/SpecDetach.tla	sys/kern/subr_autoconf.c		device_lookup_acquire		f436a85ecff61cd643b5cc9dbd6ca64d820b6db38e10e4a3ed6ff59bcb97568e
