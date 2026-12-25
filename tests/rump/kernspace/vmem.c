@@ -16,6 +16,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/pool.h>
 #include <sys/vmem.h>
 
 #include "kernspace.h"
@@ -67,6 +68,37 @@ vm_fit_end(void)
 	return NULL;
 }
 
+/*
+ * Arenas made and destroyed, with something allocated and freed: all
+ * the memory for them comes back.  Two boundary tags lost each time
+ * would be about 150 pages.
+ */
+static const char *
+vm_destroy(void)
+{
+	vmem_addr_t a, b;
+	vmem_t *vm;
+	int before, after;
+	unsigned i;
+
+	before = pool_totalpages();
+	for (i = 0; i < 5000; i++) {
+		vm = vmem_create("destroy", 0x1000, 0x100000, 0x1000, NULL,
+		    NULL, NULL, 0, VM_SLEEP, IPL_NONE);
+		CHECK(vm != NULL);
+		CHECK(vmem_alloc(vm, 0x3000, VM_BESTFIT | VM_NOSLEEP,
+		    &a) == 0);
+		CHECK(vmem_alloc(vm, 0x2000, VM_BESTFIT | VM_NOSLEEP,
+		    &b) == 0);
+		vmem_free(vm, a, 0x3000);
+		vmem_free(vm, b, 0x2000);
+		vmem_destroy(vm);
+	}
+	after = pool_totalpages();
+	CHECK(after - before < 30);
+	return NULL;
+}
+
 void
 rumptest_vmem(const char *name)
 {
@@ -74,6 +106,8 @@ rumptest_vmem(const char *name)
 
 	if (strcmp(name, "fit_end") == 0)
 		msg = vm_fit_end();
+	else if (strcmp(name, "destroy") == 0)
+		msg = vm_destroy();
 	else
 		msg = "no such test";
 	if (msg != NULL)

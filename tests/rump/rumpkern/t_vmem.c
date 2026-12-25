@@ -38,11 +38,13 @@ ATF_TC_BODY(tname, tc)							      \
 
 VM_TC(fit_end, "An alignment whose next multiple is past the end of the "
     "address space has no place in an arena that ends there")
+VM_TC(destroy, "Destroying an arena gives back all the memory it took")
 
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, fit_end);
+	ATF_TP_ADD_TC(tp, destroy);
 
 	return atf_no_error();
 }

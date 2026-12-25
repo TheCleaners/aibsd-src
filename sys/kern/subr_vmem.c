@@ -784,20 +784,28 @@ vmem_add1(vmem_t *vm, vmem_addr_t addr, vmem_size_t size, vm_flag_t flags,
 static void
 vmem_destroy1(vmem_t *vm)
 {
+	bt_t *bt;
 
 #if defined(QCACHE)
 	qc_destroy(vm);
 #endif /* defined(QCACHE) */
 	VMEM_LOCK(vm);
 
-	for (int i = 0; i < vm->vm_hashsize; i++) {
-		bt_t *bt;
-
-		while ((bt = LIST_FIRST(&vm->vm_hashlist[i])) != NULL) {
-			KASSERT(bt->bt_type == BT_TYPE_SPAN_STATIC);
-			LIST_REMOVE(bt, bt_hashlist);
-			bt_free(vm, bt);
+	/*
+	 * What is left are the arena's own spans, and all of each is
+	 * free: nothing may still be allocated.
+	 */
+	while ((bt = TAILQ_FIRST(&vm->vm_seglist)) != NULL) {
+		KASSERTMSG(bt->bt_type != BT_TYPE_BUSY,
+		    "vmem %s destroyed with 0x%jx+0x%jx in use", vm->vm_name,
+		    (uintmax_t)bt->bt_start, (uintmax_t)bt->bt_size);
+		if (bt->bt_type == BT_TYPE_BUSY) {
+			bt_rembusy(vm, bt);
+		} else if (bt->bt_type == BT_TYPE_FREE) {
+			bt_remfree(vm, bt);
 		}
+		bt_remseg(vm, bt);
+		bt_free(vm, bt);
 	}
 
 	/* bt_freetrim() drops the lock. */
