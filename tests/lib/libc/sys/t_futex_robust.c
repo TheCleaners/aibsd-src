@@ -516,6 +516,25 @@ ATF_TC_BODY(futex_robust_pending_dead_owner, tc)
 	    "the waiter was not woken");
 }
 
+ATF_TC(futex_robust_pending_new_owner);
+ATF_TC_HEAD(futex_robust_pending_new_owner, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a thread dies after giving a futex up, before its wake, and "
+	    "another has taken the futex meanwhile: a waiter is woken");
+}
+
+ATF_TC_BODY(futex_robust_pending_new_owner, tc)
+{
+
+	/*
+	 * The waiter slept on the word of the dead thread; the new owner
+	 * took it when it was 0 and so does not know of the waiter.
+	 */
+	ATF_CHECK_EQ_MSG(run_pending(1, 0x0abcdef | FUTEX_WAITERS, 0x0abcdee),
+	    1, "the waiter was not woken");
+}
+
 ATF_TC(futex_robust_pending_notrecoverable);
 ATF_TC_HEAD(futex_robust_pending_notrecoverable, tc)
 {
@@ -650,6 +669,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, futex_robust_evil_circular);
 	ATF_TP_ADD_TC(tp, futex_robust_bad_pending);
 	ATF_TP_ADD_TC(tp, futex_robust_pending_dead_owner);
+	ATF_TP_ADD_TC(tp, futex_robust_pending_new_owner);
 	ATF_TP_ADD_TC(tp, futex_robust_pending_notrecoverable);
 	ATF_TP_ADD_TC(tp, futex_robust_walk_rewrite);
 

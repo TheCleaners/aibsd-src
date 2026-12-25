@@ -1242,6 +1242,9 @@ futex_func_wait(bool shared, int *uaddr, int cmpval, int bitset,
 	 */
 	if (bitset == 0)
 		return EINVAL;
+	if (timeout != NULL &&
+	    (timeout->tv_nsec < 0 || timeout->tv_nsec >= 1000000000L))
+		return EINVAL;
 
 	/* Optimistically test before anything else.  */
 	if (!futex_test(uaddr, cmpval))
@@ -1868,18 +1871,20 @@ release_futex(uintptr_t const uptr, lwpid_t const tid, bool const is_pi,
 	 * up when it died.  It may have died with the wake still owed to
 	 * the others, and the word tells which:
 	 *
-	 * 1. It cleared the word on unlock but died before the wake:
-	 *    no owner.
+	 * 1. It cleared the word on unlock but died before the wake, or
+	 *    was woken to take the futex and died before taking it: no
+	 *    owner, or another thread that took the futex since.  That
+	 *    thread need not know of the waiters: FUTEX_WAITERS went
+	 *    with the unlock, so its own unlock may wake nobody.
 	 *
-	 * 2. It was woken to take a lock whose owner had died, and died
-	 *    before taking it: the word still names that dead owner,
-	 *    with FUTEX_OWNER_DIED.
+	 * 2. As 1, but the futex's owner had died: the word still names
+	 *    that dead owner, with FUTEX_OWNER_DIED.
 	 *
 	 * 3. It gave up an inconsistent robust mutex, which marks it
 	 *    FUTEX_TID_NOTRECOVERABLE and owes a wake to every waiter.
 	 *
-	 * Issue the wake without changing the word.  A spurious wake
-	 * (the word changed hands since) costs a waiter one more look.
+	 * Issue the wake without changing the word.  A waiter woken for
+	 * nothing looks once more, and sets FUTEX_WAITERS again.
 	 *
 	 * XXX eventual PI handling?
 	 */
@@ -1890,8 +1895,7 @@ release_futex(uintptr_t const uptr, lwpid_t const tid, bool const is_pi,
 
 		if (owner == FUTEX_TID_NOTRECOVERABLE)
 			nwake = INT_MAX;
-		else if (owner == 0 ||
-		    (owner != tid && (oldval & FUTEX_OWNER_DIED) != 0))
+		else if (owner != tid)
 			nwake = 1;
 		if (nwake != 0) {
 			(void)futex_func_wake(/*shared*/true, uaddr, nwake,
