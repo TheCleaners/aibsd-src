@@ -12,13 +12,14 @@
 
 /*
  * How far a program got, as the CPU counted it.  Only from the clock ticks
- * between which a CPU ran nothing else: the three belong together, but say
+ * between which a CPU ran nothing else: the four belong together, but say
  * nothing about the whole time the program ran.
  */
 struct progress {
 	uint64_t	pg_ins;		/* instructions it completed */
 	uint64_t	pg_act;		/* clock cycles that took */
 	uint64_t	pg_ref;		/* the same time at a constant rate */
+	uint64_t	pg_mem;		/* cache lines it got from memory, or 0 */
 };
 
 struct cpu_llc;
@@ -31,6 +32,8 @@ struct sched_fit {
 	uint64_t	sf_scan;	/* ticks at the last look; no lock */
 	uint64_t	sf_ins;		/* at the start of a window */
 	uint64_t	sf_ref;
+	uint64_t	sf_act;
+	uint64_t	sf_mem;
 	uint64_t	sf_cpu;		/* CPU time, 2^-32 s */
 	uint64_t	sf_when;	/* that was then, 2^-32 s */
 	uint64_t	sf_rate;	/* in the first window: speed */
@@ -46,8 +49,11 @@ struct sched_fit {
 	u_int		sf_speeds;	/* how many of sf_speed are good */
 	u_int		sf_calm;	/* how many are in sf_noise */
 	u_int		sf_rounds;	/* undecided trials */
+	u_int		sf_stall;	/* time it waits for memory: HOME_ONE */
+	int64_t		sf_lead;	/* what it would gain, see home_guess() */
 	u_int		sf_weight;	/* CPU time in the first window */
 	u_int		sf_away;	/* scans it wasn't at home */
+	bool		sf_guessed;	/* home_guess() sent it away */
 	bool		sf_sure;	/* a trial has shown the home */
 	u_int		sf_serial;	/* the trial all this is from */
 	u_int		sf_wait;	/* seconds between trials */
@@ -64,12 +70,15 @@ struct proc;
 struct progress_ops {
 	void	(*po_enable)(void);
 	void	(*po_read)(struct progress *);
+	bool	po_mem;		/* pg_mem is counted */
 };
 
 extern u_int progress_on;
 
 void	progress_attach(const struct progress_ops *);
 int	progress_start(void);
+void	progress_clock(const struct cpu_info *, uint64_t *, uint64_t *);
+bool	progress_memory(void);
 void	progress_get(const struct lwp *, struct progress *);
 void	progress_switch(struct cpu_info *, const struct lwp *);
 void	progress_tick(struct cpu_info *);

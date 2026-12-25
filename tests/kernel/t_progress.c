@@ -21,6 +21,7 @@
 #include <pwd.h>
 #include <signal.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -148,6 +149,71 @@ ATF_TC_CLEANUP(rate, tc)
 	restore();
 }
 
+/* As good as every access misses all caches and waits for the last one. */
+static void
+far(const size_t *next, double secs)
+{
+	const double end = now() + secs;
+	volatile size_t sink;
+	size_t i = 0;
+
+	while (now() < end) {
+		for (unsigned k = 0; k < 10000; k++)
+			i = next[i * (64 / sizeof(*next))];
+	}
+	sink = i;
+	(void)sink;
+}
+
+ATF_TC_WITH_CLEANUP(memory);
+ATF_TC_HEAD(memory, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "What comes from memory is counted, if the CPU can");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "require.memory", "700m");
+}
+ATF_TC_BODY(memory, tc)
+{
+	const size_t n = (size_t)512 << 20 >> 6, step = 64 / sizeof(size_t);
+	struct progress a, b, c;
+	double e, f;
+	size_t *next;
+
+	/* One cycle through all lines: the step has no factor in common. */
+	REQUIRE_LIBC(next = malloc(n * 64), NULL);
+	for (size_t i = 0, k = 0; i < n; i++) {
+		const size_t to = (k + ((n / 8 * 5 - 987653) | 1)) % n;
+
+		next[k * step] = to;
+		k = to;
+	}
+
+	measure();
+	RL(progress(getpid(), &a));
+	easy(1);
+	RL(progress(getpid(), &b));
+	far(next, 1);
+	RL(progress(getpid(), &c));
+	free(next);
+
+	ATF_REQUIRE_MSG(b.pg_act > a.pg_act && c.pg_act > b.pg_act,
+	    "nothing measured");
+	if (c.pg_mem == 0)
+		atf_tc_skip("this CPU doesn't count that");
+	e = 1000.0 * (b.pg_mem - a.pg_mem) / (b.pg_act - a.pg_act);
+	f = 1000.0 * (c.pg_mem - b.pg_mem) / (c.pg_act - b.pg_act);
+	printf("easy %.3f, far %.3f lines in 1000 cycles\n", e, f);
+	ATF_CHECK_MSG(e < 0.2, "easy: %f", e);
+	ATF_CHECK_MSG(f > 0.3 && f > 5 * e, "far: %f, easy: %f", f, e);
+}
+ATF_TC_CLEANUP(memory, tc)
+{
+
+	restore();
+}
+
 static volatile bool done;
 
 static void *
@@ -242,6 +308,7 @@ ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, rate);
+	ATF_TP_ADD_TC(tp, memory);
 	ATF_TP_ADD_TC(tp, threads);
 	ATF_TP_ADD_TC(tp, others);
 

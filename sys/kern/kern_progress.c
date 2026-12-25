@@ -52,6 +52,7 @@ progress_add(struct progress *to, const struct progress *pg)
 	PG_STORE(&to->pg_ins, to->pg_ins + pg->pg_ins);
 	PG_STORE(&to->pg_act, to->pg_act + pg->pg_act);
 	PG_STORE(&to->pg_ref, to->pg_ref + pg->pg_ref);
+	PG_STORE(&to->pg_mem, to->pg_mem + pg->pg_mem);
 }
 
 /*
@@ -85,13 +86,18 @@ progress_tick(struct cpu_info *ci)
 		d.pg_ins = now.pg_ins - spc->spc_pglast.pg_ins;
 		d.pg_act = now.pg_act - spc->spc_pglast.pg_act;
 		d.pg_ref = now.pg_ref - spc->spc_pglast.pg_ref;
+		d.pg_mem = now.pg_mem - spc->spc_pglast.pg_mem;
 		/* No CPU gets here without an instruction: it slept (S3). */
 		if (d.pg_ins == 0)
 			(*progress_ops->po_enable)();
 		/* A counter somebody set back says nothing. */
 		if ((int64_t)d.pg_ins > 0 && (int64_t)d.pg_act > 0 &&
-		    (int64_t)d.pg_ref > 0)
+		    (int64_t)d.pg_ref > 0 && (int64_t)d.pg_mem >= 0)
+		{
 			progress_add(&l->l_progress, &d);
+			PG_STORE(&spc->spc_pgact, spc->spc_pgact + d.pg_act);
+			PG_STORE(&spc->spc_pgref, spc->spc_pgref + d.pg_ref);
+		}
 	}
 	spc->spc_pglast = now;
 	spc->spc_pgproc = l->l_proc;
@@ -149,6 +155,29 @@ progress_start(void)
 }
 
 /*
+ * The clock cycles of a CPU, and those of the constant rate in the same
+ * time: how fast it ran.
+ */
+void
+progress_clock(const struct cpu_info *ci, uint64_t *act, uint64_t *ref)
+{
+
+	*act = PG_LOAD(&ci->ci_schedstate.spc_pgact);
+	*ref = PG_LOAD(&ci->ci_schedstate.spc_pgref);
+}
+
+/*
+ * Whether the CPUs count what comes from memory.
+ */
+bool
+progress_memory(void)
+{
+	const struct progress_ops *po = atomic_load_consume(&progress_ops);
+
+	return po != NULL && po->po_mem;
+}
+
+/*
  * What an LWP has got done, which may be running.
  */
 void
@@ -158,6 +187,7 @@ progress_get(const struct lwp *l, struct progress *pg)
 	pg->pg_ins = PG_LOAD(&l->l_progress.pg_ins);
 	pg->pg_act = PG_LOAD(&l->l_progress.pg_act);
 	pg->pg_ref = PG_LOAD(&l->l_progress.pg_ref);
+	pg->pg_mem = PG_LOAD(&l->l_progress.pg_mem);
 }
 
 static int

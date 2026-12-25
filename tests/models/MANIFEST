@@ -450,9 +450,9 @@ kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_idle		1a2e00cc0f6498970c403a9
 kern/SchedKick.genmc.c	sys/kern/kern_synch.c		nextlwp		2a23033988e67a4275e1f88d9215ff88ea2735497eb05ad840f2878f80bf353c
 kern/SchedKick.genmc.c	sys/kern/kern_idle.c		idle_loop		3c985a74593add5c5bfa875f6cacb4d13c536c82cb0b8e9ecd2515a87dcdbddf
 kern/SchedFit.tla	sys/kern/sched_home.c		home_try		34c3631e035641bb930843c4648e71d524282cab7ed8e1eed6a6e9560571ea4d
-kern/SchedFit.tla	sys/kern/sched_home.c		home_window		350f810212f6d5d5110d21c09d04193d00c1aa30f79ebd14b5a56b171bb32b82
+kern/SchedFit.tla	sys/kern/sched_home.c		home_window		5f85341847d043939302cd5496a4062ceaa7333dfcc4d8c7bb581c50d097f43c
 kern/SchedFit.tla	sys/kern/sched_home.c		home_decide		c0fbba3e58a6cb555edec870e840eba747083b683e1e6efc7e07e3b1e846d713
-kern/SchedFit.tla	sys/kern/sched_home.c		home_scan		0f02cb3a3e3cbc6f046115ce7c62ad00796c116e082504932f13f70b3828ebb8
+kern/SchedFit.tla	sys/kern/sched_home.c		home_scan		7b451caa5ffd52daf527530598314151b8a7f8e9e03d72f6526663e2f8ad7378
 kern/SchedFit.tla	sys/kern/sched_home.c		sched_home_exec		223e7ad90c557d21ad7b7f3476b3920e770023ce69ff291dffda6ea9d5ae660f
 kern/SchedFit.tla	sys/kern/kern_runq.c		sched_home		0fc357ef7172350c7c18c4b436de072d6a98afae10a0b575a8abcd32c872aebb
 kern/SchedFit.tla	sys/kern/kern_runq.c		sched_fetch		dafaf3bbfa0129fc8e86582edc157648a313e26f011a0ebcf55eea7d93ef22b0

@@ -182,6 +182,8 @@ struct schedstate_percpu {
 	/* Progress: only to compare, the process may be gone */
 	const struct proc *spc_pgproc;	/* (: ran alone since spc_pglast */
 	struct progress	spc_pglast;	/* (: counters at the last tick */
+	uint64_t	spc_pgact;	/* (: sum of pg_act of all programs */
+	uint64_t	spc_pgref;	/* (: the same of pg_ref */
 };
 
 /*

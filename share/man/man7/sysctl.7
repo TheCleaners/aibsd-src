@@ -1177,8 +1177,9 @@ was on, as a
 .Vt struct progress
 from
 .In sys/progress.h :
-instructions completed, clock cycles spent on them, and the same time in
-cycles of a clock of constant rate.
+instructions completed, clock cycles spent on them, the same time in
+cycles of a clock of constant rate, and the cache lines that came from
+memory, or 0 if the CPU doesn't count those.
 The third level name is the process ID.
 Only the time between clock ticks in which a CPU ran nothing but this
 process is counted, so the numbers say what the process is like, not how
@@ -1437,6 +1438,9 @@ moved for a moment to CPUs with another last level cache and back,
 and what it got done there is compared with before and after.
 How much the program changes its speed by itself decides how often that
 is done before it counts, or whether it is worth trying at all.
+Where the CPU counts what comes from memory, a program that waits much for
+it and runs with a smaller cache on faster CPUs is sent to the larger cache
+at once, and the first trial shows whether that was right.
 All this is repeated, less and less often.
 Threads of the program then prefer the CPUs where it did clearly better,
 or without a clear difference those where it was,
