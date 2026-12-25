@@ -856,6 +856,257 @@ ndp_hold_queue_cleanup()
 	cleanup
 }
 
+#
+# A prefix can be on-link for others and not for us.  They solicit us from
+# an address that is no neighbor's then, and we have to answer without
+# taking it for one.
+#
+IP6OFF=fc00:0:0:1::1		# ours, without an on-link prefix
+IP6OFFPEER=fc00:0:0:1::2	# theirs
+IP6ANY=fc00:0:0:1::a		# ours, anycast
+
+setup_offlink()
+{
+
+	# The host under test ...
+	rump_server_add_iface $SOCKSRC shmif0 bus1
+	export RUMP_SERVER=$SOCKSRC
+	atf_check -s exit:0 rump.ifconfig shmif0 inet6 $IP6SRC
+	atf_check -s exit:0 rump.ifconfig shmif0 inet6 $IP6OFF prefixlen 128
+	atf_check -s exit:0 rump.ifconfig shmif0 inet6 $IP6ANY prefixlen 128 \
+	    anycast
+	atf_check -s exit:0 rump.ifconfig shmif0 up
+	atf_check -s exit:0 rump.ifconfig -w 10
+
+	# ... and the other one, which has bpf(4) for nssend
+	rump_server_add_iface $SOCKDST shmif0 bus1
+	export RUMP_SERVER=$SOCKDST
+	atf_check -s exit:0 rump.ifconfig shmif0 up
+	atf_check -s exit:0 rump.ifconfig -w 10
+
+	MACSRC=$(get_macaddr $SOCKSRC shmif0)
+	MACDST=$(get_macaddr $SOCKDST shmif0)
+}
+
+# solicit result options... source target
+solicit()
+{
+	local result="$1"
+	shift
+
+	export RUMP_SERVER=$SOCKDST
+	# The options come before the interface
+	local opts=
+	while [ $# -gt 2 ]; do
+		opts="$opts $1"
+		shift
+	done
+	if [ "$result" = none ]; then
+		atf_check -s exit:1 -o inline:'no answer\n' \
+		    $HIJACKING $(atf_get_srcdir)/nssend -b /rump/dev/bpf \
+		    $opts shmif0 $MACDST $1 $2
+	else
+		atf_check -s exit:0 -o inline:"from $MACSRC $result\n" \
+		    $HIJACKING $(atf_get_srcdir)/nssend -w 10 -b /rump/dev/bpf \
+		    $opts shmif0 $MACDST $1 $2
+	fi
+}
+
+no_entry()
+{
+
+	atf_check -s exit:0 -o not-match:"^$1 " \
+	    env RUMP_SERVER=$SOCKSRC rump.ndp -an
+}
+
+atf_test_case ndp_offlink_source cleanup
+ndp_offlink_source_head()
+{
+
+	atf_set "descr" "Tests for solicitations from an address off-link"
+	atf_set "require.progs" "rump_server"
+}
+
+ndp_offlink_source_body()
+{
+	local ll= other=b2:a0:00:00:00:99
+
+	rump_server_start $SOCKSRC netinet6
+	rump_server_bpf_start $SOCKDST netinet6
+	setup_offlink
+
+	# The answer goes to the link-layer address in the solicitation
+	solicit "to $MACDST source $IP6OFF destination $IP6OFFPEER hops 255 flags SO lladdr $MACSRC" \
+	    $IP6OFFPEER $IP6OFF
+	solicit "to $other source $IP6OFF destination $IP6OFFPEER hops 255 flags SO lladdr $MACSRC" \
+	    -l $other $IP6OFFPEER $IP6OFF
+	# A solicitation to a unicast address
+	solicit "to $MACDST source $IP6OFF destination $IP6OFFPEER hops 255 flags S" \
+	    -u $MACSRC $IP6OFFPEER $IP6OFF
+	# An anycast address is no source address
+	ll=$(env RUMP_SERVER=$SOCKSRC rump.ifconfig shmif0 inet6 |
+	    awk '/fe80/ { sub("%.*", "", $2); print $2 }')
+	solicit "to $MACDST source $ll destination $IP6OFFPEER hops 255 flags S lladdr $MACSRC" \
+	    $IP6OFFPEER $IP6ANY
+	no_entry $IP6OFFPEER
+
+	# Nowhere to send an answer to
+	solicit none -n $IP6OFFPEER $IP6OFF
+	solicit none -l 33:33:00:00:00:01 $IP6OFFPEER $IP6OFF
+	solicit none -l ff:ff:ff:ff:ff:ff $IP6OFFPEER $IP6OFF
+	solicit none -l 00:00:00:00:00:00 $IP6OFFPEER $IP6OFF
+	# Not our address; an address of ours as the source
+	solicit none $IP6OFFPEER fc00:0:0:1::3
+	solicit none $IP6SRC $IP6OFF
+	no_entry $IP6OFFPEER
+
+	# Neighbors get an answer and an entry as ever
+	solicit "to $MACDST source $IP6SRC destination $IP6DST hops 255 flags SO lladdr $MACSRC" \
+	    $IP6DST $IP6SRC
+	atf_check -s exit:0 -o match:"^$IP6DST +$MACDST " \
+	    env RUMP_SERVER=$SOCKSRC rump.ndp -an
+	solicit "to $MACDST source $ll destination fe80::1234 hops 255 flags SO lladdr $MACSRC" \
+	    fe80::1234 $IP6OFF
+	atf_check -s exit:0 -o match:"^fe80::1234%shmif0 +$MACDST " \
+	    env RUMP_SERVER=$SOCKSRC rump.ndp -an
+
+	rump_server_destroy_ifaces
+}
+
+ndp_offlink_source_cleanup()
+{
+
+	$DEBUG && dump
+	cleanup
+}
+
+atf_test_case ndp_offlink_peer cleanup
+ndp_offlink_peer_head()
+{
+
+	atf_set "descr" "Tests for a host whose prefix is on-link for its peer only"
+	atf_set "require.progs" "rump_server"
+}
+
+ndp_offlink_peer_body()
+{
+	local ll=
+
+	rump_server_start $SOCKSRC netinet6
+	rump_server_bpf_start $SOCKDST netinet6
+	setup_offlink
+
+	export RUMP_SERVER=$SOCKDST
+	atf_check -s exit:0 rump.ifconfig shmif0 inet6 $IP6OFFPEER
+	atf_check -s exit:0 rump.ifconfig -w 10
+	ll=$(rump.ifconfig shmif0 inet6 |
+	    awk '/fe80/ { sub("/.*", "", $2); print $2 }')
+	export RUMP_SERVER=$SOCKSRC
+	atf_check -s exit:0 -o ignore rump.route add -inet6 default $ll
+
+	atf_check -s exit:0 -o ignore \
+	    rump.ping6 -n -c 1 -X 20 -S $IP6OFF $IP6OFFPEER
+	# The peer finds us again whenever it has forgotten us
+	export RUMP_SERVER=$SOCKDST
+	atf_check -s exit:0 -o ignore rump.ndp -c
+	atf_check -s exit:0 -o ignore rump.ping6 -n -c 1 -X 20 $IP6OFF
+	no_entry $IP6OFFPEER
+
+	rump_server_destroy_ifaces
+}
+
+ndp_offlink_peer_cleanup()
+{
+
+	$DEBUG && dump
+	cleanup
+}
+
+atf_test_case ndp_offlink_filter cleanup
+ndp_offlink_filter_head()
+{
+
+	atf_set "descr" "Tests that a packet filter sees answers to an address off-link"
+	atf_set "require.progs" "rump_server" "npfctl"
+}
+
+ndp_offlink_filter_body()
+{
+	local answer=
+
+	rump_server_npf_start $SOCKSRC netinet6
+	rump_server_bpf_start $SOCKDST netinet6
+	setup_offlink
+	answer="to $MACDST source $IP6OFF destination $IP6OFFPEER hops 255 flags SO lladdr $MACSRC"
+
+	cat > npf.conf <<-EOF
+	set bpf.jit off
+	group default {
+		block out final on shmif0 from any to $IP6OFFPEER
+		pass final all
+	}
+	EOF
+	export RUMP_SERVER=$SOCKSRC
+	atf_check -s exit:0 $HIJACKING,blanket=/dev/npf npfctl reload ./npf.conf
+	solicit "$answer" $IP6OFFPEER $IP6OFF
+	export RUMP_SERVER=$SOCKSRC
+	atf_check -s exit:0 $HIJACKING,blanket=/dev/npf npfctl start
+	solicit none $IP6OFFPEER $IP6OFF
+	export RUMP_SERVER=$SOCKSRC
+	atf_check -s exit:0 $HIJACKING,blanket=/dev/npf npfctl stop
+	solicit "$answer" $IP6OFFPEER $IP6OFF
+
+	rump_server_destroy_ifaces
+}
+
+ndp_offlink_filter_cleanup()
+{
+
+	$DEBUG && dump
+	cleanup
+}
+
+atf_test_case ndp_offlink_ipsec cleanup
+ndp_offlink_ipsec_head()
+{
+
+	atf_set "descr" "Tests that IPsec policies hold for answers to an address off-link"
+	atf_set "require.progs" "rump_server" "setkey"
+}
+
+ndp_offlink_ipsec_body()
+{
+	local answer= policy=
+
+	rump_server_crypto_start $SOCKSRC netinet6 netipsec
+	rump_server_bpf_start $SOCKDST netinet6
+	setup_offlink
+	answer="to $MACDST source $IP6OFF destination $IP6OFFPEER hops 255 flags SO lladdr $MACSRC"
+
+	for policy in none discard "ipsec esp/transport//require"; do
+		cat > setkey.conf <<-EOF
+		spdflush;
+		spdadd $IP6OFF $IP6OFFPEER any -P out $policy;
+		EOF
+		export RUMP_SERVER=$SOCKSRC
+		atf_check -s exit:0 $HIJACKING setkey -f ./setkey.conf
+		if [ "$policy" = none ]; then
+			solicit "$answer" $IP6OFFPEER $IP6OFF
+		else
+			solicit none $IP6OFFPEER $IP6OFF
+		fi
+	done
+
+	rump_server_destroy_ifaces
+}
+
+ndp_offlink_ipsec_cleanup()
+{
+
+	$DEBUG && dump
+	cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case ndp_cache_expiration
@@ -870,4 +1121,8 @@ atf_init_test_cases()
 	atf_add_test_case ndp_stray_entries
 	atf_add_test_case ndp_cache_state
 	atf_add_test_case ndp_hold_queue
+	atf_add_test_case ndp_offlink_source
+	atf_add_test_case ndp_offlink_peer
+	atf_add_test_case ndp_offlink_filter
+	atf_add_test_case ndp_offlink_ipsec
 }

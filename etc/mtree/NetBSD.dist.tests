@@ -148,6 +148,7 @@
 ./usr/libdata/debug/usr/tests/net/in_cksum
 ./usr/libdata/debug/usr/tests/net/ipsec
 ./usr/libdata/debug/usr/tests/net/mcast
+./usr/libdata/debug/usr/tests/net/ndp
 ./usr/libdata/debug/usr/tests/net/net
 ./usr/libdata/debug/usr/tests/net/net80211
 ./usr/libdata/debug/usr/tests/net/sys

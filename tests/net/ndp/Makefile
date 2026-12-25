@@ -10,4 +10,8 @@ TESTS_SH+=		t_${name}
 TESTS_SH_SRC_t_${name}=	../net_common.sh t_${name}.sh
 .endfor
 
+PROGS=		nssend
+MAN.nssend=	# empty
+BINDIR.nssend=	${TESTSDIR}
+
 .include <bsd.test.mk>

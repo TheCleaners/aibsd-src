@@ -188,6 +188,7 @@
 ./usr/libdata/debug/usr/tests/net/inpcb			tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/ipsec			tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/mcast			tests-net-debug		compattestfile,atf
+./usr/libdata/debug/usr/tests/net/ndp			tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/net			tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/net80211		tests-net-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/net/sys			tests-net-debug		compattestfile,atf
@@ -4712,6 +4713,7 @@
 ./usr/tests/net/ndp					tests-net-tests		compattestfile,atf
 ./usr/tests/net/ndp/Atffile				tests-net-tests		atf,rump
 ./usr/tests/net/ndp/Kyuafile				tests-net-tests		atf,rump,kyua
+./usr/tests/net/ndp/nssend				tests-net-tests		atf,rump
 ./usr/tests/net/ndp/t_dad				tests-net-tests		atf,rump
 ./usr/tests/net/ndp/t_ndp				tests-net-tests		atf,rump
 ./usr/tests/net/ndp/t_ra				tests-obsolete		obsolete
