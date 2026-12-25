@@ -654,7 +654,7 @@ apple_pcie_msi_msix_alloc(struct md_pci_msi *msi, u_int *table_indexes,
 	for (n = 0; n < *count; n++) {
 		const int msino = msi_base + n;
 		const int msix_vec = table_indexes ? table_indexes[n] : n;
-		vectors[msix_vec] = MD_PCI_INTR_MSIX |
+		vectors[n] = MD_PCI_INTR_MSIX |
 		    __SHIFTIN(msino, MD_PCI_INTR_IRQ) |
 		    __SHIFTIN(msix_vec, MD_PCI_INTR_MSI_VEC) |
 		    __SHIFTIN(msi->msi_id, MD_PCI_INTR_FRAME);

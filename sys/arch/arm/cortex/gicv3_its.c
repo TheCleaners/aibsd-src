@@ -835,7 +835,7 @@ gicv3_its_msix_alloc(struct md_pci_msi *msi, u_int *table_indexes, int *count,
 		const int lpi = gicv3_its_msi_alloc_lpi(its, pa);
 		KASSERT(lpi >= 0);
 		const int msix_vec = table_indexes ? table_indexes[n] : n;
-		vectors[msix_vec] = MD_PCI_INTR_MSIX |
+		vectors[n] = MD_PCI_INTR_MSIX |
 		    __SHIFTIN(lpi, MD_PCI_INTR_IRQ) |
 		    __SHIFTIN(eventid + n, MD_PCI_INTR_MSI_VEC) |
 		    __SHIFTIN(msi->msi_id, MD_PCI_INTR_FRAME);
