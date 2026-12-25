@@ -123,7 +123,7 @@ ntpsnmpd_parse_string(
 
 	if (value[0] == '"') {
 		val_cnt--;
-		strlcpy(value, &value[1], valuesize);
+		memmove(value, &value[1], strlen(&value[1]) + 1);
 		if (val_cnt > 0 && value[val_cnt - 1] == '"') {
 			val_cnt--;
 			value[val_cnt] = '\0';

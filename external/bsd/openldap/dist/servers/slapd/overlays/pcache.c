@@ -1127,7 +1127,8 @@ find_and_remove(struct berval* ber1, struct berval* ber2, int position)
 		ber1->bv_val[ber1->bv_len] = '\0';
 		temp = strstr( ber1->bv_val, ber2->bv_val );
 		if ( temp ) {
-			strcpy( temp, temp+ber2->bv_len );
+			memmove( temp, temp+ber2->bv_len,
+				strlen( temp+ber2->bv_len ) + 1 );
 			ber1->bv_len -= ber2->bv_len;
 			ret = 1;
 		}
