@@ -230,6 +230,15 @@ kern/TcScale.run.c	The time of a timecounter delta (tc_mul128,
 			64-bit product is kept for large deltas.  Run,
 			not model-checked: see run-models.
 
+kern/DetachTwice.tla	Threads that detach one device at a time
+			(config_detach_release, config_detach_enter,
+			config_detach_exit), such as drvctl(8) and the
+			USB event thread: one detaches it, the others
+			wait and find it gone, and nobody uses it once
+			it is freed -- if they give their references
+			back before they wait, keep the device from
+			being freed, and look again afterwards.
+
 kern/LwpContinue.tla	An LWP created suspended and the continue that
 			starts it (lwp_start, lwp_userret, lwp_continue):
 			the LWP suspends itself on its way to user

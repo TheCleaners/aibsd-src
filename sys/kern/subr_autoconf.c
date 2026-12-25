@@ -2257,11 +2257,10 @@ config_detach_enter(device_t dev)
 	 * concurrent detach (e.g., drvctl racing with USB event
 	 * thread) has completed.
 	 *
-	 * Caller must hold alldevs_nread or alldevs_nwrite (e.g., via
-	 * deviter) to ensure the winner of the race doesn't free the
-	 * device leading the loser of the race into use-after-free.
-	 *
-	 * XXX Not all callers do this!
+	 * Caller must hold alldevs_nwrite to ensure the winner of the
+	 * race doesn't free the device leading the loser of the race
+	 * into use-after-free, and must not hold a reference to the
+	 * device, which the winner of the race waits for.
 	 */
 	while (dev->dv_pending || dev->dv_detaching) {
 		KASSERTMSG(dev->dv_detaching != curlwp,
@@ -2308,20 +2307,15 @@ config_detach_exit(device_t dev)
 }
 
 /*
- * Detach a device.  Optionally forced (e.g. because of hardware
- * removal) and quiet.  Returns zero if successful, non-zero
- * (an error code) otherwise.
+ * config_detach_pinned(dev, flags)
  *
- * Note that this code wants to be run from a process context, so
- * that the detach can sleep to allow processes which have a device
- * open to run and unwind their stacks.
- *
- * Caller must hold a reference with device_acquire or
- * device_lookup_acquire.  The reference is release unconditionally, on
- * success or failure.
+ *	Common part of config_detach and config_detach_release.  The
+ *	caller has incremented alldevs_nwrite, which keeps the device_t
+ *	from being freed, and holds no reference; we decrement
+ *	alldevs_nwrite.
  */
-int
-config_detach_release(device_t dev, int flags)
+static int
+config_detach_pinned(device_t dev, int flags)
 {
 	struct alldevs_foray af;
 	struct cftable *ct;
@@ -2329,9 +2323,35 @@ config_detach_release(device_t dev, int flags)
 	const struct cfattach *ca;
 	struct cfdriver *cd;
 	device_t d __diagused;
+	bool detached = false;
 	int rv = 0;
 
 	KERNEL_LOCK(1, NULL);
+
+	/*
+	 * Only one detach at a time, please -- and not until fully
+	 * attached.
+	 */
+	rv = config_detach_enter(dev);
+	if (rv)
+		goto unpin;
+
+	/*
+	 * If another thread has detached the device while we waited for
+	 * our turn, there is nothing left to do.  To whoever takes a
+	 * device off its parent that is as good as having done it: the
+	 * device is gone, and the parent has been told.  The owner of a
+	 * pseudo-device must know that it was not its own detach,
+	 * because it frees the cfdata after that.
+	 */
+	mutex_enter(&alldevs_lock);
+	if (dev->dv_detach_done) {
+		mutex_exit(&alldevs_lock);
+		if (dev->dv_parent == NULL)
+			rv = SET_ERROR(ENOENT);
+		goto out;
+	}
+	mutex_exit(&alldevs_lock);
 
 	cf = dev->dv_cfdata;
 	KASSERTMSG((cf == NULL || cf->cf_fstate == FSTATE_FOUND ||
@@ -2344,31 +2364,6 @@ config_detach_release(device_t dev, int flags)
 
 	ca = dev->dv_cfattach;
 	KASSERT(ca != NULL);
-
-	/*
-	 * Only one detach at a time, please -- and not until fully
-	 * attached.
-	 */
-	rv = config_detach_enter(dev);
-	device_release(dev);
-	if (rv) {
-		KERNEL_UNLOCK_ONE(NULL);
-		return rv;
-	}
-
-	mutex_enter(&alldevs_lock);
-	if (dev->dv_del_gen != 0) {
-		mutex_exit(&alldevs_lock);
-#ifdef DIAGNOSTIC
-		printf("%s: %s is already detached\n", __func__,
-		    device_xname(dev));
-#endif /* DIAGNOSTIC */
-		config_detach_exit(dev);
-		KERNEL_UNLOCK_ONE(NULL);
-		return SET_ERROR(ENOENT);
-	}
-	alldevs_nwrite++;
-	mutex_exit(&alldevs_lock);
 
 	/*
 	 * Call the driver's .ca_detach function, unless it has none or
@@ -2499,14 +2494,17 @@ config_detach_release(device_t dev, int flags)
 		booted_device = NULL;
 	if (root_device == dev)
 		root_device = NULL;
+	detached = true;
 
 out:
 	config_detach_exit(dev);
 
+unpin:
 	config_alldevs_enter(&af);
 	KASSERT(alldevs_nwrite != 0);
 	--alldevs_nwrite;
-	if (rv == 0 && dev->dv_del_gen == 0) {
+	if (detached) {
+		KASSERT(dev->dv_del_gen == 0);
 		if (alldevs_nwrite == 0 && alldevs_nread == 0)
 			config_devunlink(dev, &af.af_garbage);
 		else {
@@ -2523,11 +2521,49 @@ out:
 			device_cfdriver(dev)->cd_devs[dev->dv_unit] = NULL;
 		}
 	}
+	/* The device may have been waiting for us to be freed.  */
+	config_collect_garbage(&af.af_garbage);
 	config_alldevs_exit(&af);
 
 	KERNEL_UNLOCK_ONE(NULL);
 
 	return rv;
+}
+
+/*
+ * config_detach_release(dev, flags)
+ *
+ *	Detach a device.  Optionally forced (e.g. because of hardware
+ *	removal) and quiet.  Returns zero if successful, non-zero (an
+ *	error code) otherwise.
+ *
+ *	Note that this code wants to be run from a process context, so
+ *	that the detach can sleep to allow processes which have a
+ *	device open to run and unwind their stacks.
+ *
+ *	Caller must hold a reference with device_acquire or
+ *	device_lookup_acquire.  The reference is released
+ *	unconditionally, on success or failure.
+ *
+ *	If another thread is detaching the device, waits until it is
+ *	done.  If the device is gone then, returns zero, or ENOENT for
+ *	a pseudo-device.
+ */
+int
+config_detach_release(device_t dev, int flags)
+{
+
+	/*
+	 * Give the reference back before waiting for our turn: whoever
+	 * is detaching the device waits for all references to it.
+	 * With alldevs_nwrite raised the device_t itself stays.
+	 */
+	mutex_enter(&alldevs_lock);
+	alldevs_nwrite++;
+	mutex_exit(&alldevs_lock);
+	device_release(dev);
+
+	return config_detach_pinned(dev, flags);
 }
 
 /*
@@ -2550,8 +2586,15 @@ int
 config_detach(device_t dev, int flags)
 {
 
-	device_acquire(dev);
-	return config_detach_release(dev, flags);
+	/*
+	 * No reference is taken: another thread may be detaching the
+	 * device and be past the point where it can be had.
+	 */
+	mutex_enter(&alldevs_lock);
+	alldevs_nwrite++;
+	mutex_exit(&alldevs_lock);
+
+	return config_detach_pinned(dev, flags);
 }
 
 /*

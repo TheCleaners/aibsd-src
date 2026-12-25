@@ -18803,6 +18803,7 @@
 ./usr/share/man/cat9/config_defer.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/config_detach.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/config_detach_children.0	comp-sys-catman		.cat
+./usr/share/man/cat9/config_detach_commit.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/config_detach_release.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/config_finalize_register.0 comp-sys-catman		.cat
 ./usr/share/man/cat9/config_found.0		comp-sys-catman		.cat
@@ -18919,7 +18920,10 @@
 ./usr/share/man/cat9/ddb.0			comp-sys-catman		.cat
 ./usr/share/man/cat9/ddc.0			comp-sys-catman		.cat
 ./usr/share/man/cat9/delay.0			comp-sys-catman		.cat
+./usr/share/man/cat9/device_acquire.0		comp-sys-catman		.cat
+./usr/share/man/cat9/device_lookup_acquire.0	comp-sys-catman		.cat
 ./usr/share/man/cat9/device_printf.0		comp-sys-catman		.cat
+./usr/share/man/cat9/device_release.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/deviter.0			comp-sys-catman		.cat
 ./usr/share/man/cat9/deviter_first.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/deviter_init.0		comp-sys-catman		.cat
@@ -27911,6 +27915,7 @@
 ./usr/share/man/html9/config_defer.html		comp-sys-htmlman	html
 ./usr/share/man/html9/config_detach.html	comp-sys-htmlman	html
 ./usr/share/man/html9/config_detach_children.html	comp-sys-htmlman	html
+./usr/share/man/html9/config_detach_commit.html	comp-sys-htmlman	html
 ./usr/share/man/html9/config_detach_release.html	comp-sys-htmlman	html
 ./usr/share/man/html9/config_finalize_register.html	comp-sys-htmlman	html
 ./usr/share/man/html9/config_found.html		comp-sys-htmlman	html
@@ -28017,7 +28022,10 @@
 ./usr/share/man/html9/ddb.html			comp-sys-htmlman	html
 ./usr/share/man/html9/ddc.html			comp-sys-htmlman	html
 ./usr/share/man/html9/delay.html		comp-sys-htmlman	html
+./usr/share/man/html9/device_acquire.html	comp-sys-htmlman	html
+./usr/share/man/html9/device_lookup_acquire.html	comp-sys-htmlman	html
 ./usr/share/man/html9/device_printf.html	comp-sys-htmlman	html
+./usr/share/man/html9/device_release.html	comp-sys-htmlman	html
 ./usr/share/man/html9/deviter.html		comp-sys-htmlman	html
 ./usr/share/man/html9/deviter_first.html	comp-sys-htmlman	html
 ./usr/share/man/html9/deviter_init.html		comp-sys-htmlman	html
@@ -37136,6 +37144,7 @@
 ./usr/share/man/man9/config_defer.9		comp-sys-man		.man
 ./usr/share/man/man9/config_detach.9		comp-sys-man		.man
 ./usr/share/man/man9/config_detach_children.9	comp-sys-man		.man
+./usr/share/man/man9/config_detach_commit.9	comp-sys-man		.man
 ./usr/share/man/man9/config_detach_release.9	comp-sys-man		.man
 ./usr/share/man/man9/config_finalize_register.9 comp-sys-man		.man
 ./usr/share/man/man9/config_found.9		comp-sys-man		.man
@@ -37255,7 +37264,10 @@
 ./usr/share/man/man9/ddb.9			comp-sys-man		.man
 ./usr/share/man/man9/ddc.9			comp-sys-man		.man
 ./usr/share/man/man9/delay.9			comp-sys-man		.man
+./usr/share/man/man9/device_acquire.9		comp-sys-man		.man
+./usr/share/man/man9/device_lookup_acquire.9	comp-sys-man		.man
 ./usr/share/man/man9/device_printf.9		comp-sys-man		.man
+./usr/share/man/man9/device_release.9		comp-sys-man		.man
 ./usr/share/man/man9/deviter.9			comp-sys-man		.man
 ./usr/share/man/man9/deviter_first.9		comp-sys-man		.man
 ./usr/share/man/man9/deviter_init.9		comp-sys-man		.man

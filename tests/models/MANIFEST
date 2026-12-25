@@ -521,3 +521,9 @@ vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_io_drain		d8fa03bea32d44
 vfs/SpecDetach.tla	sys/kern/vfs_subr.c		vdevgone		58548c055d9dee5439b88568225666c2edaea5455cffa7ebd6dfb85684a07f30
 vfs/SpecDetach.tla	sys/kern/subr_devsw.c		cdev_open		df5d16851e4f7fd8d19a71f74bee24ee28df1836066a7093b367619c29eccf70
 vfs/SpecDetach.tla	sys/kern/subr_autoconf.c		device_lookup_acquire		f436a85ecff61cd643b5cc9dbd6ca64d820b6db38e10e4a3ed6ff59bcb97568e
+kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_detach_release		f3e34954da0ddf01b78989fbdce8453d11173480125611d99225adfcdaaf280d
+kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_detach_pinned		f98a028897ddcfcfd76c2c5d4e56c73b1a221299ae1d21de8c93dbefab31edd6
+kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_detach_enter		5054e5d5d69fa4a16aa62e2ccffdcd91f0ffa98a6e19174f8339cb53fab7f110
+kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_detach_exit		327bd054a54f91696acd5c27672436d026215c8ce51824b9a3a59aaeb89830d6
+kern/DetachTwice.tla	sys/kern/subr_autoconf.c		config_collect_garbage		cfc217a1347f321fa96ca501dcc2105a2cd13cb117f2364b89315feb31417e2e
+kern/DetachTwice.tla	sys/kern/subr_autoconf.c		device_lookup_acquire		f436a85ecff61cd643b5cc9dbd6ca64d820b6db38e10e4a3ed6ff59bcb97568e

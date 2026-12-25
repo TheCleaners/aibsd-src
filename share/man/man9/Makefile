@@ -156,6 +156,7 @@ MLINKS+=autoconf.9 config_search.9 \
 	autoconf.9 config_detach.9 \
 	autoconf.9 config_detach_children.9 \
 	autoconf.9 config_detach_release.9 \
+	autoconf.9 config_detach_commit.9 \
 	autoconf.9 config_deactivate.9 \
 	autoconf.9 config_defer.9 \
 	autoconf.9 config_interrupts.9 \
@@ -163,7 +164,10 @@ MLINKS+=autoconf.9 config_search.9 \
 	autoconf.9 config_pending_incr.9 \
 	autoconf.9 config_pending_decr.9 \
 	autoconf.9 config_probe.9 \
-	autoconf.9 config_finalize_register.9
+	autoconf.9 config_finalize_register.9 \
+	autoconf.9 device_lookup_acquire.9 \
+	autoconf.9 device_acquire.9 \
+	autoconf.9 device_release.9
 MLINKS+=bcdtobin.9 bintobcd.9
 MLINKS+=bintime_add.9 bintime_addx.9 \
 	bintime_add.9 bintime_sub.9 \
