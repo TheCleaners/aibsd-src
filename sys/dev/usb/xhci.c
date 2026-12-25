@@ -3604,6 +3604,19 @@ xhci_event_cmd(struct xhci_softc * const sc, const struct xhci_trb * const trb)
 	trb_2 = le32toh(trb->trb_2);
 	trb_3 = le32toh(trb->trb_3);
 
+	switch (XHCI_TRB_2_ERROR_GET(trb_2)) {
+	case XHCI_TRB_ERROR_CMD_RING_STOP:
+	case XHCI_TRB_ERROR_CMD_ABORTED:
+		/*
+		 * From xhci_abort_command.  The one points at the
+		 * entry after the aborted command, the other at a
+		 * command that nobody waits for any more.
+		 */
+		DPRINTFN(1, "command ring stopped: 0x%016jx 0x%08jx 0x%08jx",
+		    trb_0, trb_2, trb_3, 0);
+		return;
+	}
+
 	if (trb_0 == sc->sc_command_addr) {
 		sc->sc_resultpending = false;
 
@@ -4538,13 +4551,14 @@ xhci_ring_put_xfer(struct xhci_softc * const sc, struct xhci_ring * const tr,
 
 /*
  * Stop execution commands, purge all commands on command ring, and
- * rewind dequeue pointer.
+ * set the dequeue pointer to an entry that was not used last.
  */
 static void
 xhci_abort_command(struct xhci_softc *sc)
 {
 	struct xhci_ring * const cr = sc->sc_cr;
 	uint64_t crcr;
+	u_int next;
 	int i;
 
 	XHCIHIST_FUNC();
@@ -4568,10 +4582,19 @@ xhci_abort_command(struct xhci_softc *sc)
 		/* reset HC here? */
 	}
 
-	/* reset command ring dequeue pointer */
-	cr->xr_ep = 0;
-	cr->xr_cs = 1;
-	xhci_op_write_8(sc, XHCI_CRCR, xhci_ring_trbp(cr, 0) | cr->xr_cs);
+	/*
+	 * Clear the ring: the controller would run old commands that
+	 * have the cycle bit it expects.  Go on after the aborted
+	 * command, not at its entry: it may have completed just now,
+	 * and that event must not be taken for the next command's.
+	 * The pointer in CRCR is aligned to 64 bytes.
+	 */
+	next = roundup2(cr->xr_ep, 64 / XHCI_TRB_SIZE);
+	if (next >= cr->xr_ntrb - 1)
+		next = 0;
+	xhci_host_dequeue(cr);
+	cr->xr_ep = next;
+	xhci_op_write_8(sc, XHCI_CRCR, xhci_ring_trbp(cr, next) | cr->xr_cs);
 
 	mutex_exit(&cr->xr_lock);
 }
