@@ -1247,6 +1247,7 @@ distributed on and moved between CPUs.
 .It kern.sched.pri_min	   integer	 no
 .It kern.sched.pri_max	   integer	 no
 .It kern.sched.wake_idle	   integer	 yes
+.It kern.sched.steal_near	   integer	 yes
 .El
 .Pp
 The variables are as follows:
@@ -1347,6 +1348,15 @@ last level cache as before (see
 or an idle one elsewhere.
 If 2, it takes an idle core elsewhere before an idle CPU whose core is
 in use.
+.It Li kern.sched.steal_near ( dynamic )
+If not 0, a CPU that becomes idle always looks for waiting threads on the
+CPUs with the same last level cache (see
+.Li kern.sched.llc ) ,
+and takes those that ran just now as well.
+It looks further away at most every
+.Li kern.sched.skim_interval
+milliseconds.
+If 0, the default, that limit holds for all other cores.
 .It Li kern.sched.pri_max ( dynamic )
 Maximal POSIX real-time priority.
 See

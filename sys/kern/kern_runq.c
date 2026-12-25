@@ -92,7 +92,12 @@ const int	schedppq = 1;
 static void	*sched_getrq(struct schedstate_percpu *, const pri_t);
 static void	sched_sysctl_llc(void);
 #ifdef MULTIPROCESSOR
-static lwp_t *	sched_catchlwp(struct cpu_info *);
+static lwp_t *	sched_catchlwp(struct cpu_info *, int);
+
+/* How far to go to catch an LWP. */
+#define	CATCH_ALLPRI	0x1	/* look beyond the highest priority */
+#define	CATCH_HOT	0x2	/* take one that ran just now, too */
+#define	CATCH_LIMIT	32	/* and give up after so many */
 #endif
 
 static int	sched_sysctl_node;	/* number of kern.sched */
@@ -118,6 +123,7 @@ static u_int	min_catch;	/* Minimal LWP count for catching */
 static u_int	skim_interval;	/* Rate limit for stealing LWPs */
 #ifdef MULTIPROCESSOR
 static u_int	wake_idle;	/* Look for an idle CPU at wakeup */
+static u_int	steal_near;	/* Steal within the cache group at once */
 #endif
 
 #ifdef KDTRACE_HOOKS
@@ -524,9 +530,10 @@ sched_migratable(const struct lwp *l, struct cpu_info *ci)
 }
 
 /*
- * Find an idle CPU in a cache group that LWP "l" may run on: if "core" a
- * first class CPU whose whole core is idle, else any.  Start at the slot
- * given and go round, so that not everybody takes the same one.
+ * Find an idle CPU in a cache group that LWP "l", or if NULL one that is
+ * in no processor set, may run on: if "core" a first class CPU whose whole
+ * core is idle, else any.  Start at the slot given and go round, so that
+ * not everybody takes the same one.
  *
  * What the map says may be out of date when the caller gets there.  Then
  * the LWP waits behind another, as it would have if none had been idle.
@@ -559,7 +566,9 @@ sched_llc_idlecpu(const struct lwp *l, const struct cpu_llc *llc, u_int start,
 			if (core && (!cpu_is_1stclass(ci) ||
 			    (llc->llc_core[slot] & ~idle) != 0))
 				continue;
-			if (sched_migratable(l, ci))
+			if (l != NULL ? sched_migratable(l, ci) :
+			    ci->ci_schedstate.spc_psid == PS_NONE &&
+			    !cpu_is_type(ci, SPCF_OFFLINE))
 				return ci;
 		}
 		if (++w == nword)
@@ -823,16 +832,50 @@ sched_takecpu(struct lwp *l)
 }
 
 /*
+ * The highest priority below "pri" with LWPs in the queue, or -1.
+ */
+static int
+sched_lowerpri(const struct schedstate_percpu *spc, pri_t pri)
+{
+	int i = pri >> BITMAP_SHIFT;
+	const uint32_t q = BITMAP_MSB >> (pri & BITMAP_MASK);
+	uint32_t map;
+
+	/* The higher the priority, the lower the bit. */
+	map = spc->spc_bitmap[i] & ~(q | (q - 1));
+	for (;;) {
+		if (map != 0)
+			return (i << BITMAP_SHIFT) + BITMAP_BITS - ffs32(map);
+		if (--i < 0)
+			return -1;
+		map = spc->spc_bitmap[i];
+	}
+}
+
+/*
+ * Is the only LWP in the CPU's queue one that it is about to run?
+ */
+static inline bool
+sched_waking(const struct schedstate_percpu *spc)
+{
+
+	return atomic_load_relaxed(&spc->spc_curpriority) == PRI_IDLE &&
+	    atomic_load_relaxed(&spc->spc_count) == 1;
+}
+
+/*
  * Tries to catch an LWP from the runqueue of other CPU.
  */
 static struct lwp *
-sched_catchlwp(struct cpu_info *ci)
+sched_catchlwp(struct cpu_info *ci, int how)
 {
 	struct cpu_info *curci = curcpu();
 	struct schedstate_percpu *spc, *curspc;
 	TAILQ_HEAD(, lwp) *q_head;
 	struct lwp *l;
+	u_int seen = 0;
 	bool gentle;
+	int pri;
 
 	curspc = &curci->ci_schedstate;
 	spc = &ci->ci_schedstate;
@@ -841,21 +884,35 @@ sched_catchlwp(struct cpu_info *ci)
 	 * Be more aggressive if this CPU is first class, and the other
 	 * is not.
 	 */
-	gentle = !cpu_is_better(curci, ci);
+	gentle = (how & CATCH_HOT) == 0 && !cpu_is_better(curci, ci);
 
 	if (atomic_load_relaxed(&spc->spc_mcount) < (gentle ? min_catch : 1) ||
 	    curspc->spc_psid != spc->spc_psid) {
 		spc_unlock(ci);
 		return NULL;
 	}
+	if ((how & CATCH_HOT) != 0 && sched_waking(spc)) {
+		spc_unlock(ci);
+		return NULL;
+	}
 
 	/* Take the highest priority thread */
-	q_head = sched_getrq(spc, spc->spc_maxpriority);
+	pri = spc->spc_maxpriority;
+	q_head = sched_getrq(spc, pri);
 	l = TAILQ_FIRST(q_head);
 
 	for (;;) {
 		/* Check the first and next result from the queue */
 		if (l == NULL) {
+			if ((how & CATCH_ALLPRI) == 0 ||
+			    (pri = sched_lowerpri(spc, pri)) < 0)
+				break;
+			q_head = sched_getrq(spc, pri);
+			l = TAILQ_FIRST(q_head);
+			KASSERT(l != NULL);
+		}
+		if ((how & CATCH_ALLPRI) != 0 && ++seen > CATCH_LIMIT) {
+			l = NULL;
 			break;
 		}
 		KASSERTMSG(l->l_stat == LSRUN, "%s l %p (%s) l_stat %d",
@@ -867,7 +924,16 @@ sched_catchlwp(struct cpu_info *ci)
 		    (gentle && lwp_cache_hot(l)) ||
 		    !sched_migratable(l, curci)) {
 			l = TAILQ_NEXT(l, l_runq);
-			/* XXX Gap: could walk down priority list. */
+			continue;
+		}
+
+		/*
+		 * A child of vfork() waits here for its parent to sleep,
+		 * which it is about to.
+		 */
+		if (how != 0 && l->l_rticks == 0 &&
+		    ci->ci_onproc->l_vforkwaiting) {
+			l = TAILQ_NEXT(l, l_runq);
 			continue;
 		}
 
@@ -973,7 +1039,7 @@ sched_idle_migrate(void)
  * Try to steal an LWP from "tci".
  */
 static bool
-sched_steal(struct cpu_info *ci, struct cpu_info *tci)
+sched_steal(struct cpu_info *ci, struct cpu_info *tci, int how)
 {
 	struct schedstate_percpu *spc, *tspc;
 	lwp_t *l;
@@ -981,13 +1047,37 @@ sched_steal(struct cpu_info *ci, struct cpu_info *tci)
 	spc = &ci->ci_schedstate;
 	tspc = &tci->ci_schedstate;
 	if (atomic_load_relaxed(&tspc->spc_mcount) != 0 &&
-	    spc->spc_psid == tspc->spc_psid) {
+	    spc->spc_psid == tspc->spc_psid &&
+	    ((how & CATCH_HOT) == 0 || !sched_waking(tspc))) {
 		spc_dlock(ci, tci);
-		l = sched_catchlwp(tci);
+		l = sched_catchlwp(tci, how);
 		spc_unlock(ci);
 		if (l != NULL) {
 			return true;
 		}
+	}
+	return false;
+}
+
+/*
+ * Try to steal an LWP from the CPUs of a cache group, but not from "mci".
+ * Start at the slot given, so that idle CPUs do not all begin with the same.
+ */
+static bool
+sched_steal_llc(struct cpu_info *ci, const struct cpu_llc *llc, u_int start,
+    const struct cpu_info *mci, int how)
+{
+	struct cpu_info *tci;
+	u_int i, slot;
+
+	slot = start < llc->llc_nslot ? start : 0;
+	for (i = 0; i < llc->llc_nslot; i++) {
+		tci = llc->llc_cpu[slot];
+		if (++slot == llc->llc_nslot)
+			slot = 0;
+		if (tci != NULL && tci != ci && tci != mci &&
+		    sched_steal(ci, tci, how))
+			return true;
 	}
 	return false;
 }
@@ -998,14 +1088,17 @@ sched_steal(struct cpu_info *ci, struct cpu_info *tci)
 void
 sched_idle(void)
 {
+	const struct cpu_llc *llc;
 	struct cpu_info *ci, *inner, *outer, *first, *tci, *mci;
 	struct schedstate_percpu *spc, *tspc;
 	struct lwp *l;
+	bool near;
 
 	ci = curcpu();
 	spc = &ci->ci_schedstate;
 	tci = NULL;
 	mci = NULL;
+	near = atomic_load_relaxed(&steal_near) != 0 && ci->ci_llc != NULL;
 
 	/*
 	 * Handle LWP migrations off this CPU to another.  If there a is
@@ -1027,19 +1120,31 @@ sched_idle(void)
 		/* Try to help our siblings out. */
 		tci = ci->ci_sibling[CPUREL_CORE];
 		while (tci != ci) {
-			if (tci != mci && sched_steal(ci, tci)) {
+			if (tci != mci && sched_steal(ci, tci,
+			    near ? CATCH_ALLPRI | CATCH_HOT : 0)) {
 				return;
 			}
 			tci = tci->ci_sibling[CPUREL_CORE];
 		}
 		/*
 		 * If not the first SMT in the core, and in the default
-		 * processor set, the search ends here.
+		 * processor set, the search ends here.  Unless no core is
+		 * idle: then half of this one is the best there is.
 		 */
 		if ((SPC_FLAGS(spc) & SPCF_1STCLASS) == 0 &&
-		    spc->spc_psid == PS_NONE) {
+		    spc->spc_psid == PS_NONE &&
+		    (!near || sched_idlecore(NULL, ci, true) != NULL)) {
 			return;
 		}
+	}
+
+	/*
+	 * CPUs with the same last level cache: there is little to lose, so
+	 * look each time, and take what ran just now as well.
+	 */
+	if (near && sched_steal_llc(ci, ci->ci_llc, ci->ci_llc_slot + 1, mci,
+	    CATCH_ALLPRI | CATCH_HOT)) {
+		return;
 	}
 
 	/*
@@ -1054,6 +1159,16 @@ sched_idle(void)
 		return;
 	}
 	spc->spc_nextskim = getticks() + mstohz(skim_interval);
+
+	if (near) {
+		for (llc = ci->ci_llc->llc_next; llc != ci->ci_llc;
+		    llc = llc->llc_next) {
+			if (sched_steal_llc(ci, llc, ci->ci_llc_slot, mci,
+			    CATCH_ALLPRI))
+				return;
+		}
+		return;
+	}
 
 	/* In the outer loop scroll through all CPU packages, starting here. */
 	first = ci->ci_package1st;
@@ -1070,7 +1185,7 @@ sched_idle(void)
 				continue;
 			}
 			spc_dlock(ci, inner);
-			l = sched_catchlwp(inner);
+			l = sched_catchlwp(inner, 0);
 			spc_unlock(ci);
 			if (l != NULL) {
 				/* Got it! */
@@ -1370,6 +1485,13 @@ SYSCTL_SETUP(sysctl_sched_setup, "sysctl sched setup")
 		SYSCTL_DESCR("Look for an idle CPU at wakeup: 0 no, "
 		    "1 near ones first, 2 idle cores first"),
 		NULL, 0, &wake_idle, 0,
+		CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+		CTLTYPE_INT, "steal_near",
+		SYSCTL_DESCR("Idle CPUs take any waiting thread of a CPU "
+		    "with the same last level cache"),
+		NULL, 0, &steal_near, 0,
 		CTL_CREATE, CTL_EOL);
 #endif
 	sysctl_createv(clog, 0, &node, NULL,

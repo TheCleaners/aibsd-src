@@ -225,10 +225,9 @@ Chosen(s, l, c, H) ==
                  !.mtx[l] = Lw(c),
                  !.bad = @ \cup If(s.cpu[l] # c, "nextlwp: cpu")]
 
-\* sched_catchlwp
+\* sched_catchlwp: with CATCH_ALLPRI of any priority, else of the highest
 Catchable(s, c, t) ==
-    {e[1] : e \in {x \in s.rq[t] : /\ x[2] = s.maxpri[t]
-                                   /\ ~s.bound[x[1]]
+    {e[1] : e \in {x \in s.rq[t] : /\ ~s.bound[x[1]]
                                    /\ c \in Allowed(s, x[1])}}
 Caught(s, l, c, t, H) ==
     Move([s EXCEPT !.migr[t] = IF @ = l /\ Variant # "catchmigr"
