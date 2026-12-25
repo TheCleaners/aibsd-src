@@ -219,6 +219,8 @@ const struct cdevsw video_cdevsw = {
 	.d_mmap = videommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &video_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -304,6 +306,7 @@ static void			video_buffer_free(struct video_buffer *);
 /* functions for video_stream */
 static void	video_stream_init(struct video_stream *, const char *name);
 static void	video_stream_fini(struct video_stream *);
+static void	video_stream_wakeup(struct video_stream *);
 
 static int	video_stream_setup_bufs(struct video_stream *,
 					enum video_stream_method,
@@ -397,6 +400,9 @@ video_detach(device_t self, int flags)
 	DPRINTF(("video_detach: sc=%p flags=%d\n", sc, flags));
 
 	sc->sc_dying = true;
+
+	/* Whoever waits for a sample looks at sc_dying again. */
+	video_stream_wakeup(&sc->sc_stream_in);
 
 	pmf_device_deregister(self);
 
@@ -1633,6 +1639,10 @@ video_dequeue_buf(struct video_softc *sc, struct v4l2_buffer *buf)
 		} else {
 			/* Block until we have sample */
 			while ((vb = video_stream_dequeue(vs)) == NULL) {
+				if (sc->sc_dying) {
+					mutex_exit(&vs->vs_lock);
+					return EIO;
+				}
 				if (!vs->vs_streaming) {
 					mutex_exit(&vs->vs_lock);
 					return EINVAL;
@@ -1707,6 +1717,7 @@ video_stream_off(struct video_softc *sc, enum v4l2_buf_type type)
 	vs->vs_frameno = -1;
 	vs->vs_sequence = 0;
 	vs->vs_streaming = false;
+	video_stream_wakeup(vs);
 
 	return 0;
 }
@@ -1844,6 +1855,10 @@ retry:
 
 		/* Block until we have a sample */
 		while (SIMPLEQ_EMPTY(&vs->vs_egress)) {
+			if (sc->sc_dying || !vs->vs_streaming) {
+				mutex_exit(&vs->vs_lock);
+				return EIO;
+			}
 			err = cv_wait_sig(&vs->vs_sample_cv,
 					  &vs->vs_lock);
 			if (err != 0) {
@@ -1872,6 +1887,10 @@ retry:
 		}
 
 		while (vb->busy > 0) {
+			if (sc->sc_dying) {
+				mutex_exit(&vs->vs_lock);
+				return EIO;
+			}
 			err = cv_wait_sig(&vs->vs_sample_cv, &vs->vs_lock);
 			if (err != 0) {
 				mutex_exit(&vs->vs_lock);
@@ -2436,6 +2455,17 @@ video_stream_init(struct video_stream *vs, const char *name)
 	selinit(&vs->vs_sel);
 
 	scatter_buf_init(&vs->vs_data, name);
+}
+
+/* Wake everyone who waits for a sample, because there will be none. */
+static void
+video_stream_wakeup(struct video_stream *vs)
+{
+
+	mutex_enter(&vs->vs_lock);
+	cv_broadcast(&vs->vs_sample_cv);
+	selnotify(&vs->vs_sel, 0, 0);
+	mutex_exit(&vs->vs_lock);
 }
 
 void
