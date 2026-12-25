@@ -10,6 +10,10 @@ NETBSD_OSNAME=	"NetBSD ${NETBSD_MINOR}"
 
 HOST_CPPFLAGS+=	-DOSNAME=${NETBSD_OSNAME:Q} -DHAVE_CONFIG_H -I.
 
+# For strptime(3) in glibc.  config.h defines this too, but after
+# nbtool_config.h has included system headers.
+HOST_CPPFLAGS+=	-D_GNU_SOURCE=
+
 DPSRCS+=	config.h
 
 CLEANFILES+=	config.log config.h Makefile.local
