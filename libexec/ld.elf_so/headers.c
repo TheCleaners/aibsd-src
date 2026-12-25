@@ -215,19 +215,16 @@ _rtld_digest_dynamic(const char *execname, Obj_Entry *obj)
 				uint32_t nbuckets, symndx;
 				int bloom_size32;
 				bool nmw_power2;
-				const Elf_Symindx *hashtab = (const Elf_Symindx *)
+				/* All words have 32 bits, also on alpha. */
+				const uint32_t *hashtab = (const uint32_t *)
 				    (obj->relocbase + dynp->d_un.d_ptr);
 
-				if (hashtab[0] > UINT32_MAX)
-					nbuckets = UINT32_MAX;
-				else
-					nbuckets = hashtab[0];
-				obj->nbuckets_gnu = nbuckets;
+				obj->nbuckets_gnu = nbuckets = hashtab[0];
 
 				nmaskwords = hashtab[2];
 				bloom_size32 = nmaskwords * (ELFSIZE / 32);
 
-				obj->buckets_gnu = (const uint32_t *)(hashtab + 4 + bloom_size32);
+				obj->buckets_gnu = hashtab + 4 + bloom_size32;
 
 				nmw_power2 = powerof2(nmaskwords);
 
@@ -240,7 +237,8 @@ _rtld_digest_dynamic(const char *execname, Obj_Entry *obj)
 				obj->mask_bm_gnu = nmaskwords - 1;
 				obj->symndx_gnu = (symndx = hashtab[1]);
 				obj->shift2_gnu = hashtab[3];
-				obj->bloom_gnu = (const Elf_Addr *)(hashtab + 4);
+				obj->bloom_gnu = (const Elf_Addr *)
+				    (uintptr_t)(hashtab + 4);
 				obj->chains_gnu = obj->buckets_gnu + nbuckets - symndx;
 
 				/*
