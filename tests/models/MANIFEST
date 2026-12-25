@@ -532,5 +532,5 @@ dev/LdDetach.tla	sys/dev/ld.c		ldenddetach		bf685b77abaad363c564d7604446b854a93e
 dev/LdDetach.tla	sys/dev/ld.c		lddone		33ce7a5ce553a54deeb19c85decee6d837d93839fc78e0d6d61c85cfb0ff290a
 dev/LdDetach.tla	sys/dev/ld.c		ld_diskstart		21d6fb2141d2530ed462084eb99a57ad363b04fd40412083d80d58154086bd38
 dev/LdDetach.tla	sys/dev/dksubr.c		dk_start		6e215bc6b7c841bd42af52d5c91b98a5e504c26e900b478b256e983aff8f6a97
-dev/LdDetach.tla	sys/dev/dksubr.c		dk_open		92e7b26228ca81045c29a9e6f263b257fb2c575164612e1c31280bcb44772ca7
+dev/LdDetach.tla	sys/dev/dksubr.c		dk_open		d8a01a5d0cc3f3e2e80827140e73888d7a55ae57107075d672654c63564ff214
 dev/LdDetach.tla	sys/kern/vfs_subr.c		vdevgone		58548c055d9dee5439b88568225666c2edaea5455cffa7ebd6dfb85684a07f30

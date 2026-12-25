@@ -120,6 +120,23 @@ dk_detach(struct dk_softc *dksc)
 	mutex_destroy(&dksc->sc_iolock);
 }
 
+/*
+ * Nobody has the disk open any more.  Caller holds dk_openlock.
+ */
+static void
+dk_lastclose(struct dk_softc *dksc)
+{
+	const struct dkdriver *dkd = dksc->sc_dkdev.dk_driver;
+
+	KASSERT(mutex_owned(&dksc->sc_dkdev.dk_openlock));
+	KASSERT(dksc->sc_dkdev.dk_openmask == 0);
+
+	if (dkd->d_lastclose != NULL)
+		(*dkd->d_lastclose)(dksc->sc_dev);
+	if ((dksc->sc_flags & DKF_KLABEL) == 0)
+		dksc->sc_flags &= ~DKF_VLABEL;
+}
+
 /* ARGSUSED */
 int
 dk_open(struct dk_softc *dksc, dev_t dev,
@@ -130,6 +147,7 @@ dk_open(struct dk_softc *dksc, dev_t dev,
 	int	part = DISKPART(dev);
 	int	pmask = 1 << part;
 	int	ret = 0;
+	bool	first;
 	struct disk *dk = &dksc->sc_dkdev;
 
 	DPRINTF_FOLLOW(("%s(%s, %p, 0x%"PRIx64", 0x%x)\n", __func__,
@@ -155,7 +173,8 @@ dk_open(struct dk_softc *dksc, dev_t dev,
 	/*
 	 * initialize driver for the first opener
 	 */
-	if (dk->dk_openmask == 0 && dkd->d_firstopen != NULL) {
+	first = dk->dk_openmask == 0;
+	if (first && dkd->d_firstopen != NULL) {
 		ret = (*dkd->d_firstopen)(dksc->sc_dev, dev, flags, fmt);
 		if (ret)
 			goto done;
@@ -177,6 +196,8 @@ dk_open(struct dk_softc *dksc, dev_t dev,
 	    ((dksc->sc_flags & DKF_VLABEL) == 0 ||
 	     part >= lp->d_npartitions ||
 	     lp->d_partitions[part].p_fstype == FS_UNUSED)) {
+		if (first)
+			dk_lastclose(dksc);
 		ret = ENXIO;
 		goto done;
 	}
@@ -203,7 +224,6 @@ int
 dk_close(struct dk_softc *dksc, dev_t dev,
     int flags, int fmt, struct lwp *l)
 {
-	const struct dkdriver *dkd = dksc->sc_dkdev.dk_driver;
 	int	part = DISKPART(dev);
 	int	pmask = 1 << part;
 	struct disk *dk = &dksc->sc_dkdev;
@@ -228,12 +248,8 @@ dk_close(struct dk_softc *dksc, dev_t dev,
 	*mask &= ~pmask;
 	dk->dk_openmask = dk->dk_copenmask | dk->dk_bopenmask;
 
-	if (dk->dk_openmask == 0) {
-		if (dkd->d_lastclose != NULL)
-			(*dkd->d_lastclose)(dksc->sc_dev);
-		if ((dksc->sc_flags & DKF_KLABEL) == 0)
-			dksc->sc_flags &= ~DKF_VLABEL;
-	}
+	if (dk->dk_openmask == 0)
+		dk_lastclose(dksc);
 
 	mutex_exit(&dk->dk_openlock);
 	return 0;
