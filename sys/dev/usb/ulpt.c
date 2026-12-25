@@ -135,6 +135,8 @@ static dev_type_write(ulptwrite);
 static dev_type_read(ulptread);
 static dev_type_ioctl(ulptioctl);
 
+static int ulpt_unit(dev_t);
+
 const struct cdevsw ulpt_cdevsw = {
 	.d_open = ulptopen,
 	.d_close = ulptclose,
@@ -147,6 +149,8 @@ const struct cdevsw ulpt_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &ulpt_cd,
+	.d_devtounit = ulpt_unit,
 	.d_flag = D_OTHER
 };
 
@@ -163,6 +167,13 @@ void ieee1284_print_id(char *);
 #endif
 
 #define	ULPTUNIT(s)	(minor(s) & 0x1f)
+
+static int
+ulpt_unit(dev_t dev)
+{
+
+	return ULPTUNIT(dev);
+}
 #define	ULPTFLAGS(s)	(minor(s) & 0xe0)
 
 
