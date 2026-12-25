@@ -237,6 +237,8 @@ struct wapbl {
 	/* buffers for wapbl_buffered_write() */
 	TAILQ_HEAD(, buf) wl_iobufs;		/* l: Free or filling bufs */
 	TAILQ_HEAD(, buf) wl_iobufs_busy;	/* l: In-transit bufs */
+	int wl_iobuf_error;	/* l:	first write error since the last
+					full wapbl_buffered_flush() */
 
 	int wl_dkcache;		/* r:	disk cache flags */
 #define WAPBL_USE_FUA(wl)	\
@@ -1027,6 +1029,7 @@ wapbl_buffered_write_async(struct wapbl *wl, struct buf *bp)
 	bp->b_flags |= B_WRITE;
 	bp->b_cflags |= BC_BUSY;	/* mandatory, asserted by biowait() */
 	bp->b_oflags = 0;
+	bp->b_error = 0;		/* may be left from an earlier use */
 	bp->b_bcount = bp->b_resid;
 	BIO_SETPRIO(bp, BPRIO_TIMECRITICAL);
 
@@ -1041,11 +1044,15 @@ wapbl_buffered_write_async(struct wapbl *wl, struct buf *bp)
  * wapbl_buffered_flush(wl)
  *
  *	Flush any buffered writes from wapbl_buffered_write.
+ *
+ *	If full is true, wait for all of them, and return the first
+ *	error of any write since the last full flush.  Otherwise wait
+ *	for one buffer; an error is kept for the next full flush.
  */
 static int
 wapbl_buffered_flush(struct wapbl *wl, bool full)
 {
-	int error = 0;
+	int error;
 	struct buf *bp, *bnext;
 	bool only_done = true, found = false;
 
@@ -1067,6 +1074,8 @@ again:
 
 		TAILQ_REMOVE(&wl->wl_iobufs_busy, bp, b_wapbllist);
 		error = biowait(bp);
+		if (error && wl->wl_iobuf_error == 0)
+			wl->wl_iobuf_error = error;
 
 		/* reset for reuse */
 		bp->b_blkno = bp->b_resid = bp->b_flags = 0;
@@ -1082,6 +1091,11 @@ again:
 		goto again;
 	}
 
+	if (!full)
+		return 0;
+
+	error = wl->wl_iobuf_error;
+	wl->wl_iobuf_error = 0;
 	return error;
 }
 
@@ -1104,7 +1118,7 @@ again:
 
 	if (bp == NULL) {
 		/* No more buffers, wait for any previous I/O to finish. */
-		wapbl_buffered_flush(wl, false);
+		(void)wapbl_buffered_flush(wl, false);
 
 		bp = TAILQ_FIRST(&wl->wl_iobufs);
 		KASSERT(bp != NULL);
