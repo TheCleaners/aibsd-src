@@ -408,7 +408,7 @@ kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_goes_to		996de143f431c4ed5c8b3
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_catchlwp		85687350fda879730049133cf5e13244c9f5192b01c57cdf8eed045cecdcbf6c
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_idle_migrate		dbc3c335d322d47e64dc234a3f0fdcb425fa6169daa1a7a2cadd6eca18e947ef
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_steal		5aa9a807dd2e070286ed591958fb055089b9d2749db5cc26f843ba0c1700b4e3
-kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_idle		e8ae481b6a6ad36f9cc2d04a447ba5c552f7d489fff42da5bda5c79d8192f744
+kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_idle		1a2e00cc0f6498970c403a9694f3a2398b81680dffdd63c8dec85f89a87df62a
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_preempted		79510d3362cb9ffd70eed8bcceec821686a39280945128f5e6b760214925f51b
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_resched_cpu		cecee18557dfc0e5ac902a5f947d96982223b8a7b0806f458ac8d4a3267b33b7
 kern/SchedMigrate.tla	sys/kern/kern_synch.c		nextlwp		2a23033988e67a4275e1f88d9215ff88ea2735497eb05ad840f2878f80bf353c
@@ -434,7 +434,7 @@ kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_kick		bd8fd30bac0a07a3278677f
 kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_resched_woken		dc386a9d1c0af4f4d5f50389edc39459314a4125644446c36a008b820db2667f
 kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_steal		5aa9a807dd2e070286ed591958fb055089b9d2749db5cc26f843ba0c1700b4e3
 kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_catchlwp		85687350fda879730049133cf5e13244c9f5192b01c57cdf8eed045cecdcbf6c
-kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_idle		e8ae481b6a6ad36f9cc2d04a447ba5c552f7d489fff42da5bda5c79d8192f744
+kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_idle		1a2e00cc0f6498970c403a9694f3a2398b81680dffdd63c8dec85f89a87df62a
 kern/SchedKick.genmc.c	sys/kern/kern_synch.c		nextlwp		2a23033988e67a4275e1f88d9215ff88ea2735497eb05ad840f2878f80bf353c
 kern/SchedKick.genmc.c	sys/kern/kern_idle.c		idle_loop		3c985a74593add5c5bfa875f6cacb4d13c536c82cb0b8e9ecd2515a87dcdbddf
 kern/SchedPri.tla	sys/kern/kern_synch.c		nextlwp		2a23033988e67a4275e1f88d9215ff88ea2735497eb05ad840f2878f80bf353c

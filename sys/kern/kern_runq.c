@@ -1135,6 +1135,8 @@ sched_kick_tick(struct cpu_info *ci)
 	TAILQ_HEAD(, lwp) *q_head;
 	struct cpu_info *tci;
 	struct lwp *l;
+	u_int seen = 0;
+	pri_t pri;
 
 	if (atomic_load_relaxed(&kick_idle) == 0 || ci->ci_llc == NULL ||
 	    sched_waking(spc))
@@ -1148,14 +1150,19 @@ sched_kick_tick(struct cpu_info *ci)
 
 	tci = NULL;
 	spc_lock(ci);
-	q_head = sched_getrq(spc, spc->spc_maxpriority);
-	TAILQ_FOREACH(l, q_head, l_runq) {
-		if ((l->l_pflag & LP_BOUND) == 0) {
-			tci = sched_idlecpu(l, ci, false);
-			break;
+	for (pri = spc->spc_count != 0 ? spc->spc_maxpriority : -1;
+	    pri >= 0; pri = sched_lowerpri(spc, pri)) {
+		q_head = sched_getrq(spc, pri);
+		TAILQ_FOREACH(l, q_head, l_runq) {
+			if (++seen > CATCH_LIMIT)
+				goto out;
+			/* One that may not go must not hide the others. */
+			if ((l->l_pflag & LP_BOUND) == 0 &&
+			    (tci = sched_idlecpu(l, ci, false)) != NULL)
+				goto out;
 		}
 	}
-	spc_unlock(ci);
+out:	spc_unlock(ci);
 	if (tci != NULL)
 		sched_kick(tci);
 }
@@ -1373,7 +1380,7 @@ sched_idle(void)
 	 * XXX Should probably look at 2nd class CPUs first, but they will
 	 * shed jobs via preempt() anyway.
 	 */
-	if (spc->spc_nextskim > getticks() && !kicked) {
+	if ((int)(spc->spc_nextskim - (u_int)getticks()) > 0 && !kicked) {
 		return;
 	}
 	spc->spc_nextskim = getticks() + mstohz(skim_interval);
