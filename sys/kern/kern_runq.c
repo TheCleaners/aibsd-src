@@ -1022,7 +1022,7 @@ sched_catchlwp(struct cpu_info *ci, int how)
 		spc_unlock(ci);
 		return NULL;
 	}
-	if ((how & CATCH_HOT) != 0 && sched_waking(spc)) {
+	if (how != 0 && sched_waking(spc)) {
 		spc_unlock(ci);
 		return NULL;
 	}
@@ -1364,7 +1364,7 @@ sched_steal(struct cpu_info *ci, struct cpu_info *tci, int how)
 	tspc = &tci->ci_schedstate;
 	if (atomic_load_relaxed(&tspc->spc_mcount) != 0 &&
 	    spc->spc_psid == tspc->spc_psid &&
-	    ((how & CATCH_HOT) == 0 || !sched_waking(tspc))) {
+	    (how == 0 || !sched_waking(tspc))) {
 		spc_dlock(ci, tci);
 		l = sched_catchlwp(tci, how);
 		spc_unlock(ci);
