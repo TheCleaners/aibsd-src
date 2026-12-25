@@ -783,17 +783,18 @@ ld_virtio_dump(struct ld_softc *ld, void *data, daddr_t blkno, int blkcnt)
 				delay(100);
 			ld_virtio_vq_done(vq);
 			r = virtio_enqueue_prep(vsc, vq, &slot);
-			if (r != 0)
-				return r;
 		}
-		return r;
+		if (r != 0)
+			return r;
 	}
 	vr = &sc->sc_reqs[slot];
 	r = bus_dmamap_load(virtio_dmat(vsc), vr->vr_payload,
 			    data, blkcnt*ld->sc_secsize, NULL,
 			    BUS_DMA_WRITE|BUS_DMA_NOWAIT);
-	if (r != 0)
+	if (r != 0) {
+		virtio_enqueue_abort(vsc, vq, slot);
 		return r;
+	}
 
 	r = virtio_enqueue_reserve(vsc, vq, slot, vr->vr_payload->dm_nsegs +
 	    VIRTIO_BLK_CTRL_SEGMENTS);
@@ -855,6 +856,8 @@ ld_virtio_dump(struct ld_softc *ld, void *data, daddr_t blkno, int blkcnt)
 			offsetof(struct virtio_blk_req, vr_status),
 			sizeof(uint8_t),
 			BUS_DMASYNC_POSTREAD);
+	bus_dmamap_unload(virtio_dmat(vsc), vr->vr_payload);
+	vr->vr_bp = NULL;
 	if (vr->vr_status == VIRTIO_BLK_S_OK)
 		r = 0;
 	else
