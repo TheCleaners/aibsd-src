@@ -45,20 +45,21 @@
 #include <nfs/nfsproto.h>
 
 struct ifnet;
+struct in6_aliasreq;
 
 /*
  * Structure holds parameters needed by nfs_mountroot(),
  * which are filled in by nfs_boot_init() using either
- * BOOTP (RFC951, RFC1048) or Sun RPC/bootparams.  These
- * parameters are INET specific because nfs_boot_init()
- * currently supports only AF_INET protocols.
+ * BOOTP (RFC951, RFC1048), Sun RPC/bootparams or, over IPv6,
+ * what nfs_boot6.c found.  The addresses of the client are those
+ * of IPv4; nfs_boot6.c keeps its own.
  *
  * NB: All fields are stored in net byte order to avoid hassles
  * with client/server byte ordering differences.
  */
 struct nfs_dlmount {
 	struct nfs_args ndm_args;
-	struct sockaddr ndm_saddr;  		/* Address of file server */
+	struct sockaddr_storage ndm_saddr;	/* Address of file server */
 	char		ndm_host[MNAMELEN]; 	/* server:pathname */
 	u_char		ndm_fh[NFSX_V3FHMAX]; 	/* The file's file handle */
 };
@@ -92,7 +93,7 @@ void nfs_boot_flushrt(struct ifnet *);
 int nfs_boot_setrecvtimo(struct socket *);
 int nfs_boot_enbroadcast(struct socket *);
 int nfs_boot_sobind_ipport(struct socket *, uint16_t, struct lwp *);
-int nfs_boot_sendrecv(struct socket *, struct sockaddr_in *,
+int nfs_boot_sendrecv(struct socket *, struct sockaddr *,
     int (*)(struct mbuf *, void*, int), struct mbuf *,
     int (*)(struct mbuf **, void*), struct mbuf **,
     struct mbuf **, void*, struct lwp *);
@@ -102,11 +103,18 @@ int nfs_bootparam(struct nfs_diskless *, struct lwp *, int *);
 int nfs_bootstatic(struct nfs_diskless *, struct lwp *, int *);
 void nfs_boot_defrt(struct in_addr *);
 
+/* IPv6 (nfs_boot6.c) */
+bool nfs_boot6_known(struct nfs_diskless *);
+int nfs_boot6(struct nfs_diskless *, struct lwp *, uint16_t *);
+void nfs_boot6_cleanup(struct nfs_diskless *, struct lwp *);
+bool nfs_boot6_aliasreq(struct in6_aliasreq *, const char *);
+void nfs_boot6_routes(struct ifnet *, int);
+
 /* The diskless root and its path (nfs_bootroot.c).  */
 void nfs_bootroot_record(const struct nfs_diskless *);
 void nfs_bootroot_path_lost(struct ifnet *);
 int nfs_bootroot_path_take(struct ifnet *, bool);
-bool nfs_bootroot_server(struct sockaddr_in *, char *, size_t);
+bool nfs_bootroot_server(struct sockaddr_storage *, char *, size_t);
 
 extern int (*nfs_bootstatic_callback)(struct nfs_diskless *);
 

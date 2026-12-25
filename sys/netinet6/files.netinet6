@@ -24,6 +24,7 @@ file	netinet6/mld6.c			inet6
 file	netinet6/nd6.c			inet6
 file	netinet6/nd6_nbr.c		inet6
 file	netinet6/nd6_rtr.c		inet6
+file	netinet6/netboot6.c		nfs & inet6
 file	netinet6/raw_ip6.c		inet6
 file	netinet6/route6.c		inet6
 file	netinet6/scope6.c		inet6

@@ -51,8 +51,9 @@
  * The RPCs in flight then get their replies and the root goes on.
  *
  * Who configures what.  The kernel sets the path up only while it is
- * lost, and only on an interface without an IPv4 address: one that
- * userland has configured (dhcpcd, ifconfig) is taken as the path as it
+ * lost, and only on an interface without an address of the server's
+ * family (a link-local one does not count): one that userland has
+ * configured (dhcpcd, ifconfig) is taken as the path as it
  * is.  Setting up only adds (an address, a route that is not there yet);
  * it never removes what anyone else configured.
  *
@@ -73,6 +74,10 @@
 
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD$");
+
+#ifdef _KERNEL_OPT
+#include "opt_inet.h"
+#endif
 
 #include <sys/param.h>
 #include <sys/systm.h>
@@ -99,6 +104,9 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <netinet/in.h>
 #include <netinet/in_var.h>
+#ifdef INET6
+#include <netinet6/in6_var.h>
+#endif
 
 #include <nfs/rpcv2.h>
 #include <nfs/nfsproto.h>
@@ -117,7 +125,7 @@ static struct {
 	bool		recorded;
 
 	/* The target: what the root is.  */
-	struct sockaddr_in server;
+	struct sockaddr_storage server;
 	char		host[MNAMELEN];		/* server:path */
 	struct storpath	sp;
 
@@ -127,7 +135,7 @@ static struct {
 	char		xname[IFNAMSIZ];	/* its name now */
 	u_int		ifindex;		/* 0 while lost */
 	const struct ifnet *ifp;		/* identity only, never used */
-	struct in_addr	myip, mask, gwip;
+	struct in_addr	myip, mask, gwip;	/* IPv4 */
 	int		mtu;
 
 	/* Looking for its return.  */
@@ -143,7 +151,7 @@ static void	nfs_bootroot_ifhook(void *, unsigned long, void *);
 static void	nfs_bootroot_kick(void *);
 static void	nfs_bootroot_work(struct work *, void *);
 static void	nfs_bootroot_sysctl(void);
-static bool	nfs_bootroot_hasinet(struct ifnet *);
+static bool	nfs_bootroot_hasaddr(struct ifnet *);
 
 static u_int
 nfs_bootroot_prefixlen(struct in_addr mask)
@@ -157,6 +165,17 @@ nfs_bootroot_fmt(char *buf, size_t len, const char *what)
 {
 	const uint8_t *a = (const uint8_t *)&nbr.myip.s_addr;
 
+#ifdef INET6
+	struct in6_aliasreq ifra;
+	char ip6buf[INET6_ADDRSTRLEN];
+
+	if (nbr.server.ss_family == AF_INET6) {
+		snprintf(buf, len, "%s %s", nfs_boot6_aliasreq(&ifra, "") ?
+		    IN6_PRINT(ip6buf, &ifra.ifra_addr.sin6_addr) :
+		    "link-local", what);
+		return;
+	}
+#endif
 	snprintf(buf, len, "%u.%u.%u.%u/%u %s", a[0], a[1], a[2], a[3],
 	    nfs_bootroot_prefixlen(nbr.mask), what);
 }
@@ -191,8 +210,7 @@ nfs_bootroot_record(const struct nfs_diskless *nd)
 	nbr.mask = nd->nd_mask;
 	nbr.gwip = nd->nd_gwip;
 	nbr.mtu = nd->nd_mtu;
-	memcpy(&nbr.server, &nd->nd_root.ndm_saddr,
-	    MIN(sizeof(nbr.server), sizeof(nd->nd_root.ndm_saddr)));
+	nbr.server = nd->nd_root.ndm_saddr;
 	strlcpy(nbr.host, nd->nd_root.ndm_host, sizeof(nbr.host));
 	storpath_init(&nbr.sp, "nfs root", 1, 0);	/* hard mount: forever */
 
@@ -288,10 +306,10 @@ nfs_bootroot_kick(void *arg)
 
 /*
  * Find the attached interface with the path's link address.  Returns its
- * index (0: none), its name, and whether it has an IPv4 address.
+ * index (0: none), its name, and whether it has an address.
  */
 static u_int
-nfs_bootroot_find(char *xname, bool *hasinet)
+nfs_bootroot_find(char *xname, bool *hasaddr)
 {
 	struct ifnet *ifp;
 	struct psref psref;
@@ -314,7 +332,7 @@ nfs_bootroot_find(char *xname, bool *hasinet)
 	pserialize_read_exit(s);
 	if (idx != 0) {
 		strlcpy(xname, ifp->if_xname, IFNAMSIZ);
-		*hasinet = nfs_bootroot_hasinet(ifp);
+		*hasaddr = nfs_bootroot_hasaddr(ifp);
 		if_put(ifp, &psref);
 	}
 	curlwp_bindx(bound);
@@ -357,20 +375,34 @@ nfs_bootroot_present(u_int idx, const struct ifnet *want)
 	return ifp;
 }
 
-/* Whether ifp has an IPv4 address.  */
+/*
+ * Whether ifp has an address to reach the server from: any for IPv4.
+ * For IPv6 it has to be the root's, for an interface has several, and
+ * the server may not know the others; one more does no harm.
+ */
 static bool
-nfs_bootroot_hasinet(struct ifnet *ifp)
+nfs_bootroot_hasaddr(struct ifnet *ifp)
 {
 	struct ifaddr *ifa;
 	bool has = false;
 	int s;
+#ifdef INET6
+	struct in6_aliasreq ifra;
+	const bool isroot6 = nfs_boot6_aliasreq(&ifra, "");
+#endif
 
 	s = pserialize_read_enter();
 	IFADDR_READER_FOREACH(ifa, ifp) {
-		if (ifa->ifa_addr->sa_family == AF_INET) {
-			has = true;
-			break;
-		}
+		if (ifa->ifa_addr->sa_family != nbr.server.ss_family)
+			continue;
+#ifdef INET6
+		if (ifa->ifa_addr->sa_family == AF_INET6 &&
+		    (!isroot6 || !IN6_ARE_ADDR_EQUAL(IFA_IN6(ifa),
+		    &ifra.ifra_addr.sin6_addr)))
+			continue;
+#endif
+		has = true;
+		break;
 	}
 	pserialize_read_exit(s);
 	return has;
@@ -411,7 +443,7 @@ nfs_bootroot_linkwait(u_int idx)
  * fine).  Each step works on the interface itself, held only for that
  * step (the link wait can be long, and a detach waits for holders), and
  * looks first, under the interface's ioctl lock, whether it is still
- * the path's and still without an IPv4 address: between the steps it
+ * the path's and still without an address: between the steps it
  * can go and another interface take its name or index, and userland
  * (dhcpcd) can configure it.  EALREADY: userland configured it meanwhile.
  */
@@ -423,9 +455,13 @@ nfs_bootroot_setup(u_int idx, const struct ifnet *want)
 	struct psref psref;
 	struct ifreq ifr;
 	struct in_aliasreq ifra;
+#ifdef INET6
+	struct in6_aliasreq ifra6;
+#endif
 	int error, bound;
 
-	error = socreate(AF_INET, &so, SOCK_DGRAM, 0, curlwp, NULL);
+	error = socreate(nbr.server.ss_family, &so, SOCK_DGRAM, 0, curlwp,
+	    NULL);
 	if (error)
 		return error;
 	bound = curlwp_bind();
@@ -440,7 +476,7 @@ nfs_bootroot_setup(u_int idx, const struct ifnet *want)
 	IFNET_LOCK(ifp);
 	if (!nfs_bootroot_same(ifp, idx, want))
 		error = ENXIO;
-	else if (nfs_bootroot_hasinet(ifp))
+	else if (nfs_bootroot_hasaddr(ifp))
 		error = EALREADY;
 	else if ((ifp->if_flags & IFF_UP) == 0)
 		error = if_flags_set(ifp, ifp->if_flags | IFF_UP);
@@ -481,8 +517,18 @@ nfs_bootroot_setup(u_int idx, const struct ifnet *want)
 	IFNET_LOCK(ifp);
 	if (!nfs_bootroot_same(ifp, idx, want))
 		error = ENXIO;
-	else if (nfs_bootroot_hasinet(ifp))
+	else if (nfs_bootroot_hasaddr(ifp))
 		error = EALREADY;
+#ifdef INET6
+	else if (nbr.server.ss_family == AF_INET6) {
+		/* None to add if the link-local one is all we use.  */
+		if (nfs_boot6_aliasreq(&ifra6, ifp->if_xname)) {
+			KERNEL_LOCK_IF_IFP_MPSAFE(ifp);
+			error = in6_control(so, SIOCAIFADDR_IN6, &ifra6, ifp);
+			KERNEL_UNLOCK_IF_IFP_MPSAFE(ifp);
+		}
+	}
+#endif
 	else {
 		KERNEL_LOCK_IF_IFP_MPSAFE(ifp);
 		error = in_control(so, SIOCAIFADDR, &ifra, ifp);
@@ -494,9 +540,15 @@ nfs_bootroot_setup(u_int idx, const struct ifnet *want)
 	 * The route follows the address: through this interface while
 	 * it has it (a detach takes the address away first).
 	 */
-	if (error == 0 && nbr.gwip.s_addr != INADDR_ANY &&
-	    !if_is_deactivated(ifp))
-		nfs_boot_defrt(&nbr.gwip);
+	if (error == 0 && !if_is_deactivated(ifp)) {
+#ifdef INET6
+		if (nbr.server.ss_family == AF_INET6)
+			nfs_boot6_routes(ifp, RTM_ADD);
+		else
+#endif
+		if (nbr.gwip.s_addr != INADDR_ANY)
+			nfs_boot_defrt(&nbr.gwip);
+	}
 	if_put(ifp, &psref);
 	curlwp_bindx(bound);
 out:
@@ -509,7 +561,7 @@ out:
  * search (want NULL) the one with the path's link address.  With
  * configure, give it the recorded setup first (the same address on
  * another interface: a policy's choice); without, or when userland gave
- * it an IPv4 address meanwhile, take it as it is configured.  For a
+ * it an address meanwhile, take it as it is configured.  For a
  * policy that brings the root back over another interface; the search
  * below calls the same steps for the interface that returns.
  */
@@ -571,7 +623,7 @@ static void
 nfs_bootroot_work(struct work *wk, void *arg)
 {
 	char xname[IFNAMSIZ];
-	bool hasinet = false;
+	bool hasaddr = false;
 	u_int idx;
 	int error;
 
@@ -583,9 +635,9 @@ nfs_bootroot_work(struct work *wk, void *arg)
 	}
 	mutex_exit(&nbr.lock);
 
-	idx = nfs_bootroot_find(xname, &hasinet);
+	idx = nfs_bootroot_find(xname, &hasaddr);
 	if (idx != 0) {
-		error = nfs_bootroot_take(xname, idx, !hasinet, NULL);
+		error = nfs_bootroot_take(xname, idx, !hasaddr, NULL);
 		if (error == 0)
 			return;
 		mutex_enter(&nbr.lock);
@@ -604,12 +656,12 @@ nfs_bootroot_work(struct work *wk, void *arg)
 
 /* The server the root is on, for a policy that probes paths to it.  */
 bool
-nfs_bootroot_server(struct sockaddr_in *sin, char *host, size_t hostlen)
+nfs_bootroot_server(struct sockaddr_storage *ss, char *host, size_t hostlen)
 {
 
 	if (!nbr.recorded)
 		return false;
-	*sin = nbr.server;
+	*ss = nbr.server;
 	if (host != NULL)
 		strlcpy(host, nbr.host, hostlen);
 	return true;

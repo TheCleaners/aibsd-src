@@ -484,10 +484,15 @@ fdt_detect_root_device(device_t dev)
 	if (of_hasprop(chosen, "netbsd,booted-mac-address")) {
 		const uint8_t *macaddr =
 		    fdtbus_get_prop(chosen, "netbsd,booted-mac-address", &len);
+		const void *netboot6;
 		struct ifnet *ifp;
+		int len6;
 
 		if (macaddr == NULL || len != 6)
 			return;
+
+		/* What the loader learnt of an IPv6 network, for NFS. */
+		netboot6 = fdtbus_get_prop(chosen, "netbsd,netboot6", &len6);
 
 		int s = pserialize_read_enter();
 		IFNET_READER_FOREACH(ifp) {
@@ -499,6 +504,9 @@ fdt_detect_root_device(device_t dev)
 			}
 		}
 		pserialize_read_exit(s);
+		if (netboot6 != NULL && len6 > 0 && booted_device != NULL)
+			device_setprop_data(booted_device, "netboot6",
+			    netboot6, len6);
 
 		return;
 	}

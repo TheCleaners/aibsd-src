@@ -332,7 +332,7 @@ bp_whoami(struct sockaddr_in *bpsin, struct in_addr *my_ip,
 
 	/* RPC: portmap/callit */
 	bpsin->sin_port = htons(PMAPPORT);
-	error = krpc_call(bpsin, PMAPPROG, PMAPVERS,
+	error = krpc_call(sintosa(bpsin), PMAPPROG, PMAPVERS,
 			PMAPPROC_CALLIT, &m, &from, l);
 	if (error)
 		return error;
@@ -421,7 +421,7 @@ bp_getfile(struct sockaddr_in *bpsin, const char *key,
 		return (ENOMEM);
 
 	/* RPC: bootparam/getfile */
-	error = krpc_call(bpsin, BOOTPARAM_PROG, BOOTPARAM_VERS,
+	error = krpc_call(sintosa(bpsin), BOOTPARAM_PROG, BOOTPARAM_VERS,
 	                  BOOTPARAM_GETFILE, &m, NULL, l);
 	if (error)
 		return error;

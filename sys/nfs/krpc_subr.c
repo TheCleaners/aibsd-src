@@ -45,6 +45,10 @@
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD: krpc_subr.c,v 1.46 2026/12/10 16:55:46 tsutsui Exp $");
 
+#if defined(_KERNEL_OPT)
+#include "opt_inet.h"
+#endif
+
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/ioctl.h>
@@ -56,6 +60,9 @@ __KERNEL_RCSID(0, "$NetBSD: krpc_subr.c,v 1.46 2026/12/10 16:55:46 tsutsui Exp $
 #include <sys/socketvar.h>
 
 #include <netinet/in.h>
+#ifdef INET6
+#include <netinet6/netboot6.h>
+#endif
 
 #include <nfs/rpcv2.h>
 #include <nfs/krpc.h>
@@ -126,13 +133,63 @@ struct rpc_reply {
 
 static int krpccheck(struct mbuf**, void*);
 
+/* Set the port (in network order) of an IPv4 or IPv6 address. */
+void
+krpc_setport(struct sockaddr *sa, u_int16_t port)
+{
+
+	if (sa->sa_family == AF_INET6)
+		((struct sockaddr_in6 *)sa)->sin6_port = port;
+	else
+		((struct sockaddr_in *)sa)->sin_port = port;
+}
+
+#ifdef INET6
+/*
+ * The portmapper protocol has no IPv6: ask rpcbind, its successor on the
+ * same port, whose answer is an address as text.
+ */
+static int
+krpc_getaddr(struct sockaddr *sa, u_int prog, u_int vers, u_int proto,
+    u_int16_t *portp, struct lwp *l)
+{
+	struct mbuf *m;
+	uint8_t buf[128];
+	uint16_t port;
+	size_t len;
+	int error;
+
+	m = m_get(M_WAIT, MT_DATA);
+	len = nb6_rpcb_args(mtod(m, void *), MLEN, prog, vers,
+	    proto == IPPROTO_TCP);
+	if (len == 0) {
+		m_freem(m);
+		return EINVAL;
+	}
+	m->m_len = len;
+
+	krpc_setport(sa, htons(NB6_RPCB_PORT));
+	error = krpc_call(sa, NB6_RPCB_PROG, NB6_RPCB_VERS, NB6_RPCB_GETADDR,
+	    &m, NULL, l);
+	if (error)
+		return error;
+	len = MIN(m_length(m), sizeof(buf));
+	m_copydata(m, 0, len, buf);
+	m_freem(m);
+	if (!nb6_rpcb_port(buf, len, &port))
+		return EBADRPC;
+	*portp = htons(port);
+	return 0;
+}
+#endif
+
 /*
  * Call portmap to lookup a port number for a particular rpc program
  * Returns non-zero error on failure.
  */
 int
-krpc_portmap(struct sockaddr_in *sin, u_int prog, u_int vers, u_int proto, u_int16_t *portp, struct lwp *l)
-	/* sin:		 server address */
+krpc_portmap(struct sockaddr *sa, u_int prog, u_int vers, u_int proto, u_int16_t *portp, struct lwp *l)
+	/* sa:		 server address */
 	/* prog, vers, proto:	 host order */
 	/* portp:	 network order */
 {
@@ -155,6 +212,11 @@ krpc_portmap(struct sockaddr_in *sin, u_int prog, u_int vers, u_int proto, u_int
 		return 0;
 	}
 
+#ifdef INET6
+	if (sa->sa_family == AF_INET6)
+		return krpc_getaddr(sa, prog, vers, proto, portp, l);
+#endif
+
 	m = m_get(M_WAIT, MT_DATA);
 	sdata = mtod(m, struct sdata *);
 	m->m_len = sizeof(*sdata);
@@ -165,8 +227,8 @@ krpc_portmap(struct sockaddr_in *sin, u_int prog, u_int vers, u_int proto, u_int
 	sdata->proto = txdr_unsigned(proto);
 	sdata->port = 0;
 
-	sin->sin_port = htons(PMAPPORT);
-	error = krpc_call(sin, PMAPPROG, PMAPVERS,
+	krpc_setport(sa, htons(PMAPPORT));
+	error = krpc_call(sa, PMAPPROG, PMAPVERS,
 					  PMAPPROC_GETPORT, &m, NULL, l);
 	if (error)
 		return error;
@@ -216,12 +278,12 @@ static int krpccheck(struct mbuf **mp, void *context)
  * the address from whence the response came is saved there.
  */
 int
-krpc_call(struct sockaddr_in *sa, u_int prog, u_int vers, u_int func, struct mbuf **data, struct mbuf **from_p, struct lwp *l)
+krpc_call(struct sockaddr *sa, u_int prog, u_int vers, u_int func, struct mbuf **data, struct mbuf **from_p, struct lwp *l)
 	/* data:	 request in, reply out on success */
 	/* from_p:	 output on success */
 {
 	struct socket *so;
-	struct sockaddr_in sin;
+	struct sockaddr_storage ss;
 	struct mbuf *m, *mreq, *mrep, *from;
 	struct rpc_call *call;
 	struct rpc_reply *reply;
@@ -234,9 +296,9 @@ krpc_call(struct sockaddr_in *sa, u_int prog, u_int vers, u_int func, struct mbu
 
 	/*
 	 * Validate address family.
-	 * Sorry, this is INET specific...
 	 */
-	if (sa->sin_family != AF_INET) {
+	if ((sa->sa_family != AF_INET && sa->sa_family != AF_INET6) ||
+	    sa->sa_len > sizeof(ss)) {
 		m_freem(mreq);
 		return (EAFNOSUPPORT);
 	}
@@ -248,7 +310,7 @@ krpc_call(struct sockaddr_in *sa, u_int prog, u_int vers, u_int func, struct mbu
 	/*
 	 * Create socket and set its receive timeout.
 	 */
-	if ((error = socreate(AF_INET, &so, SOCK_DGRAM, 0, l, NULL))) {
+	if ((error = socreate(sa->sa_family, &so, SOCK_DGRAM, 0, l, NULL))) {
 		m_freem(mreq);
 		return error;
 	}
@@ -283,7 +345,7 @@ krpc_call(struct sockaddr_in *sa, u_int prog, u_int vers, u_int func, struct mbu
 	/*
 	 * Setup socket address for the server.
 	 */
-	sin = *sa;
+	memcpy(&ss, sa, sa->sa_len);
 
 	/*
 	 * Prepend RPC message header.
@@ -322,7 +384,7 @@ krpc_call(struct sockaddr_in *sa, u_int prog, u_int vers, u_int func, struct mbu
 	mreq->m_pkthdr.len = len;
 	m_reset_rcvif(mreq);
 
-	error = nfs_boot_sendrecv(so, &sin, NULL, mreq, krpccheck, &mrep,
+	error = nfs_boot_sendrecv(so, (struct sockaddr *)&ss, NULL, mreq, krpccheck, &mrep,
 	    &from, &xid, l);
 	if (error)
 		goto out;

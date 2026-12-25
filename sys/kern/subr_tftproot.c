@@ -285,7 +285,7 @@ tftproot_getfile(struct tftproot_handle *trh, struct lwp *l)
 		 * We get the sender address here, which should be
 		 * the same server with a different port
 		 */
-		if ((error = nfs_boot_sendrecv(so, &sin, NULL, m_outbuf,
+		if ((error = nfs_boot_sendrecv(so, sintosa(&sin), NULL, m_outbuf,
 		    tftproot_recv, NULL, &m_serv, trh, l)) != 0) {
 			DPRINTF(("%s():%d sendrecv failed %d\n",
 			    __func__, __LINE__, error));

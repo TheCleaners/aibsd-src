@@ -54,6 +54,8 @@ __KERNEL_RCSID(0, "$NetBSD: x86_autoconf.c,v 1.92 2025/10/13 14:12:13 thorpej Ex
 #include <net/if.h>
 #include <net/if_dl.h>
 
+#include <netinet6/netboot6.h>
+
 #include <machine/autoconf.h>
 #include <machine/bootinfo.h>
 #include <machine/pio.h>
@@ -571,6 +573,43 @@ findroot(void)
 	}
 }
 
+/*
+ * The loader's record of an IPv6 network goes with the interface, where
+ * nfs_boot6.c finds it.  A kernel that did not come over the network can
+ * still have been told of a root there: that much is a root specification.
+ */
+static void
+netboot6_conf(void)
+{
+	struct btinfo_netboot6 *bin = lookup_bootinfo(BTINFO_NETBOOT6);
+	static char url[sizeof("nfs://[]:65535") + 8 * 5 + NB6_PATHLEN];
+	struct nb6_info info;
+	uint16_t a[8];
+	size_t len;
+
+	if (bin == NULL || bin->common.len <= (int)sizeof(bin->common))
+		return;
+	len = bin->common.len - sizeof(bin->common);
+	if (booted_device != NULL && device_class(booted_device) == DV_IFNET) {
+		device_setprop_data(booted_device, "netboot6", bin->record,
+		    len);
+		return;
+	}
+	if (len < sizeof(info))
+		return;
+	memcpy(&info, bin->record, sizeof(info));
+	if (info.nbi_magic != htonl(NB6_INFO_MAGIC) ||
+	    (info.nbi_flags & htonl(NB6_INFO_ROOT)) == 0)
+		return;
+	info.nbi_path[sizeof(info.nbi_path) - 1] = '\0';
+	memcpy(a, &info.nbi_server, sizeof(a));
+	snprintf(url, sizeof(url), "nfs://[%x:%x:%x:%x:%x:%x:%x:%x]:%u%s",
+	    ntohs(a[0]), ntohs(a[1]), ntohs(a[2]), ntohs(a[3]),
+	    ntohs(a[4]), ntohs(a[5]), ntohs(a[6]), ntohs(a[7]),
+	    ntohs(info.nbi_port), info.nbi_path);
+	bootspec = url;
+}
+
 void
 cpu_bootconf(void)
 {
@@ -581,6 +620,7 @@ cpu_bootconf(void)
 	}
 #endif
 	findroot();
+	netboot6_conf();
 	matchbiosdisks();
 }
 

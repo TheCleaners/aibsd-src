@@ -634,7 +634,7 @@ bootpc_call(struct nfs_diskless *nd, struct lwp *lwp, int *flags)
 	bpc.dhcp_ok = 0;
 #endif
 
-	error = nfs_boot_sendrecv(so, &sin, bootpset, m,
+	error = nfs_boot_sendrecv(so, sintosa(&sin), bootpset, m,
 				  bootpcheck, NULL, NULL, &bpc, lwp);
 	if (error)
 		goto out;
@@ -661,7 +661,7 @@ bootpc_call(struct nfs_diskless *nd, struct lwp *lwp, int *flags)
 
 		bpc.expected_dhcpmsgtype = DHCPACK;
 
-		error = nfs_boot_sendrecv(so, &sin, bootpset, m,
+		error = nfs_boot_sendrecv(so, sintosa(&sin), bootpset, m,
 					  bootpcheck, NULL, NULL, &bpc, lwp);
 		if (error)
 			goto out;

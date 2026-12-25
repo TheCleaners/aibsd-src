@@ -41,6 +41,7 @@ __KERNEL_RCSID(0, "$NetBSD: nfs_boot.c,v 1.90 2024/07/05 04:31:54 rin Exp $");
 #include "opt_nfs.h"
 #include "opt_tftproot.h"
 #include "opt_nfs_boot.h"
+#include "opt_inet.h"
 #endif
 
 #ifdef NFS_BOOT_TCP
@@ -56,6 +57,8 @@ __KERNEL_RCSID(0, "$NetBSD: nfs_boot.c,v 1.90 2024/07/05 04:31:54 rin Exp $");
 #include <sys/mount.h>
 #include <sys/mbuf.h>
 #include <sys/reboot.h>
+#include <sys/domain.h>
+#include <sys/protosw.h>
 #include <sys/socket.h>
 #include <sys/socketvar.h>
 
@@ -77,13 +80,14 @@ __KERNEL_RCSID(0, "$NetBSD: nfs_boot.c,v 1.90 2024/07/05 04:31:54 rin Exp $");
 #include <nfs/nfsdiskless.h>
 
 /*
- * There are three implementations of NFS diskless boot.
- * One implementation uses BOOTP (RFC951, RFC1048),
- * Sun RPC/bootparams or static configuration.  See the
- * files:
+ * There are three implementations of NFS diskless boot over IPv4:
+ * BOOTP (RFC951, RFC1048), Sun RPC/bootparams or static
+ * configuration, and one over IPv6.  See the files:
  *    nfs_bootdhcp.c:   BOOTP (RFC951, RFC1048)
  *    nfs_bootparam.c:  Sun RPC/bootparams
  *    nfs_bootstatic.c: honour config(1) description
+ *    nfs_boot6.c:      IPv6: boot loader, config(1), boot argument, or
+ *                      router advertisements and DHCPv6
  */
 #if defined(NFS_BOOT_BOOTP) || defined(NFS_BOOT_DHCP)
 int nfs_boot_rfc951 = 1; /* BOOTP enabled (default) */
@@ -98,11 +102,14 @@ int nfs_boot_bootstatic = 1; /* BOOTSTATIC enabled (default) */
 #define IP_MIN_MTU 576
 
 /* mountd RPC */
-static int md_mount(struct sockaddr_in *mdsin, char *path,
+static int md_mount(struct sockaddr *mdsa, char *path,
 	struct nfs_args *argp, struct lwp *l);
 
+#ifdef INET6
+static int nfs_boot_init6(struct nfs_diskless *, struct lwp *);
+#endif
 static int nfs_boot_delroute_matcher(struct rtentry *, void *);
-static  int nfs_boot_getfh(struct nfs_dlmount *ndm, struct lwp *);
+static  int nfs_boot_getfh(struct nfs_dlmount *ndm, uint16_t, struct lwp *);
 
 
 /*
@@ -116,6 +123,9 @@ nfs_boot_init(struct nfs_diskless *nd, struct lwp *lwp)
 	struct ifnet *ifp;
 	int error = 0;
 	int flags __unused;
+#ifdef INET6
+	bool known6;
+#endif
 
 	/* Explicitly necessary or build fails
 	 * due to unused variable, otherwise.
@@ -132,6 +142,16 @@ nfs_boot_init(struct nfs_diskless *nd, struct lwp *lwp)
 		return (ENXIO);
 	}
 	nd->nd_ifp = ifp;
+
+#ifdef INET6
+	/*
+	 * If the loader came this way, or somebody named a root there,
+	 * IPv6 goes first; IPv4 remains if that does not work out.
+	 */
+	known6 = nfs_boot6_known(nd);
+	if (known6 && nfs_boot_init6(nd, lwp) == 0)
+		return 0;
+#endif
 
 	error = EADDRNOTAVAIL; /* ??? */
 #if defined(NFS_BOOT_BOOTSTATIC)
@@ -156,6 +176,10 @@ nfs_boot_init(struct nfs_diskless *nd, struct lwp *lwp)
 		error = nfs_bootparam(nd, lwp, &flags);
 	}
 #endif
+#ifdef INET6
+	if (error && !known6)
+		return nfs_boot_init6(nd, lwp);
+#endif
 	if (error)
 		return (error);
 
@@ -179,7 +203,7 @@ nfs_boot_init(struct nfs_diskless *nd, struct lwp *lwp)
 	/*
 	 * Now fetch the NFS file handles as appropriate.
 	 */
-	error = nfs_boot_getfh(&nd->nd_root, lwp);
+	error = nfs_boot_getfh(&nd->nd_root, 0, lwp);
 
 	if (error)
 		nfs_boot_cleanup(nd, lwp);
@@ -190,10 +214,39 @@ out:
 	return (error);
 }
 
+#ifdef INET6
+/* The same over IPv6. */
+static int
+nfs_boot_init6(struct nfs_diskless *nd, struct lwp *lwp)
+{
+	uint16_t port;
+	int error;
+
+#ifdef TFTPROOT
+	if (nd->nd_nomount)		/* the image comes over IPv4 only */
+		return EAFNOSUPPORT;
+#endif
+	printf("nfs_boot: trying IPv6\n");
+	error = nfs_boot6(nd, lwp, &port);
+	if (error)
+		return error;
+	error = nfs_boot_getfh(&nd->nd_root, port, lwp);
+	if (error)
+		nfs_boot6_cleanup(nd, lwp);
+	return error;
+}
+#endif
+
 void
 nfs_boot_cleanup(struct nfs_diskless *nd, struct lwp *lwp)
 {
 
+#ifdef INET6
+	if (nd->nd_root.ndm_saddr.ss_family == AF_INET6) {
+		nfs_boot6_cleanup(nd, lwp);
+		return;
+	}
+#endif
 	nfs_boot_deladdress(nd->nd_ifp, lwp, nd->nd_myip.s_addr);
 	nfs_boot_ifupdown(nd->nd_ifp, lwp, 0);
 	nfs_boot_flushrt(nd->nd_ifp);
@@ -453,15 +506,15 @@ nfs_boot_enbroadcast(struct socket *so)
 int
 nfs_boot_sobind_ipport(struct socket *so, uint16_t port, struct lwp *l)
 {
-	struct sockaddr_in sin;
-	int error;
+	struct sockaddr_storage ss;
 
-	sin.sin_len = sizeof(sin);
-	sin.sin_family = AF_INET;
-	sin.sin_addr.s_addr = INADDR_ANY;
-	sin.sin_port = htons(port);
-	error = sobind(so, (struct sockaddr *)&sin, l);
-	return (error);
+	/* The unspecified address is all zeros in both families. */
+	memset(&ss, 0, sizeof(ss));
+	ss.ss_family = so->so_proto->pr_domain->dom_family;
+	ss.ss_len = ss.ss_family == AF_INET6 ? sizeof(struct sockaddr_in6) :
+	    sizeof(struct sockaddr_in);
+	krpc_setport((struct sockaddr *)&ss, htons(port));
+	return sobind(so, (struct sockaddr *)&ss, l);
 }
 
 /*
@@ -474,7 +527,7 @@ nfs_boot_sobind_ipport(struct socket *so, uint16_t port, struct lwp *l)
 #define TOTAL_TIMEOUT   30	/* seconds */
 
 int
-nfs_boot_sendrecv(struct socket *so, struct sockaddr_in *nam,
+nfs_boot_sendrecv(struct socket *so, struct sockaddr *nam,
 		int (*sndproc)(struct mbuf *, void *, int),
 		struct mbuf *snd,
 		int (*rcvproc)(struct mbuf **, void *),
@@ -517,7 +570,7 @@ send_again:
 		error = ENOBUFS;
 		goto out;
 	}
-	error = (*so->so_send)(so, (struct sockaddr *)nam, NULL,
+	error = (*so->so_send)(so, nam, NULL,
 	    m, NULL, 0, lwp);
 	if (error) {
 		printf("nfs_boot: sosend: %d\n", error);
@@ -626,12 +679,13 @@ nfs_boot_flushrt(struct ifnet *ifp)
  * (once for root and once for swap)
  *
  * ndm  output
+ * nfsport  the server's port for NFS (net order), 0: ask it
  */
 static int
-nfs_boot_getfh(struct nfs_dlmount *ndm, struct lwp *l)
+nfs_boot_getfh(struct nfs_dlmount *ndm, uint16_t nfsport, struct lwp *l)
 {
 	struct nfs_args *args;
-	struct sockaddr_in *sin;
+	struct sockaddr *sa = (struct sockaddr *)&ndm->ndm_saddr;
 	char *pathname;
 	int error;
 	u_int16_t port;
@@ -640,7 +694,7 @@ nfs_boot_getfh(struct nfs_dlmount *ndm, struct lwp *l)
 
 	/* Initialize mount args. */
 	memset((void *) args, 0, sizeof(*args));
-	args->addr     = &ndm->ndm_saddr;
+	args->addr     = sa;
 	args->addrlen  = args->addr->sa_len;
 #ifdef NFS_BOOT_UDP
 	args->sotype   = SOCK_DGRAM;
@@ -671,8 +725,12 @@ nfs_boot_getfh(struct nfs_dlmount *ndm, struct lwp *l)
 	/*
 	 * Find the pathname part of the "server:pathname"
 	 * string left in ndm->ndm_host by nfs_boot_init.
+	 * An IPv6 address as the server is in brackets.
 	 */
-	pathname = strchr(ndm->ndm_host, ':');
+	pathname = ndm->ndm_host;
+	if (pathname[0] == '[' && strchr(pathname, ']') != NULL)
+		pathname = strchr(pathname, ']');
+	pathname = strchr(pathname, ':');
 	if (pathname == 0) {
 		printf("nfs_boot: getfh - no pathname\n");
 		return (EIO);
@@ -682,8 +740,7 @@ nfs_boot_getfh(struct nfs_dlmount *ndm, struct lwp *l)
 	/*
 	 * Get file handle using RPC to mountd/mount
 	 */
-	sin = (struct sockaddr_in *)&ndm->ndm_saddr;
-	error = md_mount(sin, pathname, args, l);
+	error = md_mount(sa, pathname, args, l);
 	if (error) {
 		printf("nfs_boot: mountd `%s', error=%d\n",
 		       ndm->ndm_host, error);
@@ -691,9 +748,13 @@ nfs_boot_getfh(struct nfs_dlmount *ndm, struct lwp *l)
 	}
 
 	/* Set port number for NFS use. */
+	if (nfsport != 0) {
+		krpc_setport(sa, nfsport);
+		return 0;
+	}
 	/* XXX: NFS port is always 2049, right? */
 retry:
-	error = krpc_portmap(sin, NFS_PROG,
+	error = krpc_portmap(sa, NFS_PROG,
 		    (args->flags & NFSMNT_NFSV3) ? NFS_VER3 : NFS_VER2,
 		    (args->sotype == SOCK_STREAM) ? IPPROTO_TCP : IPPROTO_UDP,
 		    &port, l);
@@ -707,7 +768,7 @@ retry:
 		printf("nfs_boot: portmap NFS, error=%d\n", error);
 		return (error);
 	}
-	sin->sin_port = port;
+	krpc_setport(sa, port);
 	return (0);
 }
 
@@ -715,12 +776,11 @@ retry:
 /*
  * RPC: mountd/mount
  * Given a server pathname, get an NFS file handle.
- * Also, sets sin->sin_port to the NFS service port.
  *
- * mdsin   mountd server address
+ * mdsa   mountd server address
  */
 static int
-md_mount(struct sockaddr_in *mdsin, char *path,
+md_mount(struct sockaddr *mdsa, char *path,
 	 struct nfs_args *argp, struct lwp *lwp)
 {
 	/* The RPC structures */
@@ -738,16 +798,18 @@ md_mount(struct sockaddr_in *mdsin, char *path,
 	u_int8_t *fh;
 	int minlen, error;
 	int mntver;
+	uint16_t port;
 
 	mntver = (argp->flags & NFSMNT_NFSV3) ? 3 : 2;
 	do {
 		/*
 		 * Get port number for MOUNTD.
 		 */
-		error = krpc_portmap(mdsin, RPCPROG_MNT, mntver,
-		                    IPPROTO_UDP, &mdsin->sin_port, lwp);
+		error = krpc_portmap(mdsa, RPCPROG_MNT, mntver,
+		                    IPPROTO_UDP, &port, lwp);
 		if (error)
 			continue;
+		krpc_setport(mdsa, port);
 
 		/* This mbuf is consumed by krpc_call. */
 		m = xdr_string_encode(path, strlen(path));
@@ -755,7 +817,7 @@ md_mount(struct sockaddr_in *mdsin, char *path,
 			return ENOMEM;
 
 		/* Do RPC to mountd. */
-		error = krpc_call(mdsin, RPCPROG_MNT, mntver,
+		error = krpc_call(mdsa, RPCPROG_MNT, mntver,
 		                  RPCMNT_MOUNT, &m, NULL, lwp);
 		if (error != EPROGMISMATCH)
 			break;

@@ -7,11 +7,13 @@
 
 #ifdef _KERNEL
 
-int krpc_call(struct sockaddr_in *sin,
+int krpc_call(struct sockaddr *sa,
 	u_int prog, u_int vers, u_int func,
 	struct mbuf **data, struct mbuf **from, struct lwp *l);
 
-int krpc_portmap(struct sockaddr_in *sin,
+void krpc_setport(struct sockaddr *sa, u_int16_t port);
+
+int krpc_portmap(struct sockaddr *sa,
 	u_int prog, u_int vers, u_int proto, u_int16_t *portp,
 	struct lwp *l);
 

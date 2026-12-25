@@ -110,7 +110,7 @@ static device_t finddevice(const char *);
 static device_t getdisk(const char *, int, int, dev_t *, int);
 static device_t parsedisk(const char *, int, int, dev_t *);
 
-static void setroot_nfs(device_t);
+static void setroot_nfs(device_t, bool);
 static void setroot_md(device_t *);
 static void setroot_ask(device_t, int);
 static void setroot_root(device_t, int);
@@ -183,6 +183,7 @@ void
 setroot(device_t bootdv, int bootpartition)
 {
 	time_t waitend;
+	bool nfsurl = false;
 
 	/*
 	 * Let bootcode augment "rootspec", ensure that
@@ -191,6 +192,14 @@ setroot(device_t bootdv, int bootpartition)
 	if (rootspec == NULL) {
 		rootspec = bootspec;
 		rootdev = NODEV;
+		/*
+		 * nfs://server/path says what the root is, which NFS
+		 * will want to know, but not over which interface.
+		 */
+		if (bootspec != NULL && strncmp(bootspec, "nfs://", 6) == 0) {
+			rootspec = NULL;
+			nfsurl = true;
+		}
 	}
 
 	/*
@@ -225,9 +234,11 @@ setroot(device_t bootdv, int bootpartition)
 	 * is unknown or not a network interface
  	 * -> chose the first network interface you find
 	 *
+	 * the same if the boot code named a root by an NFS URL
+	 *
 	 * hp300 has similar MD code
 	 */
-	setroot_nfs(bootdv);
+	setroot_nfs(bootdv, nfsurl);
 
 	/*
 	 * If no bootdv was found by MD code and no
@@ -256,18 +267,19 @@ setroot(device_t bootdv, int bootpartition)
 }
 
 /*
- * If NFS is specified as the file system, and we found
+ * If NFS is specified as the file system or by a URL, and we found
  * a DV_DISK boot device (or no boot device at all), then
  * find a reasonable network interface for "rootspec".
  */
 static void
-setroot_nfs(device_t dv)
+setroot_nfs(device_t dv, bool nfsurl)
 {
 	struct vfsops *vops;
 	struct ifnet *ifp;
 
 	vops = vfs_getopsbyname(MOUNT_NFS);
-	if (vops != NULL && strcmp(rootfstype, MOUNT_NFS) == 0 &&
+	if (vops != NULL &&
+	    (nfsurl || strcmp(rootfstype, MOUNT_NFS) == 0) &&
 	    rootspec == NULL &&
 	    (dv == NULL || device_class(dv) != DV_IFNET)) {
 		int s = pserialize_read_enter();
