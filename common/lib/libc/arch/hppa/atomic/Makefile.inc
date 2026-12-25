@@ -41,8 +41,7 @@ SRCS+=	atomic_xor_64_cas.c atomic_xor_32_cas.c atomic_xor_16_cas.c atomic_xor_8_
 	atomic_inc_64_cas.c atomic_inc_64_nv_cas.c						\
 	atomic_c11_compare_exchange_cas_32.c							\
 	atomic_c11_compare_exchange_cas_16.c							\
-	atomic_c11_compare_exchange_cas_8.c							\
-	atomic_is_lock_free.c
+	atomic_c11_compare_exchange_cas_8.c
 
 
 .endif

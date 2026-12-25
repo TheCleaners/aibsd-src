@@ -20,8 +20,7 @@ SRCS+=	atomic_add_16_cas.c atomic_add_8_cas.c	\
 	atomic_swap_16_cas.c atomic_swap_8_cas.c \
 	atomic_c11_compare_exchange_cas_32.c	\
 	atomic_c11_compare_exchange_cas_16.c	\
-	atomic_c11_compare_exchange_cas_8.c	\
-	atomic_is_lock_free.c
+	atomic_c11_compare_exchange_cas_8.c
 .endif
 
 .endif

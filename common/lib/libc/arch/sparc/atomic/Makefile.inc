@@ -46,8 +46,7 @@ SRCS+=	atomic_nand_16_cas.c atomic_nand_8_cas.c	\
 	atomic_c11_compare_exchange_cas_32.c		\
 	atomic_c11_compare_exchange_cas_16.c		\
 	atomic_c11_compare_exchange_cas_8.c \
-	atomic_load.c atomic_store.c \
-	atomic_is_lock_free.c
+	atomic_load.c atomic_store.c
 .  endif
 
 .  if (${LIB} == "kern" || ${LIB} == "rump")

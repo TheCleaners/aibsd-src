@@ -37,7 +37,3 @@ SRCS+=	atomic_c11_compare_exchange_cas_8.c \
 .if defined(LIB) && (${LIB} == "c" || ${LIB} == "pthread")
 SRCS+=	atomic_init_m68k.c
 .endif
-
-.if defined(LIB) && ${LIB} == "c"
-SRCS+=	atomic_is_lock_free.c
-.endif

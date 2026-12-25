@@ -31,8 +31,11 @@
  * __atomic_exchange and __atomic_compare_exchange, with the object's
  * size an argument.  GCC and clang call them for an atomic object whose
  * size is not 1, 2, 4, 8 or 16 bytes, or whose type is aligned to less
- * than its size: a uint64_t on i386, aligned to 4.  (GCC's libatomic
- * has them elsewhere; NetBSD has no libatomic.)
+ * than its size: a uint64_t on i386, aligned to 4.  Further those for an
+ * object of 16 bytes on the 64-bit ports, __atomic_*_16, which GCC always
+ * calls, whatever the CPU, and __atomic_is_lock_free.  (Elsewhere they
+ * are in GCC's libatomic.  Here they are in libc, for there must be only
+ * one table of locks in a program.)
  *
  * An object of 1, 2, 4 or 8 bytes is handled by the sized operations,
  * inline or libc's __atomic_*_<n>, wherever another compiler's code may
@@ -44,9 +47,15 @@
  * read-only memory must be aligned),
  * elsewhere when it is aligned to its size.  Any other object is
  * accessed under a lock, one of a table, chosen by its address: every
- * access to it is through these functions and takes the same one.  A
- * 16-byte object is always locked: code built with -mcx16 that reaches
- * the same object with cmpxchg16b is not excluded.  Not async-signal-
+ * access to it is through these functions and takes the same one.
+ *
+ * An object of 16 bytes aligned to 16 is handled without a lock by the
+ * CPU's compare-and-swap of that size, where there is one: so does the
+ * code that clang puts inline (-mcx16; aarch64), and the two must exclude
+ * each other.  There, an atomic object may have to be written to be read
+ * (x86 without AVX; aarch64), and must not be in read-only memory.
+ *
+ * Not async-signal-
  * safe for locked objects (a signal handler that reaches one whose lock
  * the interrupted thread holds waits forever), nor safe in a child forked
  * while another thread held a lock.
@@ -61,6 +70,11 @@
 #include <stdbool.h>
 #include <string.h>
 
+#ifdef __x86_64__
+#include <emmintrin.h>
+#include <machine/specialreg.h>
+#endif
+
 /*
  * The compilers know these names as built-in functions; define them
  * under others, with the assembler names the compilers call.
@@ -73,6 +87,8 @@ void	__atomic_exchange_c(size_t, volatile void *, void *, void *, int)
 	    __RENAME(__atomic_exchange);
 bool	__atomic_compare_exchange_c(size_t, volatile void *, void *,
 	    void *, int, int) __RENAME(__atomic_compare_exchange);
+bool	__atomic_is_lock_free_c(size_t, const volatile void *)
+	    __RENAME(__atomic_is_lock_free);
 
 /*
  * An 8-byte object on a port whose sized operations are calls (i386):
@@ -152,6 +168,140 @@ typedef uint64_t	a64_t __aligned(8);
 SIZED_OPS(8, a64_t)
 #endif
 
+#ifdef __SIZEOF_INT128__
+/*
+ * A compare-and-swap of 16 bytes, and whether the CPU has it.  The two
+ * halves are in the order of their addresses.
+ */
+typedef __uint128_t	u128_t;
+union u128 {
+	u128_t		v;
+	uint64_t	w[2];
+};
+
+#if defined(__x86_64__)
+
+#define	HAVE_CAS16	1
+
+static unsigned int
+cpu16(void)
+{
+	static volatile unsigned int known;	/* any thread finds the same */
+	unsigned int f = known, a, b, c, d;
+
+	if (__predict_false(f == 0)) {
+		__asm volatile("cpuid" : "=a" (a), "=b" (b), "=c" (c),
+		    "=d" (d) : "a" (1), "c" (0));
+		f = known = c | 1;	/* bit 0, SSE3, is not asked for */
+	}
+	return f;
+}
+
+static bool
+has_cas16(void)
+{
+
+	return (cpu16() & CPUID2_CX16) != 0;
+}
+
+static bool
+cas16(volatile void *p, union u128 *old, union u128 new, int mo)
+{
+	bool ok;
+
+	__asm volatile("lock; cmpxchg16b %1"
+	    : "=@ccz" (ok), "+m" (*(volatile u128_t *)OBJ(p)),
+	      "+a" (old->w[0]), "+d" (old->w[1])
+	    : "b" (new.w[0]), "c" (new.w[1])
+	    : "memory");
+	return ok;
+}
+
+/*
+ * With AVX, a load or store of 16 aligned bytes is atomic, of the older
+ * instructions as well (Intel SDM 3A, 10.1.1; AMD APM 2, 7.3.2).
+ */
+static void
+load16(const volatile void *p, union u128 *v, int mo)
+{
+
+	if (__predict_true((cpu16() & CPUID2_AVX) != 0)) {
+		__m128i x;
+
+		__asm volatile("movdqa %1, %0" : "=x" (x)
+		    : "m" (*(const volatile __m128i *)OBJ(p)) : "memory");
+		memcpy(v, &x, sizeof(*v));
+		return;
+	}
+	v->w[0] = v->w[1] = 0;
+	(void)cas16(OBJ(p), v, *v, mo);
+}
+
+#elif defined(__aarch64__)
+
+#define	HAVE_CAS16	1
+
+static bool
+has_cas16(void)
+{
+
+	return true;
+}
+
+/*
+ * The pair that was loaded is one value only if the store succeeds, so
+ * where the comparison fails the old value is stored again.
+ */
+static bool
+cas16(volatile void *p, union u128 *old, union u128 new, int mo)
+{
+	uint64_t o0, o1, t0, t1;
+	uint32_t fail;
+	bool ok;
+
+	__asm volatile(
+	    "1:	ldaxp	%[o0], %[o1], %[m]\n"
+	    "	cmp	%[o0], %[e0]\n"
+	    "	ccmp	%[o1], %[e1], #0, eq\n"
+	    "	csel	%[t0], %[n0], %[o0], eq\n"
+	    "	csel	%[t1], %[n1], %[o1], eq\n"
+	    "	stlxp	%w[fail], %[t0], %[t1], %[m]\n"
+	    "	cbnz	%w[fail], 1b\n"
+	    : [o0] "=&r" (o0), [o1] "=&r" (o1), [t0] "=&r" (t0),
+	      [t1] "=&r" (t1), [fail] "=&r" (fail),
+	      [m] "+Q" (*(volatile u128_t *)OBJ(p))
+	    : [e0] "r" (old->w[0]), [e1] "r" (old->w[1]),
+	      [n0] "r" (new.w[0]), [n1] "r" (new.w[1])
+	    : "cc", "memory");
+	ok = o0 == old->w[0] && o1 == old->w[1];
+	old->w[0] = o0;
+	old->w[1] = o1;
+	return ok;
+}
+
+static void
+load16(const volatile void *p, union u128 *v, int mo)
+{
+
+	v->w[0] = v->w[1] = 0;
+	(void)cas16(OBJ(p), v, *v, mo);
+}
+
+#endif
+#endif	/* __SIZEOF_INT128__ */
+
+/* Whether an object of 16 bytes at P is reached without a lock. */
+static bool
+sized16(const volatile void *p)
+{
+
+#ifdef HAVE_CAS16
+	return ALIGNED(p, 16) && has_cas16();
+#else
+	return false;
+#endif
+}
+
 /*
  * Whether the sized operations take an object of SIZE bytes at P: on x86
  * any, elsewhere one aligned to its size (one byte always is).
@@ -168,10 +318,58 @@ sized(size_t size, const volatile void *p)
 	case 8:
 #endif
 		return ANY_ALIGNMENT || ALIGNED(p, size);
+	case 16:
+		return sized16(p);
 	default:
 		return false;
 	}
 }
+
+#ifdef HAVE_CAS16
+/* As SIZED_OPS; every order is done as sequentially consistent. */
+static void
+load_16(const volatile void *p, void *v, int mo)
+{
+	union u128 x;
+
+	load16(p, &x, mo);
+	memcpy(v, &x, sizeof(x));
+}
+
+static void
+exchange_16(volatile void *p, const void *v, void *old, int mo)
+{
+	union u128 x, n;
+
+	memcpy(&n, v, sizeof(n));
+	load16(p, &x, mo);
+	while (!cas16(p, &x, n, mo))
+		continue;
+	memcpy(old, &x, sizeof(x));
+}
+
+static void
+store_16(volatile void *p, const void *v, int mo)
+{
+	union u128 x;
+
+	exchange_16(p, v, &x, mo);
+}
+
+static bool
+cmpxchg_16(volatile void *p, void *expected, const void *desired, int mo,
+    int fail_mo)
+{
+	union u128 e, d;
+
+	memcpy(&e, expected, sizeof(e));
+	memcpy(&d, desired, sizeof(d));
+	if (cas16(p, &e, d, mo))
+		return true;
+	memcpy(expected, &e, sizeof(e));
+	return false;
+}
+#endif
 
 #define	NLOCKS	1024		/* a power of two */
 
@@ -241,6 +439,9 @@ __atomic_load_c(size_t size, const volatile void *src, void *dst, int mo)
 #ifdef __HAVE_ATOMIC64_OPS
 		case 8: load_8(src, dst, mo); return;
 #endif
+#ifdef HAVE_CAS16
+		case 16: load_16(src, dst, mo); return;
+#endif
 		}
 	}
 	l = lock_for(src);
@@ -261,6 +462,9 @@ __atomic_store_c(size_t size, volatile void *dst, void *src, int mo)
 		case 4: store_4(dst, src, mo); return;
 #ifdef __HAVE_ATOMIC64_OPS
 		case 8: store_8(dst, src, mo); return;
+#endif
+#ifdef HAVE_CAS16
+		case 16: store_16(dst, src, mo); return;
 #endif
 		}
 	}
@@ -283,6 +487,9 @@ __atomic_exchange_c(size_t size, volatile void *p, void *val, void *old,
 		case 4: exchange_4(p, val, old, mo); return;
 #ifdef __HAVE_ATOMIC64_OPS
 		case 8: exchange_8(p, val, old, mo); return;
+#endif
+#ifdef HAVE_CAS16
+		case 16: exchange_16(p, val, old, mo); return;
 #endif
 		}
 	}
@@ -308,6 +515,9 @@ __atomic_compare_exchange_c(size_t size, volatile void *p, void *expected,
 #ifdef __HAVE_ATOMIC64_OPS
 		case 8: return cmpxchg_8(p, expected, desired, mo, fail_mo);
 #endif
+#ifdef HAVE_CAS16
+		case 16: return cmpxchg_16(p, expected, desired, mo, fail_mo);
+#endif
 		}
 	}
 	l = lock_for(p);
@@ -323,3 +533,114 @@ __atomic_compare_exchange_c(size_t size, volatile void *p, void *expected,
 	unlock(l, mo);
 	return ok;
 }
+
+/*
+ * Whether an object of this size, at P or, with NULL, aligned as its type
+ * is, is reached without a lock: not by one of the table above, nor by
+ * one inside a sized operation, as on CPUs with only a test-and-set.
+ */
+bool
+__atomic_is_lock_free_c(size_t size, const volatile void *p)
+{
+
+	if (!sized(size, p))
+		return false;
+	switch (size) {
+	case 1:
+		return __atomic_always_lock_free(1, 0);
+	case 2:
+		return __atomic_always_lock_free(2, 0);
+	case 4:
+		return __atomic_always_lock_free(4, 0);
+	case 8:
+#ifdef __i386__
+		return true;	/* cmpxchg8b, or restarted on a 486 */
+#else
+		return __atomic_always_lock_free(8, 0);
+#endif
+	default:
+		return true;
+	}
+}
+
+#ifdef __SIZEOF_INT128__
+/*
+ * What GCC calls for an object of 16 bytes, by its size alone; one that is
+ * not aligned to 16 gets its lock in the functions above.
+ */
+u128_t	__atomic_load_16_c(const volatile void *, int)
+	    __RENAME(__atomic_load_16);
+void	__atomic_store_16_c(volatile void *, u128_t, int)
+	    __RENAME(__atomic_store_16);
+u128_t	__atomic_exchange_16_c(volatile void *, u128_t, int)
+	    __RENAME(__atomic_exchange_16);
+bool	__atomic_compare_exchange_16_c(volatile void *, void *, u128_t, int,
+	    int) __RENAME(__atomic_compare_exchange_16);
+
+u128_t
+__atomic_load_16_c(const volatile void *p, int mo)
+{
+	u128_t v;
+
+	__atomic_load_c(sizeof(v), p, &v, mo);
+	return v;
+}
+
+void
+__atomic_store_16_c(volatile void *p, u128_t v, int mo)
+{
+
+	__atomic_store_c(sizeof(v), p, &v, mo);
+}
+
+u128_t
+__atomic_exchange_16_c(volatile void *p, u128_t v, int mo)
+{
+	u128_t old;
+
+	__atomic_exchange_c(sizeof(v), p, &v, &old, mo);
+	return old;
+}
+
+bool
+__atomic_compare_exchange_16_c(volatile void *p, void *expected,
+    u128_t desired, int mo, int fail_mo)
+{
+
+	return __atomic_compare_exchange_c(sizeof(desired), p, expected,
+	    &desired, mo, fail_mo);
+}
+
+#define	FETCH_OP(name, expr)						\
+u128_t	__atomic_fetch_##name##_16_c(volatile void *, u128_t, int)	\
+	    __RENAME(__atomic_fetch_##name##_16);			\
+u128_t	__atomic_##name##_fetch_16_c(volatile void *, u128_t, int)	\
+	    __RENAME(__atomic_##name##_fetch_16);			\
+									\
+u128_t									\
+__atomic_fetch_##name##_16_c(volatile void *p, u128_t v, int mo)	\
+{									\
+	u128_t new, old = __atomic_load_16_c(p, __ATOMIC_RELAXED);	\
+									\
+	do {								\
+		new = (expr);						\
+	} while (!__atomic_compare_exchange_16_c(p, &old, new, mo,	\
+	    __ATOMIC_RELAXED));						\
+	return old;							\
+}									\
+									\
+u128_t									\
+__atomic_##name##_fetch_16_c(volatile void *p, u128_t v, int mo)	\
+{									\
+	const u128_t old = __atomic_fetch_##name##_16_c(p, v, mo);	\
+									\
+	return (expr);							\
+}
+
+FETCH_OP(add, old + v)
+FETCH_OP(sub, old - v)
+FETCH_OP(and, old & v)
+FETCH_OP(or, old | v)
+FETCH_OP(xor, old ^ v)
+FETCH_OP(nand, ~(old & v))
+#endif	/* __SIZEOF_INT128__ */
