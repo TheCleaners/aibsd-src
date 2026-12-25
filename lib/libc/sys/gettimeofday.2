@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)gettimeofday.2	8.2 (Berkeley) 5/26/95
 .\"
-.Dd October 16, 2022
+.Dd December 25, 2026
 .Dt GETTIMEOFDAY 2
 .Os
 .Sh NAME
@@ -122,6 +122,11 @@ returns
 .\" The system time can still be adjusted backwards using the
 .\" .Xr adjtime 2
 .\" system call even when the system is secure.
+.Sh IMPLEMENTATION NOTES
+Where programs can read the hardware's time counter themselves,
+.Fn gettimeofday
+makes no system call, as described in
+.Xr clock_gettime 2 .
 .Sh RETURN VALUES
 A return value 0 indicates that the call succeeded.
 A return value \-1 indicates an error occurred, and in this
@@ -133,6 +138,9 @@ The following error codes may be set in
 .Bl -tag -width Er
 .It Bq Er EFAULT
 An argument address referenced invalid memory.
+Without a system call the process gets a
+.Dv SIGSEGV
+instead.
 .It Bq Er EINVAL
 .Fn settimeofday :
 .Ar tp.tv_sec

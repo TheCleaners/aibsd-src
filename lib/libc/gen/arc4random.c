@@ -71,6 +71,7 @@ __RCSID("$NetBSD: arc4random.c,v 1.51 2026/04/28 13:01:25 riastradh Exp $");
 #include <unistd.h>
 
 #include "arc4random.h"
+#include "kuserpage_private.h"
 #include "reentrant.h"
 
 #ifdef __weak_alias
@@ -495,25 +496,25 @@ crypto_onetimestream_selftest(void)
 /*
  * entropy_epoch()
  *
- *	Return the current entropy epoch, from the sysctl node
- *	kern.entropy.epoch.
+ *	Return the current entropy epoch, from the page that the kernel
+ *	shares with programs or else the sysctl node kern.entropy.epoch.
  *
  *	The entropy epoch is never zero.  Initially, or on error, it is
  *	(unsigned)-1.  It may wrap around but it skips (unsigned)-1 and
  *	0 when it does.  Changes happen less than once per second, so
  *	wraparound will only affect systems after 136 years of uptime.
- *
- *	XXX This should get it from a page shared read-only by kernel
- *	with userland, but until we implement such a mechanism, this
- *	sysctl -- incurring the cost of a syscall -- will have to
- *	serve.
  */
 static unsigned
 entropy_epoch(void)
 {
 	const int mib[] = { CTL_KERN, KERN_ENTROPY, KERN_ENTROPY_EPOCH };
+	const struct kuserpage *kup = __kuserpage();
 	unsigned epoch = (unsigned)-1;
 	size_t epochlen = sizeof(epoch);
+
+	if (__predict_true(kup != NULL))
+		return __atomic_load_n(&kup->kup_entropy_epoch,
+		    __ATOMIC_RELAXED);
 
 	if (sysctl(mib, __arraycount(mib), &epoch, &epochlen, NULL, 0) == -1)
 		return (unsigned)-1;

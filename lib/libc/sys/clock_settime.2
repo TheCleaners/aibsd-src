@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 21, 2026
+.Dd December 25, 2026
 .Dt CLOCK_SETTIME 2
 .Os
 .Sh NAME
@@ -136,6 +136,19 @@ is not present or not accessible, then
 .Fn clock_settime
 returns
 .Er EPERM .
+.Sh IMPLEMENTATION NOTES
+Where programs can read the hardware's time counter themselves,
+.Fn clock_gettime
+of
+.Dv CLOCK_REALTIME
+and
+.Dv CLOCK_MONOTONIC
+makes no system call.
+The C library computes the time from a page that the kernel shares with
+all programs, see
+.In sys/kuserpage.h .
+.Xr ktrace 1
+does not show such calls.
 .Sh RETURN VALUES
 A value of 0 is returned on success.
 Otherwise, a value of \-1 is returned and
@@ -190,6 +203,9 @@ The
 .Fa tp
 argument specifies an address that is not a valid part of the process address
 space.
+Without a system call the process gets a
+.Dv SIGSEGV
+instead.
 .El
 .Sh SEE ALSO
 .Xr ctime 3 ,

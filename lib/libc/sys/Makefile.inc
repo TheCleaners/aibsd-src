@@ -37,7 +37,7 @@ GLUE+= fdiscard.c ftruncate.c lseek.c mmap.c \
 	pread.c preadv.c pwrite.c pwritev.c truncate.c ntp_adjtime.c \
 	mknodat.c 
 GLUENOERR+= posix_fallocate.c
-GLUE50+= adjtime.c clock_settime.c settimeofday.c
+GLUE50+= adjtime.c clock_gettime.c clock_settime.c gettimeofday.c settimeofday.c
 
 # 'glue' files might .c or .S depending on the architecture
 .for glue in ${GLUE}
@@ -91,7 +91,7 @@ ASM_GLUE+= tmp___${glue:.c=}50.S
 .endfor
 
 # modules with default implementations on all architectures:
-SRCS+=	__sigaction_siginfo.c
+SRCS+=	__sigaction_siginfo.c kuserpage.c
 
 ASM=\
     __acl_get_link.S __acl_set_link.S __acl_delete_link.S \
@@ -102,7 +102,7 @@ ASM=\
 	    bind.S \
 	chdir.S chflags.S chmod.S chown.S chroot.S \
 		clock_getcpuclockid2.S \
-		__clock_getres50.S __clock_gettime50.S \
+		__clock_getres50.S \
 	dup.S dup2.S __dup3100.S \
 	eventfd.S \
 	extattrctl.S \
@@ -122,7 +122,7 @@ ASM=\
 		__getitimer50.S __getlogin.S getpeername.S getpgid.S getpgrp.S \
 		getpriority.S getrandom.S getresgid.S getresuid.S getrlimit.S \
 		__getrusage50.S getsid.S \
-		getsockname.S getsockopt.S getsockopt2.S __gettimeofday50.S \
+		getsockname.S getsockopt.S getsockopt2.S \
 	ioctl.S \
 	kqueue.S kqueue1.S ktrace.S \
 		_ksem_clockwait.S _ksem_close.S _ksem_destroy.S \

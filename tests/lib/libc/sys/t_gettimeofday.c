@@ -31,11 +31,13 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: t_gettimeofday.c,v 1.1 2011/07/07 06:57:53 jruoho Exp $");
 
+#include <sys/syscall.h>
 #include <sys/time.h>
 
 #include <atf-c.h>
 #include <errno.h>
 #include <string.h>
+#include <unistd.h>
 
 ATF_TC(gettimeofday_err);
 ATF_TC_HEAD(gettimeofday_err, tc)
@@ -46,9 +48,10 @@ ATF_TC_HEAD(gettimeofday_err, tc)
 ATF_TC_BODY(gettimeofday_err, tc)
 {
 
+	/* The library may store the time itself, and fail as a store does. */
 	errno = 0;
-
-	ATF_REQUIRE_ERRNO(EFAULT, gettimeofday((void *)-1, NULL) != 0);
+	ATF_REQUIRE_ERRNO(EFAULT, syscall(SYS___gettimeofday50, (void *)-1,
+	    NULL) != 0);
 }
 
 ATF_TC(gettimeofday_mono);
