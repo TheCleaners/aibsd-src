@@ -49,7 +49,6 @@ __RCSID("$NetBSD: map_object.c,v 1.71 2026/01/18 19:19:09 jmcneill Exp $");
 #include "debug.h"
 #include "rtld.h"
 
-static int convert_prot(int);	/* Elf flags -> mmap protection */
 static int convert_flags(int);  /* Elf flags -> mmap flags */
 
 #define EA_UNDEF		(~(Elf_Addr)0)
@@ -80,7 +79,6 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 	Elf_Addr	 base_vaddr;
 	Elf_Addr	 base_vlimit;
 	Elf_Addr	 text_vlimit;
-	Elf_Addr	 text_end;
 	void		*base_addr;
 	Elf_Off		 data_offset;
 	Elf_Addr	 data_vaddr;
@@ -211,12 +209,6 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 				    path, nsegs);
 				goto error;
 			}
-			if ((segs[nsegs]->p_flags & PF_X) == PF_X) {
-				text_end = MAX(text_end,
-				    round_up(segs[nsegs]->p_vaddr +
-				    segs[nsegs]->p_memsz));
-			}
-
 			dbg(("%s: %s %p phsize %" PRImemsz, obj->path,
 			    "PT_LOAD",
 			    (void *)(uintptr_t)phdr->p_vaddr, phdr->p_memsz));
@@ -293,7 +285,7 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 	data_offset = round_down(segs[nsegs]->p_offset);
 	data_vaddr = round_down(segs[nsegs]->p_vaddr);
 	data_vlimit = round_up(segs[nsegs]->p_vaddr + segs[nsegs]->p_filesz);
-	data_flags = convert_prot(segs[nsegs]->p_flags);
+	data_flags = _rtld_convert_prot(segs[nsegs]->p_flags);
 #ifdef RTLD_LOADER
 	clear_vaddr = segs[nsegs]->p_vaddr + segs[nsegs]->p_filesz;
 #endif
@@ -356,7 +348,7 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 		data_vlimit = round_up(segs[i]->p_vaddr
 		    + segs[i]->p_filesz);
 		data_addr = mapbase + (data_vaddr - base_vaddr);
-		data_prot = convert_prot(segs[i]->p_flags);
+		data_prot = _rtld_convert_prot(segs[i]->p_flags);
 		data_flags = convert_flags(segs[i]->p_flags) | MAP_FIXED;
 		if (data_vlimit != data_vaddr &&
 		    mmap(data_addr, data_vlimit - data_vaddr, data_prot,
@@ -541,8 +533,8 @@ _rtld_obj_new(void)
  * Given a set of ELF protection flags, return the corresponding protection
  * flags for MMAP.
  */
-static int
-convert_prot(int elfflags)
+int
+_rtld_convert_prot(int elfflags)
 {
 	int prot = 0;
 

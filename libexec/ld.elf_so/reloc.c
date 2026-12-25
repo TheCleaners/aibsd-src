@@ -278,6 +278,42 @@ _rtld_relocate_relr(Obj_Entry *obj)
 }
 
 /*
+ * _rtld_textrel_protect(obj, writable)
+ *
+ *	Make the segments of obj that are not writable, writable for the
+ *	relocations of an object with DT_TEXTREL, or give them back the
+ *	protection they are to have.  There can be several: the linker
+ *	may put the headers, the code and the constants in one each.
+ *
+ *	Returns 0 on success, -1 with errno on failure.
+ */
+static int
+_rtld_textrel_protect(const Obj_Entry *obj, bool writable)
+{
+	const Elf_Phdr *ph = obj->phdr;
+	const Elf_Phdr *phlimit = ph + obj->phsize / sizeof(*ph);
+
+	for (; ph < phlimit; ph++) {
+		Elf_Addr start, end;
+		int prot;
+
+		if (ph->p_type != PT_LOAD || (ph->p_flags & PF_W) != 0)
+			continue;
+		start = round_down(ph->p_vaddr);
+		end = round_up(ph->p_vaddr + ph->p_memsz);
+		if (start == end)
+			continue;
+		if (writable)
+			prot = PROT_READ | PROT_WRITE;
+		else
+			prot = _rtld_convert_prot(ph->p_flags);
+		if (mprotect(obj->relocbase + start, end - start, prot) == -1)
+			return -1;
+	}
+	return 0;
+}
+
+/*
  * Relocate newly-loaded shared objects.  The argument is a pointer to
  * the Obj_Entry for the first such object.  All objects from the first
  * to the end of the list of objects are relocated.  Returns 0 on success,
@@ -318,8 +354,7 @@ _rtld_relocate_objects(Obj_Entry *first, bool bind_now)
 			 * There are relocations to the write-protected text
 			 * segment.
 			 */
-			if (mprotect(obj->mapbase, obj->textsize,
-				PROT_READ | PROT_WRITE) == -1) {
+			if (_rtld_textrel_protect(obj, true) == -1) {
 				_rtld_error("%s: Cannot write-enable text "
 				    "segment: %s", obj->path, xstrerror(errno));
 				obj->relocstate = OBJRELOC_FAILED;
@@ -332,8 +367,7 @@ _rtld_relocate_objects(Obj_Entry *first, bool bind_now)
 		if (_rtld_relocate_nonplt_objects(obj) < 0)
 			ok = 0;
 		if (obj->textrel) {	/* Re-protected the text segment. */
-			if (mprotect(obj->mapbase, obj->textsize,
-				     PROT_READ | PROT_EXEC) == -1) {
+			if (_rtld_textrel_protect(obj, false) == -1) {
 				_rtld_error("%s: Cannot write-protect text "
 				    "segment: %s", obj->path, xstrerror(errno));
 				obj->relocstate = OBJRELOC_FAILED;

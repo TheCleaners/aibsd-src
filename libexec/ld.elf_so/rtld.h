@@ -589,6 +589,7 @@ struct stat;
 Obj_Entry *_rtld_map_object(const char *, int, const struct stat *);
 void _rtld_obj_free(Obj_Entry *);
 Obj_Entry *_rtld_obj_new(void);
+int _rtld_convert_prot(int);
 
 #ifdef RTLD_LOADER
 /* function descriptors */

@@ -25,6 +25,7 @@ SUBDIR+=	helper_next_strong
 SUBDIR+=	helper_next_weak
 SUBDIR+=	helper_order_a
 SUBDIR+=	helper_order_c
+SUBDIR+=	helper_textrel
 SUBDIR+=	helper_symver_dso0
 SUBDIR+=	.WAIT
 SUBDIR+=	helper_order_b
@@ -70,6 +71,7 @@ TESTS_C+=	t_ifunc_now
 TESTS_C+=	t_lazy_args
 TESTS_C+=	t_rtld_r_debug
 TESTS_C+=	t_rtld_r_debug_nopie
+TESTS_C+=	t_textrel
 TESTS_C+=	t_tls_extern
 TESTS_C+=	t_tls_alignment
 
@@ -127,6 +129,9 @@ LDADD.t_cycle_startup=	-Wl,-rpath,${TESTSDIR} \
 			-L${CYCLEADIR} -lh_helper_cycle_a \
 			-L${CYCLEBDIR} -Wl,-rpath-link,${CYCLEBDIR}
 LDADD.t_fini_order=	-Wl,-rpath,${TESTSDIR} -Wl,--export-dynamic
+# The dynamic linker writes to the code, too: PaX MPROTECT refuses that.
+PAXCTL_FLAGS.t_textrel=	+m
+LDADD.t_textrel=	-Wl,-rpath,${TESTSDIR}
 LDADD.t_dlvsym=		-Wl,-rpath,${TESTSDIR}/h_helper_symver_dso2
 .for t in t_ifunc t_ifunc_now t_ifunc_norelro t_ifunc_norelro_now
 LDADD.${t}+=		-Wl,-rpath,${TESTSDIR} -lutil
