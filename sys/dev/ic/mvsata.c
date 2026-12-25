@@ -1218,13 +1218,13 @@ intr:
 		xfer->c_flags, mvport->port_edmamode_curr, nodma);
 
 	/* Wait for IRQ (either real or polled) */
-	if ((ata_bio->flags & ATA_POLL) != 0) {
+	if ((ata_bio->flags & ATA_POLL) == 0) {
 		/* start timeout machinery */
 		callout_reset(&chp->c_timo_callout,
-		    mstohz(ATA_DELAY), wdctimeout, chp);
-		return ATASTART_POLL;
-	} else
+		    mstohz(ATA_DELAY), ata_timeout, chp);
 		return ATASTART_STARTED;
+	} else
+		return ATASTART_POLL;
 
 timeout:
 	aprint_error_dev(atac->atac_dev,
@@ -1280,7 +1280,7 @@ mvsata_bio_intr(struct ata_channel *chp, struct ata_xfer *xfer, int intr_arg)
 	    device_xname(atac->atac_dev), chp->ch_channel, __func__,
 	    xfer->c_drive));
 
-	/* Cleanup EDMA if invoked from wdctimeout()/ata_timeout() */
+	/* Cleanup EDMA if invoked from ata_timeout() */
 	if (ISSET(xfer->c_flags, C_TIMEOU) && ISSET(xfer->c_flags, C_DMA)
 	    && !ISSET(xfer->c_flags, C_POLL)) {
 		mvsata_edma_rqq_remove((struct mvsata_port *)chp, xfer);
@@ -1664,7 +1664,7 @@ mvsata_wdc_cmd_start(struct ata_channel *chp, struct ata_xfer *xfer)
 
 	if ((ata_c->flags & AT_POLL) == 0) {
 		callout_reset(&chp->c_timo_callout, ata_c->timeout / 1000 * hz,
-		    wdctimeout, chp);
+		    ata_timeout, chp);
 		return ATASTART_STARTED;
 	}
 
@@ -1781,7 +1781,7 @@ again:
 		ata_c->flags |= AT_XFDONE;
 		if ((ata_c->flags & AT_POLL) == 0) {
 			callout_reset(&chp->c_timo_callout,
-			    mstohz(ata_c->timeout), wdctimeout, chp);
+			    mstohz(ata_c->timeout), ata_timeout, chp);
 			ata_channel_unlock(chp);
 			return 1;
 		} else
@@ -2113,7 +2113,7 @@ ready:
 	/* start timeout machinery */
 	if ((sc_xfer->xs_control & XS_CTL_POLL) == 0)
 		callout_reset(&chp->c_timo_callout, mstohz(sc_xfer->timeout),
-		    wdctimeout, chp);
+		    ata_timeout, chp);
 
 	/*
 	 * Even with WDCS_ERR, the device should accept a command packet
