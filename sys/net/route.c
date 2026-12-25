@@ -247,11 +247,16 @@ static uint64_t rtcache_generation;
  * mutex and cv that are used to wait for references to a rtentry left
  * before updating the rtentry.
  */
+struct rt_update_waiter {
+	LIST_ENTRY(rt_update_waiter)	entry;
+	const struct rtentry		*rt;
+};
 static struct {
 	kmutex_t		lock;
 	kcondvar_t		cv;
 	bool			ongoing;
 	const struct lwp	*lwp;
+	LIST_HEAD(, rt_update_waiter) waiters;	/* for their turn to update */
 } rt_update_global __cacheline_aligned;
 
 /*
@@ -768,22 +773,65 @@ rt_update_wait(void)
 }
 #endif
 
+/*
+ * Wait until only the updater and those that wait for their turn to
+ * update the same rtentry have a reference.
+ */
+static void
+rt_update_wait_refcnt(struct rtentry *rt)
+{
+	struct rt_update_waiter *w;
+	int cnt;
+
+	mutex_enter(&rt_update_global.lock);
+	for (;;) {
+		cnt = 1;
+		LIST_FOREACH(w, &rt_update_global.waiters, entry) {
+			if (w->rt == rt)
+				cnt++;
+		}
+		mutex_enter(&rt_free_global.lock);
+		mutex_exit(&rt_update_global.lock);
+		if (rt->rt_refcnt <= cnt)
+			break;
+		cv_wait(&rt->rt_cv, &rt_free_global.lock);
+		mutex_exit(&rt_free_global.lock);
+		mutex_enter(&rt_update_global.lock);
+	}
+	mutex_exit(&rt_free_global.lock);
+}
+
+static void
+rt_update_release(void)
+{
+
+	mutex_enter(&rt_update_global.lock);
+	rt_update_global.ongoing = false;
+	rt_update_global.lwp = NULL;
+	cv_broadcast(&rt_update_global.cv);
+	mutex_exit(&rt_update_global.lock);
+}
+
 int
 rt_update_prepare(struct rtentry *rt)
 {
+	struct rt_update_waiter self = { .rt = rt };
 
 	dlog(LOG_DEBUG, "%s: updating rt=%p lwp=%p\n", __func__, rt, curlwp);
 
-	RT_WLOCK();
-	/* If the entry is being destroyed, don't proceed the update. */
-	if (!ISSET(rt->rt_flags, RTF_UP)) {
-		RT_UNLOCK();
-		return ESRCH;
-	}
-	rt->rt_flags |= RTF_UPDATING;
-	RT_UNLOCK();
-
+	/*
+	 * Wait for our turn first, and mark the rtentry after that: an
+	 * updater before us may have the same one, and clears the mark
+	 * when it finishes.  It must not wait for our reference either,
+	 * so tell it that we are here.
+	 */
 	mutex_enter(&rt_update_global.lock);
+	LIST_INSERT_HEAD(&rt_update_global.waiters, &self, entry);
+	if (rt_update_global.ongoing) {
+		mutex_enter(&rt_free_global.lock);
+		cv_broadcast(&rt->rt_cv);
+		mutex_exit(&rt_free_global.lock);
+	}
 	while (rt_update_global.ongoing) {
 		dlog(LOG_DEBUG, "%s: waiting ongoing updating rt=%p lwp=%p\n",
 		    __func__, rt, curlwp);
@@ -791,12 +839,23 @@ rt_update_prepare(struct rtentry *rt)
 		dlog(LOG_DEBUG, "%s: waited ongoing updating rt=%p lwp=%p\n",
 		    __func__, rt, curlwp);
 	}
+	LIST_REMOVE(&self, entry);
 	rt_update_global.ongoing = true;
 	/* XXX need it to avoid rt_update_wait by updater itself. */
 	rt_update_global.lwp = curlwp;
 	mutex_exit(&rt_update_global.lock);
 
-	rt_wait_refcnt("update", rt, 1);
+	RT_WLOCK();
+	/* If the entry is being destroyed, don't proceed the update. */
+	if (!ISSET(rt->rt_flags, RTF_UP)) {
+		RT_UNLOCK();
+		rt_update_release();
+		return ESRCH;
+	}
+	rt->rt_flags |= RTF_UPDATING;
+	RT_UNLOCK();
+
+	rt_update_wait_refcnt(rt);
 	rt_wait_psref(rt);
 
 	return 0;
@@ -810,11 +869,7 @@ rt_update_finish(struct rtentry *rt)
 	rt->rt_flags &= ~RTF_UPDATING;
 	RT_UNLOCK();
 
-	mutex_enter(&rt_update_global.lock);
-	rt_update_global.ongoing = false;
-	rt_update_global.lwp = NULL;
-	cv_broadcast(&rt_update_global.cv);
-	mutex_exit(&rt_update_global.lock);
+	rt_update_release();
 
 	dlog(LOG_DEBUG, "%s: updated rt=%p lwp=%p\n", __func__, rt, curlwp);
 }
