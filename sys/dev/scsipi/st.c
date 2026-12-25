@@ -106,6 +106,13 @@ static dev_type_ioctl(stioctl);
 static dev_type_strategy(ststrategy);
 static dev_type_dump(stdump);
 
+static int
+st_unit(dev_t dev)
+{
+
+	return STUNIT(dev);
+}
+
 const struct bdevsw st_bdevsw = {
 	.d_open = stopen,
 	.d_close = stclose,
@@ -114,6 +121,8 @@ const struct bdevsw st_bdevsw = {
 	.d_dump = stdump,
 	.d_psize = nosize,
 	.d_discard = nodiscard,
+	.d_cfdriver = &st_cd,
+	.d_devtounit = st_unit,
 	.d_flag = D_TAPE | D_MPSAFE
 };
 
@@ -129,6 +138,8 @@ const struct cdevsw st_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &st_cd,
+	.d_devtounit = st_unit,
 	.d_flag = D_TAPE | D_MPSAFE
 };
 
@@ -443,8 +454,14 @@ stdetach(device_t self, int flags)
 	bmaj = bdevsw_lookup_major(&st_bdevsw);
 	cmaj = cdevsw_lookup_major(&st_cdevsw);
 
+	/* Nuke the vnodes for any open instances */
+	mn = device_unit(self) * STNMINOR;
+	vdevgone(bmaj, mn, mn+STNMINOR-1, VBLK);
+	vdevgone(cmaj, mn, mn+STNMINOR-1, VCHR);
+
 	/* kill any pending restart */
 	callout_halt(&st->sc_callout, NULL);
+	callout_destroy(&st->sc_callout);
 
 	mutex_enter(chan_mtx(chan));
 
@@ -460,11 +477,6 @@ stdetach(device_t self, int flags)
 	bufq_free(st->buf_defer);
 	bufq_free(st->buf_queue);
 	mutex_destroy(&st->sc_iolock);
-
-	/* Nuke the vnodes for any open instances */
-	mn = STUNIT(device_unit(self));
-	vdevgone(bmaj, mn, mn+STNMINOR-1, VBLK);
-	vdevgone(cmaj, mn, mn+STNMINOR-1, VCHR);
 
 	iostat_free(st->stats);
 
@@ -686,7 +698,7 @@ stopen(dev_t dev, int flags, int mode, struct lwp *l)
 	 * so we bounce the open.
 	 */
 	if (error)
-		return error;
+		goto bad;
 
 	/* Else, we're now committed to saying we're open. */
 	periph->periph_flags |= PERIPH_OPEN; /* unit attn are now errors */
