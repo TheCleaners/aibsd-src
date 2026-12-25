@@ -304,7 +304,7 @@ fillpipebuf(int writefd)
 	int nspace, sndlowat;
 	socklen_t optlen;
 	ssize_t nwrit;
-	int flags;
+	int flags, nready;
 
 	RL(ioctl(writefd, FIONSPACE, &nspace));
 	optlen = sizeof(sndlowat);
@@ -323,7 +323,7 @@ fillpipebuf(int writefd)
 
 	RL(flags = fcntl(writefd, F_GETFL));
 	RL(fcntl(writefd, F_SETFL, flags|O_NONBLOCK));
-	while ((nwrit = write(writefd, buf, sizeof(buf))) != -1) {
+again:	while ((nwrit = write(writefd, buf, sizeof(buf))) != -1) {
 		RL(ioctl(writefd, FIONSPACE, &nspace));
 		optlen = sizeof(sndlowat);
 		if (getsockopt(writefd, SOL_SOCKET, SO_SNDLOWAT, &sndlowat,
@@ -351,6 +351,15 @@ fillpipebuf(int writefd)
 	while ((nwrit = write(writefd, buf, 1)) != -1)
 		n += (size_t)nwrit;
 	ATF_CHECK_EQ_MSG(errno, EAGAIN, "errno=%d", errno);
+	/*
+	 * TCP may have room again later, without a read at the other end:
+	 * when that acknowledges what it has got, which it may put off
+	 * for 200 ms.  Go on until nothing changes any more.
+	 */
+	RL(nready = poll(&(struct pollfd){.fd = writefd, .events = POLLOUT},
+		1, 500));
+	if (nready)
+		goto again;
 	RL(fcntl(writefd, F_SETFL, flags));
 	fprintf(stderr, "filled %d with %zu bytes\n", writefd, n);
 }
@@ -1378,7 +1387,6 @@ ATF_TC_BODY(socket_inet6_write, tc)
 	int sockfd[2], flags;
 	pthread_barrier_t bar;
 	struct context ctx, *C = &ctx;
-	socklen_t optlen;
 	pthread_t t;
 
 	setup(&omask);
@@ -1394,11 +1402,11 @@ ATF_TC_BODY(socket_inet6_write, tc)
 	memset(C, 0, sizeof(*C));
 	C->bar = &bar;
 	C->fd = sockfd[0];
-	optlen = sizeof(C->lowat);
-	RL(getsockopt(sockfd[1], SOL_SOCKET, SO_SNDLOWAT, &C->lowat, &optlen));
-	ATF_REQUIRE_EQ_MSG(optlen, sizeof(C->lowat),
-	    "optlen=%zu sizeof(C->lowat)=%zu",
-	    (size_t)optlen, sizeof(C->lowat));
+	/*
+	 * TCP tells the other end about room only when there is plenty
+	 * (RFC 9293, 3.8.6.2.2): read all that has arrived.
+	 */
+	RL(ioctl(sockfd[0], FIONREAD, &C->lowat));
 
 	RZ(pthread_create(&t, NULL, &start_reader, C));
 
@@ -1516,7 +1524,11 @@ ATF_TC_BODY(socket_inet6_write_shutdown, tc)
 	expected_si_band = POLLOUT|POLLWRNORM;
 	si_band_mask = ~0;
 
-	REQUIRE_LIBC(alarm(1), (unsigned)-1);
+	/*
+	 * The other end doesn't tell that it has room now.  We learn of
+	 * it when we probe its window, after 5 s.
+	 */
+	REQUIRE_LIBC(alarm(15), (unsigned)-1);
 	(void)pthread_barrier_wait(&bar);
 	wait_for_io(&omask);
 	check_write(sockfd[1]);
@@ -1671,7 +1683,6 @@ ATF_TC_BODY(socket_inet_write, tc)
 	int sockfd[2], flags;
 	pthread_barrier_t bar;
 	struct context ctx, *C = &ctx;
-	socklen_t optlen;
 	pthread_t t;
 
 	setup(&omask);
@@ -1687,11 +1698,11 @@ ATF_TC_BODY(socket_inet_write, tc)
 	memset(C, 0, sizeof(*C));
 	C->bar = &bar;
 	C->fd = sockfd[0];
-	optlen = sizeof(C->lowat);
-	RL(getsockopt(sockfd[1], SOL_SOCKET, SO_SNDLOWAT, &C->lowat, &optlen));
-	ATF_REQUIRE_EQ_MSG(optlen, sizeof(C->lowat),
-	    "optlen=%zu sizeof(C->lowat)=%zu",
-	    (size_t)optlen, sizeof(C->lowat));
+	/*
+	 * TCP tells the other end about room only when there is plenty
+	 * (RFC 9293, 3.8.6.2.2): read all that has arrived.
+	 */
+	RL(ioctl(sockfd[0], FIONREAD, &C->lowat));
 
 	RZ(pthread_create(&t, NULL, &start_reader, C));
 
@@ -1810,7 +1821,11 @@ ATF_TC_BODY(socket_inet_write_shutdown, tc)
 	expected_si_band = POLLOUT|POLLWRNORM;
 	si_band_mask = ~0;
 
-	REQUIRE_LIBC(alarm(1), (unsigned)-1);
+	/*
+	 * The other end doesn't tell that it has room now.  We learn of
+	 * it when we probe its window, after 5 s.
+	 */
+	REQUIRE_LIBC(alarm(15), (unsigned)-1);
 	(void)pthread_barrier_wait(&bar);
 	wait_for_io(&omask);
 	check_write(sockfd[1]);
