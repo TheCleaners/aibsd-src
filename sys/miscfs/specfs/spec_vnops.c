@@ -405,6 +405,7 @@ spec_node_init(vnode_t *vp, dev_t rdev)
 		sd->sd_opencnt = 0;
 		sd->sd_bdevvp = NULL;
 		sd->sd_iocnt = 0;
+		sd->sd_inopen = 0;
 		sd->sd_opened = false;
 		sd->sd_closing = false;
 		sn->sn_dev = sd;
@@ -683,6 +684,8 @@ spec_node_destroy(vnode_t *vp)
 	/* If the device is no longer in use, destroy our record. */
 	if (refcnt == 1) {
 		KASSERT(sd->sd_iocnt == 0);
+		KASSERT(sd->sd_inopen == 0);
+		KASSERT(!sd->sd_opened);
 		KASSERT(sd->sd_opencnt == 0);
 		KASSERT(sd->sd_bdevvp == NULL);
 		kmem_free(sd, sizeof(*sd));
@@ -707,6 +710,54 @@ spec_lookup(void *v)
 }
 
 typedef int (*spec_ioctl_t)(dev_t, u_long, void *, int, struct lwp *);
+
+/*
+ * spec_open_enter(sn), spec_open_leave(sn, error)
+ *
+ *	Called right before and right after .d_open, so that spec_close
+ *	knows whether there is something to close: a thread in .d_open,
+ *	which .d_close has to interrupt, or a .d_open that succeeded.
+ *	Neither is called if the device doesn't exist or is being
+ *	detached.  Then there is nothing for .d_close to do, and the
+ *	driver may have lost what .d_close needs.
+ *
+ *	If the vnode was revoked on the way here, don't call .d_open at
+ *	all.  The close that came with it, if there was one, looks at
+ *	sd_inopen after it has set sn_gone, so either we see that, or it
+ *	sees us.
+ */
+static int
+spec_open_enter(void *cookie)
+{
+	struct specnode *sn = cookie;
+	struct specdev *sd = sn->sn_dev;
+	int error = 0;
+
+	mutex_enter(&device_lock);
+	if (sn->sn_gone) {
+		error = EBADF;
+	} else {
+		KASSERT(!sd->sd_closing);
+		sd->sd_inopen++;
+	}
+	mutex_exit(&device_lock);
+
+	return error;
+}
+
+static void
+spec_open_leave(void *cookie, int error)
+{
+	struct specnode *sn = cookie;
+	struct specdev *sd = sn->sn_dev;
+
+	mutex_enter(&device_lock);
+	KASSERT(sd->sd_inopen > 0);
+	sd->sd_inopen--;
+	if (error == 0)
+		sd->sd_opened = true;
+	mutex_exit(&device_lock);
+}
 
 /*
  * Open a special file.
@@ -864,6 +915,12 @@ spec_open(void *v)
 	KASSERT(sn1 == sn);
 	KASSERT(dev1 == dev);
 
+	const struct devsw_open_hook hook = {
+		.doh_enter = spec_open_enter,
+		.doh_leave = spec_open_leave,
+		.doh_cookie = sn,
+	};
+
 	/*
 	 * Open the device.  If .d_open returns ENXIO (device not
 	 * configured), the driver may not be loaded, so try
@@ -876,7 +933,8 @@ spec_open(void *v)
 			const struct cdevsw *cdev;
 
 			gen = module_gen;
-			error = cdev_open(dev, ap->a_mode, S_IFCHR, l);
+			error = cdev_open_hook(dev, ap->a_mode, S_IFCHR, l,
+			    &hook);
 			if (error != ENXIO)
 				break;
 
@@ -901,7 +959,8 @@ spec_open(void *v)
 			const struct bdevsw *bdev;
 
 			gen = module_gen;
-			error = bdev_open(dev, ap->a_mode, S_IFBLK, l);
+			error = bdev_open_hook(dev, ap->a_mode, S_IFBLK, l,
+			    &hook);
 			if (error != ENXIO)
 				break;
 
@@ -937,8 +996,9 @@ spec_open(void *v)
 
 	/*
 	 * If it has been revoked since we released the vnode lock and
-	 * reacquired it, then spec_node_revoke has closed it, and we
-	 * must fail with EBADF.
+	 * reacquired it, then spec_node_revoke has closed it, or left
+	 * that to whoever has the last open reference, and we must fail
+	 * with EBADF.
 	 *
 	 * Otherwise, if opening it failed, back out and release the
 	 * open reference.  If it was ever successfully opened and we
@@ -1003,7 +1063,7 @@ spec_open(void *v)
 		    "sn_opencnt=%u > sd_opencnt=%u",
 		    sn->sn_opencnt, sd->sd_opencnt);
 		KASSERT(!sd->sd_closing);
-		sd->sd_opened = true;
+		KASSERT(sd->sd_opened);
 	} else if (sd->sd_opencnt == 1 &&
 	    (sd->sd_opened || atomic_load_relaxed(&sd->sd_iocnt) > 0)) {
 		/*
@@ -1636,6 +1696,7 @@ spec_close(void *v)
 	int mode, error, count;
 	specnode_t *sn;
 	specdev_t *sd;
+	bool due;
 
 	KASSERT(VOP_ISLOCKED(vp) == LK_EXCLUSIVE);
 
@@ -1731,20 +1792,8 @@ spec_close(void *v)
 	 * sd->sd_opened is false.  This happens if the vnode is
 	 * revoked at the same time as it is being opened, which can
 	 * happen when opening a tty blocks indefinitely.  In that
-	 * case, we still must call close -- it is the job of close to
-	 * interrupt the open.  Either way, the device will be no
-	 * longer opened, so we have to clear sd->sd_opened; subsequent
-	 * opens will have responsibility for issuing close.
-	 *
-	 * This has the side effect that the sequence of opens might
-	 * happen out of order -- we might end up doing open, open,
-	 * close, close, instead of open, close, open, close.  This is
-	 * unavoidable with the current devsw API, where open is
-	 * allowed to block and close must be able to run concurrently
-	 * to interrupt it.  It is the driver's responsibility to
-	 * ensure that close is idempotent so that this works.  Drivers
-	 * requiring per-open state and exact 1:1 correspondence
-	 * between open and close can use fd_clone.
+	 * case, we still must call close if a thread is in .d_open --
+	 * it is the job of close to interrupt the open.
 	 */
 	mutex_enter(&device_lock);
 	KASSERT(sn->sn_opencnt);
@@ -1763,7 +1812,6 @@ spec_close(void *v)
 		KASSERTMSG(sn->sn_opencnt == 0, "sn_opencnt=%u",
 		    sn->sn_opencnt);
 		KASSERT(!sd->sd_closing);
-		sd->sd_opened = false;
 		sd->sd_closing = true;
 	}
 	mutex_exit(&device_lock);
@@ -1780,10 +1828,28 @@ spec_close(void *v)
 		VOP_UNLOCK(vp);
 
 	/*
+	 * Is there something to close?  If .d_open has not succeeded
+	 * and no thread is in it, there isn't.  No thread can get into
+	 * it any more, since our caller has the last open reference, or
+	 * has revoked the vnodes of those who are on their way.
+	 */
+	mutex_enter(&device_lock);
+	due = sd->sd_opened || sd->sd_inopen != 0;
+	mutex_exit(&device_lock);
+	if (!due) {
+		error = 0;
+		goto closed;
+	}
+
+	/*
 	 * If we can cancel all outstanding I/O, then wait for it to
 	 * drain before we call .d_close.  Drivers that split up
 	 * .d_cancel and .d_close this way need not have any internal
 	 * mechanism for waiting in .d_close for I/O to drain.
+	 *
+	 * .d_close always follows .d_cancel, also if the only .d_open
+	 * has failed because of it, so that .d_close can undo what
+	 * .d_cancel did.
 	 */
 	if (vp->v_type == VBLK)
 		error = bdev_cancel(dev, flags, mode, curlwp);
@@ -1795,13 +1861,45 @@ spec_close(void *v)
 		KASSERTMSG(error == ENODEV, "cancel dev=0x%lx failed with %d",
 		    (unsigned long)dev, error);
 
-	if (vp->v_type == VBLK)
-		error = bdev_close(dev, flags, mode, curlwp);
-	else
-		error = cdev_close(dev, flags, mode, curlwp);
-
 	/*
-	 * Wait for all other devsw operations to drain.  After this
+	 * Close the device, and wait for all other devsw operations to
+	 * drain.
+	 *
+	 * If a .d_open was going on, it may have succeeded after all,
+	 * and .d_close may have come too early for it.  Then the device
+	 * is open again, and we are the only ones who can close it.  No
+	 * .d_open is left after that, so this is done twice at most.
+	 *
+	 * We can't tell whether .d_close came too early, only that
+	 * .d_open had not returned by then.  So a driver may see open,
+	 * close, close, and also close while .d_open sleeps.  This is
+	 * unavoidable with the current devsw API, where open is allowed
+	 * to block and close must be able to run concurrently to
+	 * interrupt it.  It is the driver's responsibility to ensure
+	 * that close is idempotent so that this works.  Drivers
+	 * requiring per-open state and exact 1:1 correspondence between
+	 * open and close can use fd_clone.
+	 */
+	do {
+		mutex_enter(&device_lock);
+		sd->sd_opened = false;
+		mutex_exit(&device_lock);
+
+		if (vp->v_type == VBLK)
+			error = bdev_close(dev, flags, mode, curlwp);
+		else
+			error = cdev_close(dev, flags, mode, curlwp);
+		spec_io_drain(sd);
+
+		mutex_enter(&device_lock);
+		KASSERT(sd->sd_inopen == 0);
+		due = sd->sd_opened;
+		mutex_exit(&device_lock);
+	} while (due);
+
+closed:
+	/*
+	 * Wait also for opens that never got to .d_open.  After this
 	 * point, no bdev/cdev_* can be active for this specdev.
 	 */
 	spec_io_drain(sd);
@@ -1814,6 +1912,7 @@ spec_close(void *v)
 	 */
 	mutex_enter(&device_lock);
 	KASSERT(!sd->sd_opened);
+	KASSERT(sd->sd_inopen == 0);
 	KASSERT(sd->sd_closing);
 	sd->sd_closing = false;
 	cv_broadcast(&specfs_iocv);

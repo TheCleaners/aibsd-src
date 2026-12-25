@@ -536,12 +536,16 @@ vfs/SpecDetach.tla	Device nodes opened, closed and revoked while
 			device_lookup_acquire), through several vnodes
 			of one device: once vdevgone() has returned
 			nobody is in the driver's open or read, no
-			open holds a reference to the device, and all
-			opens and the detach end -- if an open counts
+			open holds a reference to the device, all
+			opens and the detach end, and the driver gets
+			a .d_close for every device it has opened and
+			none for one that is gone -- if an open counts
 			as I/O, the last close waits for that, an open
 			that fails and is the last closes the device
-			for one that still goes on, and the driver
-			gives .d_devtounit.
+			for one that still goes on, the close looks at
+			whether .d_open was entered and has succeeded,
+			before and after, vdevgone() waits for
+			bdev_size(), and the driver gives .d_devtounit.
 
 vfs/NfsRootPath.tla	A diskless root's network path
 			(nfs_bootroot.c): interfaces with the path's

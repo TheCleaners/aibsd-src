@@ -78,7 +78,8 @@ typedef struct specdev {
 	u_int		sd_opencnt;	/* # of opens; close when ->0 */
 	u_int		sd_refcnt;	/* # of specnodes referencing this */
 	volatile u_int	sd_iocnt;	/* # bdev/cdev_* operations active */
-	bool		sd_opened;	/* true if successfully opened */
+	u_int		sd_inopen;	/* # of threads in .d_open */
+	bool		sd_opened;	/* .d_open succeeded, .d_close is due */
 	bool		sd_closing;	/* true when bdev/cdev_close ongoing */
 } specdev_t;
 

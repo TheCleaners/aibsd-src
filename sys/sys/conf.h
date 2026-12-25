@@ -183,7 +183,19 @@ paddr_t	nommap(dev_t, off_t, int);
 
 /* device access wrappers. */
 
+/*
+ * For specfs, which has to know whether a thread is in .d_open: called
+ * right before and right after it.  See bdev_open_hook.
+ */
+struct devsw_open_hook {
+	int	(*doh_enter)(void *);
+	void	(*doh_leave)(void *, int);
+	void	*doh_cookie;
+};
+
 dev_type_open(bdev_open);
+int	bdev_open_hook(dev_t, int, int, struct lwp *,
+	    const struct devsw_open_hook *);
 dev_type_cancel(bdev_cancel);
 dev_type_close(bdev_close);
 dev_type_strategy(bdev_strategy);
@@ -195,6 +207,8 @@ dev_type_discard(bdev_discard);
 void	bdev_detached(dev_t);
 
 dev_type_open(cdev_open);
+int	cdev_open_hook(dev_t, int, int, struct lwp *,
+	    const struct devsw_open_hook *);
 dev_type_cancel(cdev_cancel);
 dev_type_close(cdev_close);
 dev_type_read(cdev_read);

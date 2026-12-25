@@ -1163,6 +1163,28 @@ devsw_blk2chr(dev_t bdev)
 int
 bdev_open(dev_t dev, int flag, int devtype, lwp_t *l)
 {
+
+	return bdev_open_hook(dev, flag, devtype, l, NULL);
+}
+
+/*
+ * bdev_open_hook(dev, flag, devtype, l, hook)
+ *
+ *	Like bdev_open, and tell the caller when a thread is in .d_open:
+ *	call hook->doh_enter right before .d_open, and hook->doh_leave
+ *	right after it, with what it returned.  If the device is not
+ *	found, or is being detached, neither is called.  If doh_enter
+ *	returns an error, .d_open is not called, and the open fails.
+ *
+ *	For a driver that isn't MP-safe, the kernel lock is held from
+ *	before doh_enter until after doh_leave, so if they don't sleep
+ *	.d_close can only run before the first, while .d_open sleeps, or
+ *	after the second.
+ */
+int
+bdev_open_hook(dev_t dev, int flag, int devtype, lwp_t *l,
+    const struct devsw_open_hook *hook)
+{
 	const struct bdevsw *d;
 	struct localcount *lc;
 	device_t dv = NULL/*XXXGCC*/;
@@ -1197,9 +1219,16 @@ bdev_open(dev_t dev, int flag, int devtype, lwp_t *l)
 	}
 
 	DEV_LOCK(d);
-	SDT_PROBE4(sdt, bdev, open, entry,  d, dev, flag, devtype);
-	rv = (*d->d_open)(dev, flag, devtype, l);
-	SDT_PROBE5(sdt, bdev, open, return,  d, dev, flag, devtype, rv);
+	rv = hook == NULL ? 0 : (*hook->doh_enter)(hook->doh_cookie);
+	if (rv == 0) {
+		SDT_PROBE4(sdt, bdev, open, entry,
+		    d, dev, flag, devtype);
+		rv = (*d->d_open)(dev, flag, devtype, l);
+		SDT_PROBE5(sdt, bdev, open, return,
+		    d, dev, flag, devtype, rv);
+		if (hook != NULL)
+			(*hook->doh_leave)(hook->doh_cookie, rv);
+	}
 	DEV_UNLOCK(d);
 
 	if (d->d_devtounit) {
@@ -1399,6 +1428,19 @@ bdev_detached(dev_t dev)
 int
 cdev_open(dev_t dev, int flag, int devtype, lwp_t *l)
 {
+
+	return cdev_open_hook(dev, flag, devtype, l, NULL);
+}
+
+/*
+ * cdev_open_hook(dev, flag, devtype, l, hook)
+ *
+ *	See bdev_open_hook.
+ */
+int
+cdev_open_hook(dev_t dev, int flag, int devtype, lwp_t *l,
+    const struct devsw_open_hook *hook)
+{
 	const struct cdevsw *d;
 	struct localcount *lc;
 	device_t dv = NULL/*XXXGCC*/;
@@ -1433,9 +1475,16 @@ cdev_open(dev_t dev, int flag, int devtype, lwp_t *l)
 	}
 
 	DEV_LOCK(d);
-	SDT_PROBE4(sdt, cdev, open, entry,  d, dev, flag, devtype);
-	rv = (*d->d_open)(dev, flag, devtype, l);
-	SDT_PROBE5(sdt, cdev, open, return,  d, dev, flag, devtype, rv);
+	rv = hook == NULL ? 0 : (*hook->doh_enter)(hook->doh_cookie);
+	if (rv == 0) {
+		SDT_PROBE4(sdt, cdev, open, entry,
+		    d, dev, flag, devtype);
+		rv = (*d->d_open)(dev, flag, devtype, l);
+		SDT_PROBE5(sdt, cdev, open, return,
+		    d, dev, flag, devtype, rv);
+		if (hook != NULL)
+			(*hook->doh_leave)(hook->doh_cookie, rv);
+	}
 	DEV_UNLOCK(d);
 
 	if (d->d_devtounit) {

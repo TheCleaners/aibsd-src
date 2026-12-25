@@ -190,14 +190,37 @@ for disks with partitions, and
 .Fn tty_unit
 for terminals.
 .Pp
-If
-.Va d_cancel
-is set, it is called with the arguments of
-.Va d_close ,
-and before it, when the device is closed by
+The kernel calls
+.Va d_close
+when the last file that has the device open is closed, or when the
+device is taken away from its users by
 .Xr revoke 2
 or
 .Fn vdevgone .
+In the second case a thread may still be in
+.Va d_open ,
+and
+.Va d_close
+has to make it return if it sleeps there.
+If that
+.Va d_open
+succeeds nevertheless,
+.Va d_close
+is called once more.
+So the driver has to bear a
+.Va d_close
+for a device that is not open.
+If
+.Va d_open
+has neither succeeded nor is going on,
+.Va d_close
+is not called.
+.Pp
+If
+.Va d_cancel
+is set, it is called before
+.Va d_close
+and with the same arguments.
 It has to make the threads that sleep in the other functions of the
 driver return, and others not begin to sleep, until
 .Va d_close
