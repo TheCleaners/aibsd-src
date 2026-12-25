@@ -54,14 +54,6 @@ syscall_body(const char *op)
 
 	memset(&info, 0, sizeof(info));
 
-	if (strstr(op, "signal") != NULL) {
-#if defined(TWAIT_HAVE_STATUS)
-		atf_tc_expect_fail("XXX: behavior under investigation");
-#else
-		atf_tc_skip("PR lib/55087");
-#endif
-	}
-
 	DPRINTF("Before forking process PID=%d\n", getpid());
 	SYSCALL_REQUIRE((child = fork()) != -1);
 	if (child == 0) {
