@@ -7,12 +7,16 @@
  */
 
 #include <sys/types.h>
+#include <sys/pool.h>
+#include <sys/sysctl.h>
 
 #include <errno.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <rump/rump.h>
+#include <rump/rump_syscalls.h>
 
 #include <atf-c.h>
 
@@ -50,6 +54,41 @@ PT_TC(limit_cache, "At the limit, the objects in the caches of other CPUs "
     "are found, and one put into a cache wakes who waits")
 PT_TC(limit_stress, "More threads than the limit has objects: all get one "
     "in the end")
+
+ATF_TC(sysctl_short);
+ATF_TC_HEAD(sysctl_short, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr", "sysctl kern.pool with a buffer that "
+	    "is too small fails with ENOMEM and fills it");
+}
+
+ATF_TC_BODY(sysctl_short, tc)
+{
+	struct pool_sysctl *p;
+	int mib[2];
+	size_t len, n;
+
+	rump_init();
+	kern_node("pool", mib);
+
+	RL(rump_sys___sysctl(mib, 2, NULL, &len, NULL, 0));
+	n = len / sizeof(*p);
+	ATF_REQUIRE(n > 4);
+	p = calloc(n + 10, sizeof(*p));
+	ATF_REQUIRE(p != NULL);
+
+	len = 3 * sizeof(*p) + 1;
+	ATF_CHECK_ERRNO(ENOMEM, rump_sys___sysctl(mib, 2, p, &len, NULL,
+	    0) == -1);
+	ATF_CHECK(p[2].pr_wchan[0] != '\0');
+	ATF_CHECK(p[3].pr_wchan[0] == '\0');
+
+	len = (n + 10) * sizeof(*p);
+	RL(rump_sys___sysctl(mib, 2, p, &len, NULL, 0));
+	ATF_CHECK(len >= n * sizeof(*p));
+	free(p);
+}
 
 ATF_TC(counters);
 ATF_TC_HEAD(counters, tc)
@@ -135,6 +174,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, limit_raise);
 	ATF_TP_ADD_TC(tp, limit_cache);
 	ATF_TP_ADD_TC(tp, limit_stress);
+	ATF_TP_ADD_TC(tp, sysctl_short);
 	ATF_TP_ADD_TC(tp, counters);
 
 	return atf_no_error();

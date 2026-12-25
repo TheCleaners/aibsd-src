@@ -4210,8 +4210,10 @@ pool_sysctl(SYSCTLFN_ARGS)
 	written = 0;
 	mutex_enter(&pool_head_lock);
 	TAILQ_FOREACH(pp, &pool_head, pr_poollist) {
-		if (written + sizeof(data) > *oldlenp)
+		if (written + sizeof(data) > *oldlenp) {
+			error = SET_ERROR(ENOMEM);
 			break;
+		}
 		pp->pr_refcnt++;
 		strlcpy(data.pr_wchan, pp->pr_wchan, sizeof(data.pr_wchan));
 		data.pr_pagesize = pp->pr_alloc->pa_pagesz;
