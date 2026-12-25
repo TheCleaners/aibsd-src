@@ -38,110 +38,165 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: util.c,v 1.19 2018/02/05 22:14:26 mrg Exp $");
 
-#include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/stat.h>
 
-#include <ctype.h>
 #include <err.h>
 #include <errno.h>
 #include <fnmatch.h>
 #include <fts.h>
-#include <libgen.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
-#include <unistd.h>
-#include <wchar.h>
-#include <wctype.h>
 
 #include "grep.h"
 
-static bool	 first_match = true;
-
 /*
- * Match printing context
+ * Which files?
  */
-struct mprintc {
-	long long	tail;		/* Number of trailing lines to record */
-	int		last_outed;	/* Number of lines since last output */
-	bool		doctx;		/* Printing context? */
-	bool		printmatch;	/* Printing matches? */
-	bool		same_file;	/* Same file as previously printed? */
+
+/* A list of patterns for names, in the order given. */
+struct names {
+	struct epat	*v;
+	size_t		 n, size;
 };
 
-static void procmatch_match(struct mprintc *mc, struct parsec *pc);
-static void procmatch_nomatch(struct mprintc *mc, struct parsec *pc);
-static bool procmatches(struct mprintc *mc, struct parsec *pc, bool matched);
-#ifdef WITH_INTERNAL_NOSPEC
-static int litexec(const struct pat *pat, const char *string,
-    size_t nmatch, regmatch_t pmatch[]);
-#endif
-static bool procline(struct parsec *pc);
-static bool printline(struct parsec *pc, int sep, size_t *last_out);
-static void printline_metadata(struct str *line, int sep);
+static struct names fpatterns, dpatterns;	/* files, directories */
 
-bool
-file_matching(const char *fname)
+static void
+add(struct names *l, const char *pat, int mode)
 {
-	char *fname_base, *fname_buf;
-	bool ret;
 
-	ret = finclude ? false : true;
-	fname_buf = strdup(fname);
-	if (fname_buf == NULL)
-		err(2, "strdup");
-	fname_base = basename(fname_buf);
-
-	for (unsigned int i = 0; i < fpatterns; ++i) {
-		if (fnmatch(fpattern[i].pat, fname, 0) == 0 ||
-		    fnmatch(fpattern[i].pat, fname_base, 0) == 0)
-			/*
-			 * The last pattern matched wins exclusion/inclusion
-			 * rights, so we can't reasonably bail out early here.
-			 */
-			ret = (fpattern[i].mode != EXCL_PAT);
+	if (l->n == l->size) {
+		l->size = l->size * 2 + 8;
+		l->v = grep_realloc(l->v, l->size * sizeof(*l->v));
 	}
-	free(fname_buf);
-	return (ret);
+	l->v[l->n].pat = grep_strdup(pat);
+	l->v[l->n++].mode = mode;
 }
 
-static inline bool
-dir_matching(const char *dname)
+/* Add a pattern for the names of files to search or not. */
+void
+add_fpattern(const char *pat, int mode)
 {
-	bool ret;
 
-	ret = dinclude ? false : true;
+	add(&fpatterns, pat, mode);
+}
 
-	for (unsigned int i = 0; i < dpatterns; ++i) {
-		if (dname != NULL && fnmatch(dpattern[i].pat, dname, 0) == 0)
-			/*
-			 * The last pattern matched wins exclusion/inclusion
-			 * rights, so we can't reasonably bail out early here.
-			 */
-			ret = (dpattern[i].mode != EXCL_PAT);
-	}
-	return (ret);
+/* Add one for directories. */
+void
+add_dpattern(const char *pat, int mode)
+{
+	char *p;
+	size_t len;
+
+	add(&dpatterns, pat, mode);
+	p = dpatterns.v[dpatterns.n - 1].pat;
+	for (len = strlen(p); len > 1 && p[len - 1] == '/'; len--)
+		p[len - 1] = '\0';
 }
 
 /*
- * Processes a directory when a recursive search is performed with
- * the -R option.  Each appropriate file is passed to procfile().
+ * Does the pattern match the path, or what comes after one of its slashes?
+ */
+static bool
+name_matching(const char *pat, const char *path)
+{
+
+	for (;;) {
+		if (fnmatch(pat, path, 0) == 0)
+			return true;
+		if ((path = strchr(path, '/')) == NULL)
+			return false;
+		while (*path == '/')
+			path++;
+		if (*path == '\0')
+			return false;
+	}
+}
+
+/*
+ * The last pattern that matches decides.  If none does, a file is left out
+ * if the first pattern was one to include files.  A pattern without a slash
+ * is for the last component of the name, where the '*' of others can match
+ * a slash.
+ */
+static bool
+wanted(const struct names *l, const char *path)
+{
+	const char *base;
+	size_t i;
+
+	if (l->n == 0)
+		return true;
+	base = strrchr(path, '/');
+	base = base == NULL ? path : base + 1;
+	for (i = l->n; i-- > 0;)
+		if (strchr(l->v[i].pat, '/') == NULL ?
+		    fnmatch(l->v[i].pat, base, 0) == 0 :
+		    name_matching(l->v[i].pat, path))
+			return l->v[i].mode == INCL_PAT;
+	return l->v[0].mode == EXCL_PAT;
+}
+
+bool
+file_matching(const char *path)
+{
+
+	return wanted(&fpatterns, path);
+}
+
+/*
+ * Is this operand a directory to leave out?  Not if it has no name of its
+ * own, as "." or "/", and only if that is said: --include-dir is about what
+ * is found below.
+ */
+static bool
+excluded(const char *path)
+{
+	char *name;
+	size_t len, i;
+	bool ret = false;
+
+	for (len = strlen(path); len > 0 && path[len - 1] == '/'; len--)
+		continue;
+	name = grep_strdup(path);
+	name[len] = '\0';
+	path = strrchr(name, '/');
+	path = path == NULL ? name : path + 1;
+	if (strcmp(path, "") != 0 && strcmp(path, ".") != 0 &&
+	    strcmp(path, "..") != 0)
+		for (i = 0; i < dpatterns.n; i++)
+			if (name_matching(dpatterns.v[i].pat, name))
+				ret = dpatterns.v[i].mode == EXCL_PAT;
+	free(name);
+	return ret;
+}
+
+static void
+complain(int error, const char *name)
+{
+
+	file_err = true;
+	if (!sflag)
+		warnc(error, "%s", name);
+}
+
+/*
+ * Process an operand when a recursive search is performed with the -R
+ * option.  NULL is the current directory.
  */
 bool
-grep_tree(char **argv)
+grep_tree(char *path)
 {
+	static char dot[] = ".";
+	char *argv[] = { path == NULL ? dot : path, NULL };
 	FTS *fts;
 	FTSENT *p;
 	int fts_flags;
-	bool matched, ok;
-	const char *wd[] = { ".", NULL };
+	bool matched = false;
 
-	matched = false;
-
-	/* This switch effectively initializes 'fts_flags' */
-	switch(linkbehave) {
+	switch (linkbehave) {
 	case LINK_EXPLICIT:
 		fts_flags = FTS_COMFOLLOW | FTS_PHYSICAL;
 		break;
@@ -149,763 +204,377 @@ grep_tree(char **argv)
 		fts_flags = FTS_PHYSICAL;
 		break;
 	default:
-		fts_flags = FTS_LOGICAL | FTS_NOSTAT;
+		fts_flags = FTS_LOGICAL;
+		break;
 	}
-
-	fts_flags |= FTS_NOCHDIR;
-
-	fts = fts_open((argv[0] == NULL) ?
-	    __UNCONST(wd) : argv, fts_flags, NULL);
-	if (fts == NULL)
-		err(2, "fts_open");
+	if ((fts = fts_open(argv, fts_flags | FTS_NOCHDIR, NULL)) == NULL) {
+		complain(errno, argv[0]);
+		return false;
+	}
 	while (errno = 0, (p = fts_read(fts)) != NULL) {
 		switch (p->fts_info) {
 		case FTS_DNR:
 		case FTS_ERR:
 		case FTS_NS:
-			file_err = true;
-			if(!sflag)
-				warnc(p->fts_errno, "%s", p->fts_path);
+			complain(p->fts_errno, p->fts_path);
 			break;
 		case FTS_D:
-			if (dexclude || dinclude)
-				if (!dir_matching(p->fts_name) ||
-				    !dir_matching(p->fts_path))
-					fts_set(fts, p, FTS_SKIP);
+			/* There may be several files now. */
+			if (names == -1)
+				names = 1;
+			if (p->fts_level == FTS_ROOTLEVEL ?
+			    excluded(p->fts_path) :
+			    !wanted(&dpatterns, p->fts_path))
+				fts_set(fts, p, FTS_SKIP);
 			break;
 		case FTS_DC:
-			/* Print a warning for recursive directory loop */
-			warnx("warning: %s: recursive directory loop",
-			    p->fts_path);
+			if (!sflag)
+				warnx("warning: %s: recursive directory loop",
+				    p->fts_path);
 			break;
 		case FTS_DP:
-			break;
 		case FTS_SL:
-			/*
-			 * Skip symlinks for LINK_EXPLICIT and
-			 * LINK_SKIP.  Note that due to FTS_COMFOLLOW,
-			 * symlinks on the command line are followed
-			 * for LINK_EXPLICIT and not reported as
-			 * symlinks.
-			 */
 			break;
 		default:
-			/* Check for file exclusion/inclusion */
-			ok = true;
-			if (fexclude || finclude)
-				ok &= file_matching(p->fts_path);
-
-			if (ok && procfile(p->fts_path))
+			/* Do not wait for what comes out of a FIFO. */
+			if (p->fts_level != FTS_ROOTLEVEL &&
+			    p->fts_info != FTS_SLNONE &&
+			    !S_ISREG(p->fts_statp->st_mode) &&
+			    devbehave != DEV_READ)
+				break;
+			if (file_matching(p->fts_path) &&
+			    procfile(p->fts_path))
 				matched = true;
 			break;
 		}
 	}
 	if (errno != 0)
-		err(2, "fts_read");
-
+		complain(errno, argv[0]);
 	fts_close(fts);
-	return (matched);
-}
-
-static void
-procmatch_match(struct mprintc *mc, struct parsec *pc)
-{
-
-	if (mc->doctx) {
-		if (!first_match && (!mc->same_file || mc->last_outed > 0))
-			printf("--\n");
-		if (Bflag > 0)
-			printqueue();
-		mc->tail = Aflag;
-	}
-
-	/* Print the matching line, but only if not quiet/binary */
-	if (mc->printmatch) {
-		size_t last_out;
-		bool terminated;
-
-		last_out = 0;
-		terminated = printline(pc, ':', &last_out);
-		while (pc->matchidx >= MAX_MATCHES) {
-			/* Reset matchidx and try again */
-			pc->matchidx = 0;
-			if (procline(pc) == !vflag)
-				terminated = printline(pc, ':', &last_out);
-			else
-				break;
-		}
-
-		/*
-		 * The above loop processes the entire line as long as we keep
-		 * hitting the maximum match count.  At this point, we know
-		 * that there's nothing left to be printed and can terminate the
-		 * line.
-		 */
-		if (!terminated)
-			printline(pc, ':', &last_out);
-
-		first_match = false;
-		mc->same_file = true;
-		mc->last_outed = 0;
-	}
-}
-
-static void
-procmatch_nomatch(struct mprintc *mc, struct parsec *pc)
-{
-
-	/* Deal with any -A context as needed */
-	if (mc->tail > 0) {
-		grep_printline(&pc->ln, '-');
-		mc->tail--;
-		if (Bflag > 0)
-			clearqueue();
-	} else if (Bflag == 0 || (Bflag > 0 && enqueue(&pc->ln)))
-		/*
-		 * Enqueue non-matching lines for -B context. If we're not
-		 * actually doing -B context or if the enqueue resulted in a
-		 * line being rotated out, then go ahead and increment
-		 * last_outed to signify a gap between context/match.
-		 */
-		++mc->last_outed;
-}
-
-/*
- * Process any matches in the current parsing context, return a boolean
- * indicating whether we should halt any further processing or not. 'true' to
- * continue processing, 'false' to halt.
- */
-static bool
-procmatches(struct mprintc *mc, struct parsec *pc, bool matched)
-{
-
-	if (mflag && mcount <= 0) {
-		/*
-		 * We already hit our match count, but we need to keep dumping
-		 * lines until we've lost our tail.
-		 */
-		grep_printline(&pc->ln, '-');
-		mc->tail--;
-		return (mc->tail != 0);
-	}
-
-	/*
-	 * XXX TODO: This should loop over pc->matches and handle things on a
-	 * line-by-line basis, setting up a `struct str` as needed.
-	 */
-	/* Deal with any -B context or context separators */
-	if (matched) {
-		procmatch_match(mc, pc);
-
-		/* Count the matches if we have a match limit */
-		if (mflag) {
-			/* XXX TODO: Decrement by number of matched lines */
-			mcount -= 1;
-			if (mcount <= 0)
-				return (mc->tail != 0);
-		}
-	} else if (mc->doctx)
-		procmatch_nomatch(mc, pc);
-
-	return (true);
-}
-
-/*
- * Opens a file and processes it.  Each file is processed line-by-line
- * passing the lines to procline().
- */
-bool
-procfile(const char *fn)
-{
-	struct parsec pc;
-	struct mprintc mc;
-	struct file *f;
-	struct stat sb;
-	mode_t s;
-	int lines;
-	bool line_matched;
-
-	if (strcmp(fn, "-") == 0) {
-		fn = label != NULL ? label : errstr[1];
-		f = grep_open(NULL);
-	} else {
-		if (stat(fn, &sb) == 0) {
-			/* Check if we need to process the file */
-			s = sb.st_mode & S_IFMT;
-			if (dirbehave == DIR_SKIP && s == S_IFDIR)
-				return (false);
-			if (devbehave == DEV_SKIP && (s == S_IFIFO ||
-			    s == S_IFCHR || s == S_IFBLK || s == S_IFSOCK))
-				return (false);
-		}
-		f = grep_open(fn);
-	}
-	if (f == NULL) {
-		file_err = true;
-		if (!sflag)
-			warn("%s", fn);
-		return (false);
-	}
-
-	pc.ln.file = grep_strdup(fn);
-	pc.ln.line_no = 0;
-	pc.ln.len = 0;
-	pc.ln.boff = 0;
-	pc.ln.off = -1;
-	pc.binary = f->binary;
-	pc.cntlines = false;
-	memset(&mc, 0, sizeof(mc));
-	mc.printmatch = true;
-	if ((pc.binary && binbehave == BINFILE_BIN) || cflag || qflag ||
-	    lflag || Lflag)
-		mc.printmatch = false;
-	if (mc.printmatch && (Aflag != 0 || Bflag != 0))
-		mc.doctx = true;
-	if (mc.printmatch && (Aflag != 0 || Bflag != 0 || mflag || nflag))
-		pc.cntlines = true;
-	mcount = mlimit;
-
-	for (lines = 0; lines == 0 || !(lflag || qflag); ) {
-		/*
-		 * XXX TODO: We need to revisit this in a chunking world. We're
-		 * not going to be doing per-line statistics because of the
-		 * overhead involved. procmatches can figure that stuff out as
-		 * needed. */
-		/* Reset per-line statistics */
-		pc.printed = 0;
-		pc.matchidx = 0;
-		pc.lnstart = 0;
-		pc.ln.boff = 0;
-		pc.ln.off += pc.ln.len + 1;
-		/* XXX TODO: Grab a chunk */
-		if ((pc.ln.dat = grep_fgetln(f, &pc)) == NULL ||
-		    pc.ln.len == 0)
-			break;
-
-		if (pc.ln.len > 0 && pc.ln.dat[pc.ln.len - 1] == fileeol)
-			--pc.ln.len;
-		pc.ln.line_no++;
-
-		/* Return if we need to skip a binary file */
-		if (pc.binary && binbehave == BINFILE_SKIP) {
-			grep_close(f);
-			free(pc.ln.file);
-			free(f);
-			return (0);
-		}
-
-		if (mflag && mcount <= 0) {
-			/*
-			 * Short-circuit, already hit match count and now we're
-			 * just picking up any remaining pieces.
-			 */
-			if (!procmatches(&mc, &pc, false))
-				break;
-			continue;
-		}
-		line_matched = procline(&pc) == !vflag;
-		if (line_matched)
-			++lines;
-
-		/* Halt processing if we hit our match limit */
-		if (!procmatches(&mc, &pc, line_matched))
-			break;
-	}
-	if (Bflag > 0)
-		clearqueue();
-	grep_close(f);
-
-	if (cflag && !qflag) {
-		if (!hflag)
-			printf("%s:", pc.ln.file);
-		printf("%u\n", lines);
-	}
-	if (lflag && !qflag && lines != 0)
-		printf("%s%c", fn, nullflag ? 0 : '\n');
-	if (Lflag && !qflag && lines == 0)
-		printf("%s%c", fn, nullflag ? 0 : '\n');
-	if (lines != 0 && !cflag && !lflag && !Lflag &&
-	    binbehave == BINFILE_BIN && f->binary && !qflag)
-		printf(errstr[7], fn);
-
-	free(pc.ln.file);
-	free(f);
-	return (lines != 0);
-}
-
-#ifdef WITH_INTERNAL_NOSPEC
-/*
- * Internal implementation of literal string search within a string, modeled
- * after regexec(3), for use when the regex(3) implementation doesn't offer
- * either REG_NOSPEC or REG_LITERAL. This does not apply in the default FreeBSD
- * config, but in other scenarios such as building against libgnuregex or on
- * some non-FreeBSD OSes.
- */
-static int
-litexec(const struct pat *pat, const char *string, size_t nmatch,
-    regmatch_t pmatch[])
-{
-	char *(*strstr_fn)(const char *, const char *);
-	char *sub, *subject;
-	const char *search;
-	size_t idx, n, ofs, stringlen;
-
-	if (cflags & REG_ICASE)
-		strstr_fn = strcasestr;
-	else
-		strstr_fn = strstr;
-	idx = 0;
-	ofs = pmatch[0].rm_so;
-	stringlen = pmatch[0].rm_eo;
-	if (ofs >= stringlen)
-		return (REG_NOMATCH);
-	subject = strndup(string, stringlen);
-	if (subject == NULL)
-		return (REG_ESPACE);
-	for (n = 0; ofs < stringlen;) {
-		search = (subject + ofs);
-		if ((unsigned long)pat->len > strlen(search))
-			break;
-		sub = strstr_fn(search, pat->pat);
-		/*
-		 * Ignoring the empty string possibility due to context: grep optimizes
-		 * for empty patterns and will never reach this point.
-		 */
-		if (sub == NULL)
-			break;
-		++n;
-		/* Fill in pmatch if necessary */
-		if (nmatch > 0) {
-			pmatch[idx].rm_so = ofs + (sub - search);
-			pmatch[idx].rm_eo = pmatch[idx].rm_so + pat->len;
-			if (++idx == nmatch)
-				break;
-			ofs = pmatch[idx].rm_so + 1;
-		} else
-			/* We only needed to know if we match or not */
-			break;
-	}
-	free(subject);
-	if (n > 0 && nmatch > 0)
-		for (n = idx; n < nmatch; ++n)
-			pmatch[n].rm_so = pmatch[n].rm_eo = -1;
-
-	return (n > 0 ? 0 : REG_NOMATCH);
-}
-#endif /* WITH_INTERNAL_NOSPEC */
-
-#define iswword(x)	(iswalnum((x)) || (x) == L'_')
-
-/*
- * Check if the byte at the given offset in the line is a word character
- * (alphanumeric or _).  Handles ASCII fast path, UTF-8 continuation bytes,
- * and multi-byte decoding via mbrtowc(3).
- */
-static bool
-iswordchar(const char *dat, size_t len, size_t offset)
-{
-	unsigned char ch;
-	mbstate_t mbstate;
-	wchar_t wc;
-	size_t n;
-
-	if (offset >= len)
-		return (false);
-
-	ch = (unsigned char)dat[offset];
-	if (ch < 0x80)
-		return (isalnum(ch) || ch == '_');
-	if ((ch & 0xC0) == 0x80)
-		/* Continuation byte: part of a word */
-		return (true);
-
-	/* Multi-byte start byte: decode with mbrtowc */
-	memset(&mbstate, 0, sizeof(mbstate));
-	n = mbrtowc(&wc, &dat[offset], MB_CUR_MAX, &mbstate);
-	return (n == (size_t)-1 || n == (size_t)-2 || iswword(wc));
-}
-
-/*
- * Processes a line comparing it with the specified patterns.  Each pattern
- * is looped to be compared along with the full string, saving each and every
- * match, which is necessary to colorize the output and to count the
- * matches.  The matching lines are passed to printline() to display the
- * appropriate output.
- */
-static bool
-procline(struct parsec *pc)
-{
-	regmatch_t pmatch, lastmatch, chkmatch;
-	size_t st, nst;
-	unsigned int i;
-	int r = 0, leflags = eflags;
-	size_t startm = 0, matchidx;
-	unsigned int retry;
-	bool lastmatched, matched;
-
-	matchidx = pc->matchidx;
-
-	/* Null pattern shortcuts. */
-	if (matchall) {
-		if (xflag && pc->ln.len == 0) {
-			/* Matches empty lines (-x). */
-			return (true);
-		} else if (!wflag && !xflag) {
-			/* Matches every line (no -w or -x). */
-			return (true);
-		}
-
-		/*
-		 * If we only have the NULL pattern, whether we match or not
-		 * depends on if we got here with -w or -x.  If either is set,
-		 * the answer is no.  If we have other patterns, we'll defer
-		 * to them.
-		 */
-		if (patterns == 0) {
-			return (!(wflag || xflag));
-		}
-	} else if (patterns == 0) {
-		/* Pattern file with no patterns. */
-		return (false);
-	}
-
-	matched = false;
-	st = pc->lnstart;
-	nst = 0;
-	/* Initialize to avoid a false positive warning from GCC. */
-	lastmatch.rm_so = lastmatch.rm_eo = 0;
-
-	/* Loop to process the whole line */
-	while (st <= pc->ln.len) {
-		lastmatched = false;
-		startm = matchidx;
-		retry = 0;
-		if (st > 0 && pc->ln.dat[st - 1] != fileeol)
-			leflags |= REG_NOTBOL;
-		/* Loop to compare with all the patterns */
-		for (i = 0; i < patterns; i++) {
-			pmatch.rm_so = st;
-			pmatch.rm_eo = pc->ln.len;
-#ifdef WITH_INTERNAL_NOSPEC
-			if (grepbehave == GREP_FIXED)
-				r = litexec(&pattern[i], pc->ln.dat, 1, &pmatch);
-			else
-#endif
-			r = regexec(&r_pattern[i], pc->ln.dat, 1, &pmatch,
-			    leflags);
-			if (r != 0)
-				continue;
-			/* Check for full match */
-			if (xflag && (pmatch.rm_so != 0 ||
-			    (size_t)pmatch.rm_eo != pc->ln.len))
-				continue;
-			/* Check for whole word match */
-			if (wflag) {
-				if (pmatch.rm_so != 0 &&
-				    iswordchar(pc->ln.dat, pc->ln.len,
-				    pmatch.rm_so - 1))
-					r = REG_NOMATCH;
-				if (r == 0 && (size_t)pmatch.rm_eo !=
-				    pc->ln.len &&
-				    iswordchar(pc->ln.dat, pc->ln.len,
-				    pmatch.rm_eo))
-					r = REG_NOMATCH;
-				/*
-				 * If we're doing whole word matching and we
-				 * matched once, then we should try the pattern
-				 * again after advancing just past the start of
-				 * the earliest match. This allows the pattern
-				 * to  match later on in the line and possibly
-				 * still match a whole word.
-				 */
-				if (r == REG_NOMATCH &&
-				    (retry == pc->lnstart ||
-				    (unsigned int)pmatch.rm_so + 1 < retry))
-					retry = pmatch.rm_so + 1;
-				if (r == REG_NOMATCH)
-					continue;
-			}
-			lastmatched = true;
-			lastmatch = pmatch;
-
-			if (matchidx == 0)
-				matched = true;
-
-			/*
-			 * Replace previous match if the new one is earlier
-			 * and/or longer. This will lead to some amount of
-			 * extra work if -o/--color are specified, but it's
-			 * worth it from a correctness point of view.
-			 */
-			if (matchidx > startm) {
-				chkmatch = pc->matches[matchidx - 1];
-				if (pmatch.rm_so < chkmatch.rm_so ||
-				    (pmatch.rm_so == chkmatch.rm_so &&
-				    (pmatch.rm_eo - pmatch.rm_so) >
-				    (chkmatch.rm_eo - chkmatch.rm_so))) {
-					pc->matches[matchidx - 1] = pmatch;
-					nst = pmatch.rm_eo;
-				}
-			} else {
-				/* Advance as normal if not */
-				pc->matches[matchidx++] = pmatch;
-				nst = pmatch.rm_eo;
-			}
-			/* avoid excessive matching - skip further patterns */
-			if ((color == NULL && !oflag) || qflag || lflag ||
-			    matchidx >= MAX_MATCHES) {
-				pc->lnstart = nst;
-				lastmatched = false;
-				break;
-			}
-		}
-
-		/*
-		 * Advance to just past the start of the earliest match, try
-		 * again just in case we still have a chance to match later in
-		 * the string.
-		 */
-		if (!lastmatched && retry > pc->lnstart) {
-			st = retry;
-			continue;
-		}
-
-		/* XXX TODO: We will need to keep going, since we're chunky */
-		/* One pass if we are not recording matches */
-		if (!wflag && ((color == NULL && !oflag) || qflag || lflag || Lflag))
-			break;
-
-		/* If we didn't have any matches or REG_NOSUB set */
-		if (!lastmatched || (cflags & REG_NOSUB))
-			nst = pc->ln.len;
-
-		if (!lastmatched)
-			/* No matches */
-			break;
-		else if (st == nst && lastmatch.rm_so == lastmatch.rm_eo)
-			/* Zero-length match -- advance one more so we don't get stuck */
-			nst++;
-
-		/* Advance st based on previous matches */
-		st = nst;
-		pc->lnstart = st;
-	}
-
-	/* Reflect the new matchidx in the context */
-	pc->matchidx = matchidx;
 	return matched;
 }
 
 /*
- * Safe malloc() for internal use.
+ * One file.  All positions in it are offsets from where reading started.
  */
-void *
-grep_malloc(size_t size)
-{
-	void *ptr;
+struct scan {
+	struct file	 f;
+	const char	*name;
+	bool		 context;	/* -A, -B or -C */
+	bool		 printed;	/* anything of this file */
+	bool		 full;		/* all that -m allows are found */
+	off_t		 shown;		/* the end of what was printed */
+	off_t		 last;		/* the end of the last line selected */
+	off_t		 counted;	/* lines up to here are in lineno */
+	long long	 lineno;
+	long long	 selected;	/* lines */
+	long long	 tail;		/* lines after shown to print as well */
+};
 
-	if (size == 0)
-		return (NULL);
-	if ((ptr = malloc(size)) == NULL)
-		err(2, "malloc");
-	return (ptr);
-}
+static bool anything;			/* printed, of any file */
 
-/*
- * Safe calloc() for internal use.
- */
-void *
-grep_calloc(size_t nmemb, size_t size)
-{
-	void *ptr;
-
-	if (nmemb == 0 || size == 0)
-		return (NULL);
-	if ((ptr = calloc(nmemb, size)) == NULL)
-		err(2, "calloc");
-	return (ptr);
-}
-
-/*
- * Safe realloc() for internal use.
- */
-void *
-grep_realloc(void *ptr, size_t size)
+static inline const char *
+at(const struct scan *s, off_t pos)
 {
 
-	if ((ptr = realloc(ptr, size)) == NULL)
-		err(2, "realloc");
-	return (ptr);
+	return s->f.buf + (pos - s->f.base);
 }
 
-/*
- * Safe strdup() for internal use.
- */
-char *
-grep_strdup(const char *str)
+/* The start of the line after the one that pos is in. */
+static off_t
+next_line(const struct scan *s, off_t pos)
 {
-	char *ret;
+	const char *p = at(s, pos);
 
-	if ((ret = strdup(str)) == NULL)
-		err(2, "strdup");
-	return (ret);
+	return pos + ((const char *)memchr(p, fileeol, s->f.len -
+	    (size_t)(pos - s->f.base)) + 1 - p);
 }
 
-/*
- * Print an entire line as-is, there are no inline matches to consider. This is
- * used for printing context.
- */
-static struct timespec printline_last_flush = { 0, 0 };
+static long long
+count_lines(const struct scan *s, off_t from, off_t to)
+{
+	const char *p = at(s, from), *const end = at(s, to);
+	const char eol = fileeol;
+	long long n = 0;
+
+	while (p < end)
+		n += *p++ == eol;
+	return n;
+}
 
 static void
-flush_if_stalled(void)
+number(long long n, int sep)
 {
-	struct timespec now;
+	char buf[24], *p = buf + sizeof(buf);
 
-	if (lbflag && fileeol == '\n')
+	*--p = (char)sep;
+	do
+		*--p = (char)('0' + n % 10);
+	while ((n /= 10) != 0);
+	fwrite(p, 1, (size_t)(buf + sizeof(buf) - p), stdout);
+}
+
+/* What goes before the text: of the line at line, from pos on. */
+static void
+prefix(struct scan *s, off_t line, off_t pos, int sep)
+{
+
+	if (names == 1) {
+		fputs(s->name, stdout);
+		putchar(nullflag ? '\0' : sep);
+	}
+	if (nflag) {
+		s->lineno += count_lines(s, s->counted, line);
+		s->counted = line;
+		number(s->lineno + 1, sep);
+	}
+	if (bflag)
+		number((long long)(s->f.start + pos), sep);
+}
+
+/* Print the line from from to to, with its matches in colour or alone. */
+static void
+print_matches(struct scan *s, off_t from, off_t to)
+{
+	const char *const line = at(s, from), *const end = at(s, to) - 1;
+	const char *p = line, *so, *eo;
+
+	if (!oflag)
+		prefix(s, from, from, ':');
+	for (new_line(); find_match(line, end, p, &so, &eo); p = eo) {
+		if (oflag)
+			prefix(s, from, from + (so - line), ':');
+		else
+			fwrite(p, 1, (size_t)(so - p), stdout);
+		if (color != NULL)
+			printf("\33[%sm\33[K", color);
+		fwrite(so, 1, (size_t)(eo - so), stdout);
+		if (color != NULL)
+			fputs("\33[m\33[K", stdout);
+		if (oflag)
+			putchar(fileeol);
+	}
+	if (!oflag)
+		fwrite(p, 1, (size_t)(end + 1 - p), stdout);
+}
+
+/* Print the lines from from to to, with sep between the parts of each. */
+static void
+print_lines(struct scan *s, off_t from, off_t to, int sep)
+{
+	const bool matches = sep == ':' && !vflag && (oflag || color != NULL);
+	off_t end;
+
+	if (oflag && !matches)
 		return;
-
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	if (now.tv_sec > printline_last_flush.tv_sec ||
-	    (now.tv_sec == printline_last_flush.tv_sec &&
-	    now.tv_nsec - printline_last_flush.tv_nsec > 100000000)) {
-		fflush(stdout);
-		printline_last_flush = now;
+	unflushed = true;
+	if (!matches && names != 1 && !nflag && !bflag) {
+		fwrite(at(s, from), 1, (size_t)(to - from), stdout);
+		return;
+	}
+	for (; from < to; from = end) {
+		end = next_line(s, from);
+		if (matches)
+			print_matches(s, from, end);
+		else {
+			prefix(s, from, from, sep);
+			fwrite(at(s, from), 1, (size_t)(end - from), stdout);
+		}
 	}
 }
 
-void
-grep_printline(struct str *line, int sep)
+/* Print the context after the last line selected, but not beyond end. */
+static void
+trailing(struct scan *s, off_t end)
 {
-	printline_metadata(line, sep);
-	fwrite(line->dat, line->len, 1, stdout);
-	putchar(fileeol);
+	off_t to = s->shown;
 
+	for (; s->tail > 0 && to < end; s->tail--)
+		to = next_line(s, to);
+	if (to > s->shown) {
+		print_lines(s, s->shown, to, '-');
+		s->shown = to;
+	}
+}
+
+/* Where does the context before pos start? */
+static off_t
+leading(const struct scan *s, off_t pos)
+{
+	const off_t limit = s->shown > s->f.base ? s->shown : s->f.base;
+	const char *p = at(s, pos), *const first = at(s, limit);
+	long long n;
+
+	for (n = s->context ? Bflag : 0; n > 0 && p > first; n--)
+		while (--p > first && p[-1] != fileeol)
+			continue;
+	return pos - (at(s, pos) - p);
+}
+
+/*
+ * The lines from from to to are selected.  Returns false if that was all
+ * that is wanted of the file.
+ */
+static bool
+selected(struct scan *s, off_t from, off_t to)
+{
+	off_t start;
+	long long n;
+
+	if (!printing && !cflag) {
+		s->selected = 1;
+		s->last = next_line(s, from);
+		return false;
+	}
+	n = to == next_line(s, from) ? 1 :
+	    mflag || cflag ? count_lines(s, from, to) : 1;
+	if (mflag && n >= mlimit - s->selected) {
+		s->full = true;
+		for (n = 0, to = from; n < mlimit - s->selected; n++)
+			to = next_line(s, to);
+	}
+	s->selected += n;
+	s->last = to;
+	if (!printing)
+		return !s->full;
+	if (s->f.binary && binbehave == BINFILE_BIN) {
+		printf("Binary file %s matches\n", s->name);
+		anything = true;
+		return false;
+	}
+	if (s->context) {
+		trailing(s, from);
+		start = leading(s, from);
+		if (anything && separator != NULL &&
+		    (!s->printed || start > s->shown))
+			puts(separator);
+		if (start < from)
+			print_lines(s, start, from, '-');
+		s->tail = Aflag;
+	}
+	print_lines(s, from, to, ':');
+	s->printed = anything = true;
+	s->shown = to;
+	if (lbflag) {
+		fflush(stdout);
+		unflushed = false;
+	}
+	return !s->full || s->tail > 0;
+}
+
+/*
+ * Search the lines from from to end.  Returns false if the rest of the file
+ * does not matter.
+ */
+static bool
+search_lines(struct scan *s, off_t from, off_t end)
+{
+	const char *mfrom, *mto;
+	off_t a, b;
+
+	/* What is not text is not shown. */
+	if (s->f.binary && binbehave == BINFILE_BIN)
+		s->tail = 0;
+	new_text();
+	while (from < end && !s->full) {
+		a = b = end;
+		if (find_lines(at(s, from), at(s, end), &mfrom, &mto)) {
+			a = from + (mfrom - at(s, from));
+			b = from + (mto - at(s, from));
+		}
+		/* Between from and a nothing matches, from a to b all. */
+		if (vflag ? from < a : a < b)
+			if (!selected(s, vflag ? from : a, vflag ? a : b))
+				return false;
+		from = b;
+	}
+	trailing(s, end);
+	return !s->full || s->tail > 0;
+}
+
+/*
+ * Search the lines of a file and print what is wanted of them.  Returns
+ * whether any was selected.
+ */
+bool
+procfile(const char *fn)
+{
+	struct scan s;
+	off_t done = 0, end, keep;
+	int error;
+	bool more = true;
+
+	memset(&s, 0, sizeof(s));
+	s.name = fn;
+	if (strcmp(fn, "-") == 0) {
+		s.name = label != NULL ? label : "(standard input)";
+		fn = NULL;
+	}
+	if (mflag && mlimit == 0)
+		return false;
+	if ((error = grep_open(&s.f, fn)) != 0) {
+		if (error == GREP_ISOUTPUT) {
+			file_err = true;
+			if (!sflag)
+				warnx("%s: input file is also the output",
+				    s.name);
+		} else if (error != GREP_LEAVEOUT)
+			complain(error, s.name);
+		return false;
+	}
+	s.context = printing && !oflag && (Aflag > 0 || Bflag > 0);
+
+	while (more && !s.f.eof) {
+		if (!grep_room(&s.f)) {
+			/* Of what was searched, keep the context. */
+			keep = leading(&s, done);
+			if (nflag && keep > s.counted) {
+				s.lineno += count_lines(&s, s.counted, keep);
+				s.counted = keep;
+			}
+			grep_drop(&s.f, keep);
+		}
+		end = s.f.base + (off_t)s.f.len;
+		if ((error = grep_read(&s.f)) != 0) {
+			complain(error, s.name);
+			break;
+		}
+		if (s.f.binary && binbehave == BINFILE_SKIP) {
+			s.selected = 0;
+			break;
+		}
+		/* Which of the new lines are complete? */
+		keep = end > done ? end : done;
+		for (end = s.f.base + (off_t)s.f.len; end > keep &&
+		    *(at(&s, end) - 1) != fileeol; end--)
+			continue;
+		if (end > keep) {
+			more = search_lines(&s, done, end);
+			done = end;
+		}
+		if (ferror(stdout))
+			break;
+	}
+	if (!grep_close(&s.f, more && !s.full ? done : s.last)) {
+		file_err = true;
+		if (!sflag)
+			warnx("%s: cannot be decompressed", s.name);
+	}
+
+	if (cflag) {
+		if (names == 1) {
+			fputs(s.name, stdout);
+			putchar(nullflag ? '\0' : ':');
+		}
+		number(s.selected, '\n');
+	}
+	if (lflag ? s.selected != 0 : Lflag && s.selected == 0) {
+		fputs(s.name, stdout);
+		putchar(nullflag ? '\0' : '\n');
+	}
 	if (lbflag)
 		fflush(stdout);
 	else
-		flush_if_stalled();
-}
-
-static void
-printline_metadata(struct str *line, int sep)
-{
-	bool printsep;
-
-	printsep = false;
-	if (!hflag) {
-		if (!nullflag) {
-			fputs(line->file, stdout);
-			printsep = true;
-		} else {
-			printf("%s", line->file);
-			putchar(0);
-		}
-	}
-	if (nflag) {
-		if (printsep)
-			putchar(sep);
-		printf("%d", line->line_no);
-		printsep = true;
-	}
-	if (bflag) {
-		if (printsep)
-			putchar(sep);
-		printf("%lld", (long long)(line->off + line->boff));
-		printsep = true;
-	}
-	if (printsep)
-		putchar(sep);
-}
-
-/*
- * Prints a matching line according to the command line options.  We need
- * *last_out to be populated on entry in case this is just a continuation of
- * matches within the same line.
- *
- * Returns true if the line was terminated, false if it was not.
- */
-static bool
-printline(struct parsec *pc, int sep, size_t *last_out)
-{
-	size_t a = *last_out;
-	size_t i, matchidx;
-	regmatch_t match;
-	bool terminated;
-
-	/*
-	 * Nearly all paths below will terminate the line by default, but it is
-	 * avoided in some circumstances in case we don't have the full context
-	 * available here.
-	 */
-	terminated = true;
-
-	/* If matchall, everything matches but don't actually print for -o */
-	if (oflag && matchall)
-		return (terminated);
-
-	matchidx = pc->matchidx;
-
-	/* --color and -o */
-	if ((oflag || color) && (pc->printed > 0 || matchidx > 0)) {
-		/* Only print metadata once per line if --color */
-		if (!oflag && pc->printed == 0) {
-			printline_metadata(&pc->ln, sep);
-		}
-		for (i = 0; i < matchidx; i++) {
-			match = pc->matches[i];
-			/* Don't output zero length matches */
-			if (match.rm_so == match.rm_eo)
-				continue;
-			/*
-			 * Metadata is printed on a per-line basis, so every
-			 * match gets file metadata with the -o flag.
-			 */
-			if (oflag) {
-				pc->ln.boff = match.rm_so;
-				printline_metadata(&pc->ln, sep);
-			} else {
-				fwrite(pc->ln.dat + a, match.rm_so - a, 1,
-				    stdout);
-			}
-			if (color)
-				fprintf(stdout, "\33[%sm\33[K", color);
-			fwrite(pc->ln.dat + match.rm_so,
-			    match.rm_eo - match.rm_so, 1, stdout);
-			if (color)
-				fprintf(stdout, "\33[m\33[K");
-			a = match.rm_eo;
-			if (oflag)
-				putchar('\n');
-		}
-
-		/*
-		 * Don't terminate if we reached the match limit; we may have
-		 * other matches on this line to process.
-		 */
-		*last_out = a;
-		if (!oflag && matchidx != MAX_MATCHES) {
-			if (pc->ln.len - a > 0) {
-				fwrite(pc->ln.dat + a, pc->ln.len - a, 1,
-				    stdout);
-				*last_out = pc->ln.len;
-			}
-			putchar('\n');
-			flush_if_stalled();
-		} else if (!oflag) {
-			/*
-			 * -o is terminated on every match output, so this
-			 * branch is only designed to capture MAX_MATCHES in a
-			 * line which may be a signal to us for a lack of
-			 * context.  The caller will know more and call us again
-			 * to terminate if it needs to.
-			 */
-			terminated = false;
-		} else {
-			flush_if_stalled();
-		}
-	} else
-		grep_printline(&pc->ln, sep);
-	pc->printed++;
-	return (terminated);
+		unflushed = true;
+	return s.selected != 0;
 }

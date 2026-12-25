@@ -1,13 +1,9 @@
-/*	$NetBSD: file.c,v 1.13 2024/08/14 05:02:19 rin Exp $	*/
-/*	$OpenBSD: file.c,v 1.11 2010/07/02 20:48:48 nicm Exp $	*/
+/*	$NetBSD$	*/
 
 /*-
  * SPDX-License-Identifier: BSD-2-Clause
  *
- * Copyright (c) 1999 James Howard and Dag-Erling Smørgrav
- * Copyright (C) 2008-2010 Gabor Kovesdan <gabor@FreeBSD.org>
- * Copyright (C) 2010 Dimitry Andric <dimitry@andric.com>
- * All rights reserved.
+ * Copyright (c) 2026 The aiBSD contributors
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -31,222 +27,251 @@
  * SUCH DAMAGE.
  */
 
+/*
+ * Reading.  A part of the file is in memory at a time: whole lines, which
+ * are searched together, and at the end the start of a line, which goes to
+ * the front of the buffer before more is read.  The buffer grows when a
+ * line, with what has to be kept before it, does not fit.
+ */
+
 #if HAVE_NBTOOL_CONFIG_H
 #include "nbtool_config.h"
 #endif
 
 #include <sys/cdefs.h>
-__RCSID("$NetBSD: file.c,v 1.13 2024/08/14 05:02:19 rin Exp $");
+__RCSID("$NetBSD$");
 
-#include <sys/param.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <stddef.h>
+#include <poll.h>
+#include <spawn.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <wchar.h>
-#include <wctype.h>
 
 #include "grep.h"
 
-#define	MAXBUFSIZ	(32 * 1024)
-#define	LNBUFBUMP	80
+#define	BUFFER	((size_t)128 * 1024)
 
-static char *buffer;
-static char *bufpos;
-static size_t bufrem;
-static size_t fsiz;
+extern char **environ;
 
-static char *lnbuf;
-static size_t lnbuflen;
+/* One file is open at a time, so they all use this. */
+static char	*buffer;
+static size_t	 bufsize;
 
-static inline int
-grep_refill(struct file *f)
+/*
+ * Replace the file by what gzip(1) makes of it, which knows several
+ * formats and copies what is in none of them.
+ */
+static int
+decompress(struct file *f)
 {
-	ssize_t nr;
+	static const char *const paths[] = {
+		"/usr/bin/gzip", "/rescue/gzip"
+	};
+	static char name[] = "gzip", flags[] = "-cdfq";
+	char *const args[] = { name, flags, NULL };
+	posix_spawn_file_actions_t fa;
+	size_t i;
+	int error, p[2];
 
-	if (filebehave == FILE_MMAP)
-		return (0);
-
-	bufpos = buffer;
-	bufrem = 0;
-
-	nr = read(f->fd, buffer, MAXBUFSIZ);
-	if (nr < 0 && errno == EISDIR)
-		nr = 0;
-	if (nr < 0)
-		return (-1);
-
-	bufrem = nr;
-	return (0);
-}
-
-static inline int
-grep_lnbufgrow(size_t newlen)
-{
-
-	if (lnbuflen < newlen) {
-		lnbuf = grep_realloc(lnbuf, newlen);
-		lnbuflen = newlen;
-	}
-
-	return (0);
-}
-
-char *
-grep_fgetln(struct file *f, struct parsec *pc)
-{
-	char *p;
-	size_t len;
-	size_t off;
-	ptrdiff_t diff;
-
-	/* Fill the buffer, if necessary */
-	if (bufrem == 0 && grep_refill(f) != 0)
-		goto error;
-
-	if (bufrem == 0) {
-		/* Return zero length to indicate EOF */
-		pc->ln.len= 0;
-		return (bufpos);
-	}
-
-	/* Look for a newline in the remaining part of the buffer */
-	if ((p = memchr(bufpos, fileeol, bufrem)) != NULL) {
-		++p; /* advance over newline */
-		len = p - bufpos;
-		if (grep_lnbufgrow(len + 1))
-			goto error;
-		memcpy(lnbuf, bufpos, len);
-		bufrem -= len;
-		bufpos = p;
-		pc->ln.len = len;
-		lnbuf[len] = '\0';
-		return (lnbuf);
-	}
-
-	/* We have to copy the current buffered data to the line buffer */
-	for (len = bufrem, off = 0; ; len += bufrem) {
-		/* Make sure there is room for more data */
-		if (grep_lnbufgrow(len + LNBUFBUMP))
-			goto error;
-		memcpy(lnbuf + off, bufpos, len - off);
-		/* With FILE_MMAP, this is EOF; there's no more to refill */
-		if (filebehave == FILE_MMAP) {
-			bufrem -= len;
+	if (pipe(p) == -1)
+		return errno;
+	if ((error = posix_spawn_file_actions_init(&fa)) != 0)
+		goto out;
+	if (f->fd != STDIN_FILENO &&
+	    ((error = posix_spawn_file_actions_adddup2(&fa, f->fd,
+	    STDIN_FILENO)) != 0 ||
+	    (error = posix_spawn_file_actions_addclose(&fa, f->fd)) != 0))
+		goto destroy;
+	if ((error = posix_spawn_file_actions_adddup2(&fa, p[1],
+	    STDOUT_FILENO)) != 0 ||
+	    (error = posix_spawn_file_actions_addclose(&fa, p[0])) != 0 ||
+	    (error = posix_spawn_file_actions_addclose(&fa, p[1])) != 0)
+		goto destroy;
+	for (i = 0; i < __arraycount(paths); i++) {
+		error = posix_spawn(&f->child, paths[i], &fa, NULL, args,
+		    environ);
+		if (error != ENOENT)
 			break;
-		}
-		off = len;
-		/* Fetch more to try and find EOL/EOF */
-		if (grep_refill(f) != 0)
-			goto error;
-		if (bufrem == 0)
-			/* EOF: return partial line */
-			break;
-		if ((p = memchr(bufpos, fileeol, bufrem)) == NULL)
-			continue;
-		/* got it: finish up the line (like code above) */
-		++p;
-		diff = p - bufpos;
-		len += diff;
-		if (grep_lnbufgrow(len + 1))
-		    goto error;
-		memcpy(lnbuf + off, bufpos, diff);
-		bufrem -= diff;
-		bufpos = p;
-		break;
 	}
-	pc->ln.len = len;
-	lnbuf[len] = '\0';
-	return (lnbuf);
-
-error:
-	pc->ln.len = 0;
-	return (NULL);
+destroy:
+	posix_spawn_file_actions_destroy(&fa);
+out:
+	close(p[1]);
+	if (error != 0) {
+		f->child = 0;
+		close(p[0]);
+		return error;
+	}
+	if (f->fd != STDIN_FILENO)
+		close(f->fd);
+	f->fd = p[0];
+	f->regular = false;
+	return 0;
 }
 
 /*
- * Opens a file for processing.
+ * Open a file, or the standard input if path is NULL.  Returns 0, an error
+ * number, or one of the GREP_* below zero.
  */
-struct file *
-grep_open(const char *path)
+int
+grep_open(struct file *f, const char *path)
 {
-	struct file *f;
+	static struct stat out;
+	static int outknown;
+	struct stat st;
+	int error;
 
-	f = grep_malloc(sizeof *f);
-	memset(f, 0, sizeof *f);
-	if (path == NULL) {
-		/* Processing stdin implies --line-buffered. */
-		lbflag = true;
-		f->fd = STDIN_FILENO;
-	} else if ((f->fd = open(path, O_RDONLY)) == -1)
-		goto error1;
+	memset(f, 0, sizeof(*f));
+	f->fd = STDIN_FILENO;
+	if (path != NULL) {
+		/* Opening alone can wait for a writer, or wind a tape. */
+		if (devbehave == DEV_SKIP && stat(path, &st) == 0 &&
+		    !S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
+			return GREP_LEAVEOUT;
+		if ((f->fd = open(path, O_RDONLY | O_CLOEXEC)) == -1)
+			return errno;
+	}
+	if (fstat(f->fd, &st) == -1) {
+		error = errno;
+		goto bad;
+	}
+	if (S_ISDIR(st.st_mode)) {
+		error = dirbehave == DIR_READ ? EISDIR : GREP_LEAVEOUT;
+		goto bad;
+	}
+	if ((f->regular = S_ISREG(st.st_mode))) {
+		f->size = st.st_size;
+		if (path == NULL &&
+		    (f->start = lseek(f->fd, 0, SEEK_CUR)) == -1)
+			f->start = 0;
+		if (outknown == 0)
+			outknown = fstat(STDOUT_FILENO, &out) == 0 &&
+			    S_ISREG(out.st_mode) ? 1 : -1;
+		/* Reading what is written here may have no end. */
+		if (outknown == 1 && printing && st.st_dev == out.st_dev &&
+		    st.st_ino == out.st_ino &&
+		    (path != NULL || st.st_size > f->start)) {
+			error = GREP_ISOUTPUT;
+			goto bad;
+		}
+	}
+	if (zflag && (error = decompress(f)) != 0)
+		goto bad;
+	if (buffer == NULL)
+		buffer = grep_malloc(bufsize = BUFFER);
+	f->buf = buffer;
+	return 0;
+bad:
+	if (path != NULL)
+		close(f->fd);
+	return error;
+}
 
-	if (filebehave == FILE_MMAP) {
-		struct stat st;
+/* Is there room to read into, without grep_drop()? */
+bool
+grep_room(const struct file *f)
+{
 
-		if (fstat(f->fd, &st) == -1 || !S_ISREG(st.st_mode))
-			filebehave = FILE_STDIO;
-		else {
-			int flags = MAP_PRIVATE;
-			fsiz = st.st_size;
-			buffer = mmap(NULL, fsiz, PROT_READ, flags,
-			     f->fd, (off_t)0);
-			if (buffer == MAP_FAILED)
-				filebehave = FILE_STDIO;
-			else {
-				bufrem = st.st_size;
-				bufpos = buffer;
-				madvise(buffer, st.st_size, MADV_SEQUENTIAL);
+	return bufsize - f->len > bufsize / 4;
+}
+
+/* Forget what is before the offset keep, and make room after the rest. */
+void
+grep_drop(struct file *f, off_t keep)
+{
+	const size_t n = (size_t)(keep - f->base);
+
+	f->len -= n;
+	memmove(buffer, buffer + n, f->len);
+	f->base = keep;
+	if (f->len > bufsize / 2) {
+		if (bufsize > SIZE_MAX / 4)
+			errc(2, ENOMEM, NULL);
+		buffer = grep_realloc(buffer, bufsize *= 2);
+	}
+	f->buf = buffer;
+}
+
+/*
+ * Read more.  At the end of the file, what is in memory gets the end of a
+ * line if it lacks one.  Returns 0 or an error number.
+ */
+int
+grep_read(struct file *f)
+{
+	struct pollfd pfd;
+	char *p;
+	ssize_t n;
+
+	/* One byte is for the end of the last line. */
+	while (!f->eof && bufsize - f->len > 1) {
+		/* Show what there is before waiting for more. */
+		if (!f->regular && unflushed) {
+			pfd.fd = f->fd;
+			pfd.events = POLLIN;
+			if (poll(&pfd, 1, 0) == 0) {
+				fflush(stdout);
+				unflushed = false;
 			}
 		}
+		p = buffer + f->len;
+		n = read(f->fd, p, bufsize - f->len - 1);
+		if (n == -1) {
+			if (errno == EINTR)
+				continue;
+			return errno;
+		}
+		if (n == 0)
+			f->eof = true;
+		f->len += (size_t)n;
+		if (!f->binary && binbehave != BINFILE_TEXT &&
+		    fileeol != '\0' && memchr(p, '\0', (size_t)n) != NULL)
+			f->binary = true;
+		if (!f->regular)
+			break;
+		/* This saves a read(2) for most files. */
+		if (f->size > 0 &&
+		    f->start + f->base + (off_t)f->len == f->size)
+			f->eof = true;
 	}
-
-	if ((buffer == NULL) || (buffer == MAP_FAILED))
-		buffer = grep_malloc(MAXBUFSIZ);
-
-	/* Fill read buffer, also catches errors early */
-	if (bufrem == 0 && grep_refill(f) != 0)
-		goto error2;
-
-	/* Check for binary stuff, if necessary */
-	if (binbehave != BINFILE_TEXT && fileeol != '\0' &&
-	    memchr(bufpos, '\0', bufrem) != NULL)
-		f->binary = true;
-
-	return (f);
-
-error2:
-	close(f->fd);
-error1:
-	free(f);
-	return (NULL);
+	if (f->eof && f->len != 0 && buffer[f->len - 1] != fileeol) {
+		buffer[f->len++] = fileeol;
+		f->added = true;
+	}
+	return 0;
 }
 
 /*
- * Closes a file.
+ * Close the file.  What was not searched, from the offset done on, is left
+ * on the standard input for who reads that next.  Returns false if gzip(1)
+ * had something to complain about.
  */
-void
-grep_close(struct file *f)
+bool
+grep_close(struct file *f, off_t done)
 {
+	int status;
 
-	close(f->fd);
-
-	/* Reset read buffer and line buffer */
-	if (filebehave == FILE_MMAP) {
-		munmap(buffer, fsiz);
-		buffer = NULL;
+	if (f->child != 0) {
+		close(f->fd);
+		while (waitpid(f->child, &status, 0) == -1)
+			if (errno != EINTR)
+				return false;
+		/* If it was cut short, it cannot help it. */
+		return !f->eof || (WIFEXITED(status) &&
+		    WEXITSTATUS(status) == 0);
 	}
-	bufpos = buffer;
-	bufrem = 0;
-
-	free(lnbuf);
-	lnbuf = NULL;
-	lnbuflen = 0;
+	if (f->fd != STDIN_FILENO)
+		close(f->fd);
+	else if (f->regular && !(f->eof && done == f->base + (off_t)f->len))
+		(void)lseek(f->fd, f->start + done, SEEK_SET);
+	return true;
 }

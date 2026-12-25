@@ -2,15 +2,12 @@
 #	$OpenBSD: Makefile,v 1.6 2003/06/25 15:00:04 millert Exp $
 
 PROG=	grep
-SRCS=	file.c grep.c queue.c util.c
+SRCS=	file.c grep.c pattern.c util.c
 
 LINKS=	${BINDIR}/grep ${BINDIR}/egrep	\
 	${BINDIR}/grep ${BINDIR}/fgrep
 
 MLINKS=	grep.1 egrep.1	\
 	grep.1 fgrep.1
-
-COPTS.grep.c += -Wno-format-nonliteral
-COPTS.util.c += -Wno-format-nonliteral
 
 .include <bsd.prog.mk>
