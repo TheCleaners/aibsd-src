@@ -2659,7 +2659,7 @@ nfsrv_readdir(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct lwp *
 	u_int32_t *tl;
 	int32_t t1;
 	char *bpos;
-	struct mbuf *mb, *mreq __unused, *mp2;
+	struct mbuf *mb, *mreq, *mp2;
 	char *cpos, *cend, *cp2, *rbuf;
 	struct vnode *vp;
 	struct vattr at;
@@ -2669,6 +2669,7 @@ nfsrv_readdir(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct lwp *
 	int len, nlen, rem, xfer, tsiz, i, error = 0, getret = 1;
 	int siz, cnt, fullsiz, eofflag, rdonly, cache = 0, ncookies;
 	int v3 = (nfsd->nd_flag & ND_NFSV3);
+	bool first;
 	u_quad_t frev, off, toff;
 #ifdef NFS3_STRICTVERF
 	u_quad_t verf;
@@ -2694,7 +2695,7 @@ nfsrv_readdir(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct lwp *
 	cnt = fxdr_unsigned(int, *tl);
 	if (cnt > xfer || cnt < 0)
 		cnt = xfer;
-	siz = ((cnt + NFS_SRVDIRBLKSIZ - 1) & ~(NFS_SRVDIRBLKSIZ - 1));
+	siz = roundup2(MAX(cnt, 1), NFS_SRVDIRBLKSIZ);
 	if (siz > xfer)
 		siz = xfer;
 	fullsiz = siz;
@@ -2813,7 +2814,13 @@ again:
 		goto again;
 	}
 
-	len = 3 * NFSX_UNSIGNED;	/* paranoia, probably can be 0 */
+	/* The client's limit is for all of the reply, not for the entries. */
+	if (v3) {
+		len = NFSX_V3POSTOPATTR + NFSX_V3COOKIEVERF +
+		    2 * NFSX_UNSIGNED;
+	} else
+		len = 3 * NFSX_UNSIGNED;
+	first = true;
 	nfsm_reply(NFSX_POSTOPATTR(v3) + NFSX_COOKIEVERF(v3) + siz);
 	if (v3) {
 		nfsm_srvpostop_attr(getret, &at);
@@ -2833,9 +2840,12 @@ again:
 			if (v3)
 				len += 2 * NFSX_UNSIGNED;
 			if (len > cnt) {
+				if (first && v3)
+					goto toosmall;
 				eofflag = 0;
 				break;
 			}
+			first = false;
 			/*
 			 * Build the directory record xdr from
 			 * the dirent entry.
@@ -2907,7 +2917,23 @@ again:
 		mp->m_len += bp - bpos;
 	free((void *)rbuf, M_TEMP);
 	free((void *)cookies, M_TEMP);
-	nfsm_srvdone;
+	return (0);
+
+toosmall:
+	/*
+	 * Not even one entry fits.  An empty list would make the client
+	 * ask the same again and again.
+	 */
+	vrele(vp);
+	free((void *)rbuf, M_TEMP);
+	free((void *)cookies, M_TEMP);
+	m_freem(mreq);
+	error = NFSERR_TOOSMALL;
+	nfsm_reply(NFSX_V3POSTOPATTR);
+	nfsm_srvpostop_attr(getret, &at);
+	return (0);
+nfsmout:
+	return (error);
 }
 
 int
@@ -2924,7 +2950,7 @@ nfsrv_readdirplus(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct l
 	u_int32_t *tl;
 	int32_t t1;
 	char *bpos;
-	struct mbuf *mb, *mreq __unused, *mp2;
+	struct mbuf *mb, *mreq, *mp2;
 	char *cpos, *cend, *cp2, *rbuf;
 	struct vnode *vp, *nvp;
 	struct flrep fl;
@@ -2940,6 +2966,7 @@ nfsrv_readdirplus(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct l
 	u_quad_t verf;
 #endif
 	off_t *cookies = NULL, *cookiep;
+	bool first, bare;
 
 	nfsm_srvmtofh(&nsfh);
 	nfsm_dissect(tl, u_int32_t *, 6 * NFSX_UNSIGNED);
@@ -2957,7 +2984,7 @@ nfsrv_readdirplus(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct l
 	cnt = fxdr_unsigned(int, *tl);
 	if (cnt > xfer || cnt < 0)
 		cnt = xfer;
-	siz = ((siz + NFS_SRVDIRBLKSIZ - 1) & ~(NFS_SRVDIRBLKSIZ - 1));
+	siz = roundup2(MAX(siz, 1), NFS_SRVDIRBLKSIZ);
 	if (siz > xfer)
 		siz = xfer;
 	fullsiz = siz;
@@ -3090,6 +3117,7 @@ again:
 	}
 
 	dirlen = len = NFSX_V3POSTOPATTR + NFSX_V3COOKIEVERF + 2 * NFSX_UNSIGNED;
+	first = true;
 	nfsm_reply(cnt);
 	nfsm_srvpostop_attr(getret, &at);
 	nfsm_build(tl, u_int32_t *, 2 * NFSX_UNSIGNED);
@@ -3110,18 +3138,21 @@ again:
 			 * For readdir_and_lookup get the vnode using
 			 * the file number.
 			 */
-			if (VFS_VGET(vp->v_mount, dp->d_fileno, LK_EXCLUSIVE,
-			    &nvp))
-				goto invalid;
-			if (nfsrv_composefh(nvp, &nnsfh, true)) {
-				vput(nvp);
-				goto invalid;
+			error = VFS_VGET(vp->v_mount, dp->d_fileno,
+			    LK_EXCLUSIVE, &nvp);
+			if (error == ENOENT) {
+				/* Removed since the directory was read. */
+				goto next;
 			}
-			if (VOP_GETATTR(nvp, vap, cred)) {
+			if (!error) {
+				error = nfsrv_composefh(nvp, &nnsfh, true);
+				if (!error)
+					error = VOP_GETATTR(nvp, vap, cred);
 				vput(nvp);
-				goto invalid;
 			}
-			vput(nvp);
+			/* Then the name comes without the rest. */
+			bare = error != 0;
+			error = 0;
 
 			/*
 			 * If either the dircount or maxcount will be
@@ -3129,23 +3160,30 @@ again:
 			 * are calculated conservatively, including all
 			 * XDR overheads.
 			 */
-			len += (8 * NFSX_UNSIGNED + nlen + rem + NFSX_V3FH +
-				NFSX_V3POSTOPATTR);
+			len += (8 * NFSX_UNSIGNED + nlen + rem);
+			if (!bare)
+				len += NFSRVFH_SIZE(&nnsfh) + NFSX_V3POSTOPATTR;
 			dirlen += (6 * NFSX_UNSIGNED + nlen + rem);
 			if (len > cnt || dirlen > fullsiz) {
+				if (first)
+					goto toosmall;
 				eofflag = 0;
 				break;
 			}
+			first = false;
 
 			/*
 			 * Build the directory record xdr from
 			 * the dirent entry.
 			 */
-			fp = (struct nfs_fattr *)&fl.fl_fattr;
-			nfsm_srvfillattr(vap, fp);
-			fl.fl_fhsize = txdr_unsigned(NFSX_V3FH);
-			fl.fl_fhok = nfs_true;
-			fl.fl_postopok = nfs_true;
+			if (!bare) {
+				fp = (struct nfs_fattr *)&fl.fl_fattr;
+				nfsm_srvfillattr(vap, fp);
+				fl.fl_fhsize =
+				    txdr_unsigned(NFSRVFH_SIZE(&nnsfh));
+				fl.fl_fhok = nfs_true;
+				fl.fl_postopok = nfs_true;
+			}
 			txdr_hyper(*cookiep, fl.fl_off.nfsuquad);
 
 			nfsm_clget;
@@ -3179,6 +3217,23 @@ again:
 			/* And null pad to an int32_t boundary */
 			for (i = 0; i < rem; i++)
 				*bp++ = '\0';
+
+			if (bare) {
+				/* The cookie, no attributes, no handle. */
+				nfsm_clget;
+				*tl = fl.fl_off.nfsuquad[0];
+				bp += NFSX_UNSIGNED;
+				nfsm_clget;
+				*tl = fl.fl_off.nfsuquad[1];
+				bp += NFSX_UNSIGNED;
+				nfsm_clget;
+				*tl = nfs_false;
+				bp += NFSX_UNSIGNED;
+				nfsm_clget;
+				*tl = nfs_false;
+				bp += NFSX_UNSIGNED;
+				goto next;
+			}
 
 			/*
 			 * Now copy the flrep structure out.
@@ -3216,7 +3271,7 @@ again:
 					cp += tsiz;
 			}
 		}
-invalid:
+next:
 		cpos += dp->d_reclen;
 		dp = (struct dirent *)cpos;
 		cookiep++;
@@ -3239,7 +3294,20 @@ invalid:
 		mp->m_len += bp - bpos;
 	free((void *)cookies, M_TEMP);
 	free((void *)rbuf, M_TEMP);
-	nfsm_srvdone;
+	return (0);
+
+toosmall:
+	/* Not even one entry fits; see nfsrv_readdir(). */
+	vrele(vp);
+	free((void *)cookies, M_TEMP);
+	free((void *)rbuf, M_TEMP);
+	m_freem(mreq);
+	error = NFSERR_TOOSMALL;
+	nfsm_reply(NFSX_V3POSTOPATTR);
+	nfsm_srvpostop_attr(getret, &at);
+	return (0);
+nfsmout:
+	return (error);
 }
 
 /*

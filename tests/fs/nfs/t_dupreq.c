@@ -1004,6 +1004,118 @@ ATF_TC_BODY(write_verifier, tc)
 	client_close(&cl);
 }
 
+/*
+ * Read a directory of FILES files whose names are 100 bytes long, with
+ * replies of at most "count" bytes, and see each of them once.
+ */
+#define	FILES		40
+
+static void
+list(struct client *cl, const struct fh *fh, uint32_t proc, uint32_t count)
+{
+	static struct buf b, reply;
+	uint8_t verf[NFSX_V3COOKIEVERF] = { 0 };
+	const uint8_t *cookie, *name;
+	uint8_t lastcookie[8] = { 0 };
+	int seen[FILES] = { 0 }, others = 0, i;
+	uint32_t len, calls = 0;
+	bool eof = false;
+
+	while (!eof) {
+		ATF_REQUIRE_MSG(++calls < 1000, "no end after 1000 calls");
+		start(&b, calls + (proc << 16) + (count << 8), proc, 0);
+		putopaque(&b, fh->data, fh->len);
+		put(&b, lastcookie, sizeof(lastcookie));
+		put(&b, verf, sizeof(verf));
+		if (proc == NFSPROC_READDIRPLUS)
+			put32(&b, 4096);	/* names alone */
+		put32(&b, count);
+		ATF_REQUIRE_EQ(ask(cl, &b, &reply), NFS_OK);
+		ATF_CHECK_MSG(reply.len - reply.off <= count,
+		    "procedure %u: %zu bytes, %u allowed", proc,
+		    reply.len - reply.off, count);
+
+		get_attr(&reply);
+		memcpy(verf, get(&reply, sizeof(verf)), sizeof(verf));
+		while (get32(&reply)) {
+			(void)get(&reply, 8);		/* fileid */
+			len = get32(&reply);
+			name = get(&reply, len);
+			cookie = get(&reply, sizeof(lastcookie));
+			memcpy(lastcookie, cookie, sizeof(lastcookie));
+			if (proc == NFSPROC_READDIRPLUS) {
+				get_attr(&reply);
+				if (get32(&reply))
+					(void)get(&reply, get32(&reply));
+			}
+			if (len == 100) {
+				i = (name[0] - '0') * 10 + name[1] - '0';
+				ATF_REQUIRE(i >= 0 && i < FILES);
+				seen[i]++;
+			} else {
+				others++;		/* "." and ".." */
+			}
+		}
+		eof = get32(&reply);
+		ATF_CHECK_EQ(reply.off, reply.len);
+	}
+	ATF_CHECK_EQ(others, 2);
+	for (i = 0; i < FILES; i++) {
+		ATF_CHECK_MSG(seen[i] == 1, "procedure %u, count %u: "
+		    "file %d seen %d times", proc, count, i, seen[i]);
+	}
+}
+
+ATF_TC(readdir_limits);
+ATF_TC_HEAD(readdir_limits, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "Directory listings keep to the size the client allows");
+	atf_tc_set_md_var(tc, "require.progs", "newfs");
+}
+ATF_TC_BODY(readdir_limits, tc)
+{
+	static const uint32_t counts[] = { 600, 1024, 1500, 8192 };
+	static struct buf b;
+	struct client cl;
+	struct fh fh;
+	char path[200];
+	size_t i;
+
+	setup(tc);
+	client_open(&cl, TCP4, 1);
+	RL(rump_sys_mkdir(EXPORT "/dir", 0755));
+	getfh_path(EXPORT "/dir", &fh);
+	for (i = 0; i < FILES; i++) {
+		snprintf(path, sizeof(path), EXPORT "/dir/%02zu%098d", i, 0);
+		touch(path);
+	}
+
+	for (i = 0; i < __arraycount(counts); i++) {
+		list(&cl, &fh, NFSPROC_READDIR, counts[i]);
+		list(&cl, &fh, NFSPROC_READDIRPLUS, counts[i]);
+	}
+
+	/* No room for one entry: say so, not that there may be more. */
+	start(&b, 1, NFSPROC_READDIR, 0);
+	putopaque(&b, fh.data, fh.len);
+	put64(&b, 0);
+	put64(&b, 0);
+	put32(&b, 110);
+	ATF_CHECK_EQ(ask(&cl, &b, &first), NFSERR_TOOSMALL);
+
+	start(&b, 2, NFSPROC_READDIRPLUS, 0);
+	putopaque(&b, fh.data, fh.len);
+	put64(&b, 0);
+	put64(&b, 0);
+	put32(&b, 4096);
+	put32(&b, 200);
+	ATF_CHECK_EQ(ask(&cl, &b, &first), NFSERR_TOOSMALL);
+
+	client_close(&cl);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -1015,6 +1127,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, memory);
 	ADD_TCP(tp, bad_record);
 	ATF_TP_ADD_TC(tp, write_verifier);
+	ATF_TP_ADD_TC(tp, readdir_limits);
 
 	return atf_no_error();
 }
