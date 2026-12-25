@@ -38,6 +38,7 @@ __KERNEL_RCSID(0, "$NetBSD: gtmr.c,v 1.53 2026/10/13 14:20:07 skrll Exp $");
 #include <sys/device.h>
 #include <sys/intr.h>
 #include <sys/kernel.h>
+#include <sys/kuserpage.h>
 #include <sys/lock.h>
 #include <sys/percpu.h>
 #include <sys/proc.h>
@@ -180,6 +181,11 @@ gtmr_attach(device_t parent, device_t self, void *aux)
 	gtmr_timecounter.tc_name = device_xname(sc->sc_dev);
 	gtmr_timecounter.tc_frequency = sc->sc_freq;
 	gtmr_timecounter.tc_priv = sc;
+	/* gtmr_init_cpu_clock() lets programs read that one. */
+	if (!ISSET(sc->sc_flags, GTMR_FLAG_SUN50I_A64_UNSTABLE_TIMER)) {
+		gtmr_timecounter.tc_user = sc->sc_physical ?
+		    KUP_COUNTER_CNTPCT : KUP_COUNTER_CNTVCT;
+	}
 
 	tc_init(&gtmr_timecounter);
 
