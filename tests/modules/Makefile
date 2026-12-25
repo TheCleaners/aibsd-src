@@ -76,9 +76,11 @@ SUBDIR+=	threadpool_tester
 SUBDIR+=	ufetchstore
 SUBDIR+=	wlan_tester
 .if ${MACHINE} == "amd64"
+TESTS_SH+=	t_msi
 SUBDIR+=	x86_pte_tester
 SUBDIR+=	cacheattr_tester
 SUBDIR+=	linux_mm_tester
+SUBDIR+=	msi_tester
 SUBDIR+=	tc_tester
 .endif
 
