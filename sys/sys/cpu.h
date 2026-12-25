@@ -141,6 +141,7 @@ struct cpu_llc {
 	u_int		llc_kb;		/* size, 0 if not known */
 	struct cpu_info	**llc_cpu;	/* by slot; NULL if empty */
 	uint32_t	*llc_core;	/* by slot: the bits of its core */
+	volatile uint32_t *llc_idle;	/* the idle CPUs, see sched_setidle() */
 };
 
 extern struct cpu_llc *cpu_llcs;	/* number 0; NULL before set up */

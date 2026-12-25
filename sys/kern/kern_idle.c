@@ -60,6 +60,14 @@ idle_loop(void *dummy)
 	atomic_or_uint(&spc->spc_flags, SPCF_RUNNING);
 	KASSERT((l->l_pflag & LP_RUNNING) != 0);
 	l->l_stat = LSIDL;
+	/*
+	 * Secondary CPUs come here without a trip through nextlwp(), which
+	 * says that a CPU is idle.
+	 */
+	spc_lock(ci);
+	if (spc->spc_count == 0)
+		sched_setidle(ci);
+	spc_unlock(ci);
 	lwp_unlock(l);
 
 	/*

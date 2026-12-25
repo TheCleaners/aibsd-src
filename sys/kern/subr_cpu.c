@@ -551,6 +551,10 @@ cpu_topology_llc(bool one)
 		    KM_SLEEP);
 		llc->llc_core = kmem_zalloc(n * sizeof(llc->llc_core[0]),
 		    KM_SLEEP);
+		/* Written all the time: in cache lines of its own. */
+		llc->llc_idle = (void *)roundup2((uintptr_t)kmem_zalloc(
+		    roundup2(n / NBBY, coherency_unit) + coherency_unit,
+		    KM_SLEEP), coherency_unit);
 		llc->llc_index = cpu_nllc++;
 		llc->llc_kb = one ? 0 : ci->ci_llc_kb;
 

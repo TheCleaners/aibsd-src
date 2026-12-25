@@ -184,6 +184,56 @@ sched_getrq(struct schedstate_percpu *spc, const pri_t prio)
 }
 
 /*
+ * The CPU goes idle, or is about to stop being idle.  SPCF_IDLE says so to
+ * who looks at one CPU, and the CPU's bit in its cache group's llc_idle to
+ * who looks for an idle one.  The two are the same whenever spc_mutex is
+ * free.  Reading them without the lock gives a hint.
+ */
+void
+sched_setidle(struct cpu_info *ci)
+{
+	struct schedstate_percpu *spc = &ci->ci_schedstate;
+
+	KASSERT(mutex_owned(spc->spc_mutex));
+
+	if (SPC_FLAGS(spc) & SPCF_IDLE)
+		return;
+	atomic_or_uint(&spc->spc_flags, SPCF_IDLE);
+#ifdef MULTIPROCESSOR
+	/* NULL early on, when there is but one CPU. */
+	if (__predict_true(ci->ci_llc != NULL)) {
+		atomic_or_32(&ci->ci_llc->llc_idle[
+		    CPU_LLC_WORD(ci->ci_llc_slot)],
+		    CPU_LLC_BIT(ci->ci_llc_slot));
+	}
+#endif
+}
+
+/*
+ * Other CPUs change other flags without spc_mutex, so SPCF_IDLE is cleared
+ * atomically, or the store could undo one of them.  Only this lock's
+ * holders set it, so a CPU found busy needs no locked instruction.
+ */
+void
+sched_clearidle(struct cpu_info *ci)
+{
+	struct schedstate_percpu *spc = &ci->ci_schedstate;
+
+	KASSERT(mutex_owned(spc->spc_mutex));
+
+	if ((SPC_FLAGS(spc) & SPCF_IDLE) == 0)
+		return;
+	atomic_and_uint(&spc->spc_flags, ~SPCF_IDLE);
+#ifdef MULTIPROCESSOR
+	if (__predict_true(ci->ci_llc != NULL)) {
+		atomic_and_32(&ci->ci_llc->llc_idle[
+		    CPU_LLC_WORD(ci->ci_llc_slot)],
+		    ~CPU_LLC_BIT(ci->ci_llc_slot));
+	}
+#endif
+}
+
+/*
  * Put an LWP onto a run queue.  The LWP must be locked by spc_mutex for
  * l_cpu.
  */
@@ -239,14 +289,7 @@ sched_enqueue(struct lwp *l)
 	} else {
 		TAILQ_INSERT_TAIL(q_head, l, l_runq);
 	}
-	/*
-	 * spc may be another CPU's, which changes its other flags
-	 * without spc_mutex: clear SPCF_IDLE atomically, or the store
-	 * could undo one of them.  Only this lock's holders set the
-	 * flag, so a CPU found busy needs no locked instruction.
-	 */
-	if (SPC_FLAGS(spc) & SPCF_IDLE)
-		atomic_and_uint(&spc->spc_flags, ~SPCF_IDLE);
+	sched_clearidle(ci);
 	spc->spc_count++;
 	if ((l->l_pflag & LP_BOUND) == 0) {
 		atomic_store_relaxed(&spc->spc_mcount,

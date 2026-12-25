@@ -151,7 +151,7 @@ struct kmutex;
  * Per-CPU scheduler state.  Field markings and the corresponding locks: 
  *
  * s:	splsched, may only be safely accessed by the CPU itself
- * a:	but another CPU clears SPCF_IDLE (sched_enqueue, under
+ * a:	but another CPU clears SPCF_IDLE (sched_clearidle, under
  *	spc_mutex): every write is an atomic and/or
  * m:	spc_mutex
  * (:	unlocked, stable
@@ -248,6 +248,8 @@ void		sched_pstats_hook(struct lwp *, int);
 bool		sched_curcpu_runnable_p(void);
 void		sched_dequeue(struct lwp *);
 void		sched_enqueue(struct lwp *);
+void		sched_setidle(struct cpu_info *);
+void		sched_clearidle(struct cpu_info *);
 void		sched_preempted(struct lwp *);
 void		sched_resched_cpu(struct cpu_info *, pri_t, bool);
 void		sched_resched_lwp(struct lwp *, bool);
