@@ -204,9 +204,7 @@ scmdspi_attach(device_t parent, device_t self, void *aux)
 
 	mutex_init(&sc->sc_mutex, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&sc->sc_condmutex, MUTEX_DEFAULT, IPL_NONE);
-	mutex_init(&sc->sc_dying_mutex, MUTEX_DEFAULT, IPL_NONE);
 	cv_init(&sc->sc_condvar, "scmdspicv");
-	cv_init(&sc->sc_cond_dying, "scmdspidc");
 
 	/* configure for 1MHz and SPI mode 0 according to the data sheet */
 	error = spi_configure(self, sa->sa_handle, SPI_MODE_0, SPI_FREQ_MHz(1));
@@ -230,33 +228,8 @@ scmdspi_attach(device_t parent, device_t self, void *aux)
 static int
 scmdspi_detach(device_t self, int flags)
 {
-	struct scmd_sc *sc;
 
-	sc = device_private(self);
-
-	mutex_enter(&sc->sc_mutex);
-	sc->sc_dying = true;
-	/* If this is true we are still open, destroy the condvar */
-	if (sc->sc_opened) {
-		mutex_enter(&sc->sc_dying_mutex);
-		DPRINTF(sc, 2, ("%s: Will wait for anything to exit\n",
-		    device_xname(sc->sc_dev)));
-		/* In the worst case this will time out after 5 seconds.
-		 * It really should not take that long for the drain / whatever
-		 * to happen
-		 */
-		cv_timedwait_sig(&sc->sc_cond_dying,
-		    &sc->sc_dying_mutex, mstohz(5000));
-		mutex_exit(&sc->sc_dying_mutex);
-		cv_destroy(&sc->sc_cond_dying);
-	}
-	cv_destroy(&sc->sc_condvar);
-	mutex_exit(&sc->sc_mutex);
-
-	mutex_destroy(&sc->sc_mutex);
-	mutex_destroy(&sc->sc_condmutex);
-
-	return 0;
+	return scmd_detach(device_private(self));
 }
 
 int

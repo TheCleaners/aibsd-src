@@ -31,6 +31,7 @@ __KERNEL_RCSID(0, "$NetBSD: scmd.c,v 1.3 2022/10/06 19:38:54 andvar Exp $");
 #include <sys/device.h>
 #include <sys/module.h>
 #include <sys/conf.h>
+#include <sys/vnode.h>
 #include <sys/sysctl.h>
 #include <sys/mutex.h>
 #include <sys/pool.h>
@@ -79,6 +80,8 @@ const struct cdevsw scmd_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &scmd_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -558,20 +561,35 @@ scmd_close(dev_t dev, int flags, int fmt, struct lwp *l)
 
 	sc = device_lookup_private(&scmd_cd, minor(dev));
 
-	if (sc->sc_dying) {
-		DPRINTF(sc, 2, ("%s: Telling all we are almost dead\n",
-		    device_xname(sc->sc_dev)));
-		mutex_enter(&sc->sc_dying_mutex);
-		cv_signal(&sc->sc_cond_dying);
-		mutex_exit(&sc->sc_dying_mutex);
-		return EIO;
-	}
-
 	mutex_enter(&sc->sc_mutex);
 	sc->sc_opened = false;
 	mutex_exit(&sc->sc_mutex);
 
 	return(0);
+}
+
+/*
+ * Take down what both the I2C and the SPI attachment have.
+ */
+int
+scmd_detach(struct scmd_sc *sc)
+{
+	int maj, mn;
+
+	/* Close the node, and wait for all who use it. */
+	sc->sc_dying = true;
+	maj = cdevsw_lookup_major(&scmd_cdevsw);
+	mn = device_unit(sc->sc_dev);
+	vdevgone(maj, mn, mn, VCHR);
+
+	/* Remove the sysctl tree */
+	sysctl_teardown(&sc->sc_scmdlog);
+
+	cv_destroy(&sc->sc_condvar);
+	mutex_destroy(&sc->sc_condmutex);
+	mutex_destroy(&sc->sc_mutex);
+
+	return 0;
 }
 
 MODULE(MODULE_CLASS_DRIVER, scmd, NULL);

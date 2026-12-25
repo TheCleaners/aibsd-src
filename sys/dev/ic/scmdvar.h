@@ -26,10 +26,8 @@ struct scmd_sc {
 	i2c_addr_t 	sc_addr;
 	struct spi_handle *sc_sh;
 	kmutex_t 	sc_mutex; /* for reading the i2c or spi bus */
-	kmutex_t        sc_dying_mutex; /* for cleaning up */
 	kmutex_t 	sc_condmutex; /* for waiting a long time */
 	kcondvar_t	sc_condvar;
-	kcondvar_t	sc_cond_dying; /* interlock when cleaning up */
 	struct sysctllog *sc_scmdlog;
 	uint8_t		sc_topaddr;
 	bool		sc_dying;
@@ -40,5 +38,7 @@ struct scmd_sc {
 	int		(*sc_func_read_register)(struct scmd_sc *, uint8_t, uint8_t *);
 	int		(*sc_func_write_register)(struct scmd_sc *, uint8_t, uint8_t);
 };
+
+int	scmd_detach(struct scmd_sc *);
 
 #endif
