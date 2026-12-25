@@ -8,7 +8,7 @@ TESTSDIR=       ${TESTSBASE}/fs/nfs
 SUBDIR+= 	nfsservice
 SUBDIR+=	nfsroot
 
-TESTS_C=	t_mountd
+TESTS_C=	t_dupreq t_mountd
 
 .for name in t_rquotad
 TESTS_SH+=	${name}
@@ -18,6 +18,7 @@ TESTS_SH_SRC_${name}=	../ffs/ffs_common.sh ../ffs/quotas_common.sh ${name}.sh
 VFSTESTDIR != cd ${.CURDIR}/../common && ${PRINTOBJDIR}
 LDADD+=-L${VFSTESTDIR} -lvfstest
 
+LDADD.t_dupreq+=-lrumpfs_nfsserver -lrumpnet_netinet6
 LDADD+=-lrumpfs_nfs                                             # NFS
 LDADD+=-lrumpfs_ffs 		                                # ffs
 LDADD+=-lrumpdev_disk -lrumpdev                                 # disk device
