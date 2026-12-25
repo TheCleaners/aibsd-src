@@ -561,10 +561,13 @@ wddetach(device_t self, int flags)
 
 	dk_drain(dksc);
 
-	/* Kill off any pending commands. */
-	mutex_enter(&wd->sc_lock);
+	/*
+	 * Kill off any pending commands.  This calls wddone(), which
+	 * takes sc_lock.
+	 */
 	wd->atabus->ata_killpending(wd->drvp);
 
+	mutex_enter(&wd->sc_lock);
 	callout_halt(&wd->sc_retry_callout, &wd->sc_lock);
 	callout_destroy(&wd->sc_retry_callout);
 	callout_halt(&wd->sc_requeue_callout, &wd->sc_lock);

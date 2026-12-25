@@ -1401,6 +1401,10 @@ ata_deactivate_xfer(struct ata_channel *chp, struct ata_xfer *xfer)
 	if (xfer->c_flags & C_WAIT)
 		cv_broadcast(&chq->c_cmd_finish);
 
+	/* ata_kill_pending() may wait, and a channel reset ends up here */
+	if (chp->ch_drive[xfer->c_drive].drive_flags & ATA_DRIVE_WAITDRAIN)
+		cv_broadcast(&chq->queue_drain);
+
 	ata_channel_unlock(chp);
 }
 
@@ -1501,6 +1505,9 @@ ata_kill_active(struct ata_channel *chp, int reason, int flags)
 
 /*
  * Kill off all pending xfers for a drive.
+ *
+ * The hooks call back into the middle layer, and that takes the channel
+ * lock and the lock of the drive's driver: the caller must hold neither.
  */
 void
 ata_kill_pending(struct ata_drive_datas *drvp)
@@ -1511,22 +1518,24 @@ ata_kill_pending(struct ata_drive_datas *drvp)
 
 	ata_channel_lock(chp);
 
-	/* Kill all pending transfers */
-	while ((xfer = SIMPLEQ_FIRST(&chq->queue_xfer))) {
-		KASSERT(xfer->c_chp == chp);
+	/* Kill all pending transfers of this drive, and leave the others */
+	for (;;) {
+		SIMPLEQ_FOREACH(xfer, &chq->queue_xfer, c_xferchain) {
+			KASSERT(xfer->c_chp == chp);
+			if (xfer->c_drive == drvp->drive)
+				break;
+		}
+		if (xfer == NULL)
+			break;
 
-		if (xfer->c_drive != drvp->drive)
-			continue;
-
-		SIMPLEQ_REMOVE_HEAD(&chp->ch_queue->queue_xfer, c_xferchain);
-
-		/*
-		 * Keep the lock, so that we get deadlock (and 'locking against
-		 * myself' with LOCKDEBUG), instead of silent
-		 * data corruption, if the hook tries to call back into
-		 * middle layer for inactive xfer.
-		 */
+		/* Off the queue, it is ours, and the lock can go. */
+		SIMPLEQ_REMOVE(&chq->queue_xfer, xfer, ata_xfer, c_xferchain);
+		ata_channel_unlock(chp);
 		xfer->ops->c_kill_xfer(chp, xfer, KILL_GONE_INACTIVE);
+		ata_channel_lock(chp);
+
+		/* Somebody may sleep for it if it was a command. */
+		cv_broadcast(&chq->c_cmd_finish);
 	}
 
 	/* Wait until all active transfers on the drive finish */
@@ -1550,6 +1559,7 @@ ata_kill_pending(struct ata_drive_datas *drvp)
 		drvp->drive_flags |= ATA_DRIVE_WAITDRAIN;
 		cv_wait(&chq->queue_drain, &chp->ch_lock);
 	}
+	drvp->drive_flags &= ~ATA_DRIVE_WAITDRAIN;
 
 	ata_channel_unlock(chp);
 }
