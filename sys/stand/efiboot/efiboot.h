@@ -34,6 +34,7 @@
 
 #include <loadfile.h>
 #include <net.h>
+#include <net6.h>
 
 #include "efiboot_machdep.h"
 

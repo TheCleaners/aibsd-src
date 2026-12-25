@@ -407,6 +407,7 @@ void
 efi_fdt_bootargs(const char *bootargs)
 {
 	struct efi_block_part *bpart = efi_block_boot_part();
+	struct nb6_info info;
 	uint8_t macaddr[6];
 	int chosen;
 
@@ -442,6 +443,11 @@ efi_fdt_bootargs(const char *bootargs)
 	} else if (efi_net_get_booted_macaddr(macaddr) == 0) {
 		fdt_setprop(fdt_data, chosen, "netbsd,booted-mac-address", macaddr, sizeof(macaddr));
 	}
+
+	/* What we learnt of an IPv6 network and the root on it. */
+	if (net6_record(&info))
+		fdt_setprop(fdt_data, chosen, "netbsd,netboot6", &info,
+		    sizeof(info));
 }
 
 static void

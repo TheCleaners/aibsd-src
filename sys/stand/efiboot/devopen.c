@@ -38,7 +38,9 @@ devopen(struct open_file *f, const char *fname, char **file)
 	error = efi_net_open(f, fname, file);
 	if (error)
 		file_system[0] = null_fs_ops;
-	else if (rootpath[0] != '\0')
+	else if (net6_active ?
+	    (net6_info.nbi_flags & htonl(NB6_INFO_ROOT)) != 0 :
+	    rootpath[0] != '\0')
 		file_system[0] = nfs_fs_ops;
 	else
 		file_system[0] = tftp_fs_ops;

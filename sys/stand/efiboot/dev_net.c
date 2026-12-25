@@ -40,13 +40,23 @@
 #include <lib/libsa/nfs.h>
 
 #include "dev_net.h"
+#include "efinet6.h"
 
 static int	net_socket = -1;
+
+static int
+net_getparams(int sock, bool rarp)
+{
+
+	bootp(sock);
+	return myip.s_addr == INADDR_ANY ? EIO : 0;
+}
 
 int
 net_open(struct open_file *f, ...)
 {
 	va_list ap;
+	static bool told = false;
 	char *devname;
 	int error;
 
@@ -60,13 +70,29 @@ net_open(struct open_file *f, ...)
 		return ENXIO;
 
 	if (myip.s_addr == INADDR_ANY) {
-		bootp(net_socket);
-
-		if (myip.s_addr == INADDR_ANY) {
-			error = EIO;
+		error = efi_net6_getparams(net_socket, net_getparams);
+		if (error)
 			goto fail;
-		}
+	}
+	if (net6_active) {
+		if ((net6_info.nbi_flags & htonl(NB6_INFO_ROOT)) != 0) {
+			struct netaddr addr = {
+				.na_family = AF_INET6,
+				.na_in6 = net6_info.nbi_server,
+			};
 
+			error = nfs_mountaddr(net_socket, &addr,
+			    net6_info.nbi_path);
+			if (error) {
+				printf("NFS mount error=%d\n", errno);
+				goto fail;
+			}
+		}
+		f->f_devdata = &net_socket;
+		return 0;
+	}
+	if (!told) {
+		told = true;
 		printf("boot: client ip: %s\n", inet_ntoa(myip));
 		printf("boot: server ip: %s\n", inet_ntoa(rootip));
 		if (rootpath[0] != '\0')

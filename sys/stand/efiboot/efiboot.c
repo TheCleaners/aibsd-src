@@ -30,6 +30,7 @@
 #include "efifile.h"
 #include "efiblock.h"
 #include "efirng.h"
+#include "efinet6.h"
 
 #ifdef EFIBOOT_FDT
 #include "efifdt.h"
@@ -104,6 +105,7 @@ efi_main(EFI_HANDLE imageHandle, EFI_SYSTEM_TABLE *systemTable)
 	efi_fdt_probe();
 #endif
 	efi_pxe_probe();
+	efi_net6_probe(efi_li->DeviceHandle, efi_bootdp);
 	efi_net_probe();
 	efi_file_system_probe();
 	efi_block_probe();

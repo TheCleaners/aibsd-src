@@ -25,7 +25,7 @@ SOURCES+=	boot.c bootmenu.c conf.c console.c dev_net.c devopen.c exec.c \
 		module.c panic.c prompt.c userconf.c
 SOURCES+=	efiboot.c efichar.c efidev.c efigetsecs.c \
 		efifile.c efiblock.c efinet.c efipxe.c efirng.c \
-		efiwatchdog.c efigop.c smbios.c
+		efinet6.c efiwatchdog.c efigop.c smbios.c
 
 .if ${EFIBOOT_FDT:Uno} == "yes"
 CPPFLAGS+=	-DEFIBOOT_FDT
@@ -61,7 +61,8 @@ BINMODE=444
 
 LDFLAGS+= --no-dynamic-linker --noinhibit-exec
 LDFLAGS+= -nostdlib -T${LDSCRIPT} -Bsymbolic -shared --hash-style=sysv
-CPPFLAGS+= -I$S -I${.CURDIR} -I${.CURDIR}/../common -I$S/lib/libsa
+CPPFLAGS+= -I$S -I${.CURDIR} -I${.CURDIR}/.. -I${.CURDIR}/../common
+CPPFLAGS+= -I$S/lib/libsa
 CPPFLAGS+= -I${.OBJDIR}
 CPPFLAGS+= -I${.CURDIR}/../../lib
 CPPFLAGS+= -I${S}/../common/include
@@ -90,6 +91,7 @@ CPPFLAGS+= -DSUPPORT_DHCP
 #CPPFLAGS+= -DSUPPORT_NFS
 CPPFLAGS+= -DSUPPORT_TFTP
 CPPFLAGS+= -DLIBSA_ENABLE_LS_OP
+CPPFLAGS+= -DLIBSA_INET6		# as SA_INCLUDE_INET6 below
 CPPFLAGS+= -DLIBSA_FFS_EI
 CPPFLAGS+= -DLIBSA_DISKLABEL_EI
 
@@ -119,6 +121,7 @@ SA_AS= library
 SAMISCMAKEFLAGS+="SA_USE_LOADFILE=yes"
 SAMISCMAKEFLAGS+="SA_USE_CREAD=yes"
 SAMISCMAKEFLAGS+="SA_INCLUDE_NET=yes"
+SAMISCMAKEFLAGS+="SA_INCLUDE_INET6=yes"
 SAMISCMAKEFLAGS+="SA_ENABLE_LS_OP=yes"
 SAMISCMAKEFLAGS+="SA_ENABLE_BIENDIAN=yes"
 .include "${S}/lib/libsa/Makefile.inc"
