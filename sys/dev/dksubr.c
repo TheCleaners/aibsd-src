@@ -207,20 +207,25 @@ dk_close(struct dk_softc *dksc, dev_t dev,
 	int	part = DISKPART(dev);
 	int	pmask = 1 << part;
 	struct disk *dk = &dksc->sc_dkdev;
+	int	*mask;
 
 	DPRINTF_FOLLOW(("%s(%s, %p, 0x%"PRIx64", 0x%x)\n", __func__,
 	    dksc->sc_xname, dksc, dev, flags));
 
 	mutex_enter(&dk->dk_openlock);
 
-	switch (fmt) {
-	case S_IFCHR:
-		dk->dk_copenmask &= ~pmask;
-		break;
-	case S_IFBLK:
-		dk->dk_bopenmask &= ~pmask;
-		break;
+	/*
+	 * A close comes without an open too: when the vnode is revoked
+	 * while the open is on its way or fails, and after a forced
+	 * detach has done the last close (disk_begindetach).  The last
+	 * close undoes the first open, so it must not be done for those.
+	 */
+	mask = fmt == S_IFCHR ? &dk->dk_copenmask : &dk->dk_bopenmask;
+	if ((*mask & pmask) == 0) {
+		mutex_exit(&dk->dk_openlock);
+		return 0;
 	}
+	*mask &= ~pmask;
 	dk->dk_openmask = dk->dk_copenmask | dk->dk_bopenmask;
 
 	if (dk->dk_openmask == 0) {

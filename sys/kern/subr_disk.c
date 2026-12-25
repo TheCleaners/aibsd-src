@@ -222,8 +222,13 @@ disk_begindetach(struct disk *dk, int (*lastclose)(device_t),
 		;	/* nothing to do */
 	else if ((flags & DETACH_FORCE) == 0)
 		rc = SET_ERROR(EBUSY);
-	else if (lastclose != NULL)
+	else if (lastclose != NULL) {
 		rc = (*lastclose)(self);
+		/* The closes to come must not do it again. */
+		if (rc == 0)
+			dk->dk_copenmask = dk->dk_bopenmask =
+			    dk->dk_openmask = 0;
+	}
 	mutex_exit(&dk->dk_openlock);
 
 	return rc;
