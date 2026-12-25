@@ -310,6 +310,8 @@ const struct cdevsw wskbd_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = wskbdkqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &wskbd_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -613,14 +615,14 @@ wskbd_detach(device_t self, int flags)
 	int maj, mn;
 	int s;
 
+	/* No more opens, reads or ioctls. */
+	sc->sc_dying = 1;
+
 #if NWSMUX > 0
 	/* Tell parent mux we're leaving. */
 	if (sc->sc_base.me_parent != NULL)
 		wsmux_detach_sc(&sc->sc_base);
 #endif
-
-	callout_halt(&sc->sc_repeat_ch, NULL);
-	callout_destroy(&sc->sc_repeat_ch);
 
 	if (sc->sc_isconsole) {
 		KASSERT(wskbd_console_device == sc);
@@ -656,6 +658,10 @@ wskbd_detach(device_t self, int flags)
 	mn = device_unit(self);
 	vdevgone(maj, mn, mn, VCHR);
 
+	/* The keyboard is off, so that no key starts to repeat any more. */
+	callout_halt(&sc->sc_repeat_ch, NULL);
+	callout_destroy(&sc->sc_repeat_ch);
+
 	return (0);
 }
 
@@ -666,6 +672,9 @@ wskbd_input(device_t dev, u_int type, int value)
 #if NWSDISPLAY > 0
 	int num, i;
 #endif
+
+	if (sc->sc_dying)
+		return;
 
 	if (sc->sc_repeating) {
 		sc->sc_repeating = 0;
