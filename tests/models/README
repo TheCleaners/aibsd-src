@@ -97,6 +97,16 @@ kern/PoolGrow.tla	Growing a pool (pool_grow): callers that may sleep
 			fails but for its own failed page, at most two
 			calls to the backing allocator at once, the flag
 			cleared only by its owner, every caller returns.
+kern/PoolLimit.tla	Waiting at the hard limit of a pool with a cache:
+			the objects that lie free in the cache count too, so
+			the waiter has all CPUs give theirs to the depot, and
+			puts wake it while it waits.  Checked: nobody sleeps
+			for ever while an object is free anywhere, never more
+			objects than the limit, none lost.  Variants, all
+			fail: the limit known to the pool alone (the old
+			code), no cross-call, a get that takes a whole group,
+			no wakeup for the rest of a group, the flag read
+			before splvm, no last look before the sleep.
 kern/VmemFit.seq.c	Where in a free segment of a vmem arena an
 			allocation with an alignment, a phase, a boundary
 			and a range goes (vmem_fit), for every value of

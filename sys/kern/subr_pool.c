@@ -909,6 +909,7 @@ pool_init(struct pool *pp, size_t size, u_int align, u_int ioff, int flags,
 	pp->pr_nitems = 0;
 	pp->pr_nout = 0;
 	pp->pr_hardlimit = UINT_MAX;
+	pp->pr_nlimitwait = 0;
 	pp->pr_hardlimit_warning = NULL;
 	pp->pr_hardlimit_ratecap.tv_sec = 0;
 	pp->pr_hardlimit_ratecap.tv_usec = 0;
@@ -1156,6 +1157,13 @@ pool_get(struct pool *pp, int flags)
 			goto startover;
 		}
 
+		/* The cache may have objects still, and waits for one. */
+		if (flags & PR_LIMITQUIET) {
+			mutex_exit(&pp->pr_lock);
+			KASSERT((flags & PR_LIMITFAIL) != 0);
+			return NULL;
+		}
+
 		/*
 		 * Log a message that the hard limit has been hit.
 		 */
@@ -1189,7 +1197,7 @@ pool_get(struct pool *pp, int flags)
 		 * Release the pool lock, as the back-end page allocator
 		 * may block.
 		 */
-		error = pool_grow(pp, flags);
+		error = pool_grow(pp, flags & ~PR_LIMITQUIET);
 		if (error != 0) {
 			/*
 			 * pool_grow, for a caller that may sleep,
@@ -2515,27 +2523,14 @@ pool_cache_invalidate_groups(pool_cache_t pc, pcg_t *pcg)
 }
 
 /*
- * pool_cache_invalidate:
+ * pool_cache_transfer_all:
  *
- *	Invalidate a pool cache (destruct and release all of the
- *	cached objects).  Does not reclaim objects from the pool.
- *
- *	Note: For pool caches that provide constructed objects, there
- *	is an assumption that another level of synchronization is occurring
- *	between the input to the constructor and the cache invalidation.
- *
- *	Invalidation is a costly process and should not be called from
- *	interrupt context.
+ *	Have every CPU move the groups it has to the global lists.
  */
-void
-pool_cache_invalidate(pool_cache_t pc)
+static void
+pool_cache_transfer_all(pool_cache_t pc)
 {
 	uint64_t where;
-	pcg_t *pcg;
-	int n, s;
-
-	KASSERT(!cpu_intr_p());
-	KASSERT(!cpu_softintr_p());
 
 	if (ncpu < 2 || !mp_online) {
 		/*
@@ -2556,6 +2551,31 @@ pool_cache_invalidate(pool_cache_t pc)
 		    __FPTRCAST(xcfunc_t, pool_cache_transfer), pc, NULL);
 		xc_wait(where);
 	}
+}
+
+/*
+ * pool_cache_invalidate:
+ *
+ *	Invalidate a pool cache (destruct and release all of the
+ *	cached objects).  Does not reclaim objects from the pool.
+ *
+ *	Note: For pool caches that provide constructed objects, there
+ *	is an assumption that another level of synchronization is occurring
+ *	between the input to the constructor and the cache invalidation.
+ *
+ *	Invalidation is a costly process and should not be called from
+ *	interrupt context.
+ */
+void
+pool_cache_invalidate(pool_cache_t pc)
+{
+	pcg_t *pcg;
+	int n, s;
+
+	KASSERT(!cpu_intr_p());
+	KASSERT(!cpu_softintr_p());
+
+	pool_cache_transfer_all(pc);
 
 	/* Now dequeue and invalidate everything. */
 	pcg = pool_pcg_trunc(&pcg_normal_cache);
@@ -2753,12 +2773,167 @@ pool_pcg_put(pcg_t *volatile *head, pcg_t *pcg)
 	}
 }
 
+/*
+ * Waiting at the hard limit of a pool that has a cache
+ *
+ *	The limit counts the objects that are out of the pool, those that
+ *	lie free in the cache included.  One who waits there has to find
+ *	them, and to be told when an object is put into the cache.
+ *
+ *	The waiter sets PR_LIMITWAIT, which every put reads at splvm, and
+ *	has all CPUs move their groups to the global lists.  From then on
+ *	a put moves what its CPU has to the lists at once and wakes the
+ *	waiters, and a get that finds nothing on its CPU takes one object
+ *	from the lists and not a group.  So no object lies where a waiter
+ *	does not see it.  (tests/models/kern/PoolLimit.tla)
+ */
+
+/*
+ * pool_cache_wake:
+ *
+ *	There are objects in the global lists: wake those who wait at the
+ *	hard limit.
+ */
+static void __noinline
+pool_cache_wake(pool_cache_t pc)
+{
+	struct pool *pp = &pc->pc_pool;
+
+	mutex_enter(&pp->pr_lock);
+	if (pp->pr_flags & PR_WANTED) {
+		pp->pr_flags &= ~PR_WANTED;
+		cv_broadcast(&pp->pr_cv);
+	}
+	mutex_exit(&pp->pr_lock);
+}
+
+/*
+ * pool_cache_take:
+ *
+ *	Take one object from the global lists, for when somebody waits at
+ *	the hard limit.  Called at splvm; if there is an object, returns
+ *	true and lowers the IPL to s.
+ */
+static bool __noinline
+pool_cache_take(pool_cache_t pc, pool_cache_cpu_t *cc, int s,
+    void **objectp, paddr_t *pap)
+{
+	pcg_t *pcg;
+	void *object;
+	bool left;
+
+	cc->cc_contended += pool_pcg_get(&pc->pc_fullgroups, &pcg);
+	if (pcg != NULL) {
+		cc->cc_nfull--;
+	} else {
+		(void)pool_pcg_get(&pc->pc_partgroups, &pcg);
+		if (pcg == NULL) {
+			return false;
+		}
+		cc->cc_npart--;
+	}
+
+	KASSERT(pcg->pcg_avail > 0);
+	object = pcg->pcg_objects[--pcg->pcg_avail].pcgo_va;
+	if (pap != NULL)
+		*pap = pcg->pcg_objects[pcg->pcg_avail].pcgo_pa;
+#if defined(DIAGNOSTIC)
+	pcg->pcg_objects[pcg->pcg_avail].pcgo_va = NULL;
+	KASSERT(object != NULL);
+#endif
+	left = pcg->pcg_avail != 0;
+	if (left) {
+		(void)pool_pcg_put(&pc->pc_partgroups, pcg);
+		cc->cc_npart++;
+	} else {
+		(void)pool_pcg_put(cc->cc_pcgcache, pcg);
+	}
+	splx(s);
+
+	/* While the group was out of the list, others may have missed it. */
+	if (left) {
+		pool_cache_wake(pc);
+	}
+
+	FREECHECK_OUT(&pc->pc_freecheck, object);
+	pool_redzone_fill(&pc->pc_pool, object);
+	pool_cache_get_kmsan(pc, object);
+	*objectp = object;
+	return true;
+}
+
+/*
+ * pool_cache_limit_wait:
+ *
+ *	Wait at the hard limit until there is an object.  Returns true
+ *	with an object of the cache, or false with one of the pool, which
+ *	has not been constructed.
+ */
+static bool __noinline
+pool_cache_limit_wait(pool_cache_t pc, int flags, void **objectp,
+    paddr_t *pap)
+{
+	struct pool *pp = &pc->pc_pool;
+	pool_cache_cpu_t *cc;
+	bool cached;
+	int s;
+
+	mutex_enter(&pp->pr_lock);
+	if (pp->pr_nlimitwait++ == 0) {
+		atomic_store_relaxed(&pp->pr_roflags,
+		    pp->pr_roflags | PR_LIMITWAIT);
+	}
+	mutex_exit(&pp->pr_lock);
+
+	/*
+	 * After this every put sees the flag: it looks at splvm, so it
+	 * was either done on its CPU before the transfer there, or
+	 * begins after it.
+	 */
+	pool_cache_transfer_all(pc);
+
+	for (;;) {
+		s = splvm();
+		cc = pc->pc_cpus[curcpu()->ci_index];
+		cached = pool_cache_take(pc, cc, s, objectp, pap);
+		if (cached) {
+			break;
+		}
+		splx(s);
+
+		*objectp = pool_get(pp, flags);
+		if (*objectp != NULL) {
+			break;
+		}
+
+		mutex_enter(&pp->pr_lock);
+		if (pp->pr_nout >= pp->pr_hardlimit &&
+		    atomic_load_relaxed(&pc->pc_fullgroups) == NULL &&
+		    atomic_load_relaxed(&pc->pc_partgroups) == NULL) {
+			pp->pr_flags |= PR_WANTED;
+			cv_wait(&pp->pr_cv, &pp->pr_lock);
+		}
+		mutex_exit(&pp->pr_lock);
+	}
+
+	mutex_enter(&pp->pr_lock);
+	KASSERT(pp->pr_nlimitwait > 0);
+	if (--pp->pr_nlimitwait == 0) {
+		atomic_store_relaxed(&pp->pr_roflags,
+		    pp->pr_roflags & ~PR_LIMITWAIT);
+	}
+	mutex_exit(&pp->pr_lock);
+	return cached;
+}
+
 static bool __noinline
 pool_cache_get_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s,
     void **objectp, paddr_t *pap, int flags)
 {
+	struct pool *pp = &pc->pc_pool;
 	pcg_t *pcg, *cur;
 	void *object;
+	int pflags;
 
 	KASSERT(cc->cc_current->pcg_avail == 0);
 	KASSERT(cc->cc_previous->pcg_avail == 0);
@@ -2766,17 +2941,41 @@ pool_cache_get_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s,
 	cc->cc_misses++;
 
 	/*
+	 * While somebody waits at the hard limit, take one object and
+	 * leave the others where the waiter finds them.
+	 */
+	if (__predict_false(atomic_load_relaxed(&pp->pr_roflags) &
+	    PR_LIMITWAIT)) {
+		if (pool_cache_take(pc, cc, s, objectp, pap)) {
+			return false;
+		}
+		cc->cc_pcmisses++;
+		goto pool;
+	}
+
+	/*
 	 * If there's a full group, release our empty group back to the
 	 * cache.  Install the full group as cc_current and return.
+	 * A group that is partly full, left from a time when the CPUs had
+	 * to give up theirs, does as well.
 	 */
 	cc->cc_contended += pool_pcg_get(&pc->pc_fullgroups, &pcg);
 	if (__predict_true(pcg != NULL)) {
 		KASSERT(pcg->pcg_avail == pcg->pcg_size);
+		cc->cc_nfull--;
+	} else if (__predict_false(atomic_load_relaxed(&pc->pc_partgroups) !=
+	    NULL)) {
+		(void)pool_pcg_get(&pc->pc_partgroups, &pcg);
+		if (pcg != NULL) {
+			KASSERT(pcg->pcg_avail > 0);
+			cc->cc_npart--;
+		}
+	}
+	if (__predict_true(pcg != NULL)) {
 		if (__predict_true((cur = cc->cc_current) != &pcg_dummy)) {
 			KASSERT(cur->pcg_avail == 0);
 			(void)pool_pcg_put(cc->cc_pcgcache, cur);
 		}
-		cc->cc_nfull--;
 		cc->cc_current = pcg;
 		return true;
 	}
@@ -2787,9 +2986,22 @@ pool_cache_get_slow(pool_cache_t pc, pool_cache_cpu_t *cc, int s,
 	 * it.
 	 */
 	cc->cc_pcmisses++;
+pool:
 	splx(s);
 
-	object = pool_get(&pc->pc_pool, flags);
+	/*
+	 * At the hard limit it is for us to wait, not for the pool, which
+	 * does not know of the objects in the cache.
+	 */
+	pflags = flags;
+	if ((flags & (PR_WAITOK|PR_LIMITFAIL)) == PR_WAITOK)
+		pflags |= PR_LIMITFAIL|PR_LIMITQUIET;
+	object = pool_get(pp, pflags);
+	if (__predict_false(object == NULL) && pflags != flags) {
+		if (pool_cache_limit_wait(pc, pflags, objectp, pap))
+			return false;
+		object = *objectp;
+	}
 	*objectp = object;
 	if (__predict_false(object == NULL)) {
 		KASSERT((flags & (PR_NOWAIT|PR_LIMITFAIL)) != 0);
@@ -3004,6 +3216,13 @@ pool_cache_put_paddr(pool_cache_t pc, void *object, paddr_t pa)
 			pcg->pcg_objects[pcg->pcg_avail].pcgo_pa = pa;
 			pcg->pcg_avail++;
 			cc->cc_hits++;
+			if (__predict_false(atomic_load_relaxed(
+			    &pc->pc_pool.pr_roflags) & PR_LIMITWAIT)) {
+				pool_cache_transfer(pc);
+				splx(s);
+				pool_cache_wake(pc);
+				return;
+			}
 			splx(s);
 			return;
 		}

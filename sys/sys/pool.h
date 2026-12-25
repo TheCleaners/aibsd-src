@@ -162,6 +162,9 @@ struct pool {
 #define PR_ZERO		0x8000	/* zero data before returning */
 #define PR_USEBMAP	0x10000	/* use a bitmap to manage freed items */
 #define PR_PSERIALIZE	0x20000	/* needs pserialize sync point before free */
+#define PR_LIMITQUIET	0x40000	/* private: the cache waits at the limit */
+#define PR_LIMITWAIT	0x80000	/* private: somebody waits at the limit for
+				   an object of the cache (pr_roflags) */
 
 	/*
 	 * `pr_lock' protects the pool's data structures when removing
@@ -180,7 +183,7 @@ struct pool {
 
 	int		pr_maxcolor;	/* Cache colouring */
 	int		pr_curcolor;
-	int		pr_phoffset;	/* unused */
+	unsigned int	pr_nlimitwait;	/* # waiting for PR_LIMITWAIT */
 
 	/*
 	 * Warning message to be issued, and a per-time-delta rate cap,

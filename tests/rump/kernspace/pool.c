@@ -14,6 +14,8 @@
 __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
+#include <sys/atomic.h>
+#include <sys/cpu.h>
 #include <sys/systm.h>
 #include <sys/kernel.h>
 #include <sys/kmem.h>
@@ -157,6 +159,126 @@ pt_limit_raise(void)
 	return NULL;
 }
 
+/*
+ * Every object the limit allows is free, but in the cache of this CPU.
+ * One on another CPU who waits for an object gets one.
+ */
+#define	PT_LIMIT	20
+
+static const char *
+pt_limit_cache(void)
+{
+	pool_cache_t pc;
+	struct cpu_info *ci;
+	struct lwp *l;
+	void *v[PT_LIMIT];
+	unsigned i;
+
+	pc = pool_cache_init(256, 0, 0, 0, "ptlimit", NULL, IPL_NONE,
+	    NULL, NULL, NULL);
+	pool_cache_sethardlimit(pc, PT_LIMIT, NULL, 0);
+	kpreempt_disable();
+	ci = curcpu();
+	kpreempt_enable();
+	CHECK(ncpu > 1);
+	for (i = 0; i < PT_LIMIT; i++)
+		v[i] = pool_cache_get(pc, PR_WAITOK);
+
+	/* All out: it waits, and is woken by a put into the cache. */
+	memset(&pt, 0, sizeof(pt));
+	pt.pc = pc;
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
+	    cpu_lookup(cpu_index(ci) == 0), pt_getter, NULL, &l,
+	    "ptgetter") == 0);
+	kpause("pttest", false, hz / 2, NULL);
+	CHECK(!pt.done);
+	pool_cache_put(pc, v[0]);
+	CHECK(pt_wait());
+	CHECK(kthread_join(l) == 0);
+	CHECK(pt.item == v[0]);
+	CHECK((pc->pc_pool.pr_roflags & PR_LIMITWAIT) == 0);
+
+	/* All in the caches: it finds one. */
+	for (i = 0; i < PT_LIMIT; i++)
+		pool_cache_put(pc, v[i]);
+	for (i = 0; i < ncpu; i++) {
+		memset(&pt, 0, sizeof(pt));
+		pt.pc = pc;
+		CHECK(kthread_create(PRI_NONE,
+		    KTHREAD_MPSAFE | KTHREAD_MUSTJOIN, cpu_lookup(i),
+		    pt_getter, NULL, &l, "ptgetter") == 0);
+		CHECK(pt_wait());
+		CHECK(kthread_join(l) == 0);
+		pool_cache_put(pc, pt.item);
+	}
+	CHECK((pc->pc_pool.pr_roflags & PR_LIMITWAIT) == 0);
+	CHECK(pc->pc_pool.pr_nout <= PT_LIMIT);
+
+	pool_cache_destroy(pc);
+	return NULL;
+}
+
+/*
+ * More threads than the limit has objects, on all CPUs: all get along.
+ */
+#define	PT_THREADS	12
+#define	PT_ROUNDS	3000
+
+static struct {
+	pool_cache_t	pc;
+	volatile unsigned out, most;
+} ps;
+
+static void
+pt_stress_thread(void *arg)
+{
+	unsigned i, n;
+	void *v;
+
+	for (i = 0; i < PT_ROUNDS; i++) {
+		v = pool_cache_get(ps.pc, PR_WAITOK);
+		n = atomic_inc_uint_nv(&ps.out);
+		if (n > ps.most)
+			ps.most = n;
+		if ((i % 64) == 0)
+			kpause("pthold", false, 1, NULL);
+		atomic_dec_uint(&ps.out);
+		pool_cache_put(ps.pc, v);
+		/*
+		 * A drain helps those who wait: one thread does some, and
+		 * none in its second half.
+		 */
+		if (arg != NULL && i < PT_ROUNDS / 2 && (i % 100) == 0)
+			(void)pool_cache_reclaim(ps.pc);
+	}
+	kthread_exit(0);
+}
+
+static const char *
+pt_limit_stress(void)
+{
+	struct lwp *l[PT_THREADS];
+	unsigned i;
+
+	ps.pc = pool_cache_init(256, 0, 0, 0, "ptstress", NULL, IPL_NONE,
+	    NULL, NULL, NULL);
+	pool_cache_sethardlimit(ps.pc, 3, NULL, 0);
+	for (i = 0; i < PT_THREADS; i++) {
+		CHECK(kthread_create(PRI_NONE,
+		    KTHREAD_MPSAFE | KTHREAD_MUSTJOIN, NULL,
+		    pt_stress_thread, i == 0 ? &ps : NULL, &l[i], "ptstress") == 0);
+	}
+	for (i = 0; i < PT_THREADS; i++)
+		CHECK(kthread_join(l[i]) == 0);
+	CHECK(ps.out == 0);
+	CHECK(ps.most <= 3);
+	CHECK((ps.pc->pc_pool.pr_roflags & PR_LIMITWAIT) == 0);
+	(void)pool_cache_reclaim(ps.pc);
+	CHECK(ps.pc->pc_pool.pr_nout == 0);
+	pool_cache_destroy(ps.pc);
+	return NULL;
+}
+
 void
 rumptest_pool(const char *name)
 {
@@ -168,6 +290,10 @@ rumptest_pool(const char *name)
 		msg = pt_limit_lower();
 	else if (strcmp(name, "limit_raise") == 0)
 		msg = pt_limit_raise();
+	else if (strcmp(name, "limit_cache") == 0)
+		msg = pt_limit_cache();
+	else if (strcmp(name, "limit_stress") == 0)
+		msg = pt_limit_stress();
 	else
 		msg = "no such test";
 	if (msg != NULL)

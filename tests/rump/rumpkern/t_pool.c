@@ -42,6 +42,10 @@ PT_TC(reclaim, "Draining a pool gives back the pages that only its cache "
 PT_TC(limit_lower, "With the limit lowered below what is in use, no item is "
     "had until enough have come back")
 PT_TC(limit_raise, "Those who wait at the limit go on when it is raised")
+PT_TC(limit_cache, "At the limit, the objects in the caches of other CPUs "
+    "are found, and one put into a cache wakes who waits")
+PT_TC(limit_stress, "More threads than the limit has objects: all get one "
+    "in the end")
 
 ATF_TP_ADD_TCS(tp)
 {
@@ -49,6 +53,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, reclaim);
 	ATF_TP_ADD_TC(tp, limit_lower);
 	ATF_TP_ADD_TC(tp, limit_raise);
+	ATF_TP_ADD_TC(tp, limit_cache);
+	ATF_TP_ADD_TC(tp, limit_stress);
 
 	return atf_no_error();
 }
