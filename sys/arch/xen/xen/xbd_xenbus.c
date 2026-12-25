@@ -227,6 +227,8 @@ static dev_type_strategy(xbdstrategy);
 static dev_type_dump(xbddump);
 static dev_type_size(xbdsize);
 
+extern struct cfdriver xbd_cd;
+
 const struct bdevsw xbd_bdevsw = {
 	.d_open = xbdopen,
 	.d_close = xbdclose,
@@ -235,6 +237,8 @@ const struct bdevsw xbd_bdevsw = {
 	.d_dump = xbddump,
 	.d_psize = xbdsize,
 	.d_discard = nodiscard,
+	.d_cfdriver = &xbd_cd,
+	.d_devtounit = disklabel_dev_unit,
 	.d_flag = D_DISK | D_MPSAFE
 };
 
@@ -250,10 +254,10 @@ const struct cdevsw xbd_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &xbd_cd,
+	.d_devtounit = disklabel_dev_unit,
 	.d_flag = D_DISK | D_MPSAFE
 };
-
-extern struct cfdriver xbd_cd;
 
 static const struct dkdriver xbddkdriver = {
         .d_strategy = xbdstrategy,
