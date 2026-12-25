@@ -2832,6 +2832,7 @@
 ./usr/libdata/debug/usr/tests/sys/netinet				tests-sys-debug	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/sys/netinet/t_print.debug		tests-sys-debug	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/sys/netinet6				tests-sys-debug	debug,atf,compattestfile
+./usr/libdata/debug/usr/tests/sys/netinet6/t_netboot6.debug		tests-sys-debug	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/sys/netinet6/t_print.debug		tests-sys-debug	debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/syscall/t_access.debug			tests-obsolete		obsolete,compattestfile
 ./usr/libdata/debug/usr/tests/syscall/t_chroot.debug			tests-obsolete		obsolete,compattestfile

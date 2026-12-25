@@ -567,3 +567,6 @@ dev/LdDetach.tla	sys/dev/ld.c		ld_diskstart		21d6fb2141d2530ed462084eb99a57ad363
 dev/LdDetach.tla	sys/dev/dksubr.c		dk_start		6e215bc6b7c841bd42af52d5c91b98a5e504c26e900b478b256e983aff8f6a97
 dev/LdDetach.tla	sys/dev/dksubr.c		dk_open		d8a01a5d0cc3f3e2e80827140e73888d7a55ae57107075d672654c63564ff214
 dev/LdDetach.tla	sys/kern/vfs_subr.c		vdevgone		58548c055d9dee5439b88568225666c2edaea5455cffa7ebd6dfb85684a07f30
+net/Nb6Options.seq.c	sys/netinet6/netboot6.c		nd_option		055c053312bc3bcf6035f4e4cc079317589a7f2ceaa17c88dc19e6f23cdd7135
+net/Nb6Options.seq.c	sys/netinet6/netboot6.c		dhcp_option		cda36a29d4506303bedb3386088167b1614c9cd19994682b7ee281fa520fbe3f
+net/Nb6Options.seq.c	sys/netinet6/netboot6.c		nb6_addr_parse		f66654041a2e4131bb996954e9e14c35480ebc18a717bfdba316fe8503d7f48c

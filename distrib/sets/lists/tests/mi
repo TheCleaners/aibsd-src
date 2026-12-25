@@ -4963,6 +4963,7 @@
 ./usr/tests/sys/netinet6				tests-sys-tests		compattestfile,atf
 ./usr/tests/sys/netinet6/Atffile			tests-sys-tests		compattestfile,atf
 ./usr/tests/sys/netinet6/Kyuafile			tests-sys-tests		compattestfile,atf,kyua
+./usr/tests/sys/netinet6/t_netboot6			tests-sys-tests		compattestfile,atf
 ./usr/tests/sys/netinet6/t_print			tests-sys-tests		compattestfile,atf
 ./usr/tests/sys/rc					tests-sys-tests		compattestfile,atf
 ./usr/tests/sys/rc/Atffile				tests-sys-tests		compattestfile,atf

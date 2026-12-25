@@ -7,6 +7,6 @@ WARNS?=6
 TESTSDIR=	${TESTSBASE}/sys/netinet6
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys -D_TEST
 
-TESTS_C=	t_print
+TESTS_C=	t_netboot6 t_print
 
 .include <bsd.test.mk>

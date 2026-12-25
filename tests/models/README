@@ -526,6 +526,12 @@ net/RtUpdate.tla	Two updates of a route at a time
 			to the route, except those of updaters waiting
 			for theirs; one update at a time, nobody reads
 			the route meanwhile, and all finish.
+net/Nb6Options.seq.c	The options of the packets that configure a
+			network boot over IPv6 (netboot6.c), and the
+			address in a boot file URL, over any octets:
+			every option taken lies within its packet, the
+			walk ends, and an address is stored within its
+			16 octets.
 
 dev/VioifDetach.tla	Detaching vioif(4) while the device raises
 			interrupts, soft interrupts are pending and a
