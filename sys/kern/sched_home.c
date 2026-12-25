@@ -74,10 +74,11 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #ifdef MULTIPROCESSOR
 
 #define	HOME_SCAN	100	/* ms: look for a program to try, about */
+#define	HOME_IDLE	1000	/* ms: the same while no program is busy */
 #define	HOME_WINDOW	50	/* ms: measure */
 #define	HOME_SETTLE	20	/* ms: fill the cache before that, or more */
 #define	HOME_FIRST	150	/* ms of CPU time before the first trial */
-#define	HOME_AGAIN	1	/* s: to the next one while undecided */
+#define	HOME_AGAIN	4	/* s: to the next one while undecided */
 #define	HOME_WAIT	4	/* s: to the next one after that; it doubles */
 #define	HOME_MAXWAIT	64	/* s */
 #define	HOME_MARGIN	3	/* %: a smaller gain is none */
@@ -114,6 +115,7 @@ static struct lwp	*home_lwp;
 static volatile u_int	home_gen;	/* see sched_home_restricted() */
 static u_int		home_serial;	/* number of the trial */
 static u_int		home_look;	/* number of the scan */
+static bool		home_quiet;	/* it found no busy program */
 static u_int		*home_next;	/* per group: see sched_fetch() */
 
 static struct evcnt home_ev_trial =
@@ -462,6 +464,7 @@ home_scan(struct trial *t, u_int nticks)
 	bool found = false, restless = false;
 
 	home_look++;
+	home_quiet = true;
 	home_anew();
 	mutex_enter(&proc_lock);
 	PROCLIST_FOREACH(p, &allproc) {
@@ -472,6 +475,8 @@ home_scan(struct trial *t, u_int nticks)
 		n = home_ticks(p);
 		busy = n - sf->sf_scan;
 		sf->sf_scan = n;
+		if (busy >= home_ms2ticks(HOME_SCAN / 2))
+			home_quiet = false;
 		if (busy < howmany(nticks, 2))
 			continue;
 		/* All it did, it did since the last scan? */
@@ -869,7 +874,7 @@ home_thread(void *arg)
 	struct trial t;
 	bool fresh = true;
 	int now, last = 0;
-	u_int n;
+	u_int n, pause = HOME_SCAN;
 
 	for (;;) {
 		mutex_enter(&home_lock);
@@ -883,8 +888,9 @@ home_thread(void *arg)
 		}
 		mutex_exit(&home_lock);
 
-		kpause("homescan", false, home_ms(home_about(HOME_SCAN)),
-		    NULL);
+		/* Let an idle machine sleep. */
+		pause = home_quiet ? MIN(pause * 2, HOME_IDLE) : HOME_SCAN;
+		kpause("homescan", false, home_ms(home_about(pause)), NULL);
 		if (atomic_load_relaxed(&progress_on) == 0) {
 			fresh = true;
 			continue;
@@ -915,28 +921,19 @@ sched_home_active(void)
 }
 
 /*
- * kern.sched.home
+ * Turn it on or off.  The sysctl lock keeps others out.
  */
 static int
-sysctl_sched_home(SYSCTLFN_ARGS)
+home_set(u_int on)
 {
-	struct sysctlnode node = *rnode;
-	u_int on = home_on;
 	int error;
 
-	node.sysctl_data = &on;
-	error = sysctl_lookup(SYSCTLFN_CALL(&node));
-	if (error || newp == NULL)
-		return error;
-	if (on > 1)
-		return SET_ERROR(EINVAL);
 	if (on != 0) {
 		if (cpu_nllc < 2)
 			return SET_ERROR(EOPNOTSUPP);
 		if ((error = progress_start()) != 0)
 			return error;
 	}
-	/* The sysctl lock keeps others out. */
 	if (on != 0 && home_lwp == NULL) {
 		mutex_init(&home_lock, MUTEX_DEFAULT, IPL_NONE);
 		cv_init(&home_cv, "homeoff");
@@ -961,6 +958,25 @@ sysctl_sched_home(SYSCTLFN_ARGS)
 		mutex_exit(&home_lock);
 	}
 	return 0;
+}
+
+/*
+ * kern.sched.home
+ */
+static int
+sysctl_sched_home(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	u_int on = home_on;
+	int error;
+
+	node.sysctl_data = &on;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (on > 1)
+		return SET_ERROR(EINVAL);
+	return home_set(on);
 }
 
 SYSCTL_SETUP(sysctl_sched_home_setup, "sysctl sched home setup")
