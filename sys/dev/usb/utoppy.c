@@ -197,6 +197,8 @@ const struct cdevsw utoppy_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &utoppy_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -368,16 +370,7 @@ utoppy_detach(device_t self, int flags)
 	if (sc->sc_in_pipe != NULL)
 		usbd_abort_pipe(sc->sc_in_pipe);
 
-	if (sc->sc_in_xfer != NULL)
-		usbd_destroy_xfer(sc->sc_in_xfer);
-	if (sc->sc_out_xfer != NULL)
-		usbd_destroy_xfer(sc->sc_out_xfer);
-
-	if (sc->sc_out_pipe != NULL)
-		usbd_close_pipe(sc->sc_out_pipe);
-	if (sc->sc_in_pipe != NULL)
-		usbd_close_pipe(sc->sc_in_pipe);
-
+	/* Wait for them, since utoppyclose frees the buffers they use. */
 	s = splusb();
 	if (--sc->sc_refcnt >= 0)
 		usb_detach_waitold(sc->sc_dev);
@@ -389,6 +382,17 @@ utoppy_detach(device_t self, int flags)
 	/* Nuke the vnodes for any open instances (calls close). */
 	mn = device_unit(self);
 	vdevgone(maj, mn, mn, VCHR);
+
+	/* Nobody uses these any more. */
+	if (sc->sc_in_xfer != NULL)
+		usbd_destroy_xfer(sc->sc_in_xfer);
+	if (sc->sc_out_xfer != NULL)
+		usbd_destroy_xfer(sc->sc_out_xfer);
+
+	if (sc->sc_out_pipe != NULL)
+		usbd_close_pipe(sc->sc_out_pipe);
+	if (sc->sc_in_pipe != NULL)
+		usbd_close_pipe(sc->sc_in_pipe);
 
 	usbd_add_drv_event(USB_EVENT_DRIVER_DETACH, sc->sc_udev, sc->sc_dev);
 
@@ -1379,18 +1383,14 @@ utoppyclose(dev_t dev, int flag, int mode, struct lwp *l)
 		return 0;
 	}
 
-	if (sc->sc_out_data)
+	if (sc->sc_out_data && !sc->sc_dying)
 		(void) utoppy_cancel(sc);
 
-	if (sc->sc_out_pipe != NULL) {
+	/* The pipes stay for the next open; detach closes them. */
+	if (sc->sc_out_pipe != NULL)
 		usbd_abort_pipe(sc->sc_out_pipe);
-		sc->sc_out_pipe = NULL;
-	}
-
-	if (sc->sc_in_pipe != NULL) {
+	if (sc->sc_in_pipe != NULL)
 		usbd_abort_pipe(sc->sc_in_pipe);
-		sc->sc_in_pipe = NULL;
-	}
 
 	if (sc->sc_out_data) {
 		kmem_free(sc->sc_out_data, UTOPPY_BSIZE + 1);
