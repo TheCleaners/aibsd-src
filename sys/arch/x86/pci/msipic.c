@@ -666,7 +666,7 @@ msipic_construct_msix_pic(const struct pci_attach_args *pa)
 	struct pic *msix_pic;
 	pci_chipset_tag_t pc;
 	pcitag_t tag;
-	pcireg_t tbl;
+	pcireg_t csr, tbl;
 	bus_space_tag_t bstag;
 	bus_space_handle_t bshandle;
 	bus_size_t bssize;
@@ -675,7 +675,7 @@ msipic_construct_msix_pic(const struct pci_attach_args *pa)
 	u_int memtype;
 	bus_addr_t memaddr;
 	int flags;
-	int bir, bar, err, off, table_nentry;
+	int bir, bar, err, off, s, table_nentry;
 	char pic_name_buf[MSIPICNAMEBUF];
 
 	table_nentry = pci_msix_count(pa->pa_pc, pa->pa_tag);
@@ -772,6 +772,20 @@ msipic_construct_msix_pic(const struct pci_attach_args *pa)
 		msipic_destruct_common_msi_pic(msix_pic);
 		return NULL;
 	}
+
+	/*
+	 * The table is in memory space even if the driver uses only I/O
+	 * space, and firmware may have left memory decoding off: then the
+	 * writes to the table are lost, and so are all interrupts.
+	 */
+	s = splhigh();
+	csr = pci_conf_read(pc, tag, PCI_COMMAND_STATUS_REG);
+	if ((csr & PCI_COMMAND_MEM_ENABLE) == 0) {
+		pci_conf_write(pc, tag, PCI_COMMAND_STATUS_REG,
+		    (csr & PCI_COMMAND_MASK) | PCI_COMMAND_MEM_ENABLE);
+	}
+	splx(s);
+
 	msix_pic->pic_msipic->mp_bstag = bstag;
 	msix_pic->pic_msipic->mp_bshandle = bshandle;
 	msix_pic->pic_msipic->mp_bssize = bssize;
