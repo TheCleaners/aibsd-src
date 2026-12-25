@@ -69,6 +69,49 @@ vm_fit_end(void)
 }
 
 /*
+ * Sizes that become zero when they are rounded up to the quantum.
+ */
+static const char *
+vm_huge(void)
+{
+	vmem_addr_t a;
+	vmem_t *vm;
+
+	vm = vmem_create("huge", 0x1000, 0x100000, 0x1000, NULL, NULL, NULL,
+	    0, VM_SLEEP, IPL_NONE);
+	CHECK(vm != NULL);
+	CHECK(vmem_alloc(vm, ~(vmem_size_t)0, VM_BESTFIT | VM_NOSLEEP, &a) ==
+	    ENOMEM);
+	CHECK(vmem_alloc(vm, ~(vmem_size_t)0 - 0xffe, VM_INSTANTFIT | VM_NOSLEEP,
+	    &a) == ENOMEM);
+	vmem_destroy(vm);
+	return NULL;
+}
+
+/*
+ * An arena with quantum caches, which are pool caches on top of it.
+ */
+static const char *
+vm_qcache(void)
+{
+	vmem_addr_t a[50];
+	vmem_t *vm;
+	unsigned i;
+
+	vm = vmem_create("qcache", 0x10000, 0x100000, 0x1000, NULL, NULL, NULL,
+	    0x4000, VM_SLEEP, IPL_NONE);
+	CHECK(vm != NULL);
+	for (i = 0; i < __arraycount(a); i++) {
+		CHECK(vmem_alloc(vm, 0x1000 << (i % 3), VM_INSTANTFIT |
+		    ((i & 1) ? VM_SLEEP : VM_NOSLEEP), &a[i]) == 0);
+	}
+	for (i = 0; i < __arraycount(a); i++)
+		vmem_free(vm, a[i], 0x1000 << (i % 3));
+	vmem_destroy(vm);
+	return NULL;
+}
+
+/*
  * Arenas made and destroyed, with something allocated and freed: all
  * the memory for them comes back.  Two boundary tags lost each time
  * would be about 150 pages.
@@ -108,6 +151,10 @@ rumptest_vmem(const char *name)
 		msg = vm_fit_end();
 	else if (strcmp(name, "destroy") == 0)
 		msg = vm_destroy();
+	else if (strcmp(name, "huge") == 0)
+		msg = vm_huge();
+	else if (strcmp(name, "qcache") == 0)
+		msg = vm_qcache();
 	else
 		msg = "no such test";
 	if (msg != NULL)

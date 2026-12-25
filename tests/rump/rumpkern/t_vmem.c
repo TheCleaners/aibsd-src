@@ -39,12 +39,16 @@ ATF_TC_BODY(tname, tc)							      \
 VM_TC(fit_end, "An alignment whose next multiple is past the end of the "
     "address space has no place in an arena that ends there")
 VM_TC(destroy, "Destroying an arena gives back all the memory it took")
+VM_TC(huge, "A size that cannot be rounded up is refused")
+VM_TC(qcache, "An arena with quantum caches gives and takes back")
 
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, fit_end);
 	ATF_TP_ADD_TC(tp, destroy);
+	ATF_TP_ADD_TC(tp, huge);
+	ATF_TP_ADD_TC(tp, qcache);
 
 	return atf_no_error();
 }

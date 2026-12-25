@@ -333,6 +333,18 @@ kmem_intr_alloc(size_t requested_size, km_flag_t kmflags)
 	KASSERT((kmflags & KM_SLEEP) || (kmflags & KM_NOSLEEP));
 	KASSERT(!(kmflags & KM_SLEEP) || !(kmflags & KM_NOSLEEP));
 
+	/*
+	 * Nothing is as large as half the address space, and what is
+	 * smaller does not wrap when it is rounded up below.
+	 */
+	if (__predict_false(requested_size > SIZE_MAX / 2)) {
+		if (kmflags & KM_SLEEP) {
+			panic("kmem: allocation of %zu bytes from %p",
+			    requested_size, __builtin_return_address(0));
+		}
+		return NULL;
+	}
+
 	kasan_add_redzone(&requested_size);
 	size = kmem_roundup_size(requested_size);
 	allocsz = size + SIZE_SIZE;

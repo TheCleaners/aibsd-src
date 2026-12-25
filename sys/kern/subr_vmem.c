@@ -1217,10 +1217,13 @@ vmem_xalloc(vmem_t *vm, const vmem_size_t size0, vmem_size_t align,
 	int rc;
 
 	KASSERT(size0 > 0);
-	KASSERT(size > 0);
 	KASSERT(strat == VM_BESTFIT || strat == VM_INSTANTFIT);
 	if ((flags & VM_SLEEP) != 0) {
 		ASSERT_SLEEPABLE();
+	}
+	if (__predict_false(size < size0)) {
+		/* It wrapped: there is no such size. */
+		return SET_ERROR(ENOMEM);
 	}
 	KASSERT((align & vm->vm_quantum_mask) == 0);
 	KASSERT((align & (align - 1)) == 0);

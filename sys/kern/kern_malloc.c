@@ -122,13 +122,15 @@ kern_malloc(unsigned long reqsize, int flags)
 	struct malloc_header *mh;
 	void *p;
 
+	/* Too large in any case, and must not wrap here: let kmem refuse. */
+	if (__predict_false(reqsize > SIZE_MAX / 2)) {
+		return kmem_intr_alloc(SIZE_MAX, kmflags);
+	}
+
 	kasan_add_redzone(&size);
 
 	if (size >= PAGE_SIZE) {
-		if (size > (ULONG_MAX-PAGE_SIZE))
-			allocsize = ULONG_MAX;	/* this will fail later */
-		else
-			allocsize = PAGE_SIZE + size; /* for page alignment */
+		allocsize = PAGE_SIZE + size; /* for page alignment */
 		hdroffset = PAGE_SIZE - sizeof(struct malloc_header);
 	} else {
 		allocsize = sizeof(struct malloc_header) + size;
