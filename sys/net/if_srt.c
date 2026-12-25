@@ -529,7 +529,7 @@ srt_ioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 		free(scr, M_DEVBUF);
 		sc->nrt--;
 		if (i < sc->nrt) {
-			memcpy(sc->rts+i, sc->rts+i+1,
+			memmove(sc->rts+i, sc->rts+i+1,
 			    (sc->nrt-i) * sizeof(*sc->rts));
 		}
 		if (sc->nrt == 0) {

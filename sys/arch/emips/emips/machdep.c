@@ -578,7 +578,7 @@ u_long trim_memory(uint32_t nbytes)
 		if (first > TOO_MUCH) {
 			printf("Too much memory, ignoring memory "
 			    "range %08lx..%08lx\n", first, last);
-			memcpy(mem_clusters+i,mem_clusters+i+1,
+			memmove(mem_clusters+i,mem_clusters+i+1,
 			    (sizeof(mem_clusters[0])*(mem_cluster_cnt-i)));
 			mem_cluster_cnt--;
 			continue;

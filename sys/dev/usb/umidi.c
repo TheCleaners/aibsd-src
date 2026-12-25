@@ -1929,7 +1929,7 @@ out_intr(struct usbd_xfer *xfer, void *priv,
 	 */
 	ep->next_slot -= count;
 	if (ep->buffer < ep->next_slot) {
-		memcpy(ep->buffer, ep->buffer + count,
+		memmove(ep->buffer, ep->buffer + count,
 		       (char *)ep->next_slot - (char *)ep->buffer);
 	}
 	cv_broadcast(&sc->sc_cv);

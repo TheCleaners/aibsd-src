@@ -407,7 +407,7 @@ remcomma(char *line, size_t *len)
 		plen -= loc - pline + 1;
 		pline = loc;
 		if (loc[1] == ',') {
-			(void)memcpy(loc, &loc[1], plen);
+			(void)memmove(loc, &loc[1], plen);
 			(*len)--;
 		}
 		else
@@ -431,7 +431,7 @@ remquote(char *line, size_t *len)
 	while ((loc = memchr(pline, '"', plen)) != NULL) {
 		plen -= loc - pline + 1;
 		pline = loc;
-		(void)memcpy(loc, &loc[1], plen);
+		(void)memmove(loc, &loc[1], plen);
 		(*len)--;
 	}
 }

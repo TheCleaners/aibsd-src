@@ -186,7 +186,7 @@ video_putc(int c)
 		break;
 	}
 	if (d->col >= COL) {		/* scroll check */
-		memcpy(VramBase, VramBase + VRAM_WIDTH * FONT_HEIGHT,
+		memmove(VramBase, VramBase + VRAM_WIDTH * FONT_HEIGHT,
 			VRAM_SIZE - VRAM_WIDTH * FONT_WIDTH);
 		memset(VramBase + VRAM_SIZE - VRAM_WIDTH * FONT_HEIGHT,
 			d->bgcolor, VRAM_WIDTH * FONT_HEIGHT);

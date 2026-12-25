@@ -974,7 +974,7 @@ pmap_bootstrap(u_long kernelstart, u_long kernelend)
 		 * Check whether some memory is left here.
 		 */
 		if (mp->size == 0) {
-			memcpy(mp, mp + 1,
+			memmove(mp, mp + 1,
 			      (pcnt - (mp - avail)) * sizeof *mp);
 			pcnt--;
 			mp--;
@@ -987,7 +987,7 @@ pmap_bootstrap(u_long kernelstart, u_long kernelend)
 			if (s < mp1->start)
 				break;
 		if (mp1 < mp) {
-			memcpy(mp1 + 1, mp1, (char *)mp - (char *)mp1);
+			memmove(mp1 + 1, mp1, (char *)mp - (char *)mp1);
 			mp1->start = s;
 			mp1->size = sz;
 		}

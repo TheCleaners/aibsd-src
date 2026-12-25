@@ -1157,7 +1157,7 @@ recvstream(int in, int outfd)
 	res = (ssize_t)(sizeof(myHeader)) + next_pkt;
 		readlen -= res;
 	if (readlen > 0)
-		memcpy(frameData, frameData + res, (size_t)readlen);
+		memmove(frameData, frameData + res, (size_t)readlen);
 
 send_again:
 	len = write(outfd, music, totalSize);
