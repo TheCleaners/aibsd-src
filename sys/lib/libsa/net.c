@@ -68,6 +68,16 @@
 
 #include "net.h"
 
+int
+netaddr_equal(const struct netaddr *a, const struct netaddr *b)
+{
+
+	if (NA_IS6(a) || NA_IS6(b))
+		return NA_IS6(a) && NA_IS6(b) &&
+		    memcmp(&a->na_in6, &b->na_in6, sizeof(a->na_in6)) == 0;
+	return a->na_in.s_addr == b->na_in.s_addr;
+}
+
 /*
  * Send a packet and wait for a reply, with exponential backoff.
  *
@@ -129,6 +139,28 @@ net_rtt_sample(struct iodesc *d, saseconds_t rtt)
 #define net_rtt_sample(d, rtt)	((void)(rtt))
 #endif
 
+static saseconds_t net_maxtmo = NET_MAXTMO;
+
+/*
+ * Give up earlier than usual: sendrecv() stops once the wait before the
+ * next resend, which doubles each time, would be msec or longer; so it
+ * takes about msec in all.  0 is the usual limit again.  For questions
+ * that may well have no answer.
+ */
+void
+net_settimeout(u_int msec)
+{
+
+	if (msec == 0)
+		net_maxtmo = NET_MAXTMO;
+	else
+#ifdef LIBSA_NET_MSEC
+		net_maxtmo = msec;
+#else
+		net_maxtmo = MAX((msec + 999) / 1000, NET_MINTMO * 2);
+#endif
+}
+
 ssize_t
 sendrecv(struct iodesc *d,
 	ssize_t (*sproc)(struct iodesc *, void *, size_t),
@@ -139,6 +171,8 @@ sendrecv(struct iodesc *d,
 	ssize_t cc;
 	satime_t t, tlast, tsent;
 	saseconds_t tmo, tleft;
+	/* sproc may set another limit, for questions of its own */
+	const saseconds_t maxtmo = net_maxtmo;
 	int sends;
 
 #ifdef NET_DEBUG
@@ -147,13 +181,15 @@ sendrecv(struct iodesc *d,
 #endif
 
 	tmo = net_rto(d);
+	if (tmo >= maxtmo)
+		tmo = maxtmo / 2;
 	tlast = 0;
 	tleft = 0;
 	sends = 0;
 	t = tsent = NET_TIME();
 	for (;;) {
 		if (tleft <= 0) {
-			if (tmo >= NET_MAXTMO) {
+			if (tmo >= maxtmo) {
 				errno = ETIMEDOUT;
 				return -1;
 			}
@@ -163,8 +199,8 @@ sendrecv(struct iodesc *d,
 
 			tleft = tmo;
 			tmo <<= 1;
-			if (tmo > NET_MAXTMO)
-				tmo = NET_MAXTMO;
+			if (tmo > maxtmo)
+				tmo = maxtmo;
 
 			if (cc == -1) {
 				/* Error on transmit; wait before retrying */

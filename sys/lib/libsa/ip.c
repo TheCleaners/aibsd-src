@@ -96,8 +96,8 @@ sendip(struct iodesc *d, void *pkt, size_t len, u_int8_t proto)
 	ip->ip_len = htons(len);
 	ip->ip_p = proto;
 	ip->ip_ttl = IPDEFTTL;
-	ip->ip_src = d->myip;
-	ip->ip_dst = d->destip;
+	ip->ip_src = d->myip.na_in;
+	ip->ip_dst = d->destip.na_in;
 	ip->ip_sum = ip_cksum(ip, sizeof(*ip));
 
 	cc = _sendip(d, ip, len);
@@ -119,23 +119,73 @@ sendip(struct iodesc *d, void *pkt, size_t len, u_int8_t proto)
  */
 #define IPREASS_MAXDATA	(16 * 1024 + 512)	/* largest datagram payload */
 
-static union {
-	u_char	b[2 + sizeof(struct ether_header) + ETHERMTU + 64];
-	uint32_t align;
-} ipframe;
-/* the IP header is 4-byte aligned behind 2 bytes and the Ethernet header */
-#define IPFRAME_IP	((struct ip *)(void *)(ipframe.b + 2 + \
-			    sizeof(struct ether_header)))
-#define IPFRAME_LEN	(sizeof(ipframe.b) - 2 - sizeof(struct ether_header))
+union ipframe ipframe;
 
 static struct {
 	void		*pkt;		/* caller's buffer, NULL when idle */
-	struct in_addr	src;
-	u_int16_t	id;
+	struct netaddr	src;
+	u_int32_t	id;
 	size_t		total;		/* payload length, 0 until known */
 	size_t		units;		/* 8-byte units received */
 	u_int8_t	seen[(IPREASS_MAXDATA / 8 + 7) / 8];
 } ipreass;
+
+/*
+ * A fragment of a datagram from src with this id: its data goes to off
+ * in pkt, which has room for len bytes, and more says that it is not
+ * the last.  Returns the length of the datagram once all of it is
+ * there, else -1.  One datagram at a time is put together; a fragment
+ * of another one starts anew.
+ */
+ssize_t
+ip_reass(void *pkt, size_t len, const struct netaddr *src, u_int32_t id,
+    size_t off, int more, const void *data, size_t plen)
+{
+	size_t u, end, old;
+
+	if (ipreass.pkt != pkt || ipreass.id != id ||
+	    !netaddr_equal(&ipreass.src, src)) {
+		ipreass.pkt = pkt;
+		ipreass.id = id;
+		ipreass.src = *src;
+		ipreass.total = 0;
+		ipreass.units = 0;
+		memset(ipreass.seen, 0, sizeof(ipreass.seen));
+	}
+	if (plen > len || off > len - plen || off + plen > IPREASS_MAXDATA)
+		return -1;
+	if (more && (plen & 7) != 0)
+		return -1;
+	if (ipreass.total != 0 && off + plen > ipreass.total)
+		return -1;
+
+	/*
+	 * One that was seen already is a duplicate; one that only
+	 * overlaps is nothing a sender makes, and the datagram is
+	 * dropped (RFC 5722).
+	 */
+	end = (off + plen + 7) >> 3;
+	old = 0;
+	for (u = off >> 3; u < end; u++) {
+		if ((ipreass.seen[u >> 3] & (1 << (u & 7))) != 0)
+			old++;
+	}
+	if (old != 0) {
+		if (old != end - (off >> 3))
+			ipreass.pkt = NULL;
+		return -1;
+	}
+	memcpy((u_char *)pkt + off, data, plen);
+	for (u = off >> 3; u < end; u++)
+		ipreass.seen[u >> 3] |= 1 << (u & 7);
+	ipreass.units += end - (off >> 3);
+	if (!more)
+		ipreass.total = off + plen;
+	if (ipreass.total == 0 || ipreass.units != (ipreass.total + 7) >> 3)
+		return -1;
+	ipreass.pkt = NULL;
+	return ipreass.total;
+}
 
 /*
  * Receive a IP packet and validate it is for us.
@@ -146,12 +196,13 @@ ssize_t
 readip(struct iodesc *d, void *pkt, size_t len, time_t tleft, u_int8_t proto)
 {
 	ssize_t n;
-	size_t hlen, plen, off, u;
+	size_t hlen, plen, off;
+	struct netaddr src;
 	struct ip *ip, *fip;
 	u_int16_t etype, ipoff;
 
 	ip = (struct ip *)pkt - 1;
-	fip = IPFRAME_IP;
+	fip = IPFRAME_PKT;
 
 	n = readether(d, fip, IPFRAME_LEN, tleft, &etype);
 	if (n == -1 || (size_t)n < sizeof(*fip))
@@ -186,7 +237,8 @@ readip(struct iodesc *d, void *pkt, size_t len, time_t tleft, u_int8_t proto)
 	if (n < ntohs(fip->ip_len)) {
 		return -1;
 	}
-	if (d->myip.s_addr && fip->ip_dst.s_addr != d->myip.s_addr) {
+	if (d->myip.na_in.s_addr &&
+	    fip->ip_dst.s_addr != d->myip.na_in.s_addr) {
 		return -1;
 	}
 	plen = ntohs(fip->ip_len) - hlen;
@@ -201,36 +253,15 @@ readip(struct iodesc *d, void *pkt, size_t len, time_t tleft, u_int8_t proto)
 		return plen;
 	}
 
-	/* a fragment: is it of the datagram being put together? */
-	if (ipreass.pkt != pkt || ipreass.id != fip->ip_id ||
-	    ipreass.src.s_addr != fip->ip_src.s_addr) {
-		ipreass.pkt = pkt;
-		ipreass.id = fip->ip_id;
-		ipreass.src = fip->ip_src;
-		ipreass.total = 0;
-		ipreass.units = 0;
-		memset(ipreass.seen, 0, sizeof(ipreass.seen));
-	}
-	if (off + plen > len || off + plen > IPREASS_MAXDATA)
-		return -1;
-	if ((ipoff & IP_MF) != 0 && (plen & 7) != 0)
-		return -1;
-	memcpy((u_char *)pkt + off, fip + 1, plen);
-	for (u = off >> 3; u < (off + plen + 7) >> 3; u++) {
-		if ((ipreass.seen[u >> 3] & (1 << (u & 7))) == 0) {
-			ipreass.seen[u >> 3] |= 1 << (u & 7);
-			ipreass.units++;
-		}
-	}
-	if ((ipoff & IP_MF) == 0)
-		ipreass.total = off + plen;
-	if (ipreass.total == 0 || ipreass.units != (ipreass.total + 7) >> 3)
+	src = netaddr_in(fip->ip_src);
+	n = ip_reass(pkt, len, &src, fip->ip_id, off, (ipoff & IP_MF) != 0,
+	    fip + 1, plen);
+	if (n == -1)
 		return -1;
 
 	/* complete */
 	memcpy(ip, fip, hlen);
-	ip->ip_len = htons(hlen + ipreass.total);
+	ip->ip_len = htons(hlen + n);
 	ip->ip_off = 0;
-	ipreass.pkt = NULL;
-	return ipreass.total;
+	return n;
 }

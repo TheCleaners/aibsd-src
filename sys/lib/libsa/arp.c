@@ -140,7 +140,7 @@ arpwhohas(struct iodesc *d, struct in_addr addr)
 	ah->arp_pln = sizeof(ah->arp_spa); /* protocol address length */
 	ah->arp_op = htons(ARPOP_REQUEST);
 	MACPY(d->myea, ah->arp_sha);
-	(void)memcpy(ah->arp_spa, &d->myip, sizeof(ah->arp_spa));
+	(void)memcpy(ah->arp_spa, &d->myip.na_in, sizeof(ah->arp_spa));
 	/* Leave zeros in arp_tha */
 	(void)memcpy(ah->arp_tpa, &addr, sizeof(ah->arp_tpa));
 
@@ -297,7 +297,7 @@ arp_reply(struct iodesc *d, void *pkt)
 	}
 
 	/* If we are not the target, ignore the request. */
-	if (memcmp(arp->arp_tpa, &d->myip, sizeof(arp->arp_tpa)))
+	if (memcmp(arp->arp_tpa, &d->myip.na_in, sizeof(arp->arp_tpa)))
 		return;
 
 #ifdef ARP_DEBUG
@@ -312,7 +312,7 @@ arp_reply(struct iodesc *d, void *pkt)
 	(void)memcpy(arp->arp_tpa, arp->arp_spa, sizeof(arp->arp_tpa));
 	/* here becomes source */
 	(void)memcpy(arp->arp_sha, d->myea, sizeof(arp->arp_sha));
-	(void)memcpy(arp->arp_spa, &d->myip, sizeof(arp->arp_spa));
+	(void)memcpy(arp->arp_spa, &d->myip.na_in, sizeof(arp->arp_spa));
 
 	/*
 	 * No need to get fancy here.  If the send fails, the

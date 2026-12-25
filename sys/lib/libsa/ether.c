@@ -109,7 +109,12 @@ readether(struct iodesc *d, void *pkt, size_t len, saseconds_t tleft,
 
 	/* Validate Ethernet address. */
 	if (memcmp(d->myea, eh->ether_dhost, ETHER_ADDR_LEN) != 0 &&
-	    memcmp(bcea, eh->ether_dhost, ETHER_ADDR_LEN) != 0) {
+	    memcmp(bcea, eh->ether_dhost, ETHER_ADDR_LEN) != 0
+#ifdef LIBSA_INET6
+	    /* IPv6 multicast (RFC 2464, 7): readip6() sees whose it is */
+	    && (eh->ether_dhost[0] != 0x33 || eh->ether_dhost[1] != 0x33)
+#endif
+	    ) {
 #ifdef ETHER_DEBUG
 		if (debug)
 			printf("%s: not ours (ea=%s)\n", __func__,

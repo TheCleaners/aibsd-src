@@ -52,8 +52,8 @@
 ssize_t	rpc_call(struct iodesc *, n_long, n_long, n_long, void *, size_t,
     void *, size_t);
 void	rpc_fromaddr(void *, struct in_addr *, u_short *);
-int	rpc_pmap_getcache(struct in_addr, u_int, u_int);
-void	rpc_pmap_putcache(struct in_addr, u_int, u_int, int);
+int	rpc_pmap_getcache(const struct netaddr *, u_int, u_int);
+void	rpc_pmap_putcache(const struct netaddr *, u_int, u_int, int);
 int	rpc_getport(struct iodesc *, n_long, n_long);
 
 extern int rpc_port;	/* decrement before bind */
@@ -61,9 +61,13 @@ extern int rpc_port;	/* decrement before bind */
 /*
  * How much space to leave in front of RPC requests.
  * In 32-bit words (alignment) we have:
- * 12: Ether + IP + UDP + padding
+ * 12: Ether + IP + UDP + padding (17 with IPv6)
  *  6: RPC call header
  *  7: Auth UNIX
  *  2: Auth NULL
  */
+#ifdef LIBSA_INET6
+#define	RPC_HEADER_WORDS 33
+#else
 #define	RPC_HEADER_WORDS 28
+#endif

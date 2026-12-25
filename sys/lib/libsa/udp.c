@@ -74,9 +74,9 @@ sendudp(struct iodesc *d, void *pkt, size_t len)
 		printf("%s: d=%p called.\n", __func__, d);
 		if (d) {
 			printf("saddr: %s:%d",
-			    inet_ntoa(d->myip), ntohs(d->myport));
+			    inet_ntoa(d->myip.na_in), ntohs(d->myport));
 			printf(" daddr: %s:%d\n",
-			    inet_ntoa(d->destip), ntohs(d->destport));
+			    inet_ntoa(d->destip.na_in), ntohs(d->destport));
 		}
 	}
 #endif
@@ -90,6 +90,12 @@ sendudp(struct iodesc *d, void *pkt, size_t len)
 	uh->uh_dport = d->destport;
 	uh->uh_ulen = htons(len);
 
+#ifdef LIBSA_INET6
+	if (NA_IS6(&d->destip)) {
+		cc = sendip6(d, uh, len, IPPROTO_UDP);
+		return cc == -1 ? -1 : cc - (ssize_t)sizeof(*uh);
+	}
+#endif
 	cc = sendip(d, uh, len, IPPROTO_UDP);
 	if (cc == -1)
 		return -1;
@@ -109,6 +115,11 @@ readudp(struct iodesc *d, void *pkt, size_t len, saseconds_t tleft)
 	struct udphdr *uh;
 
 	uh = (struct udphdr *)pkt - 1;
+#ifdef LIBSA_INET6
+	if (NA_IS6(&d->destip))
+		n = readip6(d, uh, len + sizeof(*uh), tleft);
+	else
+#endif
 	n = readip(d, uh, len + sizeof(*uh), tleft, IPPROTO_UDP);
 	if (n == -1 || (size_t)n < sizeof(*uh))
 		return -1;

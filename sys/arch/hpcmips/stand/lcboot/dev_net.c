@@ -74,8 +74,10 @@ net_open(struct open_file *f, ...)
 	} else {
 		s = socktodesc(netdev_sock);
 
-		servip = s->destip = bootopts.b_remote_ip;
-		myip = s->myip = bootopts.b_local_ip;
+		servip = bootopts.b_remote_ip;
+		s->destip = netaddr_in(servip);
+		myip = bootopts.b_local_ip;
+		s->myip = netaddr_in(myip);
 		netmask = bootopts.b_netmask;
 		gateip = bootopts.b_gate_ip;
 

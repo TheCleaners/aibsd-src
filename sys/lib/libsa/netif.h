@@ -43,6 +43,12 @@ struct netif_driver {
 	void	(*netif_end)(struct netif *);
 	struct	netif_dif *netif_ifs;
 	int	netif_nifs;
+	/*
+	 * Receive frames to these groups (Ethernet addresses) as well;
+	 * NULL if there is no more to do for that than there was.
+	 */
+	int	(*netif_multicast)(struct iodesc *,
+		    const u_char (*)[ETHER_ADDR_LEN], u_int);
 };
 
 struct netif_dif {

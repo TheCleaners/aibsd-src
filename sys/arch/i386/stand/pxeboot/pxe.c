@@ -125,7 +125,7 @@ sendudp(struct iodesc *d, void *pkt, size_t len)
 
 	uw->status = 0;
 
-	uw->ip = d->destip.s_addr;
+	uw->ip = d->destip.na_in.s_addr;
 	uw->gw = gateip.s_addr;
 	uw->src_port = d->myport;
 	uw->dst_port = d->destport;
@@ -162,7 +162,7 @@ readudp(struct iodesc *d, void *pkt, size_t len, saseconds_t tleft)
 
 	(void)memset(ur, 0, sizeof(*ur));
 
-	ur->dest_ip = d->myip.s_addr;
+	ur->dest_ip = d->myip.na_in.s_addr;
 	ur->d_port = d->myport;
 	ur->buffer_size = len;
 	ur->buffer.segment = VTOPSEG(pkt);

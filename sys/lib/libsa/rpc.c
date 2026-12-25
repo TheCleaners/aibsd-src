@@ -65,6 +65,9 @@
 #include "rpcv2.h"
 
 #include "net.h"
+#ifdef LIBSA_INET6
+#include "net6.h"
+#endif
 #include "rpc.h"
 
 struct auth_info {
@@ -317,7 +320,7 @@ rpc_fromaddr(void *pkt, struct in_addr *addr, u_short *port)
 
 int rpc_pmap_num;
 struct pmap_list {
-	struct in_addr	addr;	/* server, net order */
+	struct netaddr	addr;	/* server */
 	u_int	prog;		/* host order */
 	u_int	vers;		/* host order */
 	int 	port;		/* host order */
@@ -326,17 +329,17 @@ struct pmap_list {
 /*
  * return port number in host order, or -1.
  * arguments are:
- *  addr .. server, net order.
+ *  addr .. server.
  *  prog .. host order.
  *  vers .. host order.
  */
 int
-rpc_pmap_getcache(struct in_addr addr, u_int prog, u_int vers)
+rpc_pmap_getcache(const struct netaddr *addr, u_int prog, u_int vers)
 {
 	struct pmap_list *pl;
 
 	for (pl = rpc_pmap_list; pl < &rpc_pmap_list[rpc_pmap_num]; pl++) {
-		if (pl->addr.s_addr == addr.s_addr &&
+		if (netaddr_equal(&pl->addr, addr) &&
 			pl->prog == prog && pl->vers == vers )
 		{
 			return pl->port;
@@ -347,13 +350,13 @@ rpc_pmap_getcache(struct in_addr addr, u_int prog, u_int vers)
 
 /*
  * arguments are:
- *  addr .. server, net order.
+ *  addr .. server.
  *  prog .. host order.
  *  vers .. host order.
  *  port .. host order.
  */
 void
-rpc_pmap_putcache(struct in_addr addr, u_int prog, u_int vers, int port)
+rpc_pmap_putcache(const struct netaddr *addr, u_int prog, u_int vers, int port)
 {
 	struct pmap_list *pl;
 
@@ -370,10 +373,48 @@ rpc_pmap_putcache(struct in_addr addr, u_int prog, u_int vers, int port)
 	rpc_pmap_num++;
 
 	/* Cache answer */
-	pl->addr = addr;
+	pl->addr = *addr;
 	pl->prog = prog;
 	pl->vers = vers;
 	pl->port = port;
+}
+#endif
+
+#ifdef LIBSA_INET6
+/*
+ * The same over IPv6.  The port mapper's protocol knows only IPv4 (its
+ * GETPORT would tell the port there); rpcbind's successor to it answers
+ * with an address as text.
+ */
+static int
+rpcb_getport(struct iodesc *d, n_long prog, n_long vers)
+{
+	struct {
+		n_long	h[RPC_HEADER_WORDS];
+		n_long	d[NB6_RPCB_MAXLEN / 4];
+	} sdata;
+	struct {
+		n_long	h[RPC_HEADER_WORDS];
+		n_long	d[(4 + 64) / 4];	/* an address and a port */
+	} rdata;
+	ssize_t cc;
+	size_t len;
+	uint16_t port;
+
+	len = nb6_rpcb_args(sdata.d, sizeof(sdata.d), prog, vers, false);
+	cc = rpc_call(d, NB6_RPCB_PROG, NB6_RPCB_VERS, NB6_RPCB_GETADDR,
+	    sdata.d, len, rdata.d, sizeof(rdata.d));
+	if (cc == -1) {
+		printf("%s: %s\n", __func__, strerror(errno));
+		return -1;
+	}
+	if (!nb6_rpcb_port(rdata.d, cc, &port)) {
+		printf("%s: program %u version %u is not registered\n",
+		    __func__, (u_int)prog, (u_int)vers);
+		errno = EBADRPC;
+		return -1;
+	}
+	return port;
 }
 #endif
 
@@ -416,9 +457,18 @@ rpc_getport(struct iodesc *d, n_long prog, n_long vers)
 		return PMAPPORT;
 
 	/* Try for cached answer first */
-	port = rpc_pmap_getcache(d->destip, prog, vers);
+	port = rpc_pmap_getcache(&d->destip, prog, vers);
 	if (port != -1)
 		return port;
+
+#ifdef LIBSA_INET6
+	if (NA_IS6(&d->destip)) {
+		port = rpcb_getport(d, prog, vers);
+		if (port != -1)
+			rpc_pmap_putcache(&d->destip, prog, vers, port);
+		return port;
+	}
+#endif
 
 	args = &sdata.d;
 	args->prog = htonl(prog);
@@ -436,7 +486,7 @@ rpc_getport(struct iodesc *d, n_long prog, n_long vers)
 	}
 	port = (int)ntohl(res->port);
 
-	rpc_pmap_putcache(d->destip, prog, vers, port);
+	rpc_pmap_putcache(&d->destip, prog, vers, port);
 
 	return port;
 }

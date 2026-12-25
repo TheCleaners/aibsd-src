@@ -37,6 +37,15 @@
 typedef	time_t	satime_t;
 typedef	time_t	saseconds_t;
 
+/* As in the original: IPv4 is any family but AF_INET6. */
+struct netaddr {
+	unsigned char	na_family;
+	union {
+		struct in_addr	na_in;
+		struct in6_addr	na_in6;
+	};
+};
+
 struct addrinfo;
 struct iodesc {
     struct addrinfo *ai;

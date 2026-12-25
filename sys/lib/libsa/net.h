@@ -38,6 +38,9 @@
  * SUCH DAMAGE.
  */
 
+#ifndef _LIBSA_NET_H_
+#define _LIBSA_NET_H_
+
 #include <net/if_ether.h>	/* for ETHER_ADDR_LEN */
 #include <netinet/in.h>
 #include <netinet/in_systm.h>
@@ -80,15 +83,23 @@
 /*
  * How much room to leave for headers in UDP packets:
  *  14: struct ether_header
- *  20: struct ip
+ *  20: struct ip, or 40: struct ip6_hdr
  *   8: struct udphdr
- * That's 42 but let's pad it out to 48 bytes.
  */
 #define ETHERNET_HEADER_SIZE 14
 #define IP_HEADER_SIZE 20
 #define UDP_HEADER_SIZE 8
 
+#ifdef LIBSA_INET6
+/*
+ * Room for the larger header.  The loader and libsa must agree on
+ * LIBSA_INET6.  42 and 62 octets leave the same alignment.
+ */
+#define IP6_HEADER_SIZE 40
+#define	UDP_TOTAL_HEADER_SIZE (ETHERNET_HEADER_SIZE + IP6_HEADER_SIZE + UDP_HEADER_SIZE)
+#else
 #define	UDP_TOTAL_HEADER_SIZE (ETHERNET_HEADER_SIZE + IP_HEADER_SIZE + UDP_HEADER_SIZE)
+#endif
 
 /*
  * How much room to leave for headers in TCP packets:
@@ -113,6 +124,23 @@ extern	n_long netmask;
 
 extern	int debug;			/* defined in the machdep sources */
 
+#ifdef LIBSA_INET6
+#define	NA_IS6(na)	((na)->na_family == AF_INET6)
+#else
+#define	NA_IS6(na)	0
+#endif
+
+static inline struct netaddr
+netaddr_in(struct in_addr in)
+{
+	struct netaddr na = { .na_family = 0 };
+
+	na.na_in = in;
+	return na;
+}
+
+int	netaddr_equal(const struct netaddr *, const struct netaddr *);
+
 /* ARP/RevARP functions: */
 u_char	*arpwhohas(struct iodesc *, struct in_addr);
 void	arp_reply(struct iodesc *, void *);
@@ -125,6 +153,26 @@ ssize_t readether(struct iodesc *, void *, size_t, saseconds_t, u_int16_t *);
 ssize_t	sendip __P((struct iodesc *, void *, size_t, u_int8_t));
 ssize_t	readip __P((struct iodesc *, void *, size_t, time_t, u_int8_t));
 
+/* Put fragments together: the datagram's length once it is whole, or -1. */
+ssize_t	ip_reass(void *, size_t, const struct netaddr *, u_int32_t, size_t,
+	    int, const void *, size_t);
+
+/*
+ * The frame being read, for both families: behind the Ethernet header
+ * the packet is aligned to 4 bytes.
+ */
+extern union ipframe {
+	u_char	b[2 + ETHERNET_HEADER_SIZE + 1500 + 64];
+	u_int32_t align;
+} ipframe;
+#define	IPFRAME_PKT	((void *)(ipframe.b + 2 + ETHERNET_HEADER_SIZE))
+#define	IPFRAME_LEN	(sizeof(ipframe.b) - 2 - ETHERNET_HEADER_SIZE)
+
+#ifdef LIBSA_INET6
+ssize_t	sendip6(struct iodesc *, void *, size_t, u_int8_t);
+ssize_t	readip6(struct iodesc *, void *, size_t, saseconds_t);
+#endif
+
 ssize_t	sendudp(struct iodesc *, void *, size_t);
 ssize_t	readudp(struct iodesc *, void *, size_t, saseconds_t);
 
@@ -135,6 +183,7 @@ ssize_t	readtcp __P((struct iodesc *, void *, size_t, time_t));
 ssize_t	sendrecv(struct iodesc *, ssize_t (*)(struct iodesc *, void *, size_t),
     void *, size_t, ssize_t (*)(struct iodesc *, void *, size_t, saseconds_t),
     void *, size_t);
+void	net_settimeout(u_int);
 
 /* Utilities: */
 char	*ether_sprintf(const u_char *);
@@ -149,3 +198,5 @@ satime_t	getmsecs(void);
 #else
 #define getsecs() time(NULL)
 #endif
+
+#endif /* !_LIBSA_NET_H_ */

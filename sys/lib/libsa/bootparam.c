@@ -160,7 +160,9 @@ bp_whoami(int sockfd)
 	/* RPC: portmap/callit */
 	--rpc_port;
 	d->myport = (uint16_t)htons((uint16_t)rpc_port);
-	d->destip.s_addr = INADDR_BROADCAST;	/* XXX: subnet bcast? */
+	/* XXX: subnet bcast? */
+	d->destip =
+	    netaddr_in((struct in_addr){ .s_addr = INADDR_BROADCAST });
 	/* rpc_call will set d->destport */
 
 	len = rpc_call(d, PMAPPROG, PMAPVERS, PMAPPROC_CALLIT,
@@ -185,7 +187,8 @@ bp_whoami(int sockfd)
 	    inet_ntoa(bp_server_addr), ntohs((uint16_t)bp_server_port)));
 
 	/* We have just done a portmap call, so cache the portnum. */
-	rpc_pmap_putcache(bp_server_addr,
+	d->destip = netaddr_in(bp_server_addr);
+	rpc_pmap_putcache(&d->destip,
 			  BOOTPARAM_PROG,
 			  BOOTPARAM_VERS,
 			  (int)ntohs((uint16_t)bp_server_port));
@@ -277,7 +280,7 @@ bp_getfile(int sockfd, char *key, struct in_addr *serv_addr, char *pathname)
 	/* RPC: bootparam/getfile */
 	--rpc_port;
 	d->myport = htons((uint16_t)rpc_port);
-	d->destip = bp_server_addr;
+	d->destip = netaddr_in(bp_server_addr);
 	/* rpc_call will set d->destport */
 
 	rlen = rpc_call(d,

@@ -62,9 +62,21 @@ typedef time_t		satime_t;
 typedef time_t		saseconds_t;
 #endif
 
+/*
+ * An address of either family.  Always of this size, but only a libsa
+ * built with LIBSA_INET6 looks at the family; one without knows IPv4.
+ */
+struct netaddr {
+	u_char	na_family;		/* AF_INET6; IPv4 is any other */
+	union {
+		struct in_addr	na_in;	/* net order */
+		struct in6_addr	na_in6;
+	};
+};
+
 struct iodesc {
-	struct	in_addr destip;		/* dest. ip addr, net order */
-	struct	in_addr myip;		/* local ip addr, net order */
+	struct	netaddr destip;		/* dest. ip addr */
+	struct	netaddr myip;		/* local ip addr */
 	u_short	destport;		/* dest. port, net order */
 	u_short	myport;			/* local port, net order */
 	u_long	xid;			/* transaction identification */

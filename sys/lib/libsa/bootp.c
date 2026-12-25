@@ -166,9 +166,10 @@ bootp(int sock)
 #endif
 	bootp_addvend(&bp->bp_vend[index]);
 
-	d->myip.s_addr = INADDR_ANY;
+	d->myip = netaddr_in((struct in_addr){ .s_addr = INADDR_ANY });
 	d->myport = htons(IPPORT_BOOTPC);
-	d->destip.s_addr = INADDR_BROADCAST;
+	d->destip =
+	    netaddr_in((struct in_addr){ .s_addr = INADDR_BROADCAST });
 	d->destport = htons(IPPORT_BOOTPS);
 
 #ifdef SUPPORT_DHCP
@@ -214,7 +215,8 @@ bootp(int sock)
 	}
 #endif
 
-	myip = d->myip = rbuf.rbootp.bp_yiaddr;
+	myip = rbuf.rbootp.bp_yiaddr;
+	d->myip = netaddr_in(myip);
 	servip = rbuf.rbootp.bp_siaddr;
 	if (rootip.s_addr == INADDR_ANY)
 		rootip = servip;

@@ -148,7 +148,7 @@ rarp_getipaddress(int sock)
 	else
 		netmask = IN_CLASSC_NET;
 
-	d->myip = myip;
+	d->myip = netaddr_in(myip);
 	return 0;
 }
 

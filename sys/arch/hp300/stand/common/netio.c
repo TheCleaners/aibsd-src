@@ -211,7 +211,7 @@ netmountroot(struct open_file *f, char *devname)
 		if ((d = socktodesc(netdev_sock)) == NULL)
 			return EMFILE;
 
-		d->myip = myip;
+		d->myip = netaddr_in(myip);
 
 		goto do_nfs_mount;
 	}

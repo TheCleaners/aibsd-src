@@ -48,6 +48,7 @@
  */
 
 #include <sys/types.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <netinet/in.h>
 #include <netinet/udp.h>
@@ -56,6 +57,9 @@
 
 #include "stand.h"
 #include "net.h"
+#ifdef LIBSA_INET6
+#include "net6.h"
+#endif
 
 #include "tftp.h"
 
@@ -175,6 +179,10 @@ tftp_makereq(struct tftp_handle *h)
 	/* h->iodesc->myport = htons(--tftpport); */
 	h->iodesc->myport = htons(tftpport + (getsecs() & 0x3ff));
 	h->iodesc->destport = htons(IPPORT_TFTP);
+#ifdef LIBSA_INET6
+	if (net6_active && net6_file.nu_port != 0)
+		h->iodesc->destport = htons(net6_file.nu_port);
+#endif
 	h->iodesc->xid = 1;	/* expected block */
 
 	res = sendrecv(h->iodesc, sendudp, &wbuf.t, wtail - (char *)&wbuf.t,
@@ -260,7 +268,13 @@ tftp_open(const char *path, struct open_file *f)
 		return ENOMEM;
 
 	tftpfile->iodesc = io = socktodesc(*(int *)(f->f_devdata));
-	io->destip = servip;
+#ifdef LIBSA_INET6
+	if (net6_active) {
+		io->destip.na_family = AF_INET6;
+		io->destip.na_in6 = net6_file.nu_host;
+	} else
+#endif
+	io->destip = netaddr_in(servip);
 	tftpfile->off = 0;
 	tftpfile->path = path;	/* XXXXXXX we hope it's static */
 

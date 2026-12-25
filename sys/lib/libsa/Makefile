@@ -7,6 +7,7 @@ NOFORTIFY=yes
 
 SA_USE_CREAD?= no		# Read compressed kernels
 SA_INCLUDE_NET?= yes		# Netboot via TFTP, NFS
+SA_INCLUDE_INET6?= no		# IPv6 for those
 SA_USE_LOADFILE?= no		# Generic executable loading support
 SA_ENABLE_LS_OP?= no		# Filesystems ls operation
 SA_ENABLE_BIENDIAN?= no		# Biendian support
@@ -69,6 +70,13 @@ SRCS+=	loadfile_aout.c
 .if (${SA_INCLUDE_NET} == "yes")
 # network routines
 SRCS+=	arp.c ether.c ether_sprintf.c ip_cksum.c net.c netif.c rpc.c udp.c ip.c
+
+.if (${SA_INCLUDE_INET6} == "yes")
+# IPv6, with the parsers the kernel uses too
+.PATH.c: ${SADIR}/../../netinet6
+CPPFLAGS+= -DLIBSA_INET6
+SRCS+=	ip6.c netboot6.c
+.endif
 
 # network info services:
 SRCS+=	bootp.c rarp.c bootparam.c

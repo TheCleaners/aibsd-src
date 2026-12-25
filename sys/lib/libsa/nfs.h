@@ -31,3 +31,5 @@
 
 FS_DEF(nfs);
 int nfs_mount(int, struct in_addr, char *);
+struct netaddr;
+int nfs_mountaddr(int, const struct netaddr *, char *);

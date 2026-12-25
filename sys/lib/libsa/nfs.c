@@ -57,6 +57,9 @@
 
 #include "stand.h"
 #include "net.h"
+#ifdef LIBSA_INET6
+#include "net6.h"
+#endif
 #include "nfs.h"
 #include "rpc.h"
 
@@ -596,7 +599,7 @@ nfs_readdata(struct nfs_iodesc *d, off_t off, void *addr, size_t len)
  * On error, return non-zero and set errno.
  */
 int
-nfs_mount(int sock, struct in_addr ip, char *path)
+nfs_mountaddr(int sock, const struct netaddr *addr, char *path)
 {
 	struct iodesc *desc;
 	struct nfsv2_fattr *fa2;
@@ -609,7 +612,7 @@ nfs_mount(int sock, struct in_addr ip, char *path)
 
 	/* Bind to a reserved port. */
 	desc->myport = htons(--rpc_port);
-	desc->destip = ip;
+	desc->destip = *addr;
 	if (nfs_getrootfh(desc, path, nfs_root_node.fh, &nfs_root_node.version))
 		return -1;
 	nfs_root_node.iodesc = desc;
@@ -640,6 +643,39 @@ nfs_mount(int sock, struct in_addr ip, char *path)
 	return 0;
 }
 
+int
+nfs_mount(int sock, struct in_addr ip, char *path)
+{
+	struct netaddr addr = netaddr_in(ip);
+
+	return nfs_mountaddr(sock, &addr, path);
+}
+
+#ifdef LIBSA_NFS_IMPLICIT_MOUNT
+/* Mount what the network configuration named as the root. */
+static int
+nfs_mountroot(int sock)
+{
+#ifdef LIBSA_INET6
+	struct netaddr addr;
+
+	if (net6_active) {
+		if ((net6_info.nbi_flags & htonl(NB6_INFO_ROOT)) == 0) {
+			errno = ENXIO;
+			return -1;
+		}
+		addr.na_family = AF_INET6;
+		addr.na_in6 = net6_info.nbi_server;
+		if (net6_info.nbi_port != 0)
+			rpc_pmap_putcache(&addr, NFS_PROG, NFS_VER3,
+			    ntohs(net6_info.nbi_port));
+		return nfs_mountaddr(sock, &addr, net6_info.nbi_path);
+	}
+#endif
+	return nfs_mount(sock, rootip, rootpath);
+}
+#endif
+
 /*
  * Open a file.
  * return zero or error number
@@ -665,7 +701,7 @@ nfs_open(const char *path, struct open_file *f)
 #endif
 
 #ifdef LIBSA_NFS_IMPLICIT_MOUNT
-	if (nfs_mount(*((int *)(f->f_devdata)), rootip, rootpath))
+	if (nfs_mountroot(*((int *)(f->f_devdata))))
 		return errno;
 #endif
 
