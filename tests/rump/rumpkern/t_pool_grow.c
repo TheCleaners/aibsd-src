@@ -63,12 +63,15 @@ PG_TC(beside, "A get that may not sleep grows the pool beside one that "
     "sleeps in the middle of growing it, and gets an item")
 PG_TC(beside_nomem, "It gets no item only when its own call to the "
     "backing allocator fails; the sleeper's growth ends as its own")
+PG_TC(waiter_nomem, "Those who wait for another's growth of the pool are "
+    "woken when it fails")
 
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, beside);
 	ATF_TP_ADD_TC(tp, beside_nomem);
+	ATF_TP_ADD_TC(tp, waiter_nomem);
 
 	return atf_no_error();
 }

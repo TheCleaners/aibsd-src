@@ -318,7 +318,7 @@ usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_dead		cbefae1af4fbedf6c47bf69c954
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_cleartoggle		4e58e466bb73a8882fb48899cff876493e3600ccc9104dea2395ec1867d4c2ed
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_set_dequeue		623266581ba4744909e73cd0377e108ce8c672497a9b3afce4ad6ca5981d270f
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_recover_timer		8268e3c8518786284525a1b2102444eaa6407f5d21801c728e6675db2443154c
-kern/PoolGrow.tla	sys/kern/subr_pool.c		pool_grow		f9c6c275b182f07bf7e94748489212f698fd34c2db3476632df3a369e88e5372
+kern/PoolGrow.tla	sys/kern/subr_pool.c		pool_grow		297098fa54671d53b6874ef95e79d1a38955aee2fe3c2ee190599d01af543ecc
 net/VapDestroy.tla	sys/net80211/ieee80211.c		ieee80211_vap_detach		62c593e1f6c1913d4f0ed671cadcea39fe64e74311e10552e544cbba8b1539cb
 net/VapDeliver.tla	sys/net80211/ieee80211_netbsd.c		ieee80211_vap_deliver_data		16be697ec1bd29db2d6fd8efff61a4fb3c7b07342ecbc172cbd222b120c7867e
 net/VapDeliver.tla	sys/net/if.c		if_get_byindex		ea5a5fded311956fdf70645c87872d4f78a0e8d63c085bba649306854d0471b3

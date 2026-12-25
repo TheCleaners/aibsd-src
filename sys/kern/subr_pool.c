@@ -1459,8 +1459,14 @@ out:
 	if (flags & PR_WAITOK)
 		mutex_enter(&pp->pr_lock);
 	KASSERT(pp->pr_flags & PR_GROWING);
-	if (!beside)
+	if (!beside) {
+		/*
+		 * Those who wait for this growth sleep until they are
+		 * woken: one of them has to try for itself now.
+		 */
 		pp->pr_flags &= ~PR_GROWING;
+		cv_broadcast(&pp->pr_cv);
+	}
 	return SET_ERROR(ENOMEM);
 }
 

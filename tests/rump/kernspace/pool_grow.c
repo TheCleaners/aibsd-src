@@ -44,6 +44,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/atomic.h>
 #include <sys/condvar.h>
 #include <sys/kmem.h>
+#include <sys/kernel.h>
 #include <sys/kthread.h>
 #include <sys/mutex.h>
 #include <sys/pool.h>
@@ -66,6 +67,7 @@ static struct {
 	bool		inside;		/* the sleeper is in the allocator */
 	bool		release;	/* the sleeper may go on */
 	bool		nowaitfail;	/* calls that may not sleep fail */
+	bool		waitfail;	/* the sleeper's first call fails */
 	unsigned	calls;		/* calls under way */
 	unsigned	maxcalls;	/* most at once */
 	unsigned	nowaitcalls;	/* calls that may not sleep, made */
@@ -75,6 +77,7 @@ static void *
 pg_alloc(struct pool *pp, int flags)
 {
 	unsigned n;
+	bool fail;
 	void *v;
 
 	n = atomic_inc_uint_nv(&pg.calls);
@@ -89,8 +92,10 @@ pg_alloc(struct pool *pp, int flags)
 		cv_broadcast(&pg.cv);
 		while (!pg.release)
 			cv_wait(&pg.cv, &pg.lock);
+		fail = pg.waitfail;
+		pg.waitfail = false;
 		mutex_exit(&pg.lock);
-		v = kmem_alloc(PG_PAGESZ, KM_SLEEP);
+		v = fail ? NULL : kmem_alloc(PG_PAGESZ, KM_SLEEP);
 	} else {
 		atomic_inc_uint(&pg.nowaitcalls);
 		v = pg.nowaitfail ? NULL : kmem_alloc(PG_PAGESZ, KM_NOSLEEP);
@@ -180,6 +185,87 @@ pg_run(bool nowaitfail)
 	return NULL;
 }
 
+/*
+ * Two callers that may sleep: the second waits for the first one's
+ * growth, which fails.  It must wake up and grow the pool itself.
+ * PR_LIMITFAIL lets the first get no item without an assertion.
+ */
+static void *pg_waiteritem;
+static bool pg_waiterdone;
+
+static void
+pg_failer(void *arg)
+{
+
+	pg_sleeperitem = pool_get(&pg_pool, PR_WAITOK | PR_LIMITFAIL);
+	kthread_exit(0);
+}
+
+static void
+pg_waiter(void *arg)
+{
+
+	pg_waiteritem = pool_get(&pg_pool, PR_WAITOK);
+	mutex_enter(&pg.lock);
+	pg_waiterdone = true;
+	cv_broadcast(&pg.cv);
+	mutex_exit(&pg.lock);
+	kthread_exit(0);
+}
+
+static const char *
+pg_run_waiter(void)
+{
+	struct lwp *l, *w;
+	int error;
+
+	memset(&pg, 0, sizeof(pg));
+	mutex_init(&pg.lock, MUTEX_DEFAULT, IPL_NONE);
+	cv_init(&pg.cv, "pgtest");
+	pg.waitfail = true;
+	pg_sleeperitem = pg_waiteritem = NULL;
+	pg_waiterdone = false;
+	pg_allocator.pa_pagesz = PG_PAGESZ;
+	pool_init(&pg_pool, 64, 0, 0, PR_NOALIGN, "pgtest", &pg_allocator,
+	    IPL_NONE);
+
+	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
+	    NULL, pg_failer, NULL, &l, "pgfailer");
+	CHECK(error == 0);
+	mutex_enter(&pg.lock);
+	while (!pg.inside)
+		cv_wait(&pg.cv, &pg.lock);
+	mutex_exit(&pg.lock);
+
+	/* The second goes to sleep on the pool; there is no sign of it. */
+	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE | KTHREAD_MUSTJOIN,
+	    NULL, pg_waiter, NULL, &w, "pgwaiter");
+	CHECK(error == 0);
+	kpause("pgtest", false, hz / 2, NULL);
+
+	mutex_enter(&pg.lock);
+	pg.release = true;
+	cv_broadcast(&pg.cv);
+	error = 0;
+	while (!pg_waiterdone && error == 0)
+		error = cv_timedwait(&pg.cv, &pg.lock, 5 * hz);
+	mutex_exit(&pg.lock);
+	CHECK(pg_waiterdone);		/* it was woken */
+
+	error = kthread_join(l);
+	CHECK(error == 0);
+	error = kthread_join(w);
+	CHECK(error == 0);
+	CHECK(pg_sleeperitem == NULL);
+	CHECK(pg_waiteritem != NULL);
+
+	pool_put(&pg_pool, pg_waiteritem);
+	pool_destroy(&pg_pool);
+	cv_destroy(&pg.cv);
+	mutex_destroy(&pg.lock);
+	return NULL;
+}
+
 void
 rumptest_pool_grow(const char *name)
 {
@@ -189,6 +275,8 @@ rumptest_pool_grow(const char *name)
 		msg = pg_run(false);
 	else if (strcmp(name, "beside_nomem") == 0)
 		msg = pg_run(true);
+	else if (strcmp(name, "waiter_nomem") == 0)
+		msg = pg_run_waiter();
 	else
 		msg = "no such test";
 	if (msg != NULL)
