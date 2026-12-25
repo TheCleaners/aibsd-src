@@ -147,7 +147,8 @@ struct wsdisplay_softc {
 	int sc_focusidx;	/* available only if sc_focus isn't null */
 	struct wsscreen *sc_focus;
 
-	struct wseventvar evar;
+	struct wseventvar evar;		/* of the status node */
+	bool	sc_dying;
 
 	int	sc_isconsole;
 
@@ -223,8 +224,10 @@ static int wsdisplayparam(struct tty *, struct termios *);
 
 #define	WSDISPLAYUNIT(dev)	(minor(dev) >> 8)
 #define	WSDISPLAYSCREEN(dev)	(minor(dev) & 0xff)
-#define ISWSDISPLAYSTAT(dev)	(WSDISPLAYSCREEN(dev) == 254)
-#define ISWSDISPLAYCTL(dev)	(WSDISPLAYSCREEN(dev) == 255)
+#define	WSDISPLAYSTATSCREEN	254
+#define	WSDISPLAYCTLSCREEN	255
+#define ISWSDISPLAYSTAT(dev)	(WSDISPLAYSCREEN(dev) == WSDISPLAYSTATSCREEN)
+#define ISWSDISPLAYCTL(dev)	(WSDISPLAYSCREEN(dev) == WSDISPLAYCTLSCREEN)
 #define WSDISPLAYMINOR(unit, screen)	(((unit) << 8) | (screen))
 
 #define	WSSCREEN_HAS_EMULATOR(scr)	((scr)->scr_dconf->wsemul != NULL)
@@ -952,7 +955,7 @@ int
 wsdisplay_emul_detach(device_t dev, int how)
 {
 	struct wsdisplay_softc *sc = device_private(dev);
-	int flag, i, res;
+	int flag, i, maj, mn, res;
 
 	/* The console stays unless the detach is forced.  */
 	if (sc->sc_isconsole) {
@@ -969,6 +972,19 @@ wsdisplay_emul_detach(device_t dev, int how)
 			if (res)
 				return res;
 		}
+
+	/*
+	 * The status and the control node belong to no screen.  Wake
+	 * whoever reads the status, close the nodes, and wait for all
+	 * who use them.
+	 */
+	sc->sc_dying = true;
+	(void)wsdisplay_stat_inject(dev, 0, 0);
+	maj = cdevsw_lookup_major(&wsdisplay_cdevsw);
+	mn = WSDISPLAYMINOR(device_unit(dev), WSDISPLAYSTATSCREEN);
+	vdevgone(maj, mn, mn, VCHR);
+	mn = WSDISPLAYMINOR(device_unit(dev), WSDISPLAYCTLSCREEN);
+	vdevgone(maj, mn, mn, VCHR);
 
 #if NWSKBD > 0 && NWSMUX > 0
 	/* Keyboards in our mux must not point at us any more.  */
@@ -1448,6 +1464,10 @@ wsdisplayopen(dev_t dev, int flag, int mode, struct lwp *l)
 	if (sc == NULL)			/* make sure it was attached */
 		return ENXIO;
 
+	/* No open may slip in after detach has closed these nodes. */
+	if (sc->sc_dying)
+		return ENXIO;
+
 	if (ISWSDISPLAYSTAT(dev)) {
 		wsevent_init(&sc->evar, l->l_proc);
 		return 0;
@@ -1594,6 +1614,8 @@ wsdisplayread(dev_t dev, struct uio *uio, int flag)
 		return ENXIO;
 
 	if (ISWSDISPLAYSTAT(dev)) {
+		if (sc->sc_dying)
+			return EIO;
 		error = wsevent_read(&sc->evar, uio, flag);
 		return error;
 	}
