@@ -41,6 +41,7 @@ __KERNEL_RCSID(0, "$NetBSD: gpiopps.c,v 1.5 2023/06/24 05:34:59 msaitoh Exp $");
 #include <sys/proc.h>
 #include <sys/ioctl.h>
 #include <sys/timepps.h>
+#include <sys/vnode.h>
 
 #include <sys/gpio.h>
 #include <dev/gpio/gpiovar.h>
@@ -92,6 +93,8 @@ const struct cdevsw gpiopps_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &gpiopps_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -347,15 +350,22 @@ static int
 gpiopps_detach(device_t self, int flags)
 {
 	struct gpiopps_softc *sc = device_private(self);
+	int maj, mn;
 
 	if (!sc->sc_functional) {
 		/* Attach failed, no work to do; resources already released. */
 		return (0);
 	}
 
-	if (sc->sc_busy)
+	/* Nobody can be refused whose pins are gone. */
+	if (sc->sc_busy && (flags & DETACH_FORCE) == 0)
 		return (EBUSY);
-	
+
+	/* Close the node, and wait for all who use it. */
+	maj = cdevsw_lookup_major(&gpiopps_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
+
 	/*
 	 * Clear the handler and disable the interrupt.
 	 * NOTE: This should never be true, because we
