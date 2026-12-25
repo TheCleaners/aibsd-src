@@ -739,8 +739,14 @@ dkwedge_detach(device_t self, int flags)
 	if (error)
 		return error;
 
-	/* Mark the wedge as dying. */
+	/*
+	 * Mark the wedge as dying.  With dk_openlock, so that an open
+	 * that has begun already either is done, and vdevgone closes
+	 * the wedge, or fails.
+	 */
+	mutex_enter(&sc->sc_dk.dk_openlock);
 	sc->sc_state = DKW_STATE_DYING;
+	mutex_exit(&sc->sc_dk.dk_openlock);
 
 	pmf_device_deregister(self);
 
@@ -1354,7 +1360,6 @@ dkopen(dev_t dev, int flags, int fmt, struct lwp *l)
 	if (sc == NULL)
 		return ENXIO;
 	KASSERT(sc->sc_dev != NULL);
-	KASSERT(sc->sc_state == DKW_STATE_RUNNING);
 
 	/*
 	 * We go through a complicated little dance to only open the parent
@@ -1364,6 +1369,10 @@ dkopen(dev_t dev, int flags, int fmt, struct lwp *l)
 	 */
 	mutex_enter(&sc->sc_dk.dk_openlock);
 	mutex_enter(&sc->sc_parent->dk_rawlock);
+	if (sc->sc_state != DKW_STATE_RUNNING) {
+		error = ENXIO;
+		goto out;
+	}
 	if (sc->sc_dk.dk_openmask == 0) {
 		error = dkfirstopen(sc, flags);
 		if (error)
@@ -1479,6 +1488,7 @@ static int
 dkclose(dev_t dev, int flags, int fmt, struct lwp *l)
 {
 	struct dkwedge_softc *sc = dkwedge_lookup(dev);
+	int *mask;
 
 	/*
 	 * dkclose can be called even if dkopen didn't succeed, so we
@@ -1494,12 +1504,15 @@ dkclose(dev_t dev, int flags, int fmt, struct lwp *l)
 	mutex_enter(&sc->sc_dk.dk_openlock);
 	mutex_enter(&sc->sc_parent->dk_rawlock);
 
-	KASSERT(sc->sc_dk.dk_openmask != 0);
-
-	if (fmt == S_IFCHR)
-		sc->sc_dk.dk_copenmask &= ~1;
-	else
-		sc->sc_dk.dk_bopenmask &= ~1;
+	/*
+	 * For the same reason it may not be open, and then there is no
+	 * open of the parent to undo.
+	 */
+	mask = fmt == S_IFCHR ? &sc->sc_dk.dk_copenmask :
+	    &sc->sc_dk.dk_bopenmask;
+	if ((*mask & 1) == 0)
+		goto out;
+	*mask &= ~1;
 	sc->sc_dk.dk_openmask =
 	    sc->sc_dk.dk_copenmask | sc->sc_dk.dk_bopenmask;
 
@@ -1507,7 +1520,7 @@ dkclose(dev_t dev, int flags, int fmt, struct lwp *l)
 		dklastclose(sc);
 	}
 
-	mutex_exit(&sc->sc_parent->dk_rawlock);
+out:	mutex_exit(&sc->sc_parent->dk_rawlock);
 	mutex_exit(&sc->sc_dk.dk_openlock);
 
 	return 0;
@@ -1521,12 +1534,12 @@ dkclose(dev_t dev, int flags, int fmt, struct lwp *l)
 static int
 dkcancel(dev_t dev, int flags, int fmt, struct lwp *l)
 {
-	struct dkwedge_softc *sc = dkwedge_lookup(dev);
+	struct dkwedge_softc *sc __diagused = dkwedge_lookup(dev);
 
-	KASSERT(sc != NULL);
-	KASSERT(sc->sc_dev != NULL);
-	KASSERT(sc->sc_state != DKW_STATE_LARVAL);
-	KASSERT(sc->sc_state != DKW_STATE_DEAD);
+	/* Like dkclose, this is called even if there is no such wedge. */
+	KASSERT(sc == NULL || sc->sc_dev != NULL);
+	KASSERT(sc == NULL || sc->sc_state != DKW_STATE_LARVAL);
+	KASSERT(sc == NULL || sc->sc_state != DKW_STATE_DEAD);
 
 	/*
 	 * Disk I/O is expected to complete or fail within a reasonable
