@@ -482,6 +482,7 @@ cpu_attach(device_t parent, device_t self, void *aux)
 		atomic_or_32(&ci->ci_flags, CPUF_SP);
 		cpu_identify(ci);
 		x86_errata();
+		x86_progress_init();
 		x86_cpu_idle_init();
 #ifdef XENPVHVM
 		xen_hvm_init_cpu(ci);
@@ -492,6 +493,7 @@ cpu_attach(device_t parent, device_t self, void *aux)
 		atomic_or_32(&ci->ci_flags, CPUF_BSP);
 		cpu_identify(ci);
 		x86_errata();
+		x86_progress_init();
 		x86_cpu_idle_init();
 #ifdef XENPVHVM
 		xen_hvm_init_cpu(ci);

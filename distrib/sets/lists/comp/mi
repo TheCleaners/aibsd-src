@@ -5500,6 +5500,7 @@
 ./usr/include/sys/pool.h			comp-c-include
 ./usr/include/sys/power.h			comp-c-include
 ./usr/include/sys/proc.h			comp-c-include
+./usr/include/sys/progress.h			comp-c-include
 ./usr/include/sys/properties.h			comp-obsolete		obsolete
 ./usr/include/sys/protosw.h			comp-c-include
 ./usr/include/sys/pset.h			comp-c-include

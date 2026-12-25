@@ -143,6 +143,7 @@ __END_DECLS
 #if defined(_KERNEL) || defined(_KMEMUSER)
 
 #include <sys/time.h>
+#include <sys/progress.h>
 #include <sys/queue.h>
 
 struct kmutex;
@@ -178,6 +179,9 @@ struct schedstate_percpu {
 	u_int		spc_mcount;	/* m: count of migratable threads */
 	uint32_t	spc_bitmap[8];	/* m: bitmap of active queues */
 	TAILQ_HEAD(,lwp) *spc_queue;	/* m: queue for each priority */
+	/* Progress: only to compare, the process may be gone */
+	const struct proc *spc_pgproc;	/* (: ran alone since spc_pglast */
+	struct progress	spc_pglast;	/* (: counters at the last tick */
 };
 
 /*

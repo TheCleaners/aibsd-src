@@ -1513,6 +1513,7 @@
 #define MSR_CSTAR	0xc0000083		/* compat syscall gate addr */
 #define MSR_SFMASK	0xc0000084		/* flags to clear on syscall */
 
+#define MSR_IRPERF	0xc00000e9		/* instructions completed */
 #define MSR_FSBASE	0xc0000100		/* 64bit offset for fs: */
 #define MSR_GSBASE	0xc0000101		/* 64bit offset for gs: */
 #define MSR_KERNELGSBASE 0xc0000102		/* storage for swapgs ins */
@@ -1531,6 +1532,7 @@
 #define MSR_HWCR	0xc0010015
 #define 	HWCR_TLBCACHEDIS	0x00000008
 #define 	HWCR_FFDIS		0x00000040
+#define 	HWCR_IRPERFEN		0x40000000
 
 #define MSR_NB_CFG	0xc001001f
 #define 	NB_CFG_DISIOREQLOCK	0x0000000000000008ULL

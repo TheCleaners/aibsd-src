@@ -41,6 +41,7 @@
 #include <sys/condvar.h>
 #include <sys/kcpuset.h>
 #include <sys/mutex.h>
+#include <sys/progress.h>
 #include <sys/queue.h>
 #include <sys/resource.h>
 #include <sys/sched.h>
@@ -104,6 +105,7 @@ struct lwp {
 	struct mdlwp	l_md;		/* l: machine-dependent fields. */
 	struct bintime 	l_rtime;	/* l: real time */
 	struct bintime	l_stime;	/* l: start time (while ONPROC) */
+	struct progress	l_progress;	/* (: what it got done */
 	int		l_flag;		/* l: misc flag values */
 	u_int		l_swtime;	/* l: time swapped in or out */
 	u_int		l_rticks;	/* l: Saved start time of run */

@@ -83,6 +83,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_clock.c,v 1.151 2023/09/02 17:44:59 riastradh E
 #include <sys/clockintr.h>
 #include <sys/kernel.h>
 #include <sys/proc.h>
+#include <sys/progress.h>
 #include <sys/resourcevar.h>
 #include <sys/signalvar.h>
 #include <sys/sysctl.h>
@@ -530,6 +531,9 @@ hardclock(struct clockframe *frame)
 	/* Somebody waits for this CPU: is there an idle one? */
 	if (atomic_load_relaxed(&ci->ci_schedstate.spc_mcount) != 0)
 		sched_kick_tick(ci);
+
+	if (__predict_false(atomic_load_relaxed(&progress_on) != 0))
+		progress_tick(ci);
 
 	if (__predict_false(atomic_load_consume(&cpufreq_cpus) != NULL))
 		cpufreq_tick(ci, CLKF_INTR(frame) ||

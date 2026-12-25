@@ -601,6 +601,7 @@ extern void (*x86_delay)(unsigned int);
 
 /* cpu.c */
 void	cpu_probe_features(struct cpu_info *);
+void	x86_progress_init(void);
 int	x86_cpu_is_lcall(const void *);
 
 /* vm_machdep.c */

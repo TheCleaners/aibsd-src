@@ -89,6 +89,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_synch.c,v 1.367 2026/10/05 15:01:51 skrll Exp $
 #include <sys/lockdebug.h>
 #include <sys/lwpctl.h>
 #include <sys/proc.h>
+#include <sys/progress.h>
 #include <sys/pserialize.h>
 #include <sys/resource.h>
 #include <sys/resourcevar.h>
@@ -774,6 +775,8 @@ mi_switch(lwp_t *l)
 
 		/* Update the new LWP's start time. */
 		newl->l_stime = bt;
+		if (__predict_false(atomic_load_relaxed(&progress_on) != 0))
+			progress_switch(ci, newl);
 
 		/*
 		 * ci_curlwp changes when a fast soft interrupt occurs.

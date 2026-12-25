@@ -10,6 +10,9 @@ TESTS_SUBDIRS+=	kqueue
 TESTS_C+=	t_clock_step
 TEST_METADATA.t_clock_step+=	is_exclusive=true	# steps the clock
 TESTS_C+=	t_posixstrict
+TESTS_C+=	t_progress
+TEST_METADATA.t_progress+=	is_exclusive=true	# switches the counting
+LDADD.t_progress+=	-lpthread
 TESTS_C+=	t_cloexec
 TESTS_C+=	t_clofork
 TESTS_C+=	t_coredump

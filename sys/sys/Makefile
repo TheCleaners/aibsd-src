@@ -35,7 +35,7 @@ INCS=	_byteorder.h _null.h _oflags.h _sockaddr_storage.h _stdint.h _timer.h _tim
 	mman.h module.h mount.h mqueue.h msg.h msgbuf.h mtio.h mutex.h \
 	namei.h null.h \
 	param.h pcu.h pipe.h pmf.h poll.h pool.h power.h proc.h \
-	protosw.h pset.h psref.h ptrace.h ptree.h \
+	progress.h protosw.h pset.h psref.h ptrace.h ptree.h \
 	queue.h quota.h quotactl.h \
 	radioio.h radixtree.h random.h ras.h rbtree.h reboot.h resource.h \
 	resourcevar.h rmd160.h rnd.h rndio.h rwlock.h \

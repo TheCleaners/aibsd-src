@@ -243,6 +243,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_lwp.c,v 1.271 2026/01/04 01:35:44 riastradh Exp
 #include <sys/msan.h>
 #include <sys/pool.h>
 #include <sys/proc.h>
+#include <sys/progress.h>
 #include <sys/pset.h>
 #include <sys/psref.h>
 #include <sys/ptrace.h>
@@ -1310,6 +1311,7 @@ lwp_free(struct lwp *l, bool recycle, bool last)
 		 * This needs to co-incide with coming off p_lwps.
 		 */
 		bintime_add(&p->p_rtime, &l->l_rtime);
+		progress_lwp_exit(p, l);
 		p->p_pctcpu += l->l_pctcpu;
 		ru = &p->p_stats->p_ru;
 		ruadd(ru, &l->l_ru);

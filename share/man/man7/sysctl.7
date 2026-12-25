@@ -371,7 +371,9 @@ privilege may change the value.
 .It kern.proc	struct kinfo_proc	no
 .It kern.proc2	struct kinfo_proc2	no
 .It kern.proc_args	string	no
+.It kern.proc_progress	struct progress	no
 .It kern.profiling	node	not applicable
+.It kern.progress	integer	yes
 .\".It kern.pset	node	not applicable
 .It kern.rawpartition	integer	no
 .It kern.root_device	string	no
@@ -1168,6 +1170,20 @@ The fourth level name is as follows:
 .It Dv KERN_PROC_PATHNAME	The full pathname of the executable, symbolic links resolved
 .It Dv KERN_PROC_CWD	The current working directory
 .El
+.It Li kern.proc_progress ( dynamic )
+Return what a process got done while
+.Li kern.progress
+was on, as a
+.Vt struct progress
+from
+.In sys/progress.h :
+instructions completed, clock cycles spent on them, and the same time in
+cycles of a clock of constant rate.
+The third level name is the process ID.
+Only the time between clock ticks in which a CPU ran nothing but this
+process is counted, so the numbers say what the process is like, not how
+long it ran.
+Users can read those of their own processes.
 .It Li kern.profiling ( Dv KERN_PROF )
 Return profiling information about the kernel.
 If the kernel is not compiled for profiling,
@@ -1209,6 +1225,12 @@ Array of
 .Vt struct tostruct
 describing destination of calls and their counts.
 .El
+.It Li kern.progress ( dynamic )
+If 1, the CPUs count what programs get done; see
+.Li kern.proc_progress .
+Setting it fails with
+.Er EOPNOTSUPP
+if the CPUs have no counters for it, or a hypervisor hides them.
 .\" .It Li kern.pset
 .\" XXX: Undocumented.
 .It Li kern.rawpartition ( Dv KERN_RAWPARTITION )
