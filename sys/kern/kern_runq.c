@@ -124,6 +124,7 @@ static u_int	skim_interval;	/* Rate limit for stealing LWPs */
 #ifdef MULTIPROCESSOR
 static u_int	wake_idle;	/* Look for an idle CPU at wakeup */
 static u_int	steal_near;	/* Steal within the cache group at once */
+static u_int	kick_idle;	/* Tell an idle CPU if an LWP has to wait */
 #endif
 
 #ifdef KDTRACE_HOOKS
@@ -956,6 +957,100 @@ sched_catchlwp(struct cpu_info *ci, int how)
 }
 
 /*
+ * Tell an idle CPU to look for an LWP to steal, wherever it finds one.
+ * Nothing happens if it is idle no longer.
+ *
+ * SPCF_KICKED is set before the CPU can see ci_want_resched, for which it
+ * takes one more turn of its idle loop.
+ */
+static void
+sched_kick(struct cpu_info *ci)
+{
+	struct schedstate_percpu *spc = &ci->ci_schedstate;
+
+	spc_lock(ci);
+	if ((SPC_FLAGS(spc) & SPCF_IDLE) == 0) {
+		spc_unlock(ci);
+		return;
+	}
+	atomic_or_uint(&spc->spc_flags, SPCF_KICKED);
+	sched_resched_cpu(ci, MAXPRI_KTHREAD, true);
+	/* spc now unlocked */
+}
+
+/*
+ * LWP "l" has just been set running and put on a run queue.  Preempt what
+ * runs there if it has a lower priority; else "l" has to wait, so find an
+ * idle CPU to come for it.  Unlocks the LWP.
+ *
+ * No idle CPU is missed: one that goes idle shows that in llc_idle first
+ * and looks at the queues next, with membar_sync() in between, and here it
+ * is the other way round.  See tests/models/kern/SchedKick.genmc.c.
+ */
+void
+sched_resched_woken(struct lwp *l)
+{
+	struct cpu_info *ci = l->l_cpu, *tci = NULL;
+	struct schedstate_percpu *spc = &ci->ci_schedstate;
+
+	KASSERT(lwp_locked(l, spc->spc_mutex));
+	KASSERT(l->l_stat == LSRUN);
+
+	/*
+	 * A new child of vfork() is to wait: until its parent, which is
+	 * curlwp, sleeps.
+	 */
+	if (atomic_load_relaxed(&kick_idle) != 0 &&
+	    (l->l_pflag & LP_BOUND) == 0 &&
+	    (spc->spc_count > 1 || lwp_eprio(l) <= spc->spc_curpriority) &&
+	    !(l->l_rticks == 0 && curlwp->l_vforkwaiting)) {
+		membar_sync();
+		tci = sched_idlecpu(l, ci,
+		    atomic_load_relaxed(&wake_idle) == 1);
+	}
+	sched_resched_lwp(l, true);
+	if (tci != NULL)
+		sched_kick(tci);
+}
+
+/*
+ * Called from hardclock() on a CPU that has LWPs waiting: idle CPUs may
+ * have passed over one, because of its cached data, or because they are
+ * far away and had looked just before.  It has waited long enough now.
+ */
+void
+sched_kick_tick(struct cpu_info *ci)
+{
+	struct schedstate_percpu *spc = &ci->ci_schedstate;
+	TAILQ_HEAD(, lwp) *q_head;
+	struct cpu_info *tci;
+	struct lwp *l;
+
+	if (atomic_load_relaxed(&kick_idle) == 0 || ci->ci_llc == NULL ||
+	    sched_waking(spc))
+		return;
+
+	/* Mostly there is none: see before taking the lock. */
+	if (spc->spc_psid == PS_NONE &&
+	    sched_llc_idlecpu(NULL, ci->ci_llc, 0, false) == NULL &&
+	    sched_far_idlecpu(NULL, ci, false) == NULL)
+		return;
+
+	tci = NULL;
+	spc_lock(ci);
+	q_head = sched_getrq(spc, spc->spc_maxpriority);
+	TAILQ_FOREACH(l, q_head, l_runq) {
+		if ((l->l_pflag & LP_BOUND) == 0) {
+			tci = sched_idlecpu(l, ci, false);
+			break;
+		}
+	}
+	spc_unlock(ci);
+	if (tci != NULL)
+		sched_kick(tci);
+}
+
+/*
  * Called from sched_idle() to handle migration.  Return the CPU that we
  * pushed the LWP to (may be NULL).
  */
@@ -1092,7 +1187,7 @@ sched_idle(void)
 	struct cpu_info *ci, *inner, *outer, *first, *tci, *mci;
 	struct schedstate_percpu *spc, *tspc;
 	struct lwp *l;
-	bool near;
+	bool kicked, near;
 
 	ci = curcpu();
 	spc = &ci->ci_schedstate;
@@ -1115,6 +1210,19 @@ sched_idle(void)
 		return;
 	}
 
+	/*
+	 * If told to look for work, it is there, and nobody else will come.
+	 * SPCF_KICKED is cleared before the queues are looked at, or a new
+	 * kick could be lost.  See sched_resched_woken() for the barrier.
+	 */
+	kicked = false;
+	if (__predict_false(SPC_FLAGS(spc) & SPCF_KICKED)) {
+		atomic_and_uint(&spc->spc_flags, ~SPCF_KICKED);
+		kicked = near = true;
+	}
+	if (near || atomic_load_relaxed(&kick_idle) != 0)
+		membar_sync();
+
 	/* Deal with SMT. */
 	if (ci->ci_nsibling[CPUREL_CORE] > 1) {
 		/* Try to help our siblings out. */
@@ -1132,7 +1240,7 @@ sched_idle(void)
 		 * idle: then half of this one is the best there is.
 		 */
 		if ((SPC_FLAGS(spc) & SPCF_1STCLASS) == 0 &&
-		    spc->spc_psid == PS_NONE &&
+		    spc->spc_psid == PS_NONE && !kicked &&
 		    (!near || sched_idlecore(NULL, ci, true) != NULL)) {
 			return;
 		}
@@ -1155,7 +1263,7 @@ sched_idle(void)
 	 * XXX Should probably look at 2nd class CPUs first, but they will
 	 * shed jobs via preempt() anyway.
 	 */
-	if (spc->spc_nextskim > getticks()) {
+	if (spc->spc_nextskim > getticks() && !kicked) {
 		return;
 	}
 	spc->spc_nextskim = getticks() + mstohz(skim_interval);
@@ -1164,7 +1272,7 @@ sched_idle(void)
 		for (llc = ci->ci_llc->llc_next; llc != ci->ci_llc;
 		    llc = llc->llc_next) {
 			if (sched_steal_llc(ci, llc, ci->ci_llc_slot, mci,
-			    CATCH_ALLPRI))
+			    CATCH_ALLPRI | (kicked ? CATCH_HOT : 0)))
 				return;
 		}
 		return;
@@ -1304,6 +1412,19 @@ sched_vforkexec(struct lwp *l, bool samecpu)
 /*
  * stubs for !MULTIPROCESSOR
  */
+
+void
+sched_resched_woken(struct lwp *l)
+{
+
+	sched_resched_lwp(l, true);
+}
+
+void
+sched_kick_tick(struct cpu_info *ci)
+{
+
+}
 
 struct cpu_info *
 sched_takecpu(struct lwp *l)
@@ -1492,6 +1613,13 @@ SYSCTL_SETUP(sysctl_sched_setup, "sysctl sched setup")
 		SYSCTL_DESCR("Idle CPUs take any waiting thread of a CPU "
 		    "with the same last level cache"),
 		NULL, 0, &steal_near, 0,
+		CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+		CTLTYPE_INT, "kick_idle",
+		SYSCTL_DESCR("Wake an idle CPU to steal a thread that "
+		    "has to wait"),
+		NULL, 0, &kick_idle, 0,
 		CTL_CREATE, CTL_EOL);
 #endif
 	sysctl_createv(clog, 0, &node, NULL,

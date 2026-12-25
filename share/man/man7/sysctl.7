@@ -1248,6 +1248,7 @@ distributed on and moved between CPUs.
 .It kern.sched.pri_max	   integer	 no
 .It kern.sched.wake_idle	   integer	 yes
 .It kern.sched.steal_near	   integer	 yes
+.It kern.sched.kick_idle	   integer	 yes
 .El
 .Pp
 The variables are as follows:
@@ -1357,6 +1358,11 @@ It looks further away at most every
 .Li kern.sched.skim_interval
 milliseconds.
 If 0, the default, that limit holds for all other cores.
+.It Li kern.sched.kick_idle ( dynamic )
+If not 0, a thread that wakes up and has to wait for its CPU makes an idle
+CPU, if there is one, come and take a waiting thread.
+A CPU on which threads still wait at a clock tick does the same.
+Defaults to 0.
 .It Li kern.sched.pri_max ( dynamic )
 Maximal POSIX real-time priority.
 See

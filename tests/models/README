@@ -345,6 +345,13 @@ kern/SchedMigrate.tla	The run queues while threads migrate: a change of
 			was set runs in its set.  A second configuration
 			takes a CPU offline: none goes to it afterwards.
 			The variants named in the file each fail.
+kern/SchedKick.genmc.c
+			The run queues again, under weak memory: a thread
+			queued on a busy CPU while another CPU goes idle.
+			Either the idle CPU sees the thread, or the waker
+			sees the idle CPU and kicks it, and a kick is not
+			lost.  Each barrier and the order of the steps of
+			a kick are needed.
 kern/EpollScan.tla	The list of items an epoll queue has to look at:
 			objects that become ready, several waiters, items
 			that are removed, and no wake-up lost.

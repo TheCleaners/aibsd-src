@@ -180,7 +180,7 @@ sleepq_remove(sleepq_t *sq, lwp_t *l, bool wakeup)
 	l->l_stat = LSRUN;
 	l->l_slptime = 0;
 	sched_enqueue(l);
-	sched_resched_lwp(l, true);
+	sched_resched_woken(l);
 	/* LWP & SPC now unlocked, but we still hold sleep queue lock. */
 }
 

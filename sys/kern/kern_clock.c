@@ -527,6 +527,10 @@ hardclock(struct clockframe *frame)
 		sched_tick(ci);
 
 #ifndef _RUMPKERNEL
+	/* Somebody waits for this CPU: is there an idle one? */
+	if (atomic_load_relaxed(&ci->ci_schedstate.spc_mcount) != 0)
+		sched_kick_tick(ci);
+
 	if (__predict_false(atomic_load_consume(&cpufreq_cpus) != NULL))
 		cpufreq_tick(ci, CLKF_INTR(frame) ||
 		    (curlwp->l_pflag & LP_INTR) != 0);

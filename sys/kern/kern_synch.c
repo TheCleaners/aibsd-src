@@ -1033,7 +1033,7 @@ setrunnable(struct lwp *l)
 	l->l_stat = LSRUN;
 	l->l_slptime = 0;
 	sched_enqueue(l);
-	sched_resched_lwp(l, true);
+	sched_resched_woken(l);
 	/* SPC & LWP now unlocked. */
 	mutex_spin_exit(oldlock);
 }

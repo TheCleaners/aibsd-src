@@ -194,6 +194,7 @@ struct schedstate_percpu {
 #define	SPCF_NOINTR		0x0010	/* shielded from interrupts */
 #define	SPCF_IDLE		0x0020	/* CPU is currently idle */
 #define	SPCF_1STCLASS		0x0040	/* first class scheduling entity */
+#define	SPCF_KICKED		0x0080	/* told to look for LWPs to steal */
 #define	SPCF_CORE1ST		0x0100	/* first CPU in core */
 #define	SPCF_PACKAGE1ST		0x0200	/* first CPU in package */
 
@@ -253,6 +254,8 @@ void		sched_clearidle(struct cpu_info *);
 void		sched_preempted(struct lwp *);
 void		sched_resched_cpu(struct cpu_info *, pri_t, bool);
 void		sched_resched_lwp(struct lwp *, bool);
+void		sched_resched_woken(struct lwp *);
+void		sched_kick_tick(struct cpu_info *);
 struct lwp *	sched_nextlwp(void);
 void		sched_oncpu(struct lwp *);
 void		sched_newts(struct lwp *);
