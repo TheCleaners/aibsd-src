@@ -645,18 +645,19 @@ device_getprop_alloc_internal(device_t dev, const char *prop, size_t *retsizep,
 {
 	struct device_get_property_args args = {
 		.prop = prop,
-		.reqtype = type,
+		.reqtype = PROP_TYPE_UNKNOWN,
 	};
 	size_t buflen = 0;
 	int error;
 
 	KASSERT(type == PROP_TYPE_DATA || type == PROP_TYPE_STRING);
 
-	/* Get the length. */
+	/* Get the length: a request for a type would need a buffer. */
 	error = device_getprop_internal(dev, &args);
 	if (error) {
 		return NULL;
 	}
+	args.reqtype = type;
 
 	for (;;) {
 		/* Check for bogus property size. */
