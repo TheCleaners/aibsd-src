@@ -64,6 +64,9 @@ extern int	__swhatbuf(FILE *, size_t *, int *);
 extern int	_fwalk(int (*)(FILE *));
 extern char    *_mktemp(char *);
 extern int	__swsetup(FILE *);
+extern int	__sreadsync(FILE *);
+extern off_t	__swunread(FILE *);
+extern void	__sforkchild(void);
 extern int	__sflags(const char *, int *);
 extern int	__svfscanf(FILE * __restrict, const char * __restrict,
     va_list) __scanflike(2, 0);

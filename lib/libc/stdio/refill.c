@@ -84,6 +84,7 @@ __srefill(FILE *fp)
 		__sinit();
 
 	fp->_r = 0;		/* largely a convenience for callers */
+	_EXT(fp)->_forkp = NULL;	/* the stream is in use here */
 
 	/* SysV does not make this test; take it out for compatibility */
 	if (fp->_flags & __SEOF)

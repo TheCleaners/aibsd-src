@@ -48,6 +48,7 @@ __RCSID("$NetBSD: findfp.c,v 1.28 2012/03/27 15:05:42 christos Exp $");
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include "extern.h"
 #include "reentrant.h"
 #include "local.h"
 #include "glue.h"
@@ -271,5 +272,6 @@ __sinit(void)
 	/* make sure we clean up on exit */
 	__cleanup = _cleanup;		/* conservative */
 	__abort_cleanup = _abort_cleanup;
+	__libc_fork_child_stdio(__sforkchild);
 	__sdidinit = 1;
 }

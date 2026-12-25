@@ -41,20 +41,37 @@ __RCSID("$NetBSD: fflush.c,v 1.26 2025/12/18 17:11:03 christos Exp $");
 #endif
 #endif /* LIBC_SCCS and not lint */
 
-#include <stddef.h>
+#include <sys/param.h>
+#include <sys/stat.h>
+
 #include <assert.h>
 #include <errno.h>
+#include <limits.h>
+#include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <wchar.h>
+
 #include "reentrant.h"
 #include "local.h"
+#include "glue.h"
+
+static int	fflush1(FILE *);
 
 static int
 sflush_locked(FILE *fp)
 {
 	int r;
 
-	FLOCKFILE(fp);
-	r = __sflush(fp);
+	/*
+	 * Don't wait for a thread that reads: it may do so for ever, and
+	 * where the stream is is up to that thread.
+	 */
+	if (fp->_flags & __SWR)
+		FLOCKFILE(fp);
+	else if (__ftrylockfile_internal(fp) != 0)
+		return 0;
+	r = fp->_flags != 0 ? fflush1(fp) : 0;
 	FUNLOCKFILE(fp);
 	return r;
 }
@@ -63,22 +80,114 @@ sflush_locked(FILE *fp)
 static int
 fflush1(FILE *fp)
 {
-	int r;
 
 	if (fp == NULL)
 		return _fwalk(sflush_locked);
 
-	if ((fp->_flags & (__SWR | __SRW)) == 0) {
-		if (fp->_file == -1) {
-			errno = EBADF;
-			r = EOF;
-		} else {
-			r = 0;
-		}
-	} else {
-		r = __sflush(fp);
+	if (fp->_flags == 0) {
+		errno = EBADF;
+		return EOF;
 	}
-	return r;
+	if (__sreadsync(fp) != 0)
+		return EOF;
+	return __sflush(fp);
+}
+
+/*
+ * How many bytes the wide characters stand for that ungetwc() pushed
+ * back.
+ */
+off_t
+__swunread(FILE *fp)
+{
+	const struct wchar_io_data *wcio = WCIO_GET(fp);
+	char buf[MB_LEN_MAX];
+	off_t n = 0;
+
+	for (size_t i = 0; i < wcio->wcio_ungetwc_inbuf; i++) {
+		mbstate_t mbs = { 0 };
+		const size_t len = wcrtomb(buf, wcio->wcio_ungetwc_buf[i],
+		    &mbs);
+
+		if (len != (size_t)-1)
+			n += (off_t)len;
+	}
+	return n;
+}
+
+/*
+ * If the stream has read ahead, set the offset of the file to where the
+ * stream is, and forget what was read and what was pushed back.  Others
+ * who have the file open, like the next command in a shell script, go on
+ * from there (POSIX.1-2024, XSH 2.5.1, exit, fclose, fflush).
+ *
+ * This is for files that give the same data again.  lseek(2) succeeds on
+ * terminals and tapes too, but there the data would be lost.
+ *
+ * A child has a copy of every stream of its parent.  The ones it doesn't
+ * use are not its to move: the parent has the data and reads on.
+ */
+int
+__sreadsync(FILE *fp)
+{
+	struct stat st;
+	off_t n;
+
+	if ((fp->_flags & __SRD) == 0 || fp->_seek != __sseek ||
+	    fp->_bf._base == NULL)
+		return 0;
+
+	n = __swunread(fp) + fp->_r;
+	if (HASUB(fp))
+		n += fp->_ur;
+	if (n == 0 || fp->_p == _EXT(fp)->_forkp)
+		return 0;
+
+	if ((fp->_flags & __SOPT) == 0) {	/* not known to be regular */
+		if (fstat(__sfileno(fp), &st) == -1)
+			goto bad;
+		if (!S_ISREG(st.st_mode) && !S_ISBLK(st.st_mode))
+			return 0;
+	}
+	if ((fp->_flags & __SOFF) != 0) {
+		/* What was pushed back at the start has no place. */
+		if ((*fp->_seek)(fp->_cookie, MAX(fp->_offset - n, 0),
+		    SEEK_SET) == -1)
+			goto bad;
+	} else if ((*fp->_seek)(fp->_cookie, -n, SEEK_CUR) == -1) {
+		if (errno != EINVAL ||
+		    (*fp->_seek)(fp->_cookie, 0, SEEK_SET) == -1)
+			goto bad;
+	}
+
+	if (HASUB(fp))
+		FREEUB(fp);
+	WCIO_FREEUB(fp);
+	fp->_p = fp->_bf._base;
+	fp->_r = 0;
+	return 0;
+bad:
+	fp->_flags |= __SERR;
+	return EOF;
+}
+
+/*
+ * In the child of fork(): remember where the streams are that have read
+ * ahead, to see later which of them the child has used.  May run in a
+ * signal handler, by way of _Fork().
+ */
+void
+__sforkchild(void)
+{
+	struct glue *g;
+	FILE *fp;
+	int n;
+
+	for (g = &__sglue; g != NULL;
+	    g = __atomic_load_n(&g->next, __ATOMIC_ACQUIRE))
+		for (fp = g->iobs, n = g->niobs; --n >= 0; fp++)
+			if ((fp->_flags & __SRD) != 0 && fp->_r > 0)
+				_EXT(fp)->_forkp = fp->_p;
 }
 
 int

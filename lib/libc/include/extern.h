@@ -70,6 +70,7 @@ char *__hdtoa(double, const char *, int, int *, int *, char **);
 void	_malloc_prefork(void);
 void	_malloc_postfork(void);
 void	_malloc_postfork_child(void);
+void	__libc_fork_child_stdio(void (*)(void));
 
 int	_sys_setcontext(const ucontext_t *);
 

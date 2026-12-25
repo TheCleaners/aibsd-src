@@ -36,6 +36,7 @@ struct __sfileext {
 	struct wchar_io_data _wcio;	/* wide char i/o status */
 	size_t _fgetstr_len;
 	char *_fgetstr_buf;
+	unsigned char *_forkp;	/* _p at fork(), in the child */
 #ifdef _REENTRANT
 	mutex_t	_lock;	/* Lock for FLOCKFILE/FUNLOCKFILE */
 	cond_t _lockcond; /* Condition variable for signalling lock releases */
@@ -59,6 +60,7 @@ struct __sfileext {
 	/* LINTED */(f)->_ext._base = (unsigned char *)(fext); \
 	(fext)->_fgetstr_len = 0; \
 	(fext)->_fgetstr_buf = NULL; \
+	(fext)->_forkp = NULL; \
 	mutex_init(&_LOCK(f), NULL); \
 	cond_init(&_LOCKCOND(f), 0, NULL); \
 	_LOCKOWNER(f) = NULL; \
@@ -70,5 +72,6 @@ struct __sfileext {
 	/* LINTED */(f)->_ext._base = (unsigned char *)(fext); \
 	(fext)->_fgetstr_len = 0; \
 	(fext)->_fgetstr_buf = NULL; \
+	(fext)->_forkp = NULL; \
 	} while (0)
 #endif

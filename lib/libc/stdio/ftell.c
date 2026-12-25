@@ -53,54 +53,12 @@ __RCSID("$NetBSD: ftell.c,v 1.20 2012/03/27 15:05:42 christos Exp $");
 long
 ftell(FILE *fp)
 {
-	off_t pos;
-
-
-	FLOCKFILE(fp);
-
-	if (fp->_seek == NULL) {
-		FUNLOCKFILE(fp);
-		errno = ESPIPE;			/* historic practice */
-		return -1L;
-	}
-
-	/*
-	 * Find offset of underlying I/O object, then
-	 * adjust for buffered bytes.
-	 */
-	(void)__sflush(fp); /* may adjust seek offset on append stream */
-	if (fp->_flags & __SOFF)
-		pos = fp->_offset;
-	else {
-		pos = (*fp->_seek)(fp->_cookie, (off_t)0, SEEK_CUR);
-		if (pos == -1L) {
-			FUNLOCKFILE(fp);
-			return (long)pos;
-		}
-	}
-	if (fp->_flags & __SRD) {
-		/*
-		 * Reading.  Any unread characters (including
-		 * those from ungetc) cause the position to be
-		 * smaller than that in the underlying object.
-		 */
-		pos -= fp->_r;
-		if (HASUB(fp))
-			pos -= fp->_ur;
-	} else if (fp->_flags & __SWR && fp->_p != NULL) {
-		/*
-		 * Writing.  Any buffered characters cause the
-		 * position to be greater than that in the
-		 * underlying object.
-		 */
-		pos += fp->_p - fp->_bf._base;
-	}
-	FUNLOCKFILE(fp);
+	const off_t pos = ftello(fp);
 
 	if (__long_overflow(pos)) {
 		errno = EOVERFLOW;
 		return -1L;
 	}
-		
+
 	return (long)pos;
 }

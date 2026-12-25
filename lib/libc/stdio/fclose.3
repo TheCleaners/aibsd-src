@@ -33,7 +33,7 @@
 .\"
 .\"     @(#)fclose.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd June 4, 1993
+.Dd December 25, 2026
 .Dt FCLOSE 3
 .Os
 .Sh NAME
@@ -53,7 +53,8 @@ dissociates the named
 .Fa stream
 from its underlying file or set of functions.
 If the stream was being used for output, any buffered data is written
-first, using
+first, and if it was used for input, the offset of the file is set to where
+the stream is, as if by
 .Xr fflush 3 .
 .Sh RETURN VALUES
 Upon successful completion 0 is returned.

@@ -194,6 +194,8 @@ freopen(const char *file, const char *mode, FILE *fp)
 		/* flush the stream; ANSI doesn't require this. */
 		if (fp->_flags & __SWR)
 			(void)__sflush(fp);
+		else
+			(void)__sreadsync(fp);
 		/* if close is NULL, closing is a no-op, hence pointless */
 		isopen = fp->_close != NULL;
 		if ((wantfd = __sfileno(fp)) == -1 && isopen) {

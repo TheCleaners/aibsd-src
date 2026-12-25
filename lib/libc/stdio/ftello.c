@@ -88,6 +88,7 @@ ftello(FILE *fp)
 		pos -= fp->_r;
 		if (HASUB(fp))
 			pos -= fp->_ur;
+		pos -= __swunread(fp);
 	} else if (fp->_flags & __SWR && fp->_p != NULL) {
 		/*
 		 * Writing.  Any buffered characters cause the

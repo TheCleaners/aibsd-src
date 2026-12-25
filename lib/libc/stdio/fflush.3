@@ -33,7 +33,7 @@
 .\"
 .\"     @(#)fflush.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd December 4, 2026
+.Dd December 25, 2026
 .Dt FFLUSH 3
 .Os
 .Sh NAME
@@ -59,16 +59,39 @@ forces a write of all buffered data for the given output or update
 via the stream's underlying write function.
 The open status of the stream is unaffected.
 .Pp
-If the file is opened only for reading and not for writing, nothing is done.
+If the
+.Fa stream
+was read from last, and what it reads can be sought in, the offset of the
+file is set to where the stream is, and the data that was read ahead or
+pushed back with
+.Xr ungetc 3
+or
+.Xr ungetwc 3
+is discarded.
+Another process, or another stream, that shares the open file can then go
+on from there.
+Data from pipes, sockets, terminals and tapes is kept, for it could not be
+read again.
 .Pp
 If the
 .Fa stream
 argument is
 .Dv NULL ,
 .Fn fflush
-flushes
+does this for
 .Em all
-open output streams.
+open streams, except those that another thread is reading from at the time.
+.Pp
+.Xr fclose 3 ,
+.Xr freopen 3
+and
+.Xr exit 3
+do the same with the streams that they close.
+The process created by
+.Xr fork 2
+gets a copy of each stream.
+As long as it does not read from the copy, it does not change the offset
+this way, so that the stream of its parent stays valid.
 .Pp
 The function
 .Fn fpurge
@@ -123,6 +146,7 @@ for any of the errors specified for the routine
 .Xr write 2 .
 .Sh SEE ALSO
 .Xr write 2 ,
+.Xr exit 3 ,
 .Xr fclose 3 ,
 .Xr flockfile 3 ,
 .Xr fopen 3 ,
@@ -132,7 +156,9 @@ The
 .Fn fflush
 function
 conforms to
-.St -ansiC .
+.St -isoC-2023
+and
+.St -p1003.1-2024 .
 The
 .Fn fflush_unlocked
 function
@@ -148,18 +174,3 @@ The
 .Fn fpurge
 function first appeared in
 .Bx 4.4 .
-.Sh BUGS
-According to
-.St -p1003.1-2024 ,
-calling
-.Fn fflush
-on a readonly stream that is not at EOF and is seekable, the file offset
-of the
-.Ft FILE
-pointer should be set to the file position of the underlying file descriptor
-and any characters that have been pushed back via
-.Xr ungetc 3
-or
-.Xr ungetwc 3
-should be discarded.
-This is currently not implemented.

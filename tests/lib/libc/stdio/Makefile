@@ -17,6 +17,7 @@ TESTS_C+=	t_funopen
 TESTS_C+=	t_popen
 TESTS_C+=	t_printf
 TESTS_C+=	t_printf_c23
+TESTS_C+=	t_readahead
 TESTS_C+=	t_scanf
 TESTS_C+=	t_scanf_c23
 TESTS_C+=	t_unlocked
@@ -33,6 +34,8 @@ COPTS.t_scanf_c23.c += -std=gnu23
 PROGS+=		h_intr h_makenumbers h_testnumbers
 
 LDADD.t_fflush+=	-lpthread
+LDADD.t_readahead+=	-lpthread
+DPADD.t_readahead+=	${LIBPTHREAD}
 LDADD.t_scanf+=		-lpthread
 DPADD.t_scanf+=		${LIBPTHREAD}
 LDADD.t_unlocked+=	-lpthread

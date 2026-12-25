@@ -78,6 +78,26 @@ __libc_fork_child_reset(void (*fn)(void))
 	fork_child_reset = fn;
 }
 
+/* Set by stdio, if the program uses it; async-signal-safe as well. */
+static void (*fork_child_stdio)(void);
+
+void
+__libc_fork_child_stdio(void (*fn)(void))
+{
+
+	fork_child_stdio = fn;
+}
+
+static void
+fork_child(void)
+{
+
+	if (fork_child_reset != NULL)
+		(*fork_child_reset)();
+	if (fork_child_stdio != NULL)
+		(*fork_child_stdio)();
+}
+
 /*
  * POSIX _Fork: fork without the pthread_atfork() handlers and the
  * library's own locking, so it can be called from a signal handler.
@@ -88,8 +108,8 @@ _Fork(void)
 	pid_t ret;
 
 	ret = __locked_fork(&errno);
-	if (ret == 0 && fork_child_reset != NULL)
-		(*fork_child_reset)();
+	if (ret == 0)
+		fork_child();
 	return ret;
 }
 
@@ -307,8 +327,7 @@ fork(void)
 		mutex_unlock(&atfork_lock);
 	} else {
 		/* We are the child */
-		if (fork_child_reset != NULL)
-			(*fork_child_reset)();
+		fork_child();
 		if (_malloc_postfork_child != NULL)
 			_malloc_postfork_child();
 		SIMPLEQ_FOREACH(iter, &childq, next)

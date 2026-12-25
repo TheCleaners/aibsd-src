@@ -63,7 +63,7 @@ int
 fseeko(FILE *fp, off_t offset, int whence)
 {
 	off_t (*seekfn)(void *, off_t, int);
-	off_t target, curoff;
+	off_t target, curoff, wide = 0;
 	size_t n;
 	struct stat st;
 	int havepos;
@@ -111,11 +111,13 @@ fseeko(FILE *fp, off_t offset, int whence)
 			curoff -= fp->_r;
 			if (HASUB(fp))
 				curoff -= fp->_ur;
+			wide = __swunread(fp);
 		} else if (fp->_flags & __SWR && fp->_p != NULL)
 			curoff += fp->_p - fp->_bf._base;
 
 		/* POSIX: EOVERFLOW when the result does not fit in off_t. */
-		if (__builtin_add_overflow(offset, curoff, &offset)) {
+		if (__builtin_add_overflow(offset, curoff - wide,
+		    &offset)) {
 			errno = EOVERFLOW;
 			FUNLOCKFILE(fp);
 			return -1;
@@ -231,6 +233,7 @@ fseeko(FILE *fp, off_t offset, int whence)
 		fp->_r = (int)(n - o);
 		if (HASUB(fp))
 			FREEUB(fp);
+		WCIO_FREEUB(fp);
 		fp->_flags &= ~__SEOF;
 		FUNLOCKFILE(fp);
 		return 0;
@@ -251,6 +254,7 @@ fseeko(FILE *fp, off_t offset, int whence)
  	fp->_p = fp->_bf._base;
 	if (HASUB(fp))
 		FREEUB(fp);
+	WCIO_FREEUB(fp);
 	fp->_flags &= ~__SEOF;
 	n = (int)(target - curoff);
 	if (n) {
@@ -276,6 +280,7 @@ dumb:
 	/* success: clear EOF indicator and discard ungetc() data */
 	if (HASUB(fp))
 		FREEUB(fp);
+	WCIO_FREEUB(fp);
 	fp->_p = fp->_bf._base;
 	fp->_r = 0;
 	/* fp->_w = 0; */	/* unnecessary (I think...) */

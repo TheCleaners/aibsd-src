@@ -33,7 +33,7 @@
 .\"
 .\"     from: @(#)exit.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd September 1, 2019
+.Dd December 25, 2026
 .Dt EXIT 3
 .Os
 .Sh NAME
@@ -65,7 +65,9 @@ Call the functions registered with the
 .Xr atexit 3
 function, in the reverse order of their registration.
 .It
-Flush all open output streams.
+Flush all open streams, as
+.Xr fflush 3
+does.
 .It
 Close all open streams.
 .It

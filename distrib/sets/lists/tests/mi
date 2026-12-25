@@ -3420,6 +3420,7 @@
 ./usr/tests/lib/libc/stdio/t_popen			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_printf			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_printf_c23		tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdio/t_readahead			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_scanf			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_scanf_c23		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_unlocked			tests-lib-tests		compattestfile,atf
