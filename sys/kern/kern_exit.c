@@ -475,10 +475,10 @@ exit1(struct lwp *l, int exitcode, int signo)
 		 * original parent, so we must do this here.
 		 */
 		if (__predict_false(child->p_slflag & PSL_TRACED)) {
-			mutex_enter(p->p_lock);
+			mutex_enter(child->p_lock);
 			child->p_slflag &=
 			    ~(PSL_TRACED|PSL_SYSCALL);
-			mutex_exit(p->p_lock);
+			mutex_exit(child->p_lock);
 			if (child->p_opptr != child->p_pptr) {
 				struct proc *t = child->p_opptr;
 				proc_reparent(child, t ? t : initproc);
