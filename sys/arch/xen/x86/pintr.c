@@ -256,8 +256,7 @@ xen_map_msix_pirq(struct pic *pic, int count)
 	return 0;
 
 fail:
-	i--;
-	while(i >= 0) {
+	while (--i >= 0) {
 		struct physdev_unmap_pirq unmap_irq;
 		unmap_irq.domid = DOMID_SELF;
 		unmap_irq.pirq = msi_i->mp_xen_pirq[i];
