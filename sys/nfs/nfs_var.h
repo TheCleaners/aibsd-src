@@ -241,7 +241,7 @@ void nfsrv_initcache(void);
 void nfsrv_finicache(void);
 int nfsrv_getcache(struct nfsrv_descript *, struct nfssvc_sock *,
 	struct mbuf **);
-void nfsrv_updatecache(struct nfsrv_descript *, int, struct mbuf *);
+void nfsrv_updatecache(struct nfsrv_descript *, struct mbuf *);
 void nfsrv_cleancache(void);
 
 /* nfs_subs.c */

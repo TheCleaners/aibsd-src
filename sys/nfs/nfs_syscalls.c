@@ -799,15 +799,14 @@ nfssvc_nfsd(struct nfssvc_copy_ops *ops, struct nfsd_srvargs *nsd,
 				if (error) {
 					nfsstats.srv_errs++;
 					if (nd) {
-						nfsrv_updatecache(nd, false,
-						    mreq);
+						nfsrv_updatecache(nd, NULL);
 						m_freem(nd->nd_nam2);
 					}
 					break;
 				}
 				if (nd) {
 					nfsstats.srvrpccnt[nd->nd_procnum]++;
-					nfsrv_updatecache(nd, true, mreq);
+					nfsrv_updatecache(nd, mreq);
 					nd->nd_mrep = NULL;
 				}
 				/* FALLTHROUGH */
@@ -861,6 +860,8 @@ nfssvc_nfsd(struct nfssvc_copy_ops *ops, struct nfsd_srvargs *nsd,
 				break;
 			}
 			if (nd) {
+				/* No reply: a copy is a new request. */
+				nfsrv_updatecache(nd, NULL);
 				nfsdreq_free(nd);
 				nd = NULL;
 			}
@@ -903,6 +904,39 @@ done:
 }
 
 /*
+ * The connection is gone: forget the writes that were gathered and not
+ * answered yet.  The client sends them again over a new one.
+ */
+static void
+nfsrv_dropwrites(struct nfssvc_sock *slp)
+{
+	struct nfsrv_descript *nd, *cnd;
+
+	mutex_enter(&nfsd_lock);
+	while ((nd = LIST_FIRST(&slp->ns_tq)) != NULL) {
+		LIST_REMOVE(nd, nd_tq);
+		if (nd->nd_mrep != NULL)	/* not written yet */
+			LIST_REMOVE(nd, nd_hash);
+		mutex_exit(&nfsd_lock);
+		do {
+			/* Those merged into this one come first. */
+			cnd = LIST_FIRST(&nd->nd_coalesce);
+			if (cnd != NULL)
+				LIST_REMOVE(cnd, nd_tq);
+			else
+				cnd = nd;
+			nfsrv_updatecache(cnd, NULL);
+			m_freem(cnd->nd_mrep);
+			m_freem(cnd->nd_mreq);
+			m_freem(cnd->nd_nam2);
+			nfsdreq_free(cnd);
+		} while (cnd != nd);
+		mutex_enter(&nfsd_lock);
+	}
+	mutex_exit(&nfsd_lock);
+}
+
+/*
  * Shut down a socket associated with an nfssvc_sock structure.
  * Should be called with the send lock set, if required.
  * The trick here is to increment the sref at the start, so that the nfsds
@@ -915,7 +949,6 @@ void
 nfsrv_zapsock(struct nfssvc_sock *slp)
 {
 	struct nfsuid *nuidp, *nnuidp;
-	struct nfsrv_descript *nwp;
 	struct socket *so;
 	struct mbuf *m;
 
@@ -957,14 +990,7 @@ nfsrv_zapsock(struct nfssvc_sock *slp)
 			m_freem(nuidp->nu_nam);
 		kmem_free(nuidp, sizeof(*nuidp));
 	}
-	mutex_enter(&nfsd_lock);
-	while ((nwp = LIST_FIRST(&slp->ns_tq)) != NULL) {
-		LIST_REMOVE(nwp, nd_tq);
-		mutex_exit(&nfsd_lock);
-		nfsdreq_free(nwp);
-		mutex_enter(&nfsd_lock);
-	}
-	mutex_exit(&nfsd_lock);
+	nfsrv_dropwrites(slp);
 }
 
 /*
@@ -985,6 +1011,9 @@ nfsrv_slpderef(struct nfssvc_sock *slp)
 		KASSERT((slp->ns_gflags & SLP_G_DOREC) == 0);
 		TAILQ_REMOVE(&nfssvc_sockhead, slp, ns_chain);
 		mutex_exit(&nfsd_lock);
+
+		/* A write can have been gathered after nfsrv_zapsock(). */
+		nfsrv_dropwrites(slp);
 
 		fp = slp->ns_fp;
 		if (fp != NULL) {

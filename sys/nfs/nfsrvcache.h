@@ -38,57 +38,39 @@
 #define _NFS_NFSRVCACHE_H_
 
 #include <sys/types.h>
-
-#include <sys/condvar.h>
 #include <sys/queue.h>
 
-#include <nfs/nfs.h>
+#include <netinet/in.h>
 
 /*
  * Definitions for the server recent request cache
  */
 
-#define	NFSRVCACHESIZ	64
-
-struct nfsrvcache {
-	kcondvar_t rc_cv;
-	TAILQ_ENTRY(nfsrvcache) rc_lru;		/* LRU chain */
-	LIST_ENTRY(nfsrvcache) rc_hash;		/* Hash chain */
-	u_int32_t	rc_xid;				/* rpc id number */
-	union {
-		struct mbuf *ru_repmb;		/* Reply mbuf list OR */
-		int ru_repstat;			/* Reply status */
-	} rc_un;
-	union nethostaddr rc_haddr;		/* Host address */
-	u_int32_t rc_proc;			/* rpc proc number */
-	int rc_state;		/* Current state of request */
-	int rc_gflags;		/* Flag bits */
-	int rc_flags;		/* Flag bits */
+/* What makes two requests copies of one; compared as bytes, no holes. */
+struct nfsrvkey {
+	uint32_t	rk_xid;			/* rpc id number */
+	uint32_t	rk_proc;		/* rpc proc number */
+	uint32_t	rk_family;		/* Address family */
+	uint32_t	rk_scope;		/* IPv6: scope of the address */
+	struct in6_addr	rk_addr;		/* Address; IPv4 in the first
+						 * four bytes */
 };
 
-#define	rc_reply	rc_un.ru_repmb
-#define	rc_status	rc_un.ru_repstat
-#define	rc_inetaddr	rc_haddr.had_inetaddr
-#define	rc_nam		rc_haddr.had_nam
-
-/* Cache entry states */
-#define	RC_UNUSED	0
-#define	RC_INPROG	1
-#define	RC_DONE		2
+struct nfsrvcache {
+	LIST_ENTRY(nfsrvcache) rc_hash;		/* Hash chain */
+	TAILQ_ENTRY(nfsrvcache) rc_lru;		/* Kept replies */
+	struct nfsrvkey	rc_key;
+	void		*rc_reply;		/* The reply; NULL while the
+						 * request is worked on */
+	size_t		rc_replen;		/* and its length */
+	time_t		rc_expire;		/* Uptime when it goes */
+	u_int		rc_refs;		/* Threads copying the reply */
+	bool		rc_hashed;		/* Is in the table */
+};
 
 /* Return values */
 #define	RC_DROPIT	0
 #define	RC_REPLY	1
 #define	RC_DOIT		2
-#define	RC_CHECKIT	3
-
-/* rc_gflags */
-#define	RC_G_LOCKED	0x01
-
-/* rc_flags */
-#define	RC_REPSTATUS	0x04
-#define	RC_REPMBUF	0x08
-#define	RC_INETADDR	0x20
-#define	RC_NAM		0x40
 
 #endif	/* _NFS_NFSRVCACHE_H_ */

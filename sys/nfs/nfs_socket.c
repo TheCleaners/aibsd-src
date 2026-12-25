@@ -1292,6 +1292,7 @@ nfsdreq_alloc(void)
 
 	nd = pool_get(&nfs_srvdesc_pool, PR_WAITOK);
 	nd->nd_cr = NULL;
+	nd->nd_rc = NULL;
 	return nd;
 }
 

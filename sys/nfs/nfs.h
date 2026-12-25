@@ -543,6 +543,7 @@ struct nfsrv_descript {
 	struct timeval		nd_starttime;	/* Time RPC initiated */
 	nfsrvfh_t		nd_fh;		/* File handle */
 	kauth_cred_t	 	nd_cr;		/* Credentials */
+	struct nfsrvcache	*nd_rc;		/* Entry in request cache */
 };
 
 /* Bits for "nd_flag" */
