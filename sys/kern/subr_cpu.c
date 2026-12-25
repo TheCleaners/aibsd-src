@@ -65,6 +65,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_cpu.c,v 1.23 2025/06/23 22:50:23 ad Exp $");
 
 #include <sys/param.h>
 #include <sys/atomic.h>
+#include <sys/bitops.h>
 #include <sys/systm.h>
 #include <sys/sched.h>
 #include <sys/conf.h>
@@ -72,6 +73,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_cpu.c,v 1.23 2025/06/23 22:50:23 ad Exp $");
 #include <sys/proc.h>
 #include <sys/kernel.h>
 #include <sys/kmem.h>
+#include <sys/xcall.h>
 
 static void	cpu_topology_fake1(struct cpu_info *);
 static void	cpu_topology_llc(bool);
@@ -586,6 +588,96 @@ cpu_topology_llc(bool one)
 			KASSERT(llc->llc_nslot <= n);
 		}
 	}
+}
+
+/*
+ * The rank of the core whose first slot this is: that of its best CPU.
+ */
+static u_int
+cpu_topology_corerank(const struct cpu_llc *llc, u_int slot, const u_int *rank)
+{
+	uint32_t left;
+	u_int best = 0;
+
+	for (left = llc->llc_core[slot]; left != 0; left &= left - 1) {
+		best = MAX(best, rank[cpu_index(llc->llc_cpu[
+		    rounddown2(slot, CPU_LLC_BITS) + ffs32(left) - 1])]);
+	}
+	return best;
+}
+
+/*
+ * Put the cores of a cache group in order, the best first and those that
+ * are alike by slot.  Returns NULL if all are alike.
+ */
+static struct cpu_llc_order *
+cpu_topology_order(const struct cpu_llc *llc, const u_int *rank)
+{
+	struct cpu_llc_order *lo;
+	u_int i, r, slot;
+
+	lo = kmem_zalloc(offsetof(struct cpu_llc_order,
+	    lo_slot[llc->llc_ncpu]), KM_SLEEP);
+	for (slot = 0; slot < llc->llc_nslot; slot++) {
+		if (llc->llc_cpu[slot] == NULL ||
+		    ffs32(llc->llc_core[slot]) - 1 != slot % CPU_LLC_BITS)
+			continue;
+		r = cpu_topology_corerank(llc, slot, rank);
+		for (i = lo->lo_ncore++; i > 0 &&
+		    cpu_topology_corerank(llc, lo->lo_slot[i - 1], rank) < r;
+		    i--)
+			lo->lo_slot[i] = lo->lo_slot[i - 1];
+		lo->lo_slot[i] = slot;
+	}
+	if (cpu_topology_corerank(llc, lo->lo_slot[0], rank) ==
+	    cpu_topology_corerank(llc, lo->lo_slot[lo->lo_ncore - 1], rank)) {
+		kmem_free(lo, offsetof(struct cpu_llc_order,
+		    lo_slot[llc->llc_ncpu]));
+		return NULL;
+	}
+	return lo;
+}
+
+/*
+ * Tell which CPUs are faster than others: "rank" has a number for each by
+ * cpu_index(), the higher the faster.  It counts within a cache group.
+ *
+ * The drivers that know it attach after cpu_topology_init(), when the
+ * scheduler uses the groups on all CPUs.  So nothing that is there changes:
+ * the new order is made aside, put in place with one store, and the old one
+ * freed when nobody can be looking at it.  May be called again.
+ */
+void
+cpu_topology_setrank(const u_int *rank)
+{
+	struct cpu_llc_order **order, *old;
+	struct cpu_llc *llc;
+
+	KASSERT(cpu_llcs != NULL);
+
+	order = kmem_zalloc(cpu_nllc * sizeof(order[0]), KM_SLEEP);
+	llc = cpu_llcs;
+	do {
+		order[llc->llc_index] = cpu_topology_order(llc, rank);
+	} while ((llc = llc->llc_next) != cpu_llcs);
+
+	mutex_enter(&cpu_lock);
+	do {
+		old = llc->llc_order;
+		atomic_store_release(&llc->llc_order, order[llc->llc_index]);
+		order[llc->llc_index] = old;
+	} while ((llc = llc->llc_next) != cpu_llcs);
+	mutex_exit(&cpu_lock);
+
+	/* The scheduler looks with preemption disabled. */
+	xc_barrier(0);
+
+	do {
+		if ((old = order[llc->llc_index]) != NULL)
+			kmem_free(old, offsetof(struct cpu_llc_order,
+			    lo_slot[llc->llc_ncpu]));
+	} while ((llc = llc->llc_next) != cpu_llcs);
+	kmem_free(order, cpu_nllc * sizeof(order[0]));
 }
 
 /*

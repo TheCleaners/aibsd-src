@@ -43,6 +43,33 @@ groups_body() {
 	atf_check cmp want sorted
 }
 
+atf_test_case cores
+cores_head() {
+	atf_set "descr" "the cores of a group by speed are CPUs of the group"
+}
+cores_body() {
+	local count cores i known
+
+	count=$(sysctl -n kern.sched.llc.count 2>/dev/null) ||
+	    atf_skip "no kern.sched.llc"
+
+	known=false
+	i=0
+	while [ "$i" -lt "$count" ]; do
+		cores=$(sysctl -n "kern.sched.llc.llc$i.cores") ||
+		    atf_fail "no cores in group $i"
+		expand "$(sysctl -n "kern.sched.llc.llc$i.cpus")" | sort >cpus
+		i=$((i + 1))
+		[ -n "$cores" ] || continue
+		known=true
+		echo "$cores" | tr , '\n' | sort >list
+		atf_check uniq -d list
+		atf_check comm -23 list cpus
+	done
+	$known || atf_skip "no core is known to be faster than another"
+}
+
 atf_init_test_cases() {
 	atf_add_test_case groups
+	atf_add_test_case cores
 }

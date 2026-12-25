@@ -1738,6 +1738,39 @@ sched_llc_cpus(const struct cpu_llc *llc, char *buf, size_t size)
 }
 
 /*
+ * The first CPU of each core of a group, the fastest core first; nothing if
+ * no core is known to be faster than another.
+ */
+static int
+sched_sysctl_llc_cores(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	const struct cpu_llc *llc = rnode->sysctl_data;
+	const size_t size = llc->llc_ncpu * sizeof("4294967295") + 1;
+	const struct cpu_llc_order *lo;
+	size_t len = 0;
+	char *buf;
+	int error;
+	u_int i;
+
+	buf = kmem_zalloc(size, KM_SLEEP);
+	mutex_enter(&cpu_lock);
+	if ((lo = llc->llc_order) != NULL) {
+		for (i = 0; i < lo->lo_ncore; i++) {
+			len += snprintf(buf + len, size - len, "%s%u",
+			    i == 0 ? "" : ",",
+			    cpu_index(llc->llc_cpu[lo->lo_slot[i]]));
+		}
+	}
+	mutex_exit(&cpu_lock);
+	node.sysctl_data = buf;
+	node.sysctl_size = len + 1;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	kmem_free(buf, size);
+	return error;
+}
+
+/*
  * Show the groups of CPUs that share their last level cache.  Not in
  * sysctl_sched_setup(), which runs before the CPUs are known.
  */
@@ -1783,6 +1816,12 @@ sched_sysctl_llc(void)
 		    CTLFLAG_PERMANENT, CTLTYPE_INT, "size",
 		    SYSCTL_DESCR("Size of the cache in KB, 0 if not known"),
 		    NULL, 0, __UNCONST(&llc->llc_kb), 0,
+		    CTL_CREATE, CTL_EOL);
+		(void)sysctl_createv(NULL, 0, &group, NULL,
+		    CTLFLAG_PERMANENT, CTLTYPE_STRING, "cores",
+		    SYSCTL_DESCR("First CPU of each core, the fastest first, "
+		    "if they differ"),
+		    sched_sysctl_llc_cores, 0, __UNCONST(llc), 0,
 		    CTL_CREATE, CTL_EOL);
 	} while ((llc = llc->llc_next) != cpu_llcs);
 }

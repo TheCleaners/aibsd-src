@@ -98,6 +98,7 @@ u_int	cpu_intr_count(struct cpu_info *);
 void	cpu_topology_set(struct cpu_info *, u_int, u_int, u_int, u_int);
 void	cpu_topology_setspeed(struct cpu_info *, bool);
 void	cpu_topology_setcache(struct cpu_info *, u_int, u_int);
+void	cpu_topology_setrank(const u_int *);
 void	cpu_topology_init(void);
 #endif
 
@@ -126,12 +127,19 @@ cpu_name(struct cpu_info *ci)
  *
  * Each CPU has a slot; the CPUs of a core are side by side in one word of
  * the bitmaps, which may leave slots empty.  Set up by cpu_topology_init()
- * and constant from then on.
+ * and constant from then on, except for llc_order: how fast the CPUs are
+ * may be found out later.  Read that with atomic_load_consume(), and use it
+ * with preemption disabled or cpu_lock held.
  */
 #define	CPU_LLC_SHIFT	5
 #define	CPU_LLC_BITS	(1U << CPU_LLC_SHIFT)
 #define	CPU_LLC_WORD(s)	((s) >> CPU_LLC_SHIFT)
 #define	CPU_LLC_BIT(s)	((uint32_t)1 << ((s) & (CPU_LLC_BITS - 1)))
+
+struct cpu_llc_order {
+	u_int		lo_ncore;	/* cores */
+	u_int		lo_slot[];	/* the first slot of each, best first */
+};
 
 struct cpu_llc {
 	struct cpu_llc	*llc_next;	/* ring of all, by package */
@@ -142,6 +150,7 @@ struct cpu_llc {
 	struct cpu_info	**llc_cpu;	/* by slot; NULL if empty */
 	uint32_t	*llc_core;	/* by slot: the bits of its core */
 	volatile uint32_t *llc_idle;	/* the idle CPUs, see sched_setidle() */
+	struct cpu_llc_order *llc_order; /* NULL if no core is faster */
 };
 
 extern struct cpu_llc *cpu_llcs;	/* number 0; NULL before set up */

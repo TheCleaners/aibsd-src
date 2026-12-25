@@ -1274,9 +1274,12 @@ and so on, with the variables
 .Li cpus ,
 a list of CPUs such as
 .Dq 0-5,12-17 ,
-and
 .Li size ,
-the size of the cache in kilobytes, or 0 if it is not known.
+the size of the cache in kilobytes, or 0 if it is not known, and
+.Li cores ,
+the first CPU of each core, the fastest core first.
+The last is empty unless the firmware says, by way of ACPI CPPC, that some
+cores of the group are faster than others.
 Where the caches are not known the CPUs of a package are one group.
 .It Li kern.sched.balance_period ( dynamic )
 Interval at which the CPU queues are checked for re-balancing.

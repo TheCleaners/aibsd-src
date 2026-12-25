@@ -1178,7 +1178,7 @@ cppc_finalize(device_t self)
 	CPU_INFO_ITERATOR cii, cij;
 	struct cpu_info *ci, *cj;
 	struct cppc_domain *cd;
-	u_int n = 0;
+	u_int *rank, n = 0;
 
 	if (done)
 		return 0;
@@ -1206,6 +1206,20 @@ cppc_finalize(device_t self)
 		    sc->sc_reported, differ);
 		sc->sc_highest = MAX(sc->sc_highest, sc->sc_nominal);
 	}
+
+	/*
+	 * Which cores go fastest, for the scheduler: the level as reported,
+	 * which ranks them even where it is not one that can be reached.
+	 */
+	rank = kmem_zalloc(maxcpus * sizeof(*rank), KM_SLEEP);
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		const struct cppc_softc * const sc = cppc_scs[cpu_index(ci)];
+
+		if (sc != NULL && cppc_governed(sc) && sc->sc_ok)
+			rank[cpu_index(ci)] = sc->sc_reported;
+	}
+	cpu_topology_setrank(rank);
+	kmem_free(rank, maxcpus * sizeof(*rank));
 
 	/* The domains: see cppc_same_domain.  */
 	cppc_domains = kmem_zalloc(ncpu * sizeof(*cppc_domains), KM_SLEEP);
