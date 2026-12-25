@@ -58,6 +58,7 @@ TESTS_SH+=	t_nointerpreter
 TESTS_SH+=	t_origin
 TESTS_SH+=	t_procpath
 TESTS_SH+=	t_ps_strings
+TESTS_SH+=	t_sched_llc
 .if ${MKKMOD} != "no"
 TESTS_SH+=	t_setjmp
 .endif

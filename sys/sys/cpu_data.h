@@ -112,6 +112,7 @@ enum cpu_count {
  */
 
 struct lockdebug;
+struct cpu_llc;
 
 enum cpu_rel {
 	/*
@@ -161,6 +162,10 @@ struct cpu_data {
 	u_int		cpu_nsibling[CPUREL_COUNT];
 	struct cpu_info	*cpu_sibling[CPUREL_COUNT];
 	struct cpu_info *cpu_package1st;	/* 1st CPU in our package */
+	u_int		cpu_llc_id;		/* last level cache: its ID */
+	u_int		cpu_llc_kb;		/* its size, 0 if not known */
+	u_int		cpu_llc_slot;		/* our place in cpu_llc */
+	struct cpu_llc	*cpu_llc;		/* the CPUs that share it */
 
 	/*
 	 * This section is mostly CPU-private.
@@ -221,6 +226,10 @@ struct cpu_data {
 #define	ci_nsibling		ci_data.cpu_nsibling
 #define	ci_sibling		ci_data.cpu_sibling
 #define	ci_package1st		ci_data.cpu_package1st
+#define	ci_llc_id		ci_data.cpu_llc_id
+#define	ci_llc_kb		ci_data.cpu_llc_kb
+#define	ci_llc_slot		ci_data.cpu_llc_slot
+#define	ci_llc			ci_data.cpu_llc
 #define	ci_faultrng		ci_data.cpu_faultrng
 #define	ci_counts		ci_data.cpu_counts
 

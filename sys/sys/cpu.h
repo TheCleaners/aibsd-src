@@ -97,6 +97,7 @@ void	cpu_intr_redistribute(void);
 u_int	cpu_intr_count(struct cpu_info *);
 void	cpu_topology_set(struct cpu_info *, u_int, u_int, u_int, u_int);
 void	cpu_topology_setspeed(struct cpu_info *, bool);
+void	cpu_topology_setcache(struct cpu_info *, u_int, u_int);
 void	cpu_topology_init(void);
 #endif
 
@@ -118,6 +119,32 @@ cpu_name(struct cpu_info *ci)
 {
 	return ci->ci_data.cpu_name;
 }
+
+/*
+ * CPUs that share their last level cache.  The CPUs of a package do if
+ * nothing better is known, and all CPUs do if the packages are not known.
+ *
+ * Each CPU has a slot; the CPUs of a core are side by side in one word of
+ * the bitmaps, which may leave slots empty.  Set up by cpu_topology_init()
+ * and constant from then on.
+ */
+#define	CPU_LLC_SHIFT	5
+#define	CPU_LLC_BITS	(1U << CPU_LLC_SHIFT)
+#define	CPU_LLC_WORD(s)	((s) >> CPU_LLC_SHIFT)
+#define	CPU_LLC_BIT(s)	((uint32_t)1 << ((s) & (CPU_LLC_BITS - 1)))
+
+struct cpu_llc {
+	struct cpu_llc	*llc_next;	/* ring of all, by package */
+	u_int		llc_index;	/* number, from 0 */
+	u_int		llc_ncpu;	/* CPUs */
+	u_int		llc_nslot;	/* slots, used and empty */
+	u_int		llc_kb;		/* size, 0 if not known */
+	struct cpu_info	**llc_cpu;	/* by slot; NULL if empty */
+	uint32_t	*llc_core;	/* by slot: the bits of its core */
+};
+
+extern struct cpu_llc *cpu_llcs;	/* number 0; NULL before set up */
+extern u_int cpu_nllc;
 
 /* Scheduler helpers */
 bool cpu_is_type(struct cpu_info *, int);

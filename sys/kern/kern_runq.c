@@ -90,9 +90,12 @@ __KERNEL_RCSID(0, "$NetBSD: kern_runq.c,v 1.73 2026/03/15 04:19:11 yamt Exp $");
 const int	schedppq = 1;
 
 static void	*sched_getrq(struct schedstate_percpu *, const pri_t);
+static void	sched_sysctl_llc(void);
 #ifdef MULTIPROCESSOR
 static lwp_t *	sched_catchlwp(struct cpu_info *);
 #endif
+
+static int	sched_sysctl_node;	/* number of kern.sched */
 
 /*
  * Preemption control.
@@ -130,6 +133,8 @@ runq_init(void)
 
 	/* Steal from other CPUs at most every 10ms. */
 	skim_interval = 10;
+
+	sched_sysctl_llc();
 }
 
 void
@@ -1175,6 +1180,7 @@ SYSCTL_SETUP(sysctl_sched_setup, "sysctl sched setup")
 
 	if (node == NULL)
 		return;
+	sched_sysctl_node = node->sysctl_num;
 
 	sysctl_createv(clog, 0, &node, NULL,
 		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
@@ -1206,6 +1212,99 @@ SYSCTL_SETUP(sysctl_sched_setup, "sysctl sched setup")
 		SYSCTL_DESCR("Minimum priority to trigger kernel preemption"),
 		NULL, 0, &sched_kpreempt_pri, 0,
 		CTL_CREATE, CTL_EOL);
+}
+
+/*
+ * Append "3" or "0-5" to a list of CPUs.  Returns the length it has, or
+ * would have, if there were room.
+ */
+static size_t
+sched_llc_range(char *buf, size_t size, size_t len, u_int from, u_int to)
+{
+	char *p = len < size ? buf + len : NULL;
+	size_t room = len < size ? size - len : 0;
+	const char *comma = len != 0 ? "," : "";
+
+	if (from == to)
+		return len + snprintf(p, room, "%s%u", comma, from);
+	return len + snprintf(p, room, "%s%u-%u", comma, from, to);
+}
+
+/*
+ * The CPUs of a group as "0-5,12-17".
+ */
+static size_t
+sched_llc_cpus(const struct cpu_llc *llc, char *buf, size_t size)
+{
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	u_int from = 0, to = 0;
+	bool any = false;
+	size_t len = 0;
+
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		if (ci->ci_llc != llc)
+			continue;
+		if (any && cpu_index(ci) == to + 1) {
+			to++;
+			continue;
+		}
+		if (any)
+			len = sched_llc_range(buf, size, len, from, to);
+		from = to = cpu_index(ci);
+		any = true;
+	}
+	return any ? sched_llc_range(buf, size, len, from, to) : len;
+}
+
+/*
+ * Show the groups of CPUs that share their last level cache.  Not in
+ * sysctl_sched_setup(), which runs before the CPUs are known.
+ */
+static void
+sched_sysctl_llc(void)
+{
+	const struct sysctlnode *node, *group;
+	const struct cpu_llc *llc;
+	char name[16], *cpus;
+	size_t len;
+
+	if ((llc = cpu_llcs) == NULL)
+		return;
+
+	if (sysctl_createv(NULL, 0, NULL, &node,
+	    CTLFLAG_PERMANENT, CTLTYPE_NODE, "llc",
+	    SYSCTL_DESCR("CPUs that share their last level cache"),
+	    NULL, 0, NULL, 0,
+	    CTL_KERN, sched_sysctl_node, CTL_CREATE, CTL_EOL) != 0)
+		return;
+	(void)sysctl_createv(NULL, 0, &node, NULL,
+	    CTLFLAG_PERMANENT, CTLTYPE_INT, "count",
+	    SYSCTL_DESCR("Number of groups"),
+	    NULL, 0, &cpu_nllc, 0,
+	    CTL_CREATE, CTL_EOL);
+	do {
+		snprintf(name, sizeof(name), "llc%u", llc->llc_index);
+		if (sysctl_createv(NULL, 0, &node, &group,
+		    CTLFLAG_PERMANENT, CTLTYPE_NODE, name,
+		    SYSCTL_DESCR("One group of CPUs"),
+		    NULL, 0, NULL, 0,
+		    CTL_CREATE, CTL_EOL) != 0)
+			return;
+		len = sched_llc_cpus(llc, NULL, 0) + 1;
+		cpus = kmem_alloc(len, KM_SLEEP);
+		(void)sched_llc_cpus(llc, cpus, len);
+		(void)sysctl_createv(NULL, 0, &group, NULL,
+		    CTLFLAG_PERMANENT, CTLTYPE_STRING, "cpus",
+		    SYSCTL_DESCR("The CPUs"),
+		    NULL, 0, cpus, len,
+		    CTL_CREATE, CTL_EOL);
+		(void)sysctl_createv(NULL, 0, &group, NULL,
+		    CTLFLAG_PERMANENT, CTLTYPE_INT, "size",
+		    SYSCTL_DESCR("Size of the cache in KB, 0 if not known"),
+		    NULL, 0, __UNCONST(&llc->llc_kb), 0,
+		    CTL_CREATE, CTL_EOL);
+	} while ((llc = llc->llc_next) != cpu_llcs);
 }
 
 /*

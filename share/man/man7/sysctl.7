@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysctl.3	8.4 (Berkeley) 5/9/95
 .\"
-.Dd December 24, 2026
+.Dd December 25, 2026
 .Dt SYSCTL 7
 .Os
 .Sh NAME
@@ -1233,6 +1233,7 @@ distributed on and moved between CPUs.
 .Bl -column "kern.sched.balance_period" "integer" "Changeable" -offset indent
 .It Sy Third level name	   Sy Type	 Sy Changeable
 .It kern.sched.cacheht_time	   integer	 yes
+.It kern.sched.llc	   node	 not applicable
 .It kern.sched.balance_period	   integer	 yes
 .It kern.sched.average_weight	   integer	 yes
 .It kern.sched.min_catch	   integer	 yes
@@ -1258,6 +1259,21 @@ Needs to be given in
 .Dq hz
 units, see
 .Xr mstohz 9 .
+.It Li kern.sched.llc ( dynamic )
+The groups of CPUs that share their last level cache, usually the L3 cache.
+.Li kern.sched.llc.count
+is their number.
+For each there is a node
+.Li kern.sched.llc.llc0 ,
+.Li kern.sched.llc.llc1
+and so on, with the variables
+.Li cpus ,
+a list of CPUs such as
+.Dq 0-5,12-17 ,
+and
+.Li size ,
+the size of the cache in kilobytes, or 0 if it is not known.
+Where the caches are not known the CPUs of a package are one group.
 .It Li kern.sched.balance_period ( dynamic )
 Interval at which the CPU queues are checked for re-balancing.
 Defaults to 300ms.

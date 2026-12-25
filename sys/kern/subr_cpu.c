@@ -74,6 +74,7 @@ __KERNEL_RCSID(0, "$NetBSD: subr_cpu.c,v 1.23 2025/06/23 22:50:23 ad Exp $");
 #include <sys/kmem.h>
 
 static void	cpu_topology_fake1(struct cpu_info *);
+static void	cpu_topology_llc(bool);
 
 kmutex_t	cpu_lock		__cacheline_aligned;
 int		ncpu			__read_mostly;
@@ -82,6 +83,10 @@ bool		mp_online		__read_mostly;
 static bool	cpu_topology_present	__read_mostly;
 static bool	cpu_topology_haveslow	__read_mostly;
 int64_t		cpu_counts[CPU_COUNT_MAX];
+
+/* The groups of CPUs that share their last level cache. */
+struct cpu_llc	*cpu_llcs		__read_mostly;
+u_int		cpu_nllc		__read_mostly;
 
 /* An array of CPUs.  There are ncpu entries. */
 struct cpu_info **cpu_infos		__read_mostly;
@@ -198,6 +203,18 @@ cpu_topology_setspeed(struct cpu_info *ci, bool slow)
 }
 
 /*
+ * Tell which last level cache the CPU uses: CPUs of one package with the
+ * same ID share it.  The size is in kilobytes, 0 if not known.
+ */
+void
+cpu_topology_setcache(struct cpu_info *ci, u_int llc_id, u_int kb)
+{
+
+	ci->ci_llc_id = llc_id;
+	ci->ci_llc_kb = kb;
+}
+
+/*
  * Link a CPU into the given circular list.
  */
 static void
@@ -253,6 +270,9 @@ cpu_topology_dump(void)
 		}
 		aprint_debug("%s first in package: %s\n", cpu_name(ci),
 		    cpu_name(ci->ci_package1st));
+		aprint_debug("%s last level cache: %u, %u KB, %u CPUs\n",
+		    cpu_name(ci), ci->ci_llc->llc_index, ci->ci_llc->llc_kb,
+		    ci->ci_llc->llc_ncpu);
 	}
 }
 
@@ -309,9 +329,11 @@ cpu_topology_init(void)
 	CPU_INFO_ITERATOR cii, cii2;
 	struct cpu_info *ci, *ci2, *ci3;
 	u_int minsmt, mincore;
+	bool faked = false;
 
 	if (!cpu_topology_present) {
 		cpu_topology_fake();
+		faked = true;
 		goto linkit;
 	}
 
@@ -336,6 +358,7 @@ cpu_topology_init(void)
 			    	printf("cpu_topology_init: info bogus, "
 			    	    "faking it\n");
 			    	cpu_topology_fake();
+				faked = true;
 			    	goto linkit;
 			}
 			if (ci2 == ci ||
@@ -457,7 +480,108 @@ cpu_topology_init(void)
 		}
 	}
 
+	cpu_topology_llc(faked);
 	cpu_topology_dump();
+}
+
+/*
+ * Give the CPUs of a core slots in one word of the group's bitmaps.
+ */
+static void
+cpu_topology_llc_core(struct cpu_llc *llc, struct cpu_info *first)
+{
+	struct cpu_info *ci;
+	uint32_t bits;
+	u_int n;
+
+	n = 0;
+	ci = first;
+	do {
+		n++;
+		ci = ci->ci_sibling[CPUREL_CORE];
+	} while (ci != first);
+
+	/* More than a word holds: such a core is not kept together. */
+	if (n <= CPU_LLC_BITS && CPU_LLC_WORD(llc->llc_nslot) !=
+	    CPU_LLC_WORD(llc->llc_nslot + n - 1))
+		llc->llc_nslot = roundup2(llc->llc_nslot, CPU_LLC_BITS);
+
+	bits = 0;
+	do {
+		KASSERT(ci->ci_llc == NULL);
+		ci->ci_llc = llc;
+		ci->ci_llc_slot = llc->llc_nslot++;
+		llc->llc_cpu[ci->ci_llc_slot] = ci;
+		llc->llc_ncpu++;
+		bits |= CPU_LLC_BIT(ci->ci_llc_slot);
+		ci = ci->ci_sibling[CPUREL_CORE];
+	} while (ci != first);
+	do {
+		llc->llc_core[ci->ci_llc_slot] = n <= CPU_LLC_BITS ? bits :
+		    CPU_LLC_BIT(ci->ci_llc_slot);
+		ci = ci->ci_sibling[CPUREL_CORE];
+	} while (ci != first);
+}
+
+/*
+ * Group the CPUs by last level cache.  If "one" there is no telling which
+ * CPUs are close to each other, so all are in one group.
+ */
+static void
+cpu_topology_llc(bool one)
+{
+	CPU_INFO_ITERATOR cii, cii2;
+	struct cpu_info *ci, *ci2;
+	struct cpu_llc *llc, *prev;
+	u_int n;
+
+	/*
+	 * Slots to allow for: a core that starts a new word did not fit in
+	 * the one before, so any two words in a row have more CPUs than one
+	 * word has bits.
+	 */
+	n = (2 * howmany(ncpu, CPU_LLC_BITS) + 1) * CPU_LLC_BITS;
+
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		if (ci->ci_llc != NULL)
+			continue;
+
+		llc = kmem_zalloc(sizeof(*llc), KM_SLEEP);
+		llc->llc_cpu = kmem_zalloc(n * sizeof(llc->llc_cpu[0]),
+		    KM_SLEEP);
+		llc->llc_core = kmem_zalloc(n * sizeof(llc->llc_core[0]),
+		    KM_SLEEP);
+		llc->llc_index = cpu_nllc++;
+		llc->llc_kb = one ? 0 : ci->ci_llc_kb;
+
+		/* After the last of the same package, or of all. */
+		if (cpu_llcs == NULL) {
+			cpu_llcs = llc->llc_next = llc;
+		} else {
+			struct cpu_llc *p = cpu_llcs, *same = NULL;
+
+			do {
+				prev = p;
+				if (p->llc_cpu[0]->ci_package_id ==
+				    ci->ci_package_id)
+					same = p;
+				p = p->llc_next;
+			} while (p != cpu_llcs);
+			if (same != NULL)
+				prev = same;
+			llc->llc_next = prev->llc_next;
+			prev->llc_next = llc;
+		}
+
+		for (CPU_INFO_FOREACH(cii2, ci2)) {
+			if (ci2->ci_llc != NULL || (!one &&
+			    (ci2->ci_package_id != ci->ci_package_id ||
+			    ci2->ci_llc_id != ci->ci_llc_id)))
+				continue;
+			cpu_topology_llc_core(llc, ci2);
+			KASSERT(llc->llc_nslot <= n);
+		}
+	}
 }
 
 /*
