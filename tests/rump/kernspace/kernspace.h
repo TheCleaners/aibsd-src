@@ -47,6 +47,7 @@ void rumptest_workqueue_wait_pause(void);
 
 void rumptest_taskqueue(const char *);
 void rumptest_recmutex(const char *);
+void rumptest_pool(const char *);
 void rumptest_pool_grow(const char *);
 void rumptest_kvprintf(const char *);
 void rumptest_mbuf_jumbo(const char *);

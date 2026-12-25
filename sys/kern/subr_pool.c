@@ -1279,9 +1279,10 @@ pool_get(struct pool *pp, int flags)
 
 /*
  * Internal version of pool_put().  Pool is already locked/entered.
+ * With idle, the item was not in use lately, but in a cache.
  */
 static void
-pool_do_put(struct pool *pp, void *v, struct pool_pagelist *pq)
+pool_do_put(struct pool *pp, void *v, struct pool_pagelist *pq, bool idle)
 {
 	struct pool_item_header *ph;
 
@@ -1349,12 +1350,15 @@ pool_do_put(struct pool *pp, void *v, struct pool_pagelist *pq)
 			 * Update the timestamp on the page.  A page must
 			 * be idle for some period of time before it can
 			 * be reclaimed by the pagedaemon.  This minimizes
-			 * ping-pong'ing for memory.
+			 * ping-pong'ing for memory.  If it was only a
+			 * cache that kept the page, and the cache has
+			 * been emptied, it has been idle for long enough.
 			 *
 			 * note for 64-bit time_t: truncating to 32-bit is not
 			 * a problem for our usage.
 			 */
-			ph->ph_time = time_uptime;
+			ph->ph_time = time_uptime -
+			    (idle ? pool_inactive_time : 0);
 		}
 		pool_update_curpage(pp);
 	}
@@ -1372,8 +1376,8 @@ pool_do_put(struct pool *pp, void *v, struct pool_pagelist *pq)
 	}
 }
 
-void
-pool_put(struct pool *pp, void *v)
+static void
+pool_put1(struct pool *pp, void *v, bool idle)
 {
 	struct pool_pagelist pq;
 
@@ -1381,11 +1385,18 @@ pool_put(struct pool *pp, void *v)
 
 	mutex_enter(&pp->pr_lock);
 	if (!pool_put_quarantine(pp, v, &pq)) {
-		pool_do_put(pp, v, &pq);
+		pool_do_put(pp, v, &pq, idle);
 	}
 	mutex_exit(&pp->pr_lock);
 
 	pr_pagelist_free(pp, &pq);
+}
+
+void
+pool_put(struct pool *pp, void *v)
+{
+
+	pool_put1(pp, v, false);
 }
 
 /*
@@ -1677,8 +1688,9 @@ pool_reclaim(struct pool *pp)
 }
 
 /*
- * Release the pool's empty pages: those not used for a while, or with
- * now, every one above the pool's minimum.
+ * Release the pool's empty pages: those not used for a while and those
+ * that only its cache kept, or with now, every one above the pool's
+ * minimum.
  */
 static int
 pool_reclaim1(struct pool *pp, bool now)
@@ -1715,12 +1727,11 @@ pool_reclaim1(struct pool *pp, bool now)
 	if ((pc = atomic_load_consume(&pp->pr_cache)) != NULL)
 		pool_cache_invalidate(pc);
 
-	if (mutex_tryenter(&pp->pr_lock) == 0) {
-		if (klock) {
-			KERNEL_UNLOCK_ONE(NULL);
-		}
-		return 0;
-	}
+	/*
+	 * The cache is empty and has to fill again: that was for nothing
+	 * if the pages were not taken now.
+	 */
+	mutex_enter(&pp->pr_lock);
 
 	LIST_INIT(&pq);
 
@@ -2438,10 +2449,10 @@ pool_cache_pre_destruct(pool_cache_t pc)
 }
 
 static void
-pool_cache_destruct_object1(pool_cache_t pc, void *object)
+pool_cache_destruct_object1(pool_cache_t pc, void *object, bool idle)
 {
 	(*pc->pc_dtor)(pc->pc_arg, object);
-	pool_put(&pc->pc_pool, object);
+	pool_put1(&pc->pc_pool, object, idle);
 }
 
 /*
@@ -2457,7 +2468,7 @@ pool_cache_destruct_object(pool_cache_t pc, void *object)
 	FREECHECK_IN(&pc->pc_freecheck, object);
 
 	pool_cache_pre_destruct(pc);
-	pool_cache_destruct_object1(pc, object);
+	pool_cache_destruct_object1(pc, object, false);
 }
 
 /*
@@ -2484,7 +2495,7 @@ pool_cache_invalidate_groups(pool_cache_t pc, pcg_t *pcg)
 
 		for (i = 0; i < pcg->pcg_avail; i++) {
 			object = pcg->pcg_objects[i].pcgo_va;
-			pool_cache_destruct_object1(pc, object);
+			pool_cache_destruct_object1(pc, object, true);
 		}
 
 		if (pcg->pcg_size == PCG_NOBJECTS_LARGE) {
@@ -3187,7 +3198,7 @@ pool_quarantine_flush(struct pool *pp)
 	for (i = 0; i < POOL_QUARANTINE_DEPTH; i++) {
 		if (quar->list[i] == 0)
 			continue;
-		pool_do_put(pp, (void *)quar->list[i], &pq);
+		pool_do_put(pp, (void *)quar->list[i], &pq, false);
 	}
 	mutex_exit(&pp->pr_lock);
 
@@ -3210,7 +3221,7 @@ pool_put_quarantine(struct pool *pp, void *v, struct pool_pagelist *pq)
 	quar->list[quar->rotor] = (uintptr_t)v;
 	quar->rotor = (quar->rotor + 1) % POOL_QUARANTINE_DEPTH;
 	if (old != 0) {
-		pool_do_put(pp, (void *)old, pq);
+		pool_do_put(pp, (void *)old, pq, false);
 	}
 
 	return true;
