@@ -61,13 +61,11 @@ struct gpioirq_softc {
 	int			sc_npins;
 	kmutex_t		sc_lock;
 	kmutex_t		sc_read_mutex;
-	kmutex_t		sc_dying_mutex;
 	bool			sc_verbose;
 	bool			sc_functional;
 	bool			sc_opened;
 	bool			sc_dying;
 	kcondvar_t              sc_condreadready;
-	kcondvar_t		sc_cond_dying;
 	pool_cache_t            sc_readpool;
 	char                    *sc_readpoolname;
 	struct  selinfo 	sc_rsel;
@@ -114,6 +112,8 @@ const struct cdevsw gpioirq_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &gpioirq_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -186,9 +186,7 @@ gpioirq_attach(device_t parent, device_t self, void *aux)
 	irqmode = ga->ga_flags & GPIOIRQ_FLAGS_IRQMODE;
 
 	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_VM);
-	mutex_init(&sc->sc_dying_mutex, MUTEX_DEFAULT, IPL_VM);
 	mutex_init(&sc->sc_read_mutex, MUTEX_DEFAULT, IPL_VM);
-	cv_init(&sc->sc_cond_dying, "girqdie");
 	cv_init(&sc->sc_condreadready,"girqrr");
 	sc->sc_readpoolname = kmem_asprintf("girqread%d",device_unit(self));
 	sc->sc_readpool = pool_cache_init(sizeof(struct gpioirq_read_q),0,0,0,sc->sc_readpoolname,NULL,IPL_VM,NULL,NULL,NULL);
@@ -261,8 +259,8 @@ gpioirq_intr(void *arg)
 
 	mutex_exit(&sc->sc_lock);
 
+	mutex_enter(&sc->sc_read_mutex);
 	if (sc->sc_opened) {
-		mutex_enter(&sc->sc_read_mutex);
 		q = pool_cache_get(sc->sc_readpool,PR_NOWAIT);
 		if (q != NULL) {
 			q->thepin = is->i_thispin_num;
@@ -274,8 +272,8 @@ gpioirq_intr(void *arg)
 		} else {
 			aprint_error("Could not allocate memory for read pool\n");
 		}
-		mutex_exit(&sc->sc_read_mutex);
 	}
+	mutex_exit(&sc->sc_read_mutex);
 
 	return (1);
 }
@@ -289,12 +287,16 @@ gpioirq_open(dev_t dev, int flags, int fmt, struct lwp *l)
 	if (!sc)
 		return (ENXIO);
 
-	if (sc->sc_opened)
-		return (EBUSY);
+	if (!sc->sc_functional)
+		return (ENXIO);
 
-	mutex_enter(&sc->sc_lock);
+	mutex_enter(&sc->sc_read_mutex);
+	if (sc->sc_opened) {
+		mutex_exit(&sc->sc_read_mutex);
+		return (EBUSY);
+	}
 	sc->sc_opened = true;
-	mutex_exit(&sc->sc_lock);
+	mutex_exit(&sc->sc_read_mutex);
 
 	return (0);
 }
@@ -327,7 +329,9 @@ gpioirq_read(dev_t dev, struct uio *uio, int flags)
 				any = 1;
 				break;
 			} else {
-				if (flags & IO_NDELAY) {
+				if (sc->sc_dying) {
+					error = EIO;
+				} else if (flags & IO_NDELAY) {
 					error = EWOULDBLOCK;
 				} else {
 					error = cv_wait_sig(&sc->sc_condreadready,&sc->sc_read_mutex);
@@ -357,11 +361,6 @@ gpioirq_read(dev_t dev, struct uio *uio, int flags)
 		}
 	}
 
-	if (sc->sc_dying) {
-		mutex_enter(&sc->sc_dying_mutex);
-		cv_signal(&sc->sc_cond_dying);
-		mutex_exit(&sc->sc_dying_mutex);
-	}
 	return error;
 }
 
@@ -373,17 +372,13 @@ gpioirq_close(dev_t dev, int flags, int fmt, struct lwp *l)
 
 	sc = device_lookup_private(&gpioirq_cd, minor(dev));
 
-	if (sc->sc_dying) {
-		return(0);
-	}
-
-	mutex_enter(&sc->sc_lock);
+	mutex_enter(&sc->sc_read_mutex);
 	while ((q = SIMPLEQ_FIRST(&sc->sc_read_queue)) != NULL) {
 		SIMPLEQ_REMOVE_HEAD(&sc->sc_read_queue, read_q);
 		pool_cache_put(sc->sc_readpool,q);
 	}
 	sc->sc_opened = false;
-	mutex_exit(&sc->sc_lock);
+	mutex_exit(&sc->sc_read_mutex);
 
 	return(0);
 }
@@ -418,46 +413,51 @@ gpioirq_detach(device_t self, int flags)
 {
 	struct gpioirq_softc *sc = device_private(self);
 	struct gpioirq_read_q *q;
+	int maj, mn;
+
+	/* Wake whoever waits for an interrupt, in read or in poll. */
+	if (sc->sc_readpoolname != NULL) {
+		mutex_enter(&sc->sc_read_mutex);
+		sc->sc_dying = true;
+		cv_broadcast(&sc->sc_condreadready);
+		selnotify(&sc->sc_rsel, POLLHUP, NOTE_SUBMIT);
+		mutex_exit(&sc->sc_read_mutex);
+	}
+
+	/* Close the node, and wait for all who use it. */
+	maj = cdevsw_lookup_major(&gpioirq_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
+
+	if (sc->sc_readpoolname == NULL) {
+		/* Attach got no pins, and made nothing. */
+		return (0);
+	}
 
 	/* Clear the handler and disable the interrupt. */
-	for(int apin = 0;apin < sc->sc_npins;apin++) {
-		gpio_intr_disestablish(sc->sc_gpio, sc->sc_intrs[apin].sc_ih);
+	for (int apin = 0; apin < sc->sc_npins; apin++) {
+		if (sc->sc_intrs[apin].sc_ih != NULL) {
+			gpio_intr_disestablish(sc->sc_gpio,
+			    sc->sc_intrs[apin].sc_ih);
+		}
 	}
 
-	/* Release the pin. */
-	gpio_pin_unmap(sc->sc_gpio, &sc->sc_map);
-
-	sc->sc_dying = true;
-
-	if (sc->sc_opened) {
-		mutex_enter(&sc->sc_dying_mutex);
-		mutex_enter(&sc->sc_read_mutex);
-		cv_signal(&sc->sc_condreadready);
-		mutex_exit(&sc->sc_read_mutex);
-		/* In the worst case this will time out after 5 seconds.
-		 * It really should not take that long for the drain / whatever
-		 * to happen
-		 */
-		cv_timedwait_sig(&sc->sc_cond_dying,
-		    &sc->sc_dying_mutex, mstohz(5000));
-		mutex_exit(&sc->sc_dying_mutex);
-		cv_destroy(&sc->sc_condreadready);
-		cv_destroy(&sc->sc_cond_dying);
-	}
+	/* Release the pin, unless attach failed, and did. */
+	if (sc->sc_functional)
+		gpio_pin_unmap(sc->sc_gpio, &sc->sc_map);
 
 	/* Drain any read pools */
 	while ((q = SIMPLEQ_FIRST(&sc->sc_read_queue)) != NULL) {
 		SIMPLEQ_REMOVE_HEAD(&sc->sc_read_queue, read_q);
 		pool_cache_put(sc->sc_readpool,q);
 	}
+	pool_cache_destroy(sc->sc_readpool);
+	kmem_strfree(sc->sc_readpoolname);
 
-	if (sc->sc_readpoolname != NULL) {
-		kmem_free(sc->sc_readpoolname,strlen(sc->sc_readpoolname) + 1);
-	}
-
+	seldestroy(&sc->sc_rsel);
+	cv_destroy(&sc->sc_condreadready);
 	mutex_destroy(&sc->sc_read_mutex);
 	mutex_destroy(&sc->sc_lock);
-	seldestroy(&sc->sc_rsel);
 
 	return (0);
 }
@@ -514,9 +514,12 @@ gpioirq_modcmd(modcmd_t cmd, void *opaque)
 		return (error);
 	case MODULE_CMD_FINI:
 #ifdef _MODULE
-		devsw_detach(NULL, &gpioirq_cdevsw);
-		config_fini_component(cfdriver_ioconf_gpioirq,
+		/* detach looks for the device switch. */
+		error = config_fini_component(cfdriver_ioconf_gpioirq,
 		    cfattach_ioconf_gpioirq, cfdata_ioconf_gpioirq);
+		if (error)
+			return (error);
+		devsw_detach(NULL, &gpioirq_cdevsw);
 #endif
 		return (0);
 	default:
