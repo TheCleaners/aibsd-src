@@ -76,6 +76,8 @@ const struct cdevsw radio_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &radio_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER,
 };
 
