@@ -44,6 +44,7 @@
 __KERNEL_RCSID(0, "$NetBSD: nfs_srvcache.c,v 1.45 2009/03/15 17:20:10 cegger Exp $");
 
 #include <sys/param.h>
+#include <sys/kauth.h>
 #include <sys/kernel.h>
 #include <sys/kmem.h>
 #include <sys/mbuf.h>
@@ -72,6 +73,12 @@ __KERNEL_RCSID(0, "$NetBSD: nfs_srvcache.c,v 1.45 2009/03/15 17:20:10 cegger Exp
  * reply was lost, carrying out the second one gives a wrong answer
  * (REMOVE: no such file) or does damage (WRITE: old data over new).
  *
+ * Two requests are copies of one if the transaction id, the client's
+ * address, the user, the version, the procedure and the arguments are
+ * the same.  The id alone does not tell: several clients can share an
+ * address, and each counts on its own.  The port is not looked at,
+ * because a client that has to connect again often has a new one.
+ *
  * - Every request has an entry from the time it is taken up until its
  *   reply is made.  A copy that arrives meanwhile is dropped.  The entry
  *   belongs to the request (nd_rc) and is never taken away from it.
@@ -85,7 +92,7 @@ __KERNEL_RCSID(0, "$NetBSD: nfs_srvcache.c,v 1.45 2009/03/15 17:20:10 cegger Exp
 static struct pool nfs_reqcache_pool;
 
 #define	NFSRCHASH(key) \
-	(&nfsrvhashtbl[((key)->rk_xid + ((key)->rk_xid >> 24)) & nfsrvhash])
+	(&nfsrvhashtbl[((key)->rk_xid ^ (key)->rk_sum) & nfsrvhash])
 static LIST_HEAD(nfsrvhash, nfsrvcache) *nfsrvhashtbl;
 static u_long nfsrvhash;
 
@@ -100,6 +107,12 @@ static size_t nfsrv_keptmax;		/* and its limit */
  * new one.
  */
 #define	NFSRV_KEEPTIME	(15 * 60)
+
+/*
+ * Bytes of the arguments that are compared, by their hash.  This is all
+ * of them, except for the data of WRITE and very long symbolic links.
+ */
+#define	NFSRV_SUMLEN	1024
 
 /*
  * Static array that defines which nfs rpc's are nonidempotent
@@ -162,6 +175,35 @@ nfsrv_finicache(void)
 }
 
 /*
+ * Length of the arguments, and a hash (FNV-1a) of the first ones.  The
+ * header before them is left out: a client may make a new one for the
+ * copy.
+ */
+static void
+nfsrv_cachesum(const struct nfsrv_descript *nd, struct nfsrvkey *key)
+{
+	const struct mbuf *m;
+	const uint8_t *p;
+	uint32_t sum = 2166136261U;
+	u_int i, n, len = 0;
+
+	m = nd->nd_md;
+	p = nd->nd_dpos;
+	n = mtod(m, const uint8_t *) + m->m_len - p;
+	for (;;) {
+		for (i = 0; i < n && len + i < NFSRV_SUMLEN; i++)
+			sum = (sum ^ p[i]) * 16777619U;
+		len += n;
+		if ((m = m->m_next) == NULL)
+			break;
+		p = mtod(m, const uint8_t *);
+		n = m->m_len;
+	}
+	key->rk_len = len;
+	key->rk_sum = sum;
+}
+
+/*
  * What makes two requests copies of one.  Returns false if the client's
  * address is of a kind that does not tell.
  */
@@ -173,7 +215,11 @@ nfsrv_cachekey(const struct nfsrv_descript *nd, struct nfsrvkey *key)
 
 	memset(key, 0, sizeof(*key));
 	key->rk_xid = nd->nd_retxid;
+	key->rk_vers = (nd->nd_flag & ND_NFSV3) ? NFS_VER3 : NFS_VER2;
 	key->rk_proc = nd->nd_procnum;
+	if (nd->nd_cr != NULL)
+		key->rk_uid = kauth_cred_geteuid(nd->nd_cr);
+	nfsrv_cachesum(nd, key);
 
 	if (nd->nd_nam == NULL)
 		return false;

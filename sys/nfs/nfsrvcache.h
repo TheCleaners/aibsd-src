@@ -49,7 +49,11 @@
 /* What makes two requests copies of one; compared as bytes, no holes. */
 struct nfsrvkey {
 	uint32_t	rk_xid;			/* rpc id number */
+	uint32_t	rk_vers;		/* NFS version */
 	uint32_t	rk_proc;		/* rpc proc number */
+	uint32_t	rk_uid;			/* User */
+	uint32_t	rk_len;			/* Length of the arguments */
+	uint32_t	rk_sum;			/* and hash of the first ones */
 	uint32_t	rk_family;		/* Address family */
 	uint32_t	rk_scope;		/* IPv6: scope of the address */
 	struct in6_addr	rk_addr;		/* Address; IPv4 in the first
