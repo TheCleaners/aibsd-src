@@ -78,6 +78,7 @@ struct selftest_params {
 /* Entry Point Functions */
 
 static dev_type_open(cgdopen);
+static dev_type_cancel(cgdcancel);
 static dev_type_close(cgdclose);
 static dev_type_read(cgdread);
 static dev_type_write(cgdwrite);
@@ -88,6 +89,7 @@ static dev_type_size(cgdsize);
 
 const struct bdevsw cgd_bdevsw = {
 	.d_open = cgdopen,
+	.d_cancel = cgdcancel,
 	.d_close = cgdclose,
 	.d_strategy = cgdstrategy,
 	.d_ioctl = cgdioctl,
@@ -99,6 +101,7 @@ const struct bdevsw cgd_bdevsw = {
 
 const struct cdevsw cgd_cdevsw = {
 	.d_open = cgdopen,
+	.d_cancel = cgdcancel,
 	.d_close = cgdclose,
 	.d_read = cgdread,
 	.d_write = cgdwrite,
@@ -480,6 +483,8 @@ cgd_lock(bool intr)
 			error = cv_wait_sig(&cgd_spawning_cv, &cgd_spawning_mtx);
 		else
 			cv_wait(&cgd_spawning_cv, &cgd_spawning_mtx);
+		if (error)
+			break;
 	}
 	if (error == 0)
 		cgd_spawning = true;
@@ -723,11 +728,29 @@ cgdopen(dev_t dev, int flags, int fmt, struct lwp *l)
 	sc = getcgd_softc(dev);
 	if (sc == NULL)
 		sc = cgd_spawn(CGDUNIT(dev));
-	cgd_unlock();
+	/*
+	 * Until dk_open has marked it as open, the close of another
+	 * partition may destroy it, so don't let one in.
+	 */
 	if (sc == NULL)
-		return ENXIO;
+		error = ENXIO;
+	else
+		error = dk_open(&sc->sc_dksc, dev, flags, fmt, l);
+	cgd_unlock();
 
-	return dk_open(&sc->sc_dksc, dev, flags, fmt, l);
+	return error;
+}
+
+/*
+ * Everything in here ends when the I/O of the underlying disk does.  There
+ * is nothing to interrupt, but cgdclose, which may destroy the device, has
+ * to wait for it.
+ */
+static int
+cgdcancel(dev_t dev, int flags, int fmt, struct lwp *l)
+{
+
+	return 0;
 }
 
 static int
