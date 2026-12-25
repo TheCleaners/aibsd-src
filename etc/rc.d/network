@@ -93,9 +93,39 @@ network_start_domainname()
 	fi
 
 	# Flush all routes just to make sure it is clean
-	if checkyesno flushroutes; then
+	network_flush_routes
+}
+
+# Whether the root file system is on the network.
+#
+network_root()
+{
+	case "$(/sbin/mount -t nfs)" in
+	*" on / type "*)	return 0;;
+	esac
+	return 1
+}
+
+# With the root file system on the network one of the routes may be what
+# leads there: without it not even route(8) could be read to add it again.
+#
+network_flush_routes()
+{
+	if checkyesno flushroutes && ! network_root; then
 		/sbin/route -qn flush
 	fi
+}
+
+# Add a default route, or replace the one that the kernel has from booting
+# over the network.  Arguments: address family, gateway
+#
+network_default_route()
+{
+	if network_root &&
+	    /sbin/route -qn change "$1" default "$2" >/dev/null 2>&1; then
+		return
+	fi
+	/sbin/route add "$1" default "$2"
 }
 
 network_start_loopback()
@@ -417,7 +447,7 @@ network_start_defaultroute()
 		defaultroute=$(kat /etc/mygate)
 	fi
 	if [ -n "$defaultroute" ]; then
-		/sbin/route add default $defaultroute
+		network_default_route -inet $defaultroute
 	fi
 }
 
@@ -437,7 +467,7 @@ network_start_defaultroute6()
 			warn \
 	    "ip6mode is set to 'autohost' and a v6 default route is also set."
 		fi
-		/sbin/route add -inet6 default $defaultroute6
+		network_default_route -inet6 $defaultroute6
 	fi
 }
 
@@ -562,9 +592,7 @@ network_stop_route()
 {
 	# flush routes
 	#
-	if checkyesno flushroutes; then
-		/sbin/route -qn flush
-	fi
+	network_flush_routes
 }
 
 load_rc_config $name

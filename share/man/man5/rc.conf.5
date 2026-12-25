@@ -55,7 +55,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd October 2, 2024
+.Dd December 25, 2026
 .Dt RC.CONF 5
 .Os
 .Sh NAME
@@ -799,6 +799,8 @@ Boolean value.
 Flushes the route table on networking startup.
 Useful when coming up to multiuser mode after going down to
 single-user mode.
+Ignored if the root file system is on the network, as it may be out of
+reach without the routes that the kernel has from booting.
 .It Sy ftp_proxy
 Boolean value.
 Runs
