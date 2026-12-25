@@ -674,6 +674,16 @@ ffs_mount(struct mount *mp, const char *path, void *data, size_t *data_len)
 
 #ifdef WAPBL
 		if ((mp->mnt_flag & MNT_LOG) == 0) {
+			/*
+			 * After an error the log has the only good copy
+			 * of some blocks.  Don't go on without it, not
+			 * even if forced: that needs an unmount.
+			 */
+			if (mp->mnt_wapbl) {
+				error = wapbl_flush(mp->mnt_wapbl, 1);
+				if (error)
+					return error;
+			}
 			error = ffs_wapbl_stop(mp, mp->mnt_flag & MNT_FORCE);
 			if (error) {
 				DPRINTF("ffs_wapbl_stop returned %d", error);

@@ -1929,7 +1929,14 @@ vcache_reclaim(vnode_t *vp)
 	 */
 	error = vinvalbuf(vp, V_SAVE, NOCRED, l, 0, 0);
 	if (error != 0) {
-		if (wapbl_vphaswapbl(vp))
+		/*
+		 * If buffers of this vnode are in the transaction, commit
+		 * it.  The log takes nothing more after a discard, so
+		 * that is for when nothing else helps, not because file
+		 * data could not be written.
+		 */
+		if (wapbl_vphaswapbl(vp) && !LIST_EMPTY(&vp->v_dirtyblkhd) &&
+		    WAPBL_FLUSH(wapbl_vptomp(vp), 1) != 0)
 			WAPBL_DISCARD(wapbl_vptomp(vp));
 		error = vinvalbuf(vp, 0, NOCRED, l, 0, 0);
 	}

@@ -1031,11 +1031,15 @@ ufs_whiteout(void *v)
 }
 
 #ifdef UFS_ACL
+/*
+ * These two are called in a transaction and end it for a while.  If a
+ * new one can't begin, they return an error with *intransp false.
+ */
 static int
 ufs_do_posix1e_acl_inheritance_dir(struct vnode *dvp, struct vnode *tvp,
-    mode_t dmode, kauth_cred_t cred, struct lwp *l)
+    mode_t dmode, kauth_cred_t cred, struct lwp *l, bool *intransp)
 {
-	int error;
+	int error, error1;
 	struct inode *ip = VTOI(tvp);
 	struct acl *dacl, *acl;
 
@@ -1085,7 +1089,12 @@ ufs_do_posix1e_acl_inheritance_dir(struct vnode *dvp, struct vnode *tvp,
 	if (error == 0)
 		error = ufs_setacl_posix1e(tvp, ACL_TYPE_DEFAULT, dacl, cred,
 		    l);
-	UFS_WAPBL_BEGIN(tvp->v_mount);
+	error1 = UFS_WAPBL_BEGIN(tvp->v_mount);
+	if (error1) {
+		*intransp = false;
+		error = error1;
+		goto out;
+	}
 	switch (error) {
 	case 0:
 		break;
@@ -1114,9 +1123,9 @@ out:
 
 static int
 ufs_do_posix1e_acl_inheritance_file(struct vnode *dvp, struct vnode *tvp,
-    mode_t mode, kauth_cred_t cred, struct lwp *l)
+    mode_t mode, kauth_cred_t cred, struct lwp *l, bool *intransp)
 {
-	int error;
+	int error, error1;
 	struct inode *ip = VTOI(tvp);
 	struct acl *acl;
 
@@ -1167,7 +1176,12 @@ ufs_do_posix1e_acl_inheritance_file(struct vnode *dvp, struct vnode *tvp,
 	 * code that the EAs for the file need to be released?
 	 */
 	error = VOP_SETACL(tvp, ACL_TYPE_ACCESS, acl, cred);
-	UFS_WAPBL_BEGIN(tvp->v_mount);
+	error1 = UFS_WAPBL_BEGIN(tvp->v_mount);
+	if (error1) {
+		*intransp = false;
+		error = error1;
+		goto out;
+	}
 	switch (error) {
 	case 0:
 		break;
@@ -1237,6 +1251,7 @@ ufs_mkdir(void *v)
 	struct ufsmount		*ump = dp->i_ump;
 	int			dirblksiz = ump->um_dirblksiz;
 	struct ufs_lookup_results *ulr;
+	bool			intrans = true;
 
 	/* XXX should handle this material another way */
 	ulr = &dp->i_crap;
@@ -1296,7 +1311,7 @@ ufs_mkdir(void *v)
 	if (dvp->v_mount->mnt_flag & MNT_POSIX1EACLS) {
 
 		error = ufs_do_posix1e_acl_inheritance_dir(dvp, tvp, dmode,
-		    cnp->cn_cred, l);
+		    cnp->cn_cred, l, &intrans);
 		if (error)
 			goto bad;
 	} else if (dvp->v_mount->mnt_flag & MNT_NFS4ACLS) {
@@ -1362,7 +1377,8 @@ ufs_mkdir(void *v)
 		dp->i_nlink--;
 		DIP_ASSIGN(dp, nlink, dp->i_nlink);
 		dp->i_flag |= IN_CHANGE;
-		UFS_WAPBL_UPDATE(dvp, NULL, NULL, UPDATE_DIROP);
+		if (intrans)
+			UFS_WAPBL_UPDATE(dvp, NULL, NULL, UPDATE_DIROP);
 		/*
 		 * No need to do an explicit UFS_TRUNCATE here, vrele will
 		 * do this for us because we set the link count to 0.
@@ -1370,8 +1386,10 @@ ufs_mkdir(void *v)
 		ip->i_nlink = 0;
 		DIP_ASSIGN(ip, nlink, 0);
 		ip->i_flag |= IN_CHANGE;
-		UFS_WAPBL_UPDATE(tvp, NULL, NULL, UPDATE_DIROP);
-		UFS_WAPBL_END(dvp->v_mount);
+		if (intrans) {
+			UFS_WAPBL_UPDATE(tvp, NULL, NULL, UPDATE_DIROP);
+			UFS_WAPBL_END(dvp->v_mount);
+		}
 		vput(tvp);
 	}
  out:
@@ -2175,6 +2193,7 @@ ufs_makeinode(struct vattr *vap, struct vnode *dvp,
 	struct direct	*newdir;
 	struct vnode	*tvp;
 	int		error;
+	bool		intrans = true;
 
 	UFS_WAPBL_JUNLOCK_ASSERT(dvp->v_mount);
 
@@ -2223,7 +2242,7 @@ ufs_makeinode(struct vattr *vap, struct vnode *dvp,
 	struct lwp *l = curlwp;
 	if (dvp->v_mount->mnt_flag & MNT_POSIX1EACLS) {
 		error = ufs_do_posix1e_acl_inheritance_file(dvp, tvp,
-		    ip->i_mode, cnp->cn_cred, l);
+		    ip->i_mode, cnp->cn_cred, l, &intrans);
 		if (error)
 			goto bad;
 	} else if (dvp->v_mount->mnt_flag & MNT_NFS4ACLS) {
@@ -2251,8 +2270,10 @@ ufs_makeinode(struct vattr *vap, struct vnode *dvp,
 	ip->i_nlink = 0;
 	DIP_ASSIGN(ip, nlink, 0);
 	ip->i_flag |= IN_CHANGE;
-	UFS_WAPBL_UPDATE(tvp, NULL, NULL, 0);
-	UFS_WAPBL_END(dvp->v_mount);
+	if (intrans) {
+		UFS_WAPBL_UPDATE(tvp, NULL, NULL, 0);
+		UFS_WAPBL_END(dvp->v_mount);
+	}
 	vput(tvp);
 	return error;
 }

@@ -533,15 +533,16 @@ ffs_reclaim(void *v)
 	 * The inode must be freed and updated before being removed
 	 * from its hash chain.  Other threads trying to gain a hold
 	 * or lock on the inode will be stalled.
+	 *
+	 * If the log takes nothing more, only the vnode goes: failing
+	 * is not an option here.
 	 */
-	error = UFS_WAPBL_BEGIN(mp);
-	if (error) {
-		return error;
+	if (UFS_WAPBL_BEGIN(mp) == 0) {
+		if (ip->i_nlink <= 0 && ip->i_omode != 0 &&
+		    (vp->v_mount->mnt_flag & MNT_RDONLY) == 0)
+			ffs_vfree(vp, ip->i_number, ip->i_omode);
+		UFS_WAPBL_END(mp);
 	}
-	if (ip->i_nlink <= 0 && ip->i_omode != 0 &&
-	    (vp->v_mount->mnt_flag & MNT_RDONLY) == 0)
-		ffs_vfree(vp, ip->i_number, ip->i_omode);
-	UFS_WAPBL_END(mp);
 	if ((error = ufs_reclaim(vp)) != 0) {
 		return (error);
 	}

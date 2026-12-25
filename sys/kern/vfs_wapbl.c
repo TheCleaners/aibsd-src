@@ -210,8 +210,10 @@ struct wapbl {
 	kcondvar_t wl_reclaimable_cv;	/* m (obviously) */
 	size_t wl_reclaimable_bytes; /* m:	Amount of space available for
 						reclamation by truncate */
-	int wl_error_count;	/* m:	# of failed metadata and commit header
-					writes; the log is dead if not 0 */
+	int wl_error_count;	/* m:	not 0 after a failed metadata write, a
+					failed flush, or a discarded
+					transaction: the log takes nothing
+					more (see wapbl_begin) */
 	size_t wl_reserved_bytes; /* never truncate log smaller than this */
 
 #ifdef WAPBL_DEBUG_BUFBYTES
@@ -319,6 +321,7 @@ const struct wapbl_ops wapbl_ops = {
 	.wo_wapbl_end		= wapbl_end,
 	.wo_wapbl_junlock_assert= wapbl_junlock_assert,
 	.wo_wapbl_jlock_assert	= wapbl_jlock_assert,
+	.wo_wapbl_flush		= wapbl_flush,
 
 	/* XXX: the following is only used to say "this is a wapbl buf" */
 	.wo_wapbl_biodone	= wapbl_biodone,
@@ -451,6 +454,29 @@ wapbl_dkcache_init(struct wapbl *wl)
 	/* Use DPO for journal writes if available */
 	if (ISSET(wl->wl_dkcache, DKCACHE_DPO))
 		wl->wl_jwrite_flags |= B_MEDIA_DPO;
+}
+
+/*
+ * The log takes nothing more: see wapbl_begin.  An error of 0 is for
+ * a transaction that is discarded, maybe because of an unmount.
+ */
+static void
+wapbl_set_error(struct wapbl *wl, int error)
+{
+	bool first;
+
+	mutex_enter(&wl->wl_mtx);
+	first = (wl->wl_error_count == 0);
+	if (first) {
+		wl->wl_error_count++;
+		cv_broadcast(&wl->wl_reclaimable_cv);
+	}
+	mutex_exit(&wl->wl_mtx);
+
+	if (first && error != 0) {
+		printf("%s: log: write error %d, no more changes until the "
+		    "next mount\n", wl->wl_mount->mnt_stat.f_mntonname, error);
+	}
 }
 
 static bool
@@ -738,7 +764,14 @@ wapbl_discard(struct wapbl *wl)
 	 * if we want to call flush from inside a transaction
 	 */
 	rw_enter(&wl->wl_rwlock, RW_WRITER);
-	wl->wl_flush(wl->wl_mount, TAILQ_FIRST(&wl->wl_dealloclist));
+
+	/*
+	 * What the file system has in memory does not fit the disk
+	 * after this, so no other transaction may follow.  Don't call
+	 * wl_flush: the changes it makes would be dropped here, and
+	 * freeing blocks whose allocation was dropped before panics.
+	 */
+	wapbl_set_error(wl, 0);
 
 #ifdef WAPBL_DEBUG_PRINT
 	{
@@ -1239,7 +1272,7 @@ wapbl_circ_write(struct wapbl *wl, void *data, size_t len, off_t *offp)
 int
 wapbl_begin(struct wapbl *wl, const char *file, int line)
 {
-	bool doflush;
+	bool doflush, dead;
 
 	KDASSERT(wl);
 
@@ -1264,10 +1297,20 @@ wapbl_begin(struct wapbl *wl, const char *file, int line)
 			return error;
 	}
 
+	/*
+	 * Nothing can be committed any more after an error, so refuse
+	 * changes from the start.  The next mount replays the log.
+	 */
 	rw_enter(&wl->wl_rwlock, RW_READER);
 	mutex_enter(&wl->wl_mtx);
-	wl->wl_lock_count++;
+	dead = (wl->wl_error_count != 0);
+	if (!dead)
+		wl->wl_lock_count++;
 	mutex_exit(&wl->wl_mtx);
+	if (dead) {
+		rw_exit(&wl->wl_rwlock);
+		return SET_ERROR(EIO);
+	}
 
 #if defined(WAPBL_DEBUG_PRINT)
 	WAPBL_PRINTF(WAPBL_PRINT_TRANSACTION,
@@ -1697,12 +1740,7 @@ wapbl_biodone(struct buf *bp)
 		 * it later. But buffercache(9) can't handle dirty buffer
 		 * reuse, so just mark the log permanently errored out.
 		 */
-		mutex_enter(&wl->wl_mtx);
-		if (wl->wl_error_count == 0) {
-			wl->wl_error_count++;
-			cv_broadcast(&wl->wl_reclaimable_cv);
-		}
-		mutex_exit(&wl->wl_mtx);
+		wapbl_set_error(wl, bp->b_error);
 	}
 
 	/*
@@ -1811,9 +1849,12 @@ wapbl_flush(struct wapbl *wl, int waitfor)
 		nbufs = wl->wl_bufcount;
 		KASSERT((wl->wl_bufcount == 0) == (wl->wl_bufbytes == 0));
 		KASSERT((wl->wl_bufcount == 0) == (wl->wl_bcount == 0));
+		/* There may be none because they were discarded. */
+		if (wl->wl_error_count != 0)
+			error = SET_ERROR(EIO);
 		mutex_exit(&wl->wl_mtx);
-		if (nbufs == 0)
-			return 0;
+		if (error || nbufs == 0)
+			return error;
 	}
 
 	/*
@@ -2029,6 +2070,14 @@ wait_out:
 
 out:
 	if (error) {
+		/*
+		 * Don't try again.  A write that failed may still have
+		 * reached the disk; if it was the commit header, it
+		 * names log records that the next try would overwrite.
+		 * And wl_flush has freed blocks, some maybe by giving
+		 * them to a snapshot, which must not happen twice.
+		 */
+		wapbl_set_error(wl, error);
 		wl->wl_flush_abort(wl->wl_mount,
 		    TAILQ_FIRST(&wl->wl_dealloclist));
 	}
@@ -2572,19 +2621,8 @@ wapbl_write_commit(struct wapbl *wl, off_t head, off_t tail)
 	if (error)
 		return error;
 	error = wapbl_buffered_flush(wl, true);
-	if (error) {
-		/*
-		 * A write that failed may still have reached the disk,
-		 * and then the header names log records that the next
-		 * transaction would overwrite.  Nobody can tell, so
-		 * write nothing more to this log.
-		 */
-		mutex_enter(&wl->wl_mtx);
-		wl->wl_error_count++;
-		cv_broadcast(&wl->wl_reclaimable_cv);
-		mutex_exit(&wl->wl_mtx);
+	if (error)
 		return error;
-	}
 
 	/*
 	 * Flush disk cache to ensure that the commit header is actually
@@ -2737,8 +2775,7 @@ wapbl_write_revocations(struct wapbl *wl, off_t *offp)
 	/*
 	 * Keep the list.  These blocks reach the disk only in
 	 * wapbl_write_commit(), and if that fails wl_flush_abort needs
-	 * the list to take the blocks back, and the next flush needs it
-	 * to write the revocations again.
+	 * the list to take the blocks back.
 	 */
 	wd = TAILQ_FIRST(&wl->wl_dealloclist);
 	while (wd != NULL) {

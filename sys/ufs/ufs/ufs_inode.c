@@ -108,8 +108,15 @@ ufs_inactive(void *v)
 		/*
 		 * All file blocks must be freed before we can let the vnode
 		 * be reclaimed, so can't postpone full truncating any further.
+		 * If that fails and there are blocks left, as when the log
+		 * takes nothing more, leave the inode allocated and
+		 * unlinked, for the replay of the log or fsck to clean up.
 		 */
-		ufs_truncate_all(vp);
+		error = ufs_truncate_all(vp);
+		if (error && (DIP(ip, size) != 0 || DIP(ip, blocks) != 0)) {
+			allerror = error;
+			goto out;
+		}
 
 #if defined(QUOTA) || defined(QUOTA2)
 		error = UFS_WAPBL_BEGIN(mp);
@@ -171,11 +178,11 @@ ufs_reclaim(struct vnode *vp)
 {
 	struct inode *ip = VTOI(vp);
 
+	/* Without the log's lock the inode can't be written. */
 	if (!UFS_WAPBL_BEGIN(vp->v_mount)) {
 		UFS_UPDATE(vp, NULL, NULL, UPDATE_CLOSE);
 		UFS_WAPBL_END(vp->v_mount);
 	}
-	UFS_UPDATE(vp, NULL, NULL, UPDATE_CLOSE);
 
 	if (ip->i_devvp) {
 		vrele(ip->i_devvp);

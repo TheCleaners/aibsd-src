@@ -298,9 +298,12 @@ struct wapbl_ops {
 	void (*wo_wapbl_junlock_assert)(struct wapbl *);
 	void (*wo_wapbl_jlock_assert)(struct wapbl *);
 	void (*wo_wapbl_biodone)(struct buf *);
+	int (*wo_wapbl_flush)(struct wapbl *, int);
 };
 #define WAPBL_DISCARD(MP)						\
     (*(MP)->mnt_wapbl_op->wo_wapbl_discard)((MP)->mnt_wapbl)
+#define WAPBL_FLUSH(MP, WAIT)						\
+    (*(MP)->mnt_wapbl_op->wo_wapbl_flush)((MP)->mnt_wapbl, (WAIT))
 #define WAPBL_REPLAY_ISOPEN(MP)						\
     (*(MP)->mnt_wapbl_op->wo_wapbl_replay_isopen)((MP)->mnt_wapbl_replay)
 #define WAPBL_REPLAY_CAN_READ(MP, BLK, LEN)				\
