@@ -67,7 +67,6 @@ static void ahci_reset_channel(struct ata_channel *, int);
 static void ahci_exec_command(struct ata_drive_datas *, struct ata_xfer *);
 static int  ahci_ata_addref(struct ata_drive_datas *);
 static void ahci_ata_delref(struct ata_drive_datas *);
-static void ahci_killpending(struct ata_drive_datas *);
 
 static int  ahci_cmd_start(struct ata_channel *, struct ata_xfer *);
 static int  ahci_cmd_complete(struct ata_channel *, struct ata_xfer *, int);
@@ -135,7 +134,7 @@ const struct ata_bustype ahci_ata_bustype = {
 	.ata_get_params = ata_get_params,
 	.ata_addref = ahci_ata_addref,
 	.ata_delref = ahci_ata_delref,
-	.ata_killpending = ahci_killpending,
+	.ata_killpending = ata_kill_pending,
 	.ata_recovery = ahci_channel_recover,
 };
 
@@ -1041,11 +1040,6 @@ ahci_ata_delref(struct ata_drive_datas *drvp)
 	return;
 }
 
-static void
-ahci_killpending(struct ata_drive_datas *drvp)
-{
-	return;
-}
 
 static void
 ahci_probe_drive(struct ata_channel *chp)

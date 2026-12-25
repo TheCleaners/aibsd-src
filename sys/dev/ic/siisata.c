@@ -145,7 +145,7 @@ void siisata_reset_drive(struct ata_drive_datas *, int, uint32_t *);
 void siisata_reset_channel(struct ata_channel *, int);
 int siisata_ata_addref(struct ata_drive_datas *);
 void siisata_ata_delref(struct ata_drive_datas *);
-void siisata_killpending(struct ata_drive_datas *);
+
 
 int siisata_cmd_start(struct ata_channel *, struct ata_xfer *);
 int siisata_cmd_complete(struct ata_channel *, struct ata_xfer *, int);
@@ -192,7 +192,7 @@ const struct ata_bustype siisata_ata_bustype = {
 	.ata_get_params = ata_get_params,
 	.ata_addref = siisata_ata_addref,
 	.ata_delref = siisata_ata_delref,
-	.ata_killpending = siisata_killpending,
+	.ata_killpending = ata_kill_pending,
 	.ata_recovery = siisata_channel_recover,
 };
 
@@ -784,11 +784,6 @@ siisata_ata_delref(struct ata_drive_datas *drvp)
 	return;
 }
 
-void
-siisata_killpending(struct ata_drive_datas *drvp)
-{
-	return;
-}
 
 void
 siisata_probe_drive(struct ata_channel *chp)

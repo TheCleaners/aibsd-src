@@ -127,7 +127,6 @@ static void mvsata_reset_drive(struct ata_drive_datas *, int, uint32_t *);
 static void mvsata_exec_command(struct ata_drive_datas *, struct ata_xfer *);
 static int mvsata_addref(struct ata_drive_datas *);
 static void mvsata_delref(struct ata_drive_datas *);
-static void mvsata_killpending(struct ata_drive_datas *);
 
 #if NATAPIBUS > 0
 static void mvsata_atapibus_attach(struct atabus_softc *);
@@ -230,7 +229,7 @@ static const struct ata_bustype mvsata_ata_bustype = {
 	.ata_get_params = ata_get_params,
 	.ata_addref = mvsata_addref,
 	.ata_delref = mvsata_delref,
-	.ata_killpending = mvsata_killpending,
+	.ata_killpending = ata_kill_pending,
 	.ata_recovery = mvsata_channel_recover,
 };
 
@@ -704,12 +703,6 @@ mvsata_delref(struct ata_drive_datas *drvp)
 	return;
 }
 
-static void
-mvsata_killpending(struct ata_drive_datas *drvp)
-{
-
-	return;
-}
 
 #if NATAPIBUS > 0
 static void
