@@ -251,7 +251,8 @@ assemble(struct re_guts *g, struct assembler *as, const struct re_node *n,
 	case RE_ASSERT:
 		emit(g, pc, RI_ASSERT, n->arg);
 		if (n->arg == RE_BOW || n->arg == RE_EOW || n->arg == RE_WB ||
-		    n->arg == RE_NWB)
+		    n->arg == RE_NWB || n->arg == RE_NOWORDL ||
+		    n->arg == RE_NOWORDR)
 			g->context |= RC_WORD | RC_NWORD;
 		else if (n->arg == RE_BOL)
 			g->context |= RC_BOL;

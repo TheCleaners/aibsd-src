@@ -104,6 +104,7 @@ typedef struct {
 #define	REG_DUMP	0200
 #define	REG_GNU		0400
 #define	REG_MINIMAL	02000	/* shortest matches by default (EREs) */
+#define	REG_COMPOSE	0x1000000 /* syntax to put REs together with */
 
 /* regerror() flags */
 #define	REG_NOMATCH	 1

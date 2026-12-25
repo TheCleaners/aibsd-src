@@ -371,7 +371,8 @@ closure(struct re_cache *c, uint32_t pc, uint8_t ctx, bool known,
 			list[n++] = pc;
 			break;
 		case RI_ASSERT:
-			if (!known && in->x != RE_BOL && in->x != RE_BOS)
+			if (!known && in->x != RE_BOL && in->x != RE_BOS &&
+			    in->x != RE_NOWORDL)
 				list[n++] = pc;
 			else if (re_holds(in->x, ctx))
 				stack[sp++] = pc + 1;

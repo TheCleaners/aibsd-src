@@ -17,3 +17,29 @@ a\)		bC	EPAREN
 \)		bC	EPAREN
 a()b		-	ab	ab
 a\(\)b		b	ab	ab
+
+# groups that are no subexpressions (REG_COMPOSE)
+(?:ab)*c	j	xababc	ababc
+(?:ab)+	j	xababc	abab
+(?:a|b)(c)\1	j	bcc	bcc	c
+((?:a|b)*)(c|d)	j	abac	abac	aba,c
+(?:(a)|b)*	j	ab	ab	-
+(?:(a)|b)*	j	ba	ba	a
+(?:a*)*b	j	aab	aab
+(?:a|ab)(?:c|bcd)(d*)	j	abcd	abcd	d
+(?:)	j	abc	@abc
+(?:)*a	j	ba	a
+(?:^)*a	j	ba	a
+(?:^|x)a	j	baxa	xa
+(?:a{2}){2}	j	aaaaa	aaaa
+(?:a	Cj	EPAREN
+(?:	Cj	EPAREN
+(?a)	Cj	BADRPT
+(:?a)	j	:a	:a	:a
+\(\?:a\|b\)\(c\)\1	bj	bcc	bcc	c
+\(\?:ab\)*c	bj	ababc	ababc
+\(?:a\)	bj	?:a	?:a	?:a
+\(\?:a	bCj	EPAREN
+# and errors without the flag
+(?:a)	C	BADRPT
+\(\?:a\)	bC	BADRPT

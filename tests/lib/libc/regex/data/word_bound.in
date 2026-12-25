@@ -11,3 +11,35 @@ a[[:>:]]	&	a-	a
 [[:<:]]b.c[[:>:]]	&	a_bxc-byc_d-bzc-q	bzc
 [[:<:]].x..[[:>:]]	&	y_xa_-_xb_y-_xc_-axdc	_xc_
 [[:<:]]a_b[[:>:]]	&	x_a_b
+
+# one side of a word only: no word character there (REG_COMPOSE)
+\b{start-half}a	j	a	a
+\b{start-half}a	j	ba
+\b{start-half}a	j	-a	a
+\b{start-half}-b	j	a-b
+\b{start-half}-b	j	a-b--b	-b
+\b{start-half}=	j	=	=
+\b{start-half}=	j	a=
+a\b{end-half}	j	a	a
+a\b{end-half}	j	ab
+a\b{end-half}	j	a-	a
+=\b{end-half}	j	=a
+=\b{end-half}	j	=a=	=
+\b{start-half}(a|ab|b)\b{end-half}	j	xabSabSb	ab	ab
+\b{start-half}(a|ab)\b{end-half}	j	abcSa	a	a
+\b{start-half}\b{end-half}	j	ab
+\b{start-half}\b{end-half}	j	a--b	@-b
+\b{start-half}a$	nj	baNaNb	a
+\b\{start-half\}a	bj	ba
+\b\{start-half\}a	bj	-a	a
+a\b\{end-half\}	bj	ab-a	a
+\b{a	bj	x{a	{a
+\b{start-half	Cj	BADRPT
+\b{start-halves}	Cj	BADRPT
+\b{2}	Cj	BADRPT
+\b{start-half}*	Cj	BADRPT
+\b\{start-half}	bCj	BADRPT
+# and errors without the flag
+\b{start-half}a	C	BADRPT
+a\b{end-half}	C	BADRPT
+\b\{start-half\}a	bC	BADRPT

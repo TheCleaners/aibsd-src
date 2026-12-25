@@ -34,7 +34,7 @@
 .\"	@(#)regex.3	8.4 (Berkeley) 3/20/94
 .\" $FreeBSD: head/lib/libc/regex/regex.3 363817 2020-08-04 02:06:49Z kevans $
 .\"
-.Dd December 24, 2026
+.Dd December 25, 2026
 .Dt REGEX 3
 .Os
 .
@@ -306,6 +306,46 @@ ask for the longest match instead.
 Ignored for basic REs, as
 .St -p1003.1-2024 ,
 which specifies this flag, says.
+.It Dv REG_COMPOSE
+Recognize three constructs for programs that put an RE together from
+others.
+They are not part of the RE syntax, and errors without this flag.
+In an extended RE they are:
+.Pp
+.Bl -tag -offset indent -width Ic -compact
+.It Ic (?: Ns Ar RE Ns Ic )\&
+Match what
+.Ar RE
+matches, as
+.Ic ( Ns Ar RE Ns Ic )
+does, but without being a subexpression: it has no entry in
+.Fa pmatch ,
+is not counted in
+.Fa re_nsub ,
+and does not change what the numbers of back-references refer to.
+.It Ic \eb{start-half}
+Match a position that has no word character before it.
+.It Ic \eb{end-half}
+Match a position that has no word character after it.
+.El
+.Pp
+In a basic RE the parentheses, the braces and the
+.Ql \&?
+are written with a backslash:
+.Ic \e(\e?: Ns Ar RE Ns Ic \e) ,
+.Ic \eb\e{start-half\e}
+and
+.Ic \eb\e{end-half\e} .
+.Pp
+The two positions differ from
+.Ic \eb
+in what they ask of the other side, which is nothing.
+So with them around it, an RE that begins or ends with a character that is
+not a word character can still be asked to stand on its own.
+.Pp
+A program that takes the parts from its users should first compile each
+without this flag, to find errors in the part itself.
+This is an extension that other systems do not have.
 .El
 .Pp
 When successful,

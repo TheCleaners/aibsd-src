@@ -607,7 +607,7 @@ options(int type, char *s)
 {
 	char *p;
 	int o = (type == 'c') ? copts : eopts;
-	const char *legal = (type == 'c') ? "bisnmpg" : "^$#tl";
+	const char *legal = (type == 'c') ? "bisnmpgj" : "^$#tl";
 
 	for (p = s; *p != '\0'; p++)
 		if (strchr(legal, *p) != NULL)
@@ -633,6 +633,9 @@ options(int type, char *s)
 				break;
 			case 'g':
 				o |= REG_GNU;
+				break;
+			case 'j':
+				o |= REG_COMPOSE;
 				break;
 			case '^':
 				o |= REG_NOTBOL;

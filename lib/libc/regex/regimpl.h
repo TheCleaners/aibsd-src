@@ -104,7 +104,9 @@ enum re_type {
 };
 
 enum re_assert {
-	RE_BOL, RE_EOL, RE_BOS, RE_EOS, RE_BOW, RE_EOW, RE_WB, RE_NWB
+	RE_BOL, RE_EOL, RE_BOS, RE_EOS, RE_BOW, RE_EOW, RE_WB, RE_NWB,
+	RE_NOWORDL,	/* no word character on the left, */
+	RE_NOWORDR	/* on the right */
 };
 
 /* What a node contains. */
@@ -323,6 +325,8 @@ re_holds(uint32_t assertion, uint8_t ctx)
 	case RE_BOW:	return !before && after;
 	case RE_EOW:	return before && !after;
 	case RE_WB:	return before != after;
+	case RE_NOWORDL: return !before;
+	case RE_NOWORDR: return !after;
 	default:	return before == after;
 	}
 }

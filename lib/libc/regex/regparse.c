@@ -59,6 +59,8 @@ __RCSID("$NetBSD$");
 
 #define	MAXNAME		32		/* of a character class */
 
+#define	NOSUBEXP	0		/* REG_COMPOSE's "(?:" */
+
 /* An open group, and the branch being parsed in it. */
 struct frame {
 	struct frame	*up;
@@ -74,7 +76,7 @@ struct parser {
 	struct frame	*f;
 	uint32_t	 ngroups;	/* opened */
 	uint16_t	 closed;	/* groups 1 to 9 that are complete */
-	bool		 ere, icase, newline, minimal;
+	bool		 ere, icase, newline, minimal, compose;
 	uint32_t	 asets;
 	uint32_t	*sethash;	/* by contents; index + 1 */
 	uint32_t	 nsethash;
@@ -848,10 +850,43 @@ hexadecimal(struct parser *ps, struct re_node **np)
 	return charnode(ps, wc, np);
 }
 
+/* REG_COMPOSE: "\b{start-half}" and "\b{end-half}", ps->p past the 'b'. */
+static bool
+halfboundary(struct parser *ps, enum re_assert *which)
+{
+	static const struct {
+		const char	*name;
+		enum re_assert	 which;
+	} halves[] = {
+		{ "{start-half}", RE_NOWORDL }, { "{end-half}", RE_NOWORDR }
+	};
+	const uint32_t *p;
+	const char *q;
+	size_t i;
+
+	for (i = 0; i < __arraycount(halves); i++) {
+		for (p = ps->p, q = halves[i].name; *q != '\0'; q++) {
+			/* The braces of BREs have a backslash. */
+			if (!ps->ere && (*q == '{' || *q == '}') &&
+			    (p >= ps->end || *p++ != '\\'))
+				break;
+			if (p >= ps->end || *p++ != (unsigned char)*q)
+				break;
+		}
+		if (*q == '\0') {
+			ps->p = p;
+			*which = halves[i].which;
+			return true;
+		}
+	}
+	return false;
+}
+
 /* Everything after a '\' that BREs and EREs have in common. */
 static int
 escape(struct parser *ps, struct re_node **np)
 {
+	enum re_assert which = RE_WB;
 	uint32_t c;
 
 	if (ps->p >= ps->end)
@@ -871,7 +906,11 @@ escape(struct parser *ps, struct re_node **np)
 	case 'S':	return typenode(ps, "space", true, false, np);
 	case 'd':	return typenode(ps, "digit", false, false, np);
 	case 'D':	return typenode(ps, "digit", true, false, np);
-	case 'b':	*np = newnode(ps, RE_ASSERT, RE_WB);	break;
+	case 'b':
+		if (ps->compose)
+			(void)halfboundary(ps, &which);
+		*np = newnode(ps, RE_ASSERT, which);
+		break;
 	case 'B':	*np = newnode(ps, RE_ASSERT, RE_NWB);	break;
 	case '<':	*np = newnode(ps, RE_ASSERT, RE_BOW);	break;
 	case '>':	*np = newnode(ps, RE_ASSERT, RE_EOW);	break;
@@ -946,9 +985,11 @@ endgroup(struct parser *ps, struct re_node **np)
 	if (n->next != NULL && (n = join(ps, RE_ALT, n, 0)) == NULL)
 		return REG_ESPACE;
 	if (f->up != NULL) {
-		if ((n = join(ps, RE_GROUP, n, f->group)) == NULL)
+		n = f->group == NOSUBEXP ? join(ps, RE_CAT, n, 0) :
+		    join(ps, RE_GROUP, n, f->group);
+		if (n == NULL)
 			return REG_ESPACE;
-		if (f->group < 10)
+		if (f->group != NOSUBEXP && f->group < 10)
 			ps->closed |= (uint16_t)(1U << f->group);
 	}
 	ps->f = f->up;
@@ -988,6 +1029,10 @@ atom(struct parser *ps, struct re_node **np)
 	if (c == '\\' && !ps->ere) {
 		if (at(ps, 1, '(')) {
 			ps->p += 2;
+			if (ps->compose && atesc(ps, '?') && at(ps, 2, ':')) {
+				ps->p += 3;
+				return opengroup(ps, NOSUBEXP);
+			}
 			return opengroup(ps, ++ps->ngroups);
 		}
 		if (at(ps, 1, ')')) {
@@ -1042,6 +1087,11 @@ atom(struct parser *ps, struct re_node **np)
 		}
 		return 0;
 	case '(':
+		if (ps->ere && ps->compose && at(ps, 0, '?') &&
+		    at(ps, 1, ':')) {
+			ps->p += 2;
+			return opengroup(ps, NOSUBEXP);
+		}
 		if (ps->ere)
 			return opengroup(ps, ++ps->ngroups);
 		break;
@@ -1105,6 +1155,7 @@ __regex_parse(struct re_guts *g, const char *pattern, size_t len, int cflags)
 	ps.icase = (cflags & REG_ICASE) != 0;
 	ps.newline = (cflags & REG_NEWLINE) != 0;
 	ps.minimal = ps.ere && (cflags & REG_MINIMAL) != 0;
+	ps.compose = (cflags & REG_COMPOSE) != 0;
 	if ((error = decode(&ps, pattern, len)) != 0 ||
 	    (error = opengroup(&ps, 0)) != 0)
 		goto out;
