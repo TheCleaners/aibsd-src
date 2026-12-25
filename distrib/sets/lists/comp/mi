@@ -5465,6 +5465,7 @@
 ./usr/include/sys/ksem.h			comp-c-include
 ./usr/include/sys/ksyms.h			comp-c-include
 ./usr/include/sys/ktrace.h			comp-c-include
+./usr/include/sys/kuserpage.h			comp-c-include
 ./usr/include/sys/lkm.h				comp-obsolete		obsolete
 ./usr/include/sys/localcount.h			comp-c-include
 ./usr/include/sys/localedef.h			comp-c-include

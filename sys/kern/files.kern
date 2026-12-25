@@ -54,6 +54,7 @@ file	kern/kern_fork.c		kern
 file	kern/kern_idle.c		kern
 file	kern/kern_heartbeat.c		kern & heartbeat
 file	kern/kern_hook.c		kern
+file	kern/kern_kuserpage.c		kern
 file	kern/kern_kthread.c		kern
 file	kern/kern_ktrace.c		ktrace
 file	kern/kern_ktrace_vfs.c		ktrace

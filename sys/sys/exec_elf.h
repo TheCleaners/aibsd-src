@@ -1115,6 +1115,8 @@ typedef struct {
 #define AT_SUN_EMUL_EXECFD 2013 /* coff file descriptor */
 	/* Executable's fully resolved name */
 #define AT_SUN_EXECNAME 2014
+	/* Page shared with the kernel, see <sys/kuserpage.h> */
+#define AT_KUSERPAGE	3001
 
 #define ELF_NOTE_GNU_NAMESZ		4
 #define ELF_NOTE_GNU_NAME		"GNU\0"
@@ -1480,7 +1482,7 @@ struct netbsd_elfcore_procinfo {
 #define ELF_MAXSHNUM	32768
 #define ELF_MAXNOTESIZE	1024
 
-#define ELF_AUX_ENTRIES 17	/* Max size of aux array passed to loader */
+#define ELF_AUX_ENTRIES 18	/* Max size of aux array passed to loader */
 #define ELF32_NO_ADDR	(~(Elf32_Addr)0) /* Indicates addr. not yet filled in */
 #define ELF32_LINK_ADDR ((Elf32_Addr)-2) /* advises to use link address */
 #define ELF64_NO_ADDR	(~(Elf64_Addr)0) /* Indicates addr. not yet filled in */

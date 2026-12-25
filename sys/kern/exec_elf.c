@@ -72,6 +72,7 @@ __KERNEL_RCSID(1, "$NetBSD: exec_elf.c,v 1.110 2026/12/12 14:52:06 alnsn Exp $")
 #include <sys/exec_elf.h>
 #include <sys/kauth.h>
 #include <sys/kmem.h>
+#include <sys/kuserpage.h>
 #include <sys/mount.h>
 #include <sys/namei.h>
 #include <sys/pax.h>
@@ -241,6 +242,22 @@ elf_populate_auxv(struct lwp *l, struct exec_package *pack, char **stackp)
 			}
 		}
 #endif
+
+		if ((pack->ep_esch->es_emul->e_flags & EMUL_KUSERPAGE) != 0) {
+			vaddr_t va;
+
+			error = kuserpage_map(l->l_proc,
+			    pack->ep_esch->es_emul, &va);
+			if (error != 0) {
+				exec_free_emul_arg(pack);
+				return error;
+			}
+			if (va != 0) {
+				a->a_type = AT_KUSERPAGE;
+				a->a_v = va;
+				a++;
+			}
+		}
 
 		/* "/" means fexecve(2) could not resolve the pathname */
 		if (path[0] == '/' && path[1] != '\0') {

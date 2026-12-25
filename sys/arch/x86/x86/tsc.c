@@ -33,9 +33,11 @@ __KERNEL_RCSID(0, "$NetBSD: tsc.c,v 1.67 2026/09/30 06:29:55 andvar Exp $");
 #include <sys/systm.h>
 #include <sys/time.h>
 #include <sys/timetc.h>
+#include <sys/kuserpage.h>
 #include <sys/lwp.h>
 #include <sys/atomic.h>
 #include <sys/kernel.h>
+#include <sys/proc.h>
 #include <sys/cpu.h>
 #include <sys/xcall.h>
 #include <sys/lock.h>
@@ -56,6 +58,7 @@ __KERNEL_RCSID(0, "$NetBSD: tsc.c,v 1.67 2026/09/30 06:29:55 andvar Exp $");
 
 static u_int	tsc_get_timecount(struct timecounter *);
 static uint64_t	tsc_get_timecount64(struct timecounter *);
+static void	tsc_user_update(bool);
 
 
 uint64_t	tsc_freq __read_mostly;	/* exported for sysctl */
@@ -70,6 +73,9 @@ uint64_t	(*cpu_counter)(void) = cpu_counter_cpuid;
 uint32_t	(*cpu_counter32)(void) = cpu_counter32_cpuid;
 
 int tsc_user_enabled = 1;
+static uint32_t tsc_user_counter;	/* KUP_COUNTER_* */
+
+static bool tsc_skewed;			/* some CPU's differs */
 
 static volatile struct cpu_info	*tsc_sync_cpu;
 int64_t		tsc_sync_ahead[2];	/* bounds of the last comparison */
@@ -218,6 +224,15 @@ tsc_setfunc(struct cpu_info *ci)
 	else
 		TSC_SETFUNC(cpuid);
 
+	/* RDTSCP waits for what comes before it, for less than a fence. */
+	if (ci->ci_feat_val[2] & CPUID_RDTSCP)
+		tsc_user_counter = KUP_COUNTER_TSC_RDTSCP;
+	else if (use_lfence)
+		tsc_user_counter = KUP_COUNTER_TSC_LFENCE;
+	else if (use_mfence)
+		tsc_user_counter = KUP_COUNTER_TSC_MFENCE;
+	tsc_user_update(tsc_user_enabled);
+
 	aprint_verbose_dev(ci->ci_dev, "Use %s to serialize rdtsc\n",
 	    use_lfence ? "lfence" : (use_mfence ? "mfence" : "cpuid"));
 }
@@ -360,6 +375,11 @@ tsc_sync_bp(struct cpu_info *ci)
 	ci->ci_data.cpu_cc_skew = skew;
 	tsc_sync_ahead[0] = -bpmin;
 	tsc_sync_ahead[1] = apmin;
+	if (skew != 0 && !tsc_skewed) {
+		/* Programs can't correct what they read. */
+		tsc_skewed = true;
+		tsc_user_update(tsc_user_enabled);
+	}
 }
 
 /*
@@ -395,6 +415,15 @@ tsc_sync_ap(struct cpu_info *ci)
 		x86_pause();
 }
 
+/* What programs may read the TSC with now, if at all. */
+static void
+tsc_user_update(bool enabled)
+{
+
+	atomic_store_relaxed(&tsc_timecounter.tc_user,
+	    enabled && !tsc_skewed ? tsc_user_counter : KUP_COUNTER_NONE);
+}
+
 static void
 tsc_apply_cpu(void *arg1, void *arg2)
 {
@@ -413,12 +442,24 @@ tsc_user_enable(void)
 
 	xc = xc_broadcast(0, tsc_apply_cpu, (void *)true, NULL);
 	xc_wait(xc);
+
+	tsc_user_update(true);
+	tc_windup_now();
 }
 
 void
 tsc_user_disable(void)
 {
 	uint64_t xc;
+
+	/*
+	 * libc must not read the TSC any more, or programs get a signal.
+	 * Those that are about to do so have a moment left; one that
+	 * doesn't run in all that time is out of luck.
+	 */
+	tsc_user_update(false);
+	tc_windup_now();
+	kpause("tscuser", false, MAX(hz / 10, 1), NULL);
 
 	xc = xc_broadcast(0, tsc_apply_cpu, (void *)false, NULL);
 	xc_wait(xc);

@@ -68,6 +68,7 @@ __KERNEL_RCSID(0, "$NetBSD: acpi_wakeup.c,v 1.57 2023/10/19 14:59:46 bouyer Exp 
 #include <sys/cpu.h>
 #include <sys/kcpuset.h>
 #include <sys/sysctl.h>
+#include <sys/timetc.h>
 
 #include <uvm/uvm_extern.h>
 
@@ -410,6 +411,9 @@ out:
 
 	x86_enable_intr();
 	splx(s);
+
+	/* Programs must know at once if the TSCs differ now. */
+	tc_windup_now();
 
 #ifdef MTRR
 	if (mtrr_funcs != NULL)

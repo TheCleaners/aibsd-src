@@ -53,6 +53,7 @@ void	entropy_reset(void);
 int	entropy_gather(void);
 int	entropy_consolidate(void);
 unsigned entropy_epoch(void);
+void	entropy_epoch_publish(void);
 bool	entropy_ready(void);
 int	entropy_extract(void *, size_t, int);
 int	entropy_poll(int);

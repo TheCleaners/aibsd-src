@@ -207,8 +207,8 @@ struct emul emul_netbsd = {
 #else
 	.e_path =		NULL,
 #endif
+	.e_flags =		EMUL_HAS_SYS___syscall | EMUL_KUSERPAGE,
 #ifndef __HAVE_MINIMAL_EMUL
-	.e_flags =		EMUL_HAS_SYS___syscall,
 	.e_errno =		NULL,
 	.e_nosys =		SYS_syscall,
 	.e_nsysent =		SYS_NSYSENT,

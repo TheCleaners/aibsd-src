@@ -115,8 +115,8 @@ void syscall(void);
 struct emul emul_netbsd32 = {
 	.e_name =		"netbsd32",
 	.e_path =		"/emul/netbsd32",
+	.e_flags =		EMUL_KUSERPAGE,
 #ifndef __HAVE_MINIMAL_EMUL
-	.e_flags =		0,
 	.e_errno =		NULL,
 	.e_nosys =		NETBSD32_SYS_netbsd32_syscall,
 	.e_nsysent =		NETBSD32_SYS_NSYSENT,

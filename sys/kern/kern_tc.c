@@ -57,6 +57,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_tc.c,v 1.80 2026/01/04 01:54:31 riastradh Exp $
 #include <sys/evcnt.h>
 #include <sys/kauth.h>
 #include <sys/kernel.h>
+#include <sys/kuserpage.h>
 #include <sys/lock.h>
 #include <sys/mutex.h>
 #include <sys/reboot.h>	/* XXX just to get AB_VERBOSE */
@@ -431,6 +432,7 @@ TC_STATS(setclock);
 #endif	/* TC_COUNTERS */
 
 static void tc_windup(void);
+static void tc_share_begin(void);
 
 /* Readings older than the last windup, taken as no time passed. */
 static struct evcnt tc_ev_backwards =
@@ -1015,6 +1017,7 @@ tc_setclock(const struct timespec *ts)
 	timespec2bintime(ts, &bt);
 	bintime_sub(&bt, &bt2);
 	bintime_add(&bt2, &timebase.bin);
+	tc_share_begin();
 	timebase.gen |= 1;	/* change in progress */
 	membar_producer();
 	timebase.bin = bt;
@@ -1035,6 +1038,58 @@ tc_setclock(const struct timespec *ts)
 	}
 }
 
+/* The page shared with programs, once there is one (kern_kuserpage.c). */
+struct kuserpage *kuserpage __read_mostly;
+
+/*
+ * The copy of the current timehands that programs read by themselves
+ * (sys/kuserpage.h).  They must not see the old one once anybody in the
+ * kernel can see the new one, or time could go backwards for them: so
+ * tc_share_begin() comes before that and tc_share_end() after.
+ */
+static void
+tc_share_begin(void)
+{
+	struct kuserpage *kup;
+	uint32_t gen;
+
+	KASSERT(mutex_owned(&timecounter_lock));
+
+	if ((kup = atomic_load_consume(&kuserpage)) == NULL)
+		return;
+	gen = kup->kup_clock.kc_gen;
+	if ((gen & 1) == 0) {
+		atomic_store_relaxed(&kup->kup_clock.kc_gen, gen + 1);
+		membar_producer();
+	}
+}
+
+static void
+tc_share_end(const struct timehands *th)
+{
+	struct kuserpage *kup;
+	struct kup_clock *kc;
+
+	KASSERT(mutex_owned(&timecounter_lock));
+
+	if ((kup = atomic_load_consume(&kuserpage)) == NULL)
+		return;
+	kc = &kup->kup_clock;
+	if ((kc->kc_gen & 1) == 0)
+		return;		/* the page came in between: next time */
+	kc->kc_counter = th->th_counter->tc_user;
+	kc->kc_mask = tc_mask(th->th_counter);
+	kc->kc_count = th->th_offset_count;
+	kc->kc_scale = th->th_scale;
+	kc->kc_large_delta = th->th_large_delta;
+	kc->kc_uptime_sec = th->th_offset.sec;
+	kc->kc_uptime_frac = th->th_offset.frac;
+	kc->kc_boottime_sec = timebase.bin.sec;
+	kc->kc_boottime_frac = timebase.bin.frac;
+	membar_producer();
+	atomic_store_relaxed(&kc->kc_gen, kc->kc_gen + 1);
+}
+
 /*
  * Initialize the next struct timehands in the ring and make
  * it the active timehands.  Along the way we might switch to a different
@@ -1053,6 +1108,7 @@ tc_windup(void)
 
 	KASSERT(mutex_owned(&timecounter_lock));
 
+	tc_share_begin();
 	s_update = 0;
 
 	/*
@@ -1197,6 +1253,8 @@ tc_windup(void)
 	 */
 	if (++tho->th_generation == 0)
 		tho->th_generation = 1;
+
+	tc_share_end(th);
 }
 
 /*

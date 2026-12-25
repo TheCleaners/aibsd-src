@@ -88,6 +88,12 @@ struct timecounter {
 		 */
 	uint64_t		tc_counter_mask64;
 		/* The mask for tc_get_timecount64. */
+	uint32_t		tc_user;
+		/*
+		 * Optional: how programs can read this counter by
+		 * themselves, KUP_COUNTER_* in <sys/kuserpage.h>.  They
+		 * must see the same values as tc_get_timecount(64).
+		 */
 };
 
 #ifdef _KERNEL

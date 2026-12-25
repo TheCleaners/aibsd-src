@@ -145,8 +145,8 @@ struct kauth_cred;
 struct emul {
 	const char	*e_name;	/* Symbolic name */
 	const char	*e_path;	/* Extra emulation path (NULL if none)*/
+	int		e_flags;	/* Miscellaneous flags, see below */
 #ifndef __HAVE_MINIMAL_EMUL
-	int		e_flags;	/* Miscellaneous flags, see above */
 					/* Syscall handling function */
 	const int	*e_errno;	/* Errno array */
 	int		e_nosys;	/* Offset of the nosys() syscall */
@@ -206,6 +206,7 @@ struct emul {
  * Emulation miscellaneous flags
  */
 #define	EMUL_HAS_SYS___syscall	0x001	/* Has SYS___syscall */
+#define	EMUL_KUSERPAGE		0x002	/* Gets the page of kuserpage.h */
 
 /*
  * Description of a process.

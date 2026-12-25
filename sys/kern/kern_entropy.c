@@ -95,6 +95,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_entropy.c,v 1.74 2026/01/04 01:32:52 riastradh 
 #include <sys/kernel.h>
 #include <sys/kmem.h>
 #include <sys/kthread.h>
+#include <sys/kuserpage.h>
 #include <sys/lwp.h>
 #include <sys/module_hook.h>
 #include <sys/mutex.h>
@@ -711,6 +712,28 @@ entropy_epoch(void)
 	 * make sure we read it afresh each time.
 	 */
 	return atomic_load_relaxed(&E->epoch);
+}
+
+/*
+ * entropy_epoch_publish()
+ *
+ *	Show programs the current entropy epoch, once there is a page
+ *	for that.  May be called from any context; concurrent calls are
+ *	fine because the epoch is read again after it was written.
+ */
+void
+entropy_epoch_publish(void)
+{
+	struct kuserpage *kup = atomic_load_consume(&kuserpage);
+	unsigned epoch;
+
+	if (kup == NULL)
+		return;
+	do {
+		epoch = entropy_epoch();
+		atomic_store_relaxed(&kup->kup_entropy_epoch, epoch);
+		membar_sync();
+	} while (epoch != entropy_epoch());
 }
 
 /*
@@ -1413,6 +1436,7 @@ entropy_notify(void)
 		if (epoch == 0 || epoch == (unsigned)-1)
 			epoch = 1;
 		atomic_store_relaxed(&E->epoch, epoch);
+		entropy_epoch_publish();
 	}
 	KASSERT(E->epoch != (unsigned)-1);
 

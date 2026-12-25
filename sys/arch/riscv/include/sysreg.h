@@ -277,6 +277,12 @@ RISCVREG_READ_SET_CLEAR_INLINE(sie)		// supervisor interrupt enable
 #define	IRQ_SUPERVISOR_GUEST_EXTERNAL	12
 #define IRQ_NSOURCES			16
 
+/* Supervisor Counter-Enable Register: what U-mode may read */
+RISCVREG_READ_WRITE_INLINE(scounteren)
+#define	SCOUNTEREN_CY	__BIT(0)	// cycle
+#define	SCOUNTEREN_TM	__BIT(1)	// time
+#define	SCOUNTEREN_IR	__BIT(2)	// instret
+
 RISCVREG_READ_INLINE(time)
 #ifdef _LP64
 RISCVREG_READ_INLINE(cycle)

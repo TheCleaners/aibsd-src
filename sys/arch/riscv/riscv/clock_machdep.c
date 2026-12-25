@@ -36,6 +36,7 @@ __RCSID("$NetBSD: clock_machdep.c,v 1.10 2025/11/08 16:20:17 skrll Exp $");
 #include <sys/param.h>
 #include <sys/cpu.h>
 #include <sys/device.h>
+#include <sys/kuserpage.h>
 #include <sys/systm.h>
 #include <sys/timetc.h>
 
@@ -54,11 +55,24 @@ timer_get_timecount(struct timecounter *tc)
 	return csr_time_read();
 }
 
+#ifdef _LP64
+static uint64_t
+timer_get_timecount64(struct timecounter *tc)
+{
+	return csr_time_read();
+}
+#endif
+
 static struct timecounter tc =  {
 	.tc_get_timecount = timer_get_timecount,
 	.tc_counter_mask = ~0u,
 	.tc_name = "riscv",
 	.tc_quality = 100,
+#ifdef _LP64
+	.tc_get_timecount64 = timer_get_timecount64,
+	.tc_counter_mask64 = ~(uint64_t)0,
+	.tc_user = KUP_COUNTER_RDTIME,
+#endif
 };
 
 
@@ -95,6 +109,12 @@ riscv_timer_init(void)
 	    NULL, device_xname(ci->ci_dev), "timer");
 	evcnt_attach_dynamic(&ci->ci_ev_timer_missed, EVCNT_TYPE_MISC,
 	    NULL, device_xname(ci->ci_dev), "timer missed");
+
+	/*
+	 * Programs may read the time (rdtime), but not the counters of
+	 * cycles and instructions, which tell more than the time.
+	 */
+	csr_scounteren_write(SCOUNTEREN_TM);
 
 	ci->ci_lastintr = csr_time_read();
 	uint64_t next = ci->ci_lastintr + timer_ticks_per_hz;
