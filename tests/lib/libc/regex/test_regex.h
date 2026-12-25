@@ -40,5 +40,3 @@ char *check(char *, regmatch_t, char *);
 /* from split.c */
 int split(char *string, char *fields[], int nfields, const char *sep);
 
-/* from debug.c */
-void regprint(regex_t *r, FILE *d);

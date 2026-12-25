@@ -38,7 +38,7 @@
 .\"	@(#)re_format.7	8.3 (Berkeley) 3/20/94
 .\" $FreeBSD: head/lib/libc/regex/re_format.7 314373 2017-02-28 05:14:42Z glebius $
 .\"
-.Dd December 18, 2026
+.Dd December 24, 2026
 .Dt RE_FORMAT 7
 .Os
 .Sh NAME
@@ -556,12 +556,6 @@ Avoid relying on it.
 .Pp
 Back references are a dreadful botch,
 posing major problems for efficient implementations.
-They are also somewhat vaguely defined
-(does
-.Ql a\e(\e(b\e)*\e2\e)*d
-match
-.Ql abbbd ? ) ,
-and this implementation does not always answer such cases right.
 Avoid using them.
 .Pp
 .St -p1003.2

@@ -256,7 +256,6 @@ main(int argc, char *argv[])
 		exit(status);
 	}
 	guardfree(page, maplen);
-	regprint(&re, stdout);
 
 	if (optind >= argc) {
 		regfree(&re);

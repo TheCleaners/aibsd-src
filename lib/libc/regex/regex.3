@@ -34,7 +34,7 @@
 .\"	@(#)regex.3	8.4 (Berkeley) 3/20/94
 .\" $FreeBSD: head/lib/libc/regex/regex.3 363817 2020-08-04 02:06:49Z kevans $
 .\"
-.Dd December 19, 2026
+.Dd December 24, 2026
 .Dt REGEX 3
 .Os
 .
@@ -737,11 +737,24 @@ See
 .Xr re_format 7
 for a discussion of the definition of case-independent matching.
 .Pp
-There is no particular limit on the length of REs,
-except insofar as memory is limited.
-Matching takes time linear in the length of the string for REs
-without back-references; REs with back-references are matched by
-backtracking.
+There is no limit on the length of strings, nor a particular one on that of
+REs, but an RE that has more than some four million characters when its
+bounded repetitions are written out is refused with
+.Dv REG_ESPACE .
+.Pp
+Matching takes time linear in the length of the string for REs without
+back-references, whatever they contain.
+Reading the string once tells whether and where a match ends.
+Finding its start takes another look at a part of the string, and finding
+what the subexpressions match a few more at the match, so callers that do
+not need these should ask for less, with
+.Dv REG_NOSUB
+or a smaller
+.Fa nmatch .
+REs with back-references are matched by trying the possible ways one after
+the other.
+.Pp
+A compiled RE can be used by several threads at the same time.
 .Ss Implementation-defined behaviour
 In a basic RE,
 .Ql \e+ ,
@@ -882,11 +895,6 @@ The escapes listed under
 and
 .Ql [[:>:]]
 are always recognized.
-.Pp
-Strings longer than
-.Dv INT_MAX
-bytes are refused with
-.Dv REG_ESPACE .
 .Sh RETURN VALUES
 Non-zero error codes from
 .Fn regcomp
@@ -963,11 +971,8 @@ Altered for inclusion in the
 .Bx 4.4
 distribution.
 .Pp
-The matching engine is now TRE, written by
-.An Ville Laurikari ,
-which brought the repetition modifier and
-.Dv REG_MINIMAL .
-Compared with the earlier engine:
+The matching engine was written anew since.
+Compared with the original one,
 .Ql \e+ ,
 .Ql \e?
 and
@@ -991,45 +996,10 @@ and
 functions appeared in
 .Nx 8 .
 .Sh BUGS
-Sub-match positions do not follow the rule that each subexpression,
-from left to right, matches the longest string it can within the
-match:
-.Ql (a|ab)(c|bcd)(d*)
-against
-.Ql abcd
-reports
-.Ql a
-for the first subexpression where
-.Ql ab
-is due.
-The whole match is right.
-.Pp
-Sub-match positions are not always the ones
-.St -p1003.1-2024
-asks for when a parenthesized subexpression sits inside a repetition
-that matched more than once with different alternatives
-.Pq Ql ((..)|(.))*
-or inside a bounded repetition of an optional atom
-.Pq Ql X(.?){1,8}Y .
-.Pp
-A back-reference to a subexpression inside a repetition does not always
-see the last string that subexpression matched:
-.Ql a\e(\e(b\e)*\e2\e)*d
-does not match
-.Ql abbbd .
-.Pp
-A repetition with the modifier
-.Ql \&?
-at the end of an RE can cut the whole match short when an earlier
-repetition should have taken more:
-.Ql (a*)(a*?)
-matches the empty string at the start of
-.Ql aaa .
-.Pp
-With
-.Dv REG_STARTEND
-and
-.Dv REG_NOTBOL ,
-the character before
-.Fa rm_so
-is not consulted for word boundaries.
+Matching an RE with back-references can take time exponential in the length
+of the RE, and polynomial in that of the string with an exponent that grows
+with the number of subexpressions referred to.
+When too much has been tried,
+.Fn regexec
+gives up with
+.Dv REG_ESPACE .

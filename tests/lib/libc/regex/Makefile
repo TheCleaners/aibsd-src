@@ -5,18 +5,16 @@ NOMAN=
 .include <bsd.own.mk>
 
 TESTSDIR?=	${TESTSBASE}/lib/libc/regex
-IMPLEMENTATION?=	-DREGEX_TRE -DSKIP_RIGHTASSOC
 
-LIBC= 		${NETBSDSRCDIR}/lib/libc
 BINDIR=		${TESTSDIR}
 PROGS?=		h_regex h_match
-SRCS.h_regex=	main.c split.c debug.c
-CPPFLAGS+=	-I${LIBC}/regex ${IMPLEMENTATION} -DNLS
+SRCS.h_regex=	main.c split.c
 
 TESTS_SH?=	t_regex
 TESTS_C=	t_regex_att
 TESTS_C+=	t_regex_binary
 TESTS_C+=	t_regex_posix2024
+TESTS_C+=	t_regex_spec
 TESTS_C+=	t_exhaust
 
 FILESDIR=	${TESTSDIR}/data
@@ -45,7 +43,6 @@ FILES+=		data/att/basic.dat
 FILES+=		data/att/minimal.dat
 FILES+=		data/att/categorization.dat
 FILES+=		data/att/forcedassoc.dat
-FILES+=		data/att/leftassoc.dat
 FILES+=		data/att/nullsubexpr.dat
 FILES+=		data/att/repetition.dat
 FILES+=		data/att/rightassoc.dat

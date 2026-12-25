@@ -54,154 +54,6 @@ static const char sep[] = "\r\n\t";
 static const char delim[3] = "\\\\";
 
 
-static void
-fail(const char *pattern, const char *input, size_t lineno) {
-	fprintf(stderr,
-	    "skipping failed test at line %zu (pattern=%s, input=%s)\n",
-	    lineno, pattern, input);
-}
-
-static int
-bug(const char *pattern, const char *input, size_t lineno) {
-	static const struct {
-		const char *p;
-		const char *i;
-	} b[] = {
-#if defined(REGEX_SPENCER)
-		/*
-		 * The default libc implementation by Henry Spencer
-		 */
-		{ "a[-]?c", "ac" },			// basic.dat
-		{ "(a*)*", "a" },			// categorization.dat
-		{ "(aba|a*b)*", "ababa" },		// categorization.dat
-		{ "\\(a\\(b\\)*\\)*\\2", "abab" },	// categorization.dat
-		{ "(a*)*", "aaaaaa" },			// nullsubexpression.dat
-		{ "(a*)*", "aaaaaax" },			// nullsubexpression.dat
-		{ "(a*)+", "a" },			// nullsubexpression.dat
-		{ "(a*)+", "aaaaaa" },			// nullsubexpression.dat
-		{ "(a*)+", "aaaaaax" },			// nullsubexpression.dat
-		{ "([a]*)*", "a" },			// nullsubexpression.dat
-		{ "([a]*)*", "aaaaaa" },		// nullsubexpression.dat
-		{ "([a]*)*", "aaaaaax" },		// nullsubexpression.dat
-		{ "([a]*)+", "a" },			// nullsubexpression.dat
-		{ "([a]*)+", "aaaaaa" },		// nullsubexpression.dat
-		{ "([a]*)+", "aaaaaax" },		// nullsubexpression.dat
-		{ "([^b]*)*", "a" },			// nullsubexpression.dat
-		{ "([^b]*)*", "aaaaaa" },		// nullsubexpression.dat
-		{ "([^b]*)*", "aaaaaab" },		// nullsubexpression.dat
-		{ "([ab]*)*", "a" },			// nullsubexpression.dat
-		{ "([ab]*)*", "aaaaaa" },		// nullsubexpression.dat
-		{ "([ab]*)*", "ababab" },		// nullsubexpression.dat
-		{ "([ab]*)*", "bababa" },		// nullsubexpression.dat
-		{ "([ab]*)*", "b" },			// nullsubexpression.dat
-		{ "([ab]*)*", "bbbbbb" },		// nullsubexpression.dat
-		{ "([ab]*)*", "aaaabcde" },		// nullsubexpression.dat
-		{ "([^a]*)*", "b" },			// nullsubexpression.dat
-		{ "([^a]*)*", "bbbbbb" },		// nullsubexpression.dat
-		{ "([^ab]*)*", "ccccxx" },		// nullsubexpression.dat
-		{ "\\(a*\\)*\\(x\\)", "ax" },		// nullsubexpression.dat
-		{ "\\(a*\\)*\\(x\\)", "axa" },		// nullsubexpression.dat
-		{ "\\(a*\\)*\\(x\\)\\(\\1\\)", "x" },	// nullsubexpression.dat
-/* crash! */	{ "\\(a*\\)*\\(x\\)\\(\\1\\)", "ax" },	// nullsubexpression.dat
-/* crash! */	{ "\\(a*\\)*\\(x\\)\\(\\1\\)\\(x\\)", "axxa" },	// ""
-		{ "(a*)*(x)",  "ax" },			// nullsubexpression.dat
-		{ "(a*)*(x)",  "axa" },			// nullsubexpression.dat
-		{ "(a*)+(x)",  "ax" },			// nullsubexpression.dat
-		{ "(a*)+(x)",  "axa" },			// nullsubexpression.dat
-		{ "((a|ab)(c|bcd))(d*)", "abcd" },	// forcedassoc.dat
-		{ "((a|ab)(bcd|c))(d*)", "abcd" },	// forcedassoc.dat
-		{ "((ab|a)(c|bcd))(d*)", "abcd" },	// forcedassoc.dat
-		{ "((ab|a)(bcd|c))(d*)", "abcd" },	// forcedassoc.dat
-		{ "((a*)(b|abc))(c*)", "abc" },		// forcedassoc.dat
-		{ "((a*)(abc|b))(c*)", "abc" },		// forcedassoc.dat
-		{ "((..)|(.)){2}", "aaa" },		// repetition.dat
-		{ "((..)|(.)){3}", "aaa" },		// repetition.dat
-		{ "((..)|(.)){3}", "aaaa" },		// repetition.dat
-		{ "((..)|(.)){3}", "aaaaa" },		// repetition.dat
-		{ "X(.?){0,}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){1,}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){2,}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){3,}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){4,}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){5,}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){6,}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){7,}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){0,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){1,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){2,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){3,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){4,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){5,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){6,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){7,8}Y", "X1234567Y" },		// repetition.dat
-		{ "(a|ab|c|bcd){0,}(d*)", "ababcd" },	// repetition.dat
-		{ "(a|ab|c|bcd){1,}(d*)", "ababcd" },	// repetition.dat
-		{ "(a|ab|c|bcd){2,}(d*)", "ababcd" },	// repetition.dat
-		{ "(a|ab|c|bcd){3,}(d*)", "ababcd" },	// repetition.dat
-		{ "(a|ab|c|bcd){1,10}(d*)", "ababcd" },	// repetition.dat
-		{ "(a|ab|c|bcd){2,10}(d*)", "ababcd" },	// repetition.dat
-		{ "(a|ab|c|bcd){3,10}(d*)", "ababcd" },	// repetition.dat
-		{ "(a|ab|c|bcd)*(d*)", "ababcd" },	// repetition.dat
-		{ "(a|ab|c|bcd)+(d*)", "ababcd" },	// repetition.dat
-		{ "(ab|a|c|bcd){0,}(d*)", "ababcd" },	// repetition.dat
-		{ "(ab|a|c|bcd){1,}(d*)", "ababcd" },	// repetition.dat
-		{ "(ab|a|c|bcd){2,}(d*)", "ababcd" },	// repetition.dat
-		{ "(ab|a|c|bcd){3,}(d*)", "ababcd" },	// repetition.dat
-		{ "(ab|a|c|bcd){1,10}(d*)", "ababcd" },	// repetition.dat
-		{ "(ab|a|c|bcd){2,10}(d*)", "ababcd" },	// repetition.dat
-		{ "(ab|a|c|bcd){3,10}(d*)", "ababcd" },	// repetition.dat
-		{ "(ab|a|c|bcd)*(d*)", "ababcd" },	// repetition.dat
-		{ "(ab|a|c|bcd)+(d*)", "ababcd" },	// repetition.dat
-#elif defined(REGEX_TRE)
-		/*
-		 * TRE, libc's engine: sub-match positions in nested
-		 * repetitions and back-references to groups of an
-		 * iteration that did not match.
-		 */
-		{ "a[-]?c", "ac" },			// basic.dat
-		{ "(a*)*", "ax" },			// categorization.dat
-		{ "a\\(b\\)*\\1", "a" },		// categorization.dat
-		{ "a\\(b\\)*\\1", "abab" },		// categorization.dat
-		{ "\\(a\\(b\\)*\\)*\\2", "abab" },	// categorization.dat
-		{ "\\(a*\\)*\\(x\\)\\(\\1\\)", "ax" },	// nullsubexpr.dat
-		{ "\\(a*\\)*\\(x\\)\\(\\1\\)\\(x\\)", "axxa" },	// ""
-		{ "((..)|(.))*", "aaa" },		// repetition.dat
-		{ "((..)|(.))*", "aaaaa" },		// repetition.dat
-		{ "X(.?){7,}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){1,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){2,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){3,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){4,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){5,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){6,8}Y", "X1234567Y" },		// repetition.dat
-		{ "X(.?){7,8}Y", "X1234567Y" },		// repetition.dat
-		{ "(a*)(a*?)", "aaa" },			// minimal.dat
-#else
-		{ "", "" }
-#endif
-	};
-
-	for (size_t i = 0; i < __arraycount(b); i++) {
-		if (strcmp(pattern, b[i].p) == 0 &&
-		    strcmp(input, b[i].i) == 0) {
-			fail(pattern, input, lineno);
-			return 1;
-		}
-	}
-	return 0;
-}
-
-#ifdef REGEX_SPENCER
-#define HAVE_BRACES	1
-#define HAVE_MINIMAL	0
-#endif
-#ifndef HAVE_BRACES
-#define HAVE_BRACES	1
-#endif
-#ifndef HAVE_MINIMAL
-#define HAVE_MINIMAL	1
-#endif
-
 static int
 optional(const char *s)
 {
@@ -209,8 +61,8 @@ optional(const char *s)
 		const char *n;
 		int v;
 	} nv[]= {
-		{ "[[<element>]] not supported", HAVE_BRACES },
-		{ "no *? +? mimimal match ops", HAVE_MINIMAL },
+		{ "[[<element>]] not supported", 1 },
+		{ "no *? +? mimimal match ops", 1 },
 	};
 
 	for (size_t i = 0; i < __arraycount(nv); i++)
@@ -225,36 +77,31 @@ optional(const char *s)
 	return 0;
 }
 
+/*
+ * The data offers several answers where implementations differ.  Ours are
+ * those of XBD 9.1: each subpattern, from left to right, matches the longest
+ * possible string, and an outer one comes before those that it contains.
+ */
 static int
 unsupported(const char *s)
 {
 	static const char *we[] = {
-#if defined(REGEX_SPENCER)
-		"ASSOCIATIVITY=left",		// have right associativity
-		"SUBEXPRESSION=precedence",	// have grouping subexpression
-		"REPEAT_LONGEST=last",		// have first repeat longest
-		"BUG=alternation-order",	// don't have it
-		"BUG=first-match",		// don't have it
-		"BUG=nomatch-match",		// don't have it
-		"BUG=repeat-any",		// don't have it
-		"BUG=range-null",		// don't have it
-		"BUG=repeat-null-unknown",	// don't have it
-		"BUG=repeat-null",		// don't have it
-		"BUG=repeat-artifact",		// don't have it
-		"BUG=subexpression-first",	// don't have it
-#elif defined(REGEX_TRE)
-		"ASSOCIATIVITY=right",		// have left associativity
-		"SUBEXPRESSION=grouping",	// have precedence subexpression
-		"REPEAT_LONGEST=first",		// have last repeat longest
-		"LENGTH=first",			// have last length
-		"BUG=alternation-order",	// don't have it
-		"BUG=first-match",		// don't have it
-		"BUG=range-null",		// don't have it
-		"BUG=repeat-null",		// don't have it
-		"BUG=repeat-artifact",		// don't have it
-		"BUG=subexpression-first",	// don't have it
-		"BUG=repeat-short",		// don't have it
-#endif
+		"ASSOCIATIVITY=left",
+		"SUBEXPRESSION=grouping",
+		"REPEAT_LONGEST=last",
+		"REPEAT_LONGEST=unknown",
+		"LENGTH=first",
+		"BUG=alternation-order",
+		"BUG=first-match",
+		"BUG=nomatch-match",
+		"BUG=repeat-any",
+		"BUG=range-null",
+		"BUG=repeat-null-unknown",
+		"BUG=repeat-null",
+		"BUG=repeat-artifact",
+		"BUG=repeat-artifact-nomatch",
+		"BUG=repeat-short",
+		"BUG=subexpression-first",
 	};
 
 	if (s == NULL)
@@ -357,7 +204,7 @@ static size_t
 getmatches(const char *s)
 {
 	size_t i;
-	char *q;
+	const char *q;
 	for (i = 0; (q = strchr(s, '(')) != NULL; i++, s = q + 1)
 		continue;
 	ATF_REQUIRE_MSG(i != 0, "No parentheses found");
@@ -495,10 +342,6 @@ att_test(const struct atf_tc *tc, const char *data_name)
 			break;
 		}
 
-		/* XXX: Our bug */
-		if (bug(pattern, input, lineno))
-			continue;
-
 		int comp, exec;
 		if (*matches != '(') {
 			geterror(matches, &comp, &exec);
@@ -578,40 +421,14 @@ ATF_TC_BODY(nullsubexpr, tc)
 	att_test(tc, "nullsubexpr");
 }
 
-ATF_TC(leftassoc);
-ATF_TC_HEAD(leftassoc, tc)
-{
-	atf_tc_set_md_var(tc, "descr", "Tests left-associative "
-	    "implementations");
-}
-ATF_TC_BODY(leftassoc, tc)
-{
-#if SKIP_LEFTASSOC
-	/* jmmv: I converted the original shell-based tests to C and they
-	 * disabled this test in a very unconventional way without giving
-	 * any explation.  Mark as broken here, but I don't know why. */
-	atf_tc_expect_fail("Reason for breakage unknown");
-#endif
-	att_test(tc, "leftassoc");
-}
-
 ATF_TC(rightassoc);
 ATF_TC_HEAD(rightassoc, tc)
 {
-	atf_tc_set_md_var(tc, "descr", "Tests right-associative "
-	    "implementations");
+	atf_tc_set_md_var(tc, "descr", "Each subpattern, from left to right, "
+	    "matches the longest possible string (XBD 9.1)");
 }
 ATF_TC_BODY(rightassoc, tc)
 {
-#if SKIP_RIGHTASSOC
-	/*
-	 * The set holds the POSIX answers (XBD 9.1: each subpattern, left
-	 * to right, matches the longest possible string); t_regex_posix2024
-	 * has the cases one by one.
-	 */
-	atf_tc_expect_fail("TRE does not give each subpattern, left to "
-	    "right, the longest match");
-#endif
 	att_test(tc, "rightassoc");
 }
 
@@ -654,7 +471,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, basic);
 	ATF_TP_ADD_TC(tp, categorization);
 	ATF_TP_ADD_TC(tp, nullsubexpr);
-	ATF_TP_ADD_TC(tp, leftassoc);
 	ATF_TP_ADD_TC(tp, rightassoc);
 	ATF_TP_ADD_TC(tp, forcedassoc);
 	ATF_TP_ADD_TC(tp, repetition);

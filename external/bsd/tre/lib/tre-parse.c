@@ -21,11 +21,6 @@
 #include <limits.h>
 
 #include "xmalloc.h"
-#if defined(_LIBC) && defined(NLS)
-#include <locale.h>
-#include "setlocale_local.h"
-#include "collate_local.h"
-#endif
 #include "tre-mem.h"
 #include "tre-ast.h"
 #include "tre-stack.h"
@@ -348,58 +343,6 @@ tre_parse_coll_elem(tre_parse_ctx_t *ctx, const tre_char_t **rep,
   return REG_OK;
 }
 
-#if defined(_LIBC) && defined(NLS)
-struct tre_equiv_arg {
-  tre_mem_t mem;
-  tre_ast_node_t ***items;
-  int *i, *max_i;
-  tre_cint_t min, max;		/* pending run of characters, min > max: none */
-  reg_errcode_t status;
-};
-
-static void
-tre_equiv_flush(struct tre_equiv_arg *a)
-{
-  if (a->status == REG_OK && a->min <= a->max)
-    a->status = tre_new_item(a->mem, a->min, a->max, a->i, a->max_i,
-			     a->items);
-  a->min = 1;
-  a->max = 0;
-}
-
-static void
-tre_equiv_add(wchar_t wc, void *v)
-{
-  struct tre_equiv_arg *a = v;
-
-  if (a->min <= a->max && (tre_cint_t)wc == a->max + 1)
-    {
-      a->max = wc;
-      return;
-    }
-  tre_equiv_flush(a);
-  a->min = a->max = wc;
-}
-
-/* "[=c=]": every character with c's primary weight in the collation of
-   the current locale (XBD 9.3.5), as runs of consecutive values. */
-static reg_errcode_t
-tre_add_equiv(tre_parse_ctx_t *ctx, tre_cint_t c, tre_ast_node_t ***items,
-	      int *i, int *max_i)
-{
-  locale_t loc = _current_locale();
-  struct tre_equiv_arg a = { ctx->mem, items, i, max_i, 1, 0, REG_OK };
-  wchar_t wc = (wchar_t)c;
-  int ec;
-
-  if (_COLLATE_LOCALE(loc) == NULL
-      || (ec = __collate_equiv_value(loc, &wc, 1)) <= 0)
-    return REG_OK;
-  __collate_equiv_foreach(ec, tre_equiv_add, &a, loc);
-  tre_equiv_flush(&a);
-  return a.status;
-}
-#endif
 
 static reg_errcode_t
 tre_parse_bracket_items(tre_parse_ctx_t *ctx, int negate,
@@ -454,14 +397,6 @@ tre_parse_bracket_items(tre_parse_ctx_t *ctx, int negate,
 	      if (min > max)
 		return REG_ERANGE;
 	    }
-#if defined(_LIBC) && defined(NLS)
-	  if (was_eq)
-	    {
-	      status = tre_add_equiv(ctx, min, items, &i, &max_i);
-	      if (status != REG_OK)
-		return status;
-	    }
-#endif
 	  re = next;
 	}
       else if (re + 2 < ctx->re_end &&
