@@ -140,6 +140,7 @@ struct ata_xfer {
 	uint16_t	c_retries;	/* number of xfer retry */
 
 	volatile u_int c_flags;		/* command state flags */
+	int	c_ticks;		/* getticks() when it became active */
 	void	*c_databuf;		/* pointer to data buffer */
 	int	c_bcount;		/* byte count left */
 	int	c_skip;			/* bytes already transferred */
@@ -547,6 +548,7 @@ int	ata_xfer_start(struct ata_xfer *xfer);
 void	ata_wait_cmd(struct ata_channel *, struct ata_xfer *xfer);
 
 void	ata_timeout(void *);
+bool	ata_timeout_oldest(struct ata_channel *);
 bool	ata_timo_xfer_check(struct ata_xfer *);
 void	ata_kill_pending(struct ata_drive_datas *);
 void	ata_kill_active(struct ata_channel *, int, int);

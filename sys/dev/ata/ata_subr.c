@@ -223,6 +223,38 @@ ata_channel_destroy(struct ata_channel *chp)
 	cv_destroy(&chp->ch_thr_idle);
 }
 
+#define	ATA_NCQ_TIMEOUT	10000	/* ms; the drivers' ATA_DELAY */
+
+/*
+ * The channel has one callout, but several queued (NCQ) commands can be
+ * active, and the drivers set the callout again for each new one.  Set
+ * it for the command that has been active the longest, so that a command
+ * the drive lost times out even if others keep coming.  Returns false,
+ * and leaves the callout alone, if that one has timed out already or if
+ * the active command is not a queued one, or is polled (the clock may
+ * not run then).
+ */
+bool
+ata_timeout_oldest(struct ata_channel *chp)
+{
+	struct ata_xfer *xfer;
+	int left;
+
+	KASSERT(mutex_owned(&chp->ch_lock));
+
+	/* In the order of their start; a recovery command is first */
+	xfer = TAILQ_FIRST(&chp->ch_queue->active_xfers);
+	if (xfer == NULL || (xfer->c_flags & (C_NCQ | C_POLL)) != C_NCQ)
+		return false;
+
+	left = mstohz(ATA_NCQ_TIMEOUT) - (getticks() - xfer->c_ticks);
+	if (left <= 0)
+		return false;
+
+	callout_schedule(&chp->c_timo_callout, left);
+	return true;
+}
+
 void
 ata_timeout(void *v)
 {
@@ -240,10 +272,18 @@ ata_timeout(void *v)
 		goto done;
 	}
 
+	/* The command that this was set for may have completed since. */
+	ata_channel_lock(chp);
+	if (ata_timeout_oldest(chp)) {
+		ata_channel_unlock(chp);
+		goto done;
+	}
+	ata_channel_unlock(chp);
+
 	/*
-	 * If there is a timeout, means the last enqueued command
-	 * timed out, and thus all commands timed out.
-	 * XXX locking 
+	 * The oldest command timed out.  The reset that follows ends the
+	 * others too, so treat them all the same.
+	 * XXX locking
 	 */
 	TAILQ_FOREACH_SAFE(xfer, &chq->active_xfers, c_activechain, nxfer) {
 		ATADEBUG_PRINT(("%s: slot %d\n", __func__, xfer->c_slot),

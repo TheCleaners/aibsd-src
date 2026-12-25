@@ -1252,6 +1252,11 @@ again:
 	case ATASTART_ABORT:
 		/* don't start any further commands in this case */
 		goto out;
+	case ATASTART_STARTED:
+		/* c_start set the timeout as if this were the only one */
+		if (!skipq && chq->queue_active > 1)
+			(void)ata_timeout_oldest(chp);
+		break;
 	default:
 		/* nothing to do */
 		break;
@@ -1323,6 +1328,7 @@ ata_activate_xfer_locked(struct ata_channel *chp, struct ata_xfer *xfer)
 	}
 	chq->active_xfers_used |= __BIT(xfer->c_slot);
 	chq->queue_active++;
+	xfer->c_ticks = getticks();
 }
 
 /*
