@@ -1017,7 +1017,7 @@ siisata_cmd_poll(struct ata_channel *chp, struct ata_xfer *xfer)
 	}
 
 	if ((xfer->c_ata_c.flags & AT_DONE) == 0) {
-		ata_timeout(xfer);
+		ata_timeout(chp);
 	}
 
 	/* reenable interrupts */
@@ -1246,7 +1246,7 @@ siisata_bio_poll(struct ata_channel *chp, struct ata_xfer *xfer)
 	}
 
 	if ((xfer->c_bio.flags & ATA_ITSDONE) == 0) {
-		ata_timeout(xfer);
+		ata_timeout(chp);
 	}
 
 	siisata_enable_port_interrupt(chp);
@@ -1849,7 +1849,7 @@ siisata_atapi_poll(struct ata_channel *chp, struct ata_xfer *xfer)
 		DELAY(100);
 	}
 	if ((xfer->c_scsipi->xs_status & XS_STS_DONE) == 0) {
-		ata_timeout(xfer);
+		ata_timeout(chp);
 	}
 	/* reenable interrupts */
 	siisata_enable_port_interrupt(chp);
