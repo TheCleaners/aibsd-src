@@ -2994,13 +2994,15 @@ pool:
 
 	/*
 	 * At the hard limit it is for us to wait, not for the pool, which
-	 * does not know of the objects in the cache.
+	 * does not know of the objects in the cache.  Our caller does
+	 * PR_ZERO.
 	 */
-	pflags = flags;
+	pflags = flags & ~PR_ZERO;
 	if ((flags & (PR_WAITOK|PR_LIMITFAIL)) == PR_WAITOK)
 		pflags |= PR_LIMITFAIL|PR_LIMITQUIET;
 	object = pool_get(pp, pflags);
-	if (__predict_false(object == NULL) && pflags != flags) {
+	if (__predict_false(object == NULL) &&
+	    (pflags & PR_LIMITQUIET) != 0) {
 		if (pool_cache_limit_wait(pc, pflags, objectp, pap))
 			return false;
 		object = *objectp;
@@ -3046,6 +3048,8 @@ pool_cache_get_paddr(pool_cache_t pc, int flags, paddr_t *pap)
 	int s;
 
 	KASSERT(!(flags & PR_NOWAIT) != !(flags & PR_WAITOK));
+	/* It would undo the work of the constructor. */
+	KASSERT(!(flags & PR_ZERO) || pc->pc_ctor == NO_CTOR);
 	if (pc->pc_pool.pr_ipl == IPL_NONE &&
 	    __predict_true(!cold) &&
 	    __predict_true(panicstr == NULL)) {
@@ -3087,6 +3091,8 @@ pool_cache_get_paddr(pool_cache_t pc, int flags, paddr_t *pap)
 			FREECHECK_OUT(&pc->pc_freecheck, object);
 			pool_redzone_fill(&pc->pc_pool, object);
 			pool_cache_get_kmsan(pc, object);
+			if (__predict_false(flags & PR_ZERO))
+				memset(object, 0, pc->pc_pool.pr_reqsize);
 			return object;
 		}
 
@@ -3111,6 +3117,10 @@ pool_cache_get_paddr(pool_cache_t pc, int flags, paddr_t *pap)
 			if (object != NULL) {
 				kmsan_orig(object, pc->pc_pool.pr_size,
 				    KMSAN_TYPE_POOL, __RET_ADDR);
+				if (flags & PR_ZERO) {
+					memset(object, 0,
+					    pc->pc_pool.pr_reqsize);
+				}
 			}
 			break;
 		}

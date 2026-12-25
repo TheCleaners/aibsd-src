@@ -268,6 +268,15 @@ function of the backing
 .Xr pool 9
 and the object constructor specified when the pool cache is created by
 .Fn pool_cache_init .
+With
+.Dv PR_ZERO
+the object is filled with zeros, whether it comes from the cache or not.
+This flag cannot be used with a constructor.
+.Pp
+.Dv NULL
+is returned if a constructor fails, with
+.Dv PR_WAITOK
+too.
 .\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 .It Fn pool_cache_get "pc" "flags"
 .Pp

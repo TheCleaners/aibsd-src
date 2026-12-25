@@ -65,6 +65,44 @@ pt_reclaim(void)
 }
 
 /*
+ * PR_ZERO: a new object, one of this CPU's groups and one of the global
+ * lists are all zero.
+ */
+static bool
+pt_iszero(const void *v, size_t len)
+{
+	const uint8_t *p = v;
+
+	while (len-- > 0) {
+		if (*p++ != 0)
+			return false;
+	}
+	return true;
+}
+
+static const char *
+pt_zero(void)
+{
+	pool_cache_t pc;
+	void *v[40];
+	unsigned i, round;
+
+	pc = pool_cache_init(200, 0, 0, 0, "ptzero", NULL, IPL_NONE,
+	    NULL, NULL, NULL);
+	for (round = 0; round < 3; round++) {
+		for (i = 0; i < __arraycount(v); i++) {
+			v[i] = pool_cache_get(pc, PR_WAITOK | PR_ZERO);
+			CHECK(pt_iszero(v[i], 200));
+			memset(v[i], 0xa5, 200);
+		}
+		for (i = 0; i < __arraycount(v); i++)
+			pool_cache_put(pc, v[i]);
+	}
+	pool_cache_destroy(pc);
+	return NULL;
+}
+
+/*
  * The limit is lowered below what is in use: no item is had until enough
  * have come back.
  */
@@ -286,6 +324,8 @@ rumptest_pool(const char *name)
 
 	if (strcmp(name, "reclaim") == 0)
 		msg = pt_reclaim();
+	else if (strcmp(name, "zero") == 0)
+		msg = pt_zero();
 	else if (strcmp(name, "limit_lower") == 0)
 		msg = pt_limit_lower();
 	else if (strcmp(name, "limit_raise") == 0)

@@ -319,7 +319,7 @@ usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_cleartoggle		4e58e466bb73a8882fb48899c
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_set_dequeue		623266581ba4744909e73cd0377e108ce8c672497a9b3afce4ad6ca5981d270f
 usb/XhciHalt.tla	sys/dev/usb/xhci.c		xhci_pipe_recover_timer		8268e3c8518786284525a1b2102444eaa6407f5d21801c728e6675db2443154c
 kern/PoolGrow.tla	sys/kern/subr_pool.c		pool_grow		297098fa54671d53b6874ef95e79d1a38955aee2fe3c2ee190599d01af543ecc
-kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_get_slow		2a17b87847cb61e2310b3ce85854b9cb0ced5aab0d1d90c47f19d1e7e4b15e29
+kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_get_slow		894311a0069df596f7e1abd7dd4f812a5a68486b693873184030e5f6863b3563
 kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_limit_wait		93511d2dbac816107a8ad692fe9f179ef779c3f4e26ce82a9925e1b8db5cbd10
 kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_take		f1586f58b0826d973b55e510ae86cb90da1b60abb71794aa5adecc228453ae40
 kern/PoolLimit.tla	sys/kern/subr_pool.c		pool_cache_wake		d57157828554f398d36e8abef5d7fc574fd2849d8f52c9cba90c81efa9c469ee
