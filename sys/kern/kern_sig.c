@@ -250,7 +250,8 @@ sigacts_poolpage_alloc(struct pool *pp, int flags)
 
 	return (void *)uvm_km_alloc(kernel_map,
 	    PAGE_SIZE * 2, PAGE_SIZE * 2,
-	    ((flags & PR_WAITOK) ? 0 : UVM_KMF_NOWAIT | UVM_KMF_TRYLOCK)
+	    ((flags & PR_WAITOK) ? UVM_KMF_WAITVA :
+		UVM_KMF_NOWAIT | UVM_KMF_TRYLOCK)
 	    | UVM_KMF_WIRED);
 }
 

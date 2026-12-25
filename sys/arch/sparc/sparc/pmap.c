@@ -925,7 +925,8 @@ pgt_page_alloc(struct pool *pp, int flags)
 
 	/* Allocate virtual memory */
 	va = uvm_km_alloc(kernel_map, PAGE_SIZE, 0, UVM_KMF_VAONLY |
-		((flags & PR_WAITOK) ? 0 : UVM_KMF_NOWAIT | UVM_KMF_TRYLOCK));
+		((flags & PR_WAITOK) ? UVM_KMF_WAITVA :
+		    UVM_KMF_NOWAIT | UVM_KMF_TRYLOCK));
 	if (va == 0) {
 		KASSERT((flags & PR_WAITOK) == 0);
 		uvm_pagefree(pg);
