@@ -25,6 +25,12 @@ Recent changes:
 	(build.sh does so by itself): an older nbctfmerge stops with "Elf
 	library failure!".
 
+	The regular expressions of libc have a new implementation, with
+	some file names of the old one.  An update build needs the object
+	directories of tools/compat and lib/libc (and all compat variants
+	of that) removed; otherwise it stops with "tre/tre.h: No such file
+	or directory".
+
 20261008:
 	A series of changes to the way USE_SSP and USE_FORT work in
 	makefiles requires a clean build; otherwise the kernel may fail
