@@ -39,8 +39,10 @@
  *   change, or the program wasn't where it was sent, the trial says
  *   nothing.
  *
- * A program stays together where it was after a trial that didn't settle
- * anything, but if it can't be there it is soon free to go again.
+ * While it isn't settled a program stays, together, where things went
+ * better so far, if that is more than nothing: where it began was a guess
+ * as well.  Trials go on from there, the other way round.  If it can't be
+ * there it is soon free to go again.
  *
  * Only programs that keep a few CPUs busy, all in one group, are tried.
  * One with threads for more than half of the cores of a group is left
@@ -78,7 +80,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #define	HOME_WINDOW	50	/* ms: measure */
 #define	HOME_SETTLE	20	/* ms: fill the cache before that, or more */
 #define	HOME_FIRST	150	/* ms of CPU time before the first trial */
-#define	HOME_AGAIN	4	/* s: to the next one while undecided */
+#define	HOME_AGAIN	2	/* s: to the next one if that said nothing */
+#define	HOME_SOON	400	/* ms, for each so far: while undecided */
 #define	HOME_WAIT	4	/* s: to the next one after that; it doubles */
 #define	HOME_MAXWAIT	64	/* s */
 #define	HOME_MARGIN	3	/* %: a smaller gain is none */
@@ -696,7 +699,9 @@ home_window(struct trial *t, const struct cpu_llc *where, bool first)
 /*
  * The trial is over: what was done before, with the program there, and
  * after.  Returns whether that settles it, and if so in *verdict: 1 if
- * things went better there, -1 if worse, 0 if it makes no difference.
+ * things went better there, -1 if worse, 0 if it makes no difference.  If
+ * it doesn't, or no more trials are worth it, *lean is set if things seem
+ * to go better there.
  *
  * The mean gain of all trials so far has to be larger than the margin by a
  * multiple of its standard error.  How much one trial is off by chance is
@@ -709,7 +714,7 @@ home_window(struct trial *t, const struct cpu_llc *where, bool first)
  */
 static bool
 home_decide(struct sched_fit *sf, u_int busy, uint64_t noise, int64_t before,
-    int64_t there, int64_t after, int *verdict)
+    int64_t there, int64_t after, int *verdict, bool *lean)
 {
 	const int64_t margin = HOME_ONE * HOME_MARGIN / 100;
 	int64_t diff, gain, mean, n, seen;
@@ -736,6 +741,10 @@ home_decide(struct sched_fit *sf, u_int busy, uint64_t noise, int64_t before,
 	if (n >= 3)
 		var = MAX(var, (uint64_t)(sf->sf_sum2 -
 		    sf->sf_sum * sf->sf_sum / n) / (n - 1));
+
+	/* Chance alone would do that once in six times. */
+	*lean = mean > margin &&
+	    (uint64_t)((mean - margin) * (mean - margin)) * n > var;
 
 	*verdict = 0;
 	if (home_beyond(mean - margin, n, seen, var))
@@ -772,6 +781,7 @@ home_try(struct trial *t)
 	struct proc *p;
 	int64_t before, there = -1, after = -1;
 	int verdict = 0;
+	bool lean = false;
 
 	t->t_gen = atomic_load_relaxed(&home_gen);
 
@@ -826,7 +836,7 @@ home_try(struct trial *t)
 		sf->sf_next = getticks() +
 		    home_ms(home_about(sf->sf_void * 1000));
 	} else if (sf->sf_void = 0, home_decide(sf, t->t_busy, t->t_noise,
-	    before, there, after, &verdict)) {
+	    before, there, after, &verdict, &lean)) {
 		sf->sf_rounds = 0;
 		sf->sf_sum = sf->sf_sum2 = 0;
 		sf->sf_drift = 0;
@@ -841,10 +851,15 @@ home_try(struct trial *t)
 			home_ev_stayed.ev_count++;
 		if (verdict != 0)
 			sf->sf_sure = true;
+	} else {
+		sf->sf_next = getticks() +
+		    home_ms(home_about(sf->sf_rounds * HOME_SOON));
 	}
+	if (lean)
+		home = t->t_there;
 	/*
-	 * Without a verdict it stays where it was, too: a thread that did
-	 * not make it back would draw the others after it.
+	 * It is sent there without a verdict, too: a thread that did not
+	 * make it back would draw the others after it.
 	 */
 	home_anew();
 	home_move(p, home, home);
