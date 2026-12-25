@@ -1346,33 +1346,33 @@ See
 .Xr sched 3 .
 .It Li kern.sched.wake_idle ( dynamic )
 Whether a thread that wakes up looks for an idle CPU.
-If 0, the default, it mostly goes back to the CPU it last ran on, even if
-another thread runs there now.
+If 0, it mostly goes back to the CPU it last ran on, even if another thread
+runs there now.
 If 1, it takes, in this order, an idle core or an idle CPU with the same
 last level cache as before (see
 .Li kern.sched.llc ) ,
 or an idle one elsewhere.
-If 2, it takes an idle core elsewhere before an idle CPU whose core is
-in use.
+If 2, the default, it takes an idle core elsewhere before an idle CPU
+whose core is in use.
 .It Li kern.sched.steal_near ( dynamic )
-If not 0, a CPU that becomes idle always looks for waiting threads on the
-CPUs with the same last level cache (see
+If not 0, which is the default, a CPU that becomes idle always looks for
+waiting threads on the CPUs with the same last level cache (see
 .Li kern.sched.llc ) ,
 and takes those that ran just now as well.
 It looks further away at most every
 .Li kern.sched.skim_interval
 milliseconds.
-If 0, the default, that limit holds for all other cores.
+If 0, that limit holds for all other cores.
 .It Li kern.sched.kick_idle ( dynamic )
 If not 0, a thread that wakes up and has to wait for its CPU makes an idle
 CPU, if there is one, come and take a waiting thread.
 A CPU on which threads still wait at a clock tick does the same.
-Defaults to 0.
+Defaults to 1.
 .It Li kern.sched.spread_llc ( dynamic )
-If not 0, a new process starts on an idle core where most of the CPUs that
-share a last level cache are idle, and new threads of a process start near
-the thread that creates them.
-If 0, the default, both start on the first idle core of a package.
+If not 0, which is the default, a new process starts on an idle core where
+most of the CPUs that share a last level cache are idle, and new threads of
+a process start near the thread that creates them.
+If 0, both start on the first idle core of a package.
 .It Li kern.sched.fast_core ( dynamic )
 Of several idle cores that share a last level cache, the variables above
 take the one the thread last ran on, and else the next one.

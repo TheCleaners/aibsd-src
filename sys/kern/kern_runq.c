@@ -122,10 +122,10 @@ static u_int	cacheht_time;	/* Cache hotness time */
 static u_int	min_catch;	/* Minimal LWP count for catching */
 static u_int	skim_interval;	/* Rate limit for stealing LWPs */
 #ifdef MULTIPROCESSOR
-static u_int	wake_idle;	/* Look for an idle CPU at wakeup */
-static u_int	steal_near;	/* Steal within the cache group at once */
-static u_int	kick_idle;	/* Tell an idle CPU if an LWP has to wait */
-static u_int	spread_llc;	/* Spread processes over cache groups */
+static u_int	wake_idle = 2;	/* Look for an idle CPU at wakeup */
+static u_int	steal_near = 1;	/* Steal within the cache group at once */
+static u_int	kick_idle = 1;	/* Tell an idle CPU if an LWP has to wait */
+static u_int	spread_llc = 1;	/* Spread processes over cache groups */
 static u_int	fast_core;	/* Look for the fastest idle core */
 #endif
 
