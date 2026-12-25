@@ -5,7 +5,7 @@
 PROG=	vmstat
 
 CPPFLAGS+=-D_KMEMUSER -I${NETBSDSRCDIR}/sys
-SRCS=	drvstats.c vmstat.c
+SRCS=	drvstats.c kmemstat.c vmstat.c
 MAN=	vmstat.1
 DPADD=	${LIBKVM}
 LDADD=	-lkvm

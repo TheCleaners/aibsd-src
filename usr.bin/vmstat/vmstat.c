@@ -135,6 +135,7 @@ __RCSID("$NetBSD: vmstat.c,v 1.265 2026/03/22 11:25:12 yamt Exp $");
 #include <util.h>
 
 #include "drvstats.h"
+#include "kmemstat.h"
 
 /*
  * All this mess will go away once everything is converted.
@@ -273,6 +274,7 @@ kvm_t *kd;
 #define	VMTOTAL		0x400
 #define	POOLCACHESTAT	0x800
 #define	FRAGSTAT	0x1000
+#define	KMEMSTAT	0x2000
 
 /*
  * Print single word.  `ovflow' is number of characters didn't fit
@@ -351,7 +353,7 @@ main(int argc, char *argv[])
 	reps = todo = verbose = wide = 0;
 	interval.tv_sec = 0;
 	interval.tv_nsec = 0;
-	while ((c = getopt(argc, argv, "Cc:eFfh:HilLM:mN:n:stu:UvWw:")) != -1) {
+	while ((c = getopt(argc, argv, "Cc:eFfh:HiklLM:mN:n:stu:UvWw:")) != -1) {
 		switch (c) {
 		case 'c':
 			reps = atoi(optarg);
@@ -376,6 +378,9 @@ main(int argc, char *argv[])
 			break;
 		case 'i':
 			todo |= INTRSTAT;
+			break;
+		case 'k':
+			todo |= KMEMSTAT;
 			break;
 		case 'l':
 			todo |= HISTLIST;
@@ -494,6 +499,13 @@ main(int argc, char *argv[])
 			}
 			if (todo & POOLCACHESTAT) {
 				dopoolcache(verbose);
+				(void)putchar('\n');
+			}
+			if (todo & KMEMSTAT) {
+				if (memf != NULL)
+					errx(EXIT_FAILURE, "-k works on the "
+					    "running system only");
+				dokmemstat(verbose);
 				(void)putchar('\n');
 			}
 			if (todo & SUMSTAT) {
@@ -1573,6 +1585,7 @@ dopool_sysctl(int verbose, int wide)
 	size_t i, len;
 	int name_len, ovflw;
 	struct pool_sysctl *pp, *data;
+	uint64_t cached;
 	char maxp[32];
 
 	data = asysctlbyname("kern.pool", &len);
@@ -1605,6 +1618,7 @@ dopool_sysctl(int verbose, int wide)
 	    wide ? "   Util" : "",
 	    wide ? "    TotalKB" : "");
 
+	(void)kmemstat_cached(NULL, 0, 0);
 	name_len = MIN((int)sizeof(pp->pr_wchan), wide ? 16 : 11);
 	for (i = 0; i < len; ++i) {
 		pp = &data[i];
@@ -1624,11 +1638,16 @@ dopool_sysctl(int verbose, int wide)
 		pool_totals.pt_nfail += pp->pr_nfail;
 		PRWORD(ovflw, " %*" PRIu64, wide ? 13 : 9, 1, pp->pr_nput);
 		pool_totals.pt_nput += pp->pr_nput;
+		/* What lies in the cache is out of the pool, but not in use. */
+		cached = MIN(kmemstat_cached(pp->pr_wchan,
+		    sizeof(pp->pr_wchan), pp->pr_size), pp->pr_nout);
+		pp->pr_nout -= cached;
 		if (wide) {
 			PRWORD(ovflw, " %*" PRIu64, 9, 1, pp->pr_nout);
 			pool_totals.pt_nout += pp->pr_nout;
-			PRWORD(ovflw, " %*" PRIu64, 9, 1, pp->pr_nitems);
-			pool_totals.pt_nitems += pp->pr_nitems;
+			PRWORD(ovflw, " %*" PRIu64, 9, 1,
+			    pp->pr_nitems + cached);
+			pool_totals.pt_nitems += pp->pr_nitems + cached;
 		}
 		PRWORD(ovflw, " %*" PRIu64, wide ? 11 : 6, 1, pp->pr_npagealloc);
 		pool_totals.pt_npagealloc += pp->pr_npagealloc;
@@ -2567,7 +2586,7 @@ usage(void)
 {
 
 	(void)fprintf(stderr,
-	    "usage: %s [-CeFfHiLlmstUvW] [-c count] [-h hashname]\n"
+	    "usage: %s [-CeFfHikLlmstUvW] [-c count] [-h hashname]\n"
 	    "\t\t[-M core] [-N system] [-n diskcount] [-u histname]\n"
 	    "[-w wait] [disks]\n",
 	    getprogname());

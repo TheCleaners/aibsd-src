@@ -53,7 +53,7 @@
 .\"
 .\"	@(#)vmstat.8	8.1 (Berkeley) 6/6/93
 .\"
-.Dd December 8, 2026
+.Dd December 25, 2026
 .Dt VMSTAT 1
 .Os
 .Sh NAME
@@ -61,7 +61,7 @@
 .Nd report virtual memory statistics
 .Sh SYNOPSIS
 .Nm
-.Op Fl CeFfHiLlmstUvW
+.Op Fl CeFfHikLlmstUvW
 .Op Fl c Ar count
 .Op Fl h Ar hashname
 .Op Fl M Ar core
@@ -130,6 +130,95 @@ Report hash table statistics for
 .Ar hashname .
 .It Fl i
 Report the values of system interrupt counters.
+.It Fl k
+Report where the memory of the kernel's allocators is and what they do.
+With
+.Fl w ,
+the events are those since the last display.
+There are four tables, each with one line for a pool or an arena and as many
+words in it as the header has.
+.Pp
+The first says where the memory of each pool is, in kilobytes:
+.Bl -tag -width Partial -compact
+.It Total
+the pages of the pool
+.It Used
+objects in use
+.It Asked
+what was asked for of these, where the caller of
+.Xr kmem 9
+said so; the difference is lost to rounding up
+.It CPUs
+free objects in the caches of the CPUs
+.It Global
+free objects in the global lists of the cache
+.It Partial
+free objects in pages with others that are not
+.It Empty
+pages without an object in use
+.It Rest
+what is left of the pages at their ends
+.El
+.Pp
+The second says what became of the requests to each pool cache, gets and
+puts together:
+.Bl -tag -width NoGroup -compact
+.It CPU%
+served by a group of objects that the CPU had
+.It Glob%
+served after a group was exchanged with the global lists
+.It Pool%
+served by the pool
+.It NoGroup
+puts that went to the pool since there was no empty group to be had
+.It Retry/k
+how often the exchange had to be tried again because of another CPU, for
+1000 exchanges
+.It RetryE/k
+the same for the lists of empty groups, which many caches share
+.It GCPU%
+groups fetched that another CPU had filled
+.It GLLC%
+groups fetched that a CPU with another last level cache had filled
+.It More%
+puts on CPUs that put more objects than they got: at least so many objects
+went from one CPU to another
+.It XCPU%
+objects put on another CPU than the one that got them, of those followed;
+0 unless
+.Li kern.poolsample
+is set, see
+.Xr sysctl 7
+.It XLLC%
+objects put on a CPU with another last level cache
+.El
+.Pp
+The third has the pages that each pool allocated and freed and the failures;
+how many pages were freed within 10 seconds of their allocation
+.Pq Short
+and allocated within 10 seconds after one was freed
+.Pq Again ;
+the sleeps at the hard limit
+.Pq LimitW ;
+and the waits for the lock of the pool and how long they took on average,
+in nanoseconds
+.Pq LockW , LockNS .
+.Pp
+The fourth has the arenas of
+.Xr vmem 9 :
+size and use, in hexadecimal; allocations, failures, frees, imports from
+another arena and sleeps; how many free segments a search looks at on
+average and at most
+.Pq Steps , MaxStep ;
+and the waits for the lock.
+Below it are the allocations of
+.Xr kmem 9
+that are too large for a pool cache, and how often mappings of the kernel
+were removed.
+On x86,
+.Fl e
+shows how many of the TLB shootdowns were for the kernel
+.Pq Dq TLB shootdown kernel .
 .It Fl L
 List all the hashes supported for
 .Fl h
