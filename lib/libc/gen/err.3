@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)err.3	8.1 (Berkeley) 6/9/93
 .\"
-.Dd February 2, 2024
+.Dd December 25, 2026
 .Dt ERR 3
 .Os
 .Sh NAME
@@ -44,7 +44,8 @@
 .Nm warnx ,
 .Nm vwarnx ,
 .Nm warnc ,
-.Nm vwarnc
+.Nm vwarnc ,
+.Nm err_stdout
 .Nd formatted error messages
 .Sh LIBRARY
 .Lb libc
@@ -74,6 +75,8 @@
 .Fn warnc "int code" "const char *fmt" "..."
 .Ft void
 .Fn vwarnc "int code" "const char *fmt" "va_list args"
+.Ft void
+.Fn err_stdout "int status"
 .Sh DESCRIPTION
 The
 .Fn err
@@ -144,6 +147,25 @@ defined in
 as the
 .Fa status
 argument given to these functions.
+.Pp
+The
+.Fn err_stdout
+function is for programs whose result is what they write to
+.Dv stdout .
+It arranges for
+.Xr exit 3 ,
+and the return from
+.Fn main ,
+to print a message and to end the program with the value
+.Fa status
+if any of that output could not be written, for example because the disk
+is full.
+Without this, the loss of what was still buffered at the end goes
+unnoticed.
+Programs call it once, at the start, so that functions registered later
+with
+.Xr atexit 3
+have run and written their output before the check.
 .Sh EXAMPLES
 Display the current
 .Va errno
@@ -171,6 +193,7 @@ if ((fd = open(block_device, O_RDONLY, 0)) == -1)
 	warn("%s", block_device);
 .Ed
 .Sh SEE ALSO
+.Xr atexit 3 ,
 .Xr exit 3 ,
 .Xr getprogname 3 ,
 .Xr printf 3 ,

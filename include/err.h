@@ -62,6 +62,8 @@ void		warnc(int, const char *, ...)
 		    __printflike(2, 3);
 void		vwarnc(int, const char *, va_list)
 		    __printflike(2, 0);
+/* Exit with this status if output was lost. */
+void		err_stdout(int);
 __END_DECLS
 
 #endif /* !_ERR_H_ */

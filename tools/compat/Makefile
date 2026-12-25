@@ -26,7 +26,7 @@ SRCS=		atoll.c basename.c cdbr.c cdbw.c dirname.c \
 		strcasecmp.c strncasecmp.c strcasestr.c strndup.c strnlen.c \
 		strsep.c strsuftoll.c strtonum.c strtoll.c \
 		strtoi.c strtou.c \
-		unvis.c vis.c err.c errx.c errc.c verr.c verrx.c verrc.c \
+		unvis.c vis.c err.c err_stdout.c errx.c errc.c verr.c verrx.c verrc.c \
 		vwarn.c vwarnx.c vwarnc.c warn.c warnx.c warnc.c \
 		fts.c glob.c efun.c
 

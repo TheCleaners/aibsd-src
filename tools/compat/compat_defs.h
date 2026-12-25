@@ -337,6 +337,7 @@ void err(int, const char *, ...);
 #if !HAVE_DECL_ERRC
 void errc(int, int, const char *, ...);
 #endif
+void err_stdout(int);
 #if !HAVE_DECL_ERRX
 void errx(int, const char *, ...);
 #endif
