@@ -56,6 +56,7 @@ __KERNEL_RCSID(0, "$NetBSD: ld.c,v 1.118 2025/10/04 09:38:06 skrll Exp $");
 #include <sys/mutex.h>
 #include <sys/module.h>
 #include <sys/reboot.h>
+#include <sys/xcall.h>
 
 #include <dev/ldvar.h>
 
@@ -206,8 +207,15 @@ ldbegindetach(struct ld_softc *sc, int flags)
 	if (error)
 		return error;
 
-	/* We are now committed to detaching.  Prevent new xfers.  */
-	ldadjqparam(sc, 0);
+	/*
+	 * We are now committed to detaching.  From here on transfers
+	 * fail, those that wait in the queue too: the device stays open
+	 * until ldenddetach(), and closing it waits for all of them.
+	 */
+	mutex_enter(&sc->sc_mutex);
+	sc->sc_dying = true;
+	mutex_exit(&sc->sc_mutex);
+	dk_start(dksc, NULL);
 
 	return 0;
 }
@@ -263,15 +271,17 @@ ldenddetach(struct ld_softc *sc)
 	}
 	mutex_exit(&sc->sc_mutex);
 
-	/* Kill off any queued buffers. */
-	dk_drain(dksc);
-	bufq_free(dksc->sc_bufq);
+	/* The handler that completed the last one may be in dk_start(). */
+	xc_barrier(0);
 
 	/* Locate the major numbers. */
 	bmaj = bdevsw_lookup_major(&ld_bdevsw);
 	cmaj = cdevsw_lookup_major(&ld_cdevsw);
 
-	/* Nuke the vnodes for any open instances. */
+	/*
+	 * Nuke the vnodes for any open instances.  Until this is done
+	 * there can be new transfers, which need the queue to fail.
+	 */
 	for (i = 0; i < MAXPARTITIONS; i++) {
 		mn = DISKMINOR(device_unit(dksc->sc_dev), i);
 		vdevgone(bmaj, mn, mn, VBLK);
@@ -280,6 +290,10 @@ ldenddetach(struct ld_softc *sc)
 
 	/* Delete all of our wedges. */
 	dkwedge_delall(&dksc->sc_dkdev);
+
+	/* Kill off any queued buffers. */
+	dk_drain(dksc);
+	bufq_free(dksc->sc_bufq);
 
 	/* Detach from the disk list. */
 	disk_detach(&dksc->sc_dkdev);
@@ -516,8 +530,8 @@ ld_diskstart(device_t dev, struct buf *bp)
 	struct ld_softc *sc = device_private(dev);
 	int error;
 
-	if (sc->sc_queuecnt >= sc->sc_maxqueuecnt ||
-	    sc->sc_flags & LDF_SUSPEND) {
+	if (!sc->sc_dying && (sc->sc_queuecnt >= sc->sc_maxqueuecnt ||
+	    sc->sc_flags & LDF_SUSPEND)) {
 		if (sc->sc_flags & LDF_SUSPEND)
 			aprint_debug_dev(dev, "i/o blocked while suspended\n");
 		return EAGAIN;
@@ -528,7 +542,9 @@ ld_diskstart(device_t dev, struct buf *bp)
 
 	mutex_enter(&sc->sc_mutex);
 
-	if (sc->sc_queuecnt >= sc->sc_maxqueuecnt ||
+	if (sc->sc_dying) {
+		error = ENXIO;
+	} else if (sc->sc_queuecnt >= sc->sc_maxqueuecnt ||
 	    sc->sc_flags & LDF_SUSPEND) {
 		if (sc->sc_flags & LDF_SUSPEND)
 			aprint_debug_dev(dev, "i/o blocked while suspended\n");

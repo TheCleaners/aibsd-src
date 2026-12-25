@@ -43,6 +43,7 @@ struct ld_softc {
 	kcondvar_t	sc_drain;
 
 	int		sc_queuecnt;	/* current h/w queue depth */
+	bool		sc_dying;	/* detaching: transfers fail */
 	int		sc_ncylinders;	/* # cylinders */
 	int		sc_nheads;	/* # heads */
 	int		sc_nsectors;	/* # sectors per track */
