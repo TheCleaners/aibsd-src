@@ -248,6 +248,9 @@ struct atabus_softc {
 	struct ata_channel *sc_chan;
 	int sc_flags;
 #define ATABUSCF_OPEN	0x01
+	/* The following are protected by the channel lock. */
+	bool sc_configuring;	/* looking for drives, attaching them */
+	bool sc_rescan;		/* a rescan is asked for, not yet begun */
 };
 
 /*

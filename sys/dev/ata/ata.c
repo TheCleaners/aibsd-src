@@ -228,6 +228,27 @@ ata_channel_detach(struct ata_channel *chp)
 	chp->ch_flags |= ATACH_DETACHED;
 }
 
+/*
+ * True if a drive is attached, so that the channel can't be probed again.
+ * A port multiplier can be, even if some of its drives are attached.
+ */
+static bool
+atabus_busy(struct ata_channel *chp)
+{
+	int i;
+
+	if (chp->ch_satapmp_nports != 0)
+		return false;
+	if (chp->atapibus != NULL)
+		return true;
+	KASSERT(chp->ch_ndrives == 0 || chp->ch_drive != NULL);
+	for (i = 0; i < chp->ch_ndrives; i++) {
+		if (chp->ch_drive[i].drv_softc != NULL)
+			return true;
+	}
+	return false;
+}
+
 static void
 atabusconfig(struct atabus_softc *atabus_sc)
 {
@@ -235,15 +256,26 @@ atabusconfig(struct atabus_softc *atabus_sc)
 	struct atac_softc *atac = chp->ch_atac;
 	struct atabus_initq *atabus_initq = NULL;
 	int i, error;
+	bool skip;
 
 	/* we are in the atabus's thread context */
+
+	/*
+	 * A rescan may have been asked for while the previous one was
+	 * attaching drives, or just before the detach.
+	 */
+	ata_channel_lock(chp);
+	KASSERT(!atabus_sc->sc_configuring);
+	atabus_sc->sc_configuring = true;
+	skip = atabus_busy(chp) || (chp->ch_flags & ATACH_SHUTDOWN) != 0;
+	ata_channel_unlock(chp);
 
 	/*
 	 * Probe for the drives attached to controller, unless a PMP
 	 * is already known
 	 */
 	/* XXX for SATA devices we will power up all drives at once */
-	if (chp->ch_satapmp_nports == 0)
+	if (!skip && chp->ch_satapmp_nports == 0)
 		(*atac->atac_probe)(chp);
 
 	if (chp->ch_ndrives >= 2) {
@@ -266,6 +298,9 @@ atabusconfig(struct atabus_softc *atabus_sc)
 
 	KASSERT(ata_is_thread_run(chp));
 
+	if (skip)
+		goto out;
+
 	/* If no drives, abort here */
 	if (chp->ch_drive == NULL)
 		goto out;
@@ -284,12 +319,14 @@ atabusconfig(struct atabus_softc *atabus_sc)
 
 	if ((error = kthread_create(PRI_NONE, 0, NULL, atabusconfig_thread,
 	    atabus_sc, &atabus_cfg_lwp,
-	    "%scnf", device_xname(atac->atac_dev))) != 0)
-		aprint_error_dev(atac->atac_dev,
-		    "unable to create config thread: error %d\n", error);
-	return;
+	    "%scnf", device_xname(atac->atac_dev))) == 0)
+		return;
+	aprint_error_dev(atac->atac_dev,
+	    "unable to create config thread: error %d\n", error);
+	ata_channel_lock(chp);
 
  out:
+	atabus_sc->sc_configuring = false;
 	ata_channel_unlock(chp);
 
 	mutex_enter(&atabus_qlock);
@@ -426,6 +463,12 @@ atabusconfig_thread(void *arg)
 
 	kmem_free(atabus_initq, sizeof(*atabus_initq));
 
+	/* The bus's thread may have a rescan to do. */
+	ata_channel_lock(chp);
+	atabus_sc->sc_configuring = false;
+	cv_signal(&chp->ch_thr_idle);
+	ata_channel_unlock(chp);
+
 	ata_delref(chp);
 
 	config_pending_decr(atabus_sc->sc_dev);
@@ -468,17 +511,25 @@ atabus_thread(void *arg)
 	for (;;) {
 		if ((chp->ch_flags & (ATACH_TH_RESET | ATACH_TH_DRIVE_RESET
 		    | ATACH_TH_RECOVERY | ATACH_SHUTDOWN)) == 0 &&
+		    ((chp->ch_flags & ATACH_TH_RESCAN) == 0 ||
+		    sc->sc_configuring) &&
 		    (chq->queue_active == 0 || chq->queue_freeze == 0)) {
 			cv_wait(&chp->ch_thr_idle, &chp->ch_lock);
 		}
-		if (chp->ch_flags & ATACH_SHUTDOWN) {
-			break;
-		}
-		if (chp->ch_flags & ATACH_TH_RESCAN) {
+		/*
+		 * Drives are attached by another thread, which may need
+		 * this one for a reset: don't wait for it here.
+		 */
+		if ((chp->ch_flags & ATACH_TH_RESCAN) != 0 &&
+		    !sc->sc_configuring) {
 			chp->ch_flags &= ~ATACH_TH_RESCAN;
+			sc->sc_rescan = false;
 			ata_channel_unlock(chp);
 			atabusconfig(sc);
 			ata_channel_lock(chp);
+		}
+		if (chp->ch_flags & ATACH_SHUTDOWN) {
+			break;
 		}
 		if (chp->ch_flags & ATACH_TH_RESET) {
 			/* this will unfreeze the channel */
@@ -2343,24 +2394,30 @@ atabus_rescan(device_t self, const char *ifattr, const int *locators)
 	struct atabus_softc *sc = device_private(self);
 	struct ata_channel *chp = sc->sc_chan;
 	struct atabus_initq *initq;
-	int i;
+	int error;
+
+	if (atabus_busy(chp))
+		return EBUSY;
 
 	/*
-	 * we can rescan a port multiplier atabus, even if some devices are
-	 * still attached
+	 * Every scan gives up a reference to the adapter, an entry in the
+	 * queue and a pending count when it is done.  We are called once
+	 * for each interface attribute, so often a scan that has not begun
+	 * is asked for already, and does for this call, too.
 	 */
-	if (chp->ch_satapmp_nports == 0) {
-		if (chp->atapibus != NULL) {
-			return EBUSY;
-		}
-
-		KASSERT(chp->ch_ndrives == 0 || chp->ch_drive != NULL);
-		for (i = 0; i < chp->ch_ndrives; i++) {
-			if (chp->ch_drive[i].drv_softc != NULL) {
-				return EBUSY;
-			}
-		}
+	error = ata_addref(chp);
+	if (error)
+		return error;
+	ata_channel_lock(chp);
+	if (chp->ch_flags & ATACH_SHUTDOWN)
+		error = ENXIO;
+	if (error || sc->sc_rescan) {
+		ata_channel_unlock(chp);
+		ata_delref(chp);
+		return error;
 	}
+	sc->sc_rescan = true;
+	ata_channel_unlock(chp);
 
 	initq = kmem_zalloc(sizeof(*initq), KM_SLEEP);
 	initq->atabus_sc = sc;
