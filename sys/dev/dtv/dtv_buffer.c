@@ -245,6 +245,11 @@ retry:
 				return EWOULDBLOCK;
 			}
 
+			if (sc->sc_dying) {
+				mutex_exit(&ds->ds_egress_lock);
+				return EIO;
+			}
+
 			error = cv_wait_sig(&ds->ds_sample_cv,
 			    &ds->ds_egress_lock);
 			if (error) {
@@ -302,7 +307,9 @@ dtv_buffer_poll(struct dtv_softc *sc, int events, lwp_t *l)
 #endif
 
 	mutex_enter(&ds->ds_egress_lock);
-	if (!SIMPLEQ_EMPTY(&ds->ds_egress)) {
+	if (sc->sc_dying) {
+		revents |= POLLHUP;
+	} else if (!SIMPLEQ_EMPTY(&ds->ds_egress)) {
 #ifdef DTV_BUFFER_DEBUG
 		SIMPLEQ_FOREACH(db, &ds->ds_egress, db_entries)
 			bufsize += db->db_bytesused;
@@ -318,4 +325,18 @@ dtv_buffer_poll(struct dtv_softc *sc, int events, lwp_t *l)
 #endif
 
 	return revents;
+}
+
+/*
+ * Wake everyone who waits for data, to look at sc_dying.
+ */
+void
+dtv_buffer_wakeup(struct dtv_softc *sc)
+{
+	struct dtv_stream *ds = &sc->sc_stream;
+
+	mutex_enter(&ds->ds_egress_lock);
+	cv_broadcast(&ds->ds_sample_cv);
+	selnotify(&ds->ds_sel, 0, 0);
+	mutex_exit(&ds->ds_egress_lock);
 }

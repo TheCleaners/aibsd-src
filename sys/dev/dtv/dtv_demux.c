@@ -53,6 +53,7 @@ __KERNEL_RCSID(0, "$NetBSD: dtv_demux.c,v 1.12 2025/11/15 19:12:13 jmcneill Exp 
 
 #include <sys/param.h>
 #include <sys/types.h>
+#include <sys/atomic.h>
 #include <sys/conf.h>
 #include <sys/kmem.h>
 #include <sys/device.h>
@@ -68,6 +69,8 @@ __KERNEL_RCSID(0, "$NetBSD: dtv_demux.c,v 1.12 2025/11/15 19:12:13 jmcneill Exp 
 static int	dtv_demux_read(struct file *, off_t *, struct uio *,
 		    kauth_cred_t, int);
 static int	dtv_demux_ioctl(struct file *, u_long, void *);
+static int	dtv_demux_ioctl1(struct dtv_softc *, struct dtv_demux *,
+		    u_long, void *);
 static int	dtv_demux_poll(struct file *, int);
 static int	dtv_demux_close(struct file *);
 
@@ -165,13 +168,136 @@ dtv_demux_crc32(uint8_t *buf, int len)
 	return CRC;
 }
 
+/* Open demuxes, of all devices, also of those that are gone. */
+static volatile unsigned int dtv_demux_count;
+
+/*
+ * The files of the demuxes that are open need this module.
+ */
+bool
+dtv_demux_inuse(void)
+{
+	return atomic_load_relaxed(&dtv_demux_count) != 0;
+}
+
+/*
+ * Make the link between the device and its demuxes.
+ */
+void
+dtv_demux_attach(struct dtv_softc *sc)
+{
+	struct dtv_link *dl;
+
+	mutex_init(&sc->sc_demux_lock, MUTEX_DEFAULT, IPL_SCHED);
+	TAILQ_INIT(&sc->sc_demux_list);
+	sc->sc_demux_runcnt = 0;
+
+	dl = kmem_zalloc(sizeof(*dl), KM_SLEEP);
+	mutex_init(&dl->dl_lock, MUTEX_DEFAULT, IPL_NONE);
+	cv_init(&dl->dl_cv, "dtvlink");
+	dl->dl_sc = sc;
+	dl->dl_refs = 1;
+	sc->sc_link = dl;
+}
+
+/*
+ * Drop a reference to the link, and free it with the last.
+ */
+static void
+dtv_link_release(struct dtv_link *dl)
+{
+	bool last;
+
+	mutex_enter(&dl->dl_lock);
+	KASSERT(dl->dl_refs > 0);
+	last = --dl->dl_refs == 0;
+	mutex_exit(&dl->dl_lock);
+
+	if (last) {
+		KASSERT(dl->dl_users == 0);
+		cv_destroy(&dl->dl_cv);
+		mutex_destroy(&dl->dl_lock);
+		kmem_free(dl, sizeof(*dl));
+	}
+}
+
+/*
+ * The device of a demux, which stays until dtv_demux_exit; or NULL if it
+ * is gone.
+ */
+static struct dtv_softc *
+dtv_demux_enter(struct dtv_demux *demux)
+{
+	struct dtv_link *dl = demux->dd_link;
+	struct dtv_softc *sc;
+
+	mutex_enter(&dl->dl_lock);
+	if ((sc = dl->dl_sc) != NULL)
+		dl->dl_users++;
+	mutex_exit(&dl->dl_lock);
+
+	return sc;
+}
+
+static void
+dtv_demux_exit(struct dtv_demux *demux)
+{
+	struct dtv_link *dl = demux->dd_link;
+
+	mutex_enter(&dl->dl_lock);
+	KASSERT(dl->dl_users > 0);
+	if (--dl->dl_users == 0)
+		cv_broadcast(&dl->dl_cv);
+	mutex_exit(&dl->dl_lock);
+}
+
+/*
+ * Take the device away from the demuxes that are open: wake their
+ * readers, wait for all who use the device through them, and close it
+ * on their behalf.  No demux can be opened any more.
+ */
+void
+dtv_demux_detach(struct dtv_softc *sc)
+{
+	struct dtv_link *dl = sc->sc_link;
+	struct dtv_demux *demux;
+	unsigned int n = 0;
+
+	mutex_enter(&dl->dl_lock);
+	dl->dl_sc = NULL;
+	mutex_enter(&sc->sc_demux_lock);
+	while ((demux = TAILQ_FIRST(&sc->sc_demux_list)) != NULL) {
+		TAILQ_REMOVE(&sc->sc_demux_list, demux, dd_entries);
+		n++;
+		mutex_enter(&demux->dd_lock);
+		demux->dd_gone = true;
+		cv_broadcast(&demux->dd_section_cv);
+		selnotify(&demux->dd_sel, 0, 0);
+		mutex_exit(&demux->dd_lock);
+	}
+	mutex_exit(&sc->sc_demux_lock);
+	while (dl->dl_users > 0)
+		cv_wait(&dl->dl_cv, &dl->dl_lock);
+	mutex_exit(&dl->dl_lock);
+
+	if (sc->sc_demux_runcnt > 0) {
+		(void)dtv_device_stop_transfer(sc);
+		sc->sc_demux_runcnt = 0;
+	}
+	while (n-- > 0)
+		dtv_common_close(sc);
+
+	sc->sc_link = NULL;
+	dtv_link_release(dl);
+	mutex_destroy(&sc->sc_demux_lock);
+}
+
 /*
  * Start running the demux.
  */
 static int
-dtv_demux_start(struct dtv_demux *demux)
+dtv_demux_start(struct dtv_softc *sc, struct dtv_demux *demux)
 {
-	struct dtv_softc *sc = demux->dd_sc;
 	int error = 0;
 	bool dostart = false;
 
@@ -214,9 +340,8 @@ dtv_demux_start(struct dtv_demux *demux)
  * Stop running the demux.
  */
 static int
-dtv_demux_stop(struct dtv_demux *demux)
+dtv_demux_stop(struct dtv_softc *sc, struct dtv_demux *demux)
 {
-	struct dtv_softc *sc = demux->dd_sc;
 	int error = 0;
 	bool dostop = false;
 
@@ -257,9 +382,9 @@ dtv_demux_stop(struct dtv_demux *demux)
  * Put the demux into PID filter mode and update the PID filter table.
  */
 static int
-dtv_demux_set_pidfilter(struct dtv_demux *demux, uint16_t pid, bool onoff)
+dtv_demux_set_pidfilter(struct dtv_softc *sc, struct dtv_demux *demux,
+    uint16_t pid, bool onoff)
 {
-	struct dtv_softc *sc = demux->dd_sc;
 
 	/*
 	 * TS PID is 13 bits; demux device uses special PID 0x2000 to mean
@@ -291,24 +416,27 @@ dtv_demux_set_pidfilter(struct dtv_demux *demux, uint16_t pid, bool onoff)
 int
 dtv_demux_open(struct dtv_softc *sc, int flags, int mode, lwp_t *l)
 {
+	struct dtv_link *dl = sc->sc_link;
 	struct file *fp;
 	struct dtv_demux *demux;
 	int error, fd;
 
+	error = fd_allocfile(&fp, &fd);
+	if (error)
+		return error;
+
 	/* Allocate private storage */
 	demux = kmem_zalloc(sizeof(*demux), KM_SLEEP);
-	demux->dd_sc = sc;
+	mutex_enter(&dl->dl_lock);
+	dl->dl_refs++;
+	mutex_exit(&dl->dl_lock);
+	demux->dd_link = dl;
+	atomic_inc_uint(&dtv_demux_count);
 	/* Default operation mode is unconfigured */
 	demux->dd_mode = DTV_DEMUX_MODE_NONE;
 	selinit(&demux->dd_sel);
 	mutex_init(&demux->dd_lock, MUTEX_DEFAULT, IPL_SCHED);
 	cv_init(&demux->dd_section_cv, "dtvsec");
-
-	error = fd_allocfile(&fp, &fd);
-	if (error) {
-		kmem_free(demux, sizeof(*demux));
-		return error;
-	}
 
 	/* Add the demux to the list of demux instances */
 	mutex_enter(&sc->sc_demux_lock);
@@ -326,33 +454,43 @@ dtv_demux_close(struct file *fp)
 {
 	struct dtv_demux *demux = fp->f_data;
 	struct dtv_softc *sc;
-	int error;
+	bool gone;
 
 	if (demux == NULL)
 		return ENXIO;
 
 	fp->f_data = NULL;
 
-	sc = demux->dd_sc;
+	if ((sc = dtv_demux_enter(demux)) != NULL) {
+		/* If the demux is still running, stop it */
+		if (dtv_demux_stop(sc, demux) != 0) {
+			/* The last close of the device will do it. */
+			mutex_enter(&sc->sc_lock);
+			demux->dd_running = false;
+			sc->sc_demux_runcnt--;
+			mutex_exit(&sc->sc_lock);
+		}
 
-	/* If the demux is still running, stop it */
-	if (demux->dd_running) {
-		error = dtv_demux_stop(demux);
-		if (error)
-			return error;
+		/* Remove the demux from the list of demux instances */
+		mutex_enter(&sc->sc_demux_lock);
+		gone = demux->dd_gone;
+		if (!gone)
+			TAILQ_REMOVE(&sc->sc_demux_list, demux, dd_entries);
+		mutex_exit(&sc->sc_demux_lock);
+
+		/* Update the global device open count */
+		if (!gone)
+			dtv_common_close(sc);
+
+		dtv_demux_exit(demux);
 	}
 
-	/* Remove the demux from the list of demux instances */
-	mutex_enter(&sc->sc_demux_lock);
-	TAILQ_REMOVE(&sc->sc_demux_list, demux, dd_entries);
-	mutex_exit(&sc->sc_demux_lock);
-
+	dtv_link_release(demux->dd_link);
+	seldestroy(&demux->dd_sel);
 	mutex_destroy(&demux->dd_lock);
 	cv_destroy(&demux->dd_section_cv);
 	kmem_free(demux, sizeof(*demux));
-
-	/* Update the global device open count */
-	dtv_common_close(sc);
+	atomic_dec_uint(&dtv_demux_count);
 
 	return 0;
 }
@@ -364,19 +502,34 @@ static int
 dtv_demux_ioctl(struct file *fp, u_long cmd, void *data)
 {
 	struct dtv_demux *demux = fp->f_data;
-	struct dmx_pes_filter_params *pesfilt;
-	struct dmx_sct_filter_params *sctfilt;
-	uint16_t pid;
+	struct dtv_softc *sc;
 	int error;
 
 	if (demux == NULL)
 		return ENXIO;
 
+	if ((sc = dtv_demux_enter(demux)) == NULL)
+		return ENXIO;
+	error = dtv_demux_ioctl1(sc, demux, cmd, data);
+	dtv_demux_exit(demux);
+
+	return error;
+}
+
+static int
+dtv_demux_ioctl1(struct dtv_softc *sc, struct dtv_demux *demux, u_long cmd,
+    void *data)
+{
+	struct dmx_pes_filter_params *pesfilt;
+	struct dmx_sct_filter_params *sctfilt;
+	uint16_t pid;
+	int error;
+
 	switch (cmd) {
 	case DMX_START:
-		return dtv_demux_start(demux);
+		return dtv_demux_start(sc, demux);
 	case DMX_STOP:
-		return dtv_demux_stop(demux);
+		return dtv_demux_stop(sc, demux);
 	case DMX_SET_BUFFER_SIZE:
 		/*
 		 * The demux driver doesn't support configurable buffer sizes,
@@ -407,7 +560,7 @@ dtv_demux_ioctl(struct file *fp, u_long cmd, void *data)
 		 * subsequent DMX_START ioctl).
 		 */
 		if (sctfilt->flags & DMX_IMMEDIATE_START) {
-			error = dtv_demux_start(demux);
+			error = dtv_demux_start(sc, demux);
 			if (error)
 				return error;
 		}
@@ -427,7 +580,7 @@ dtv_demux_ioctl(struct file *fp, u_long cmd, void *data)
 			return EINVAL;
 
 		/* Update PID filter table */
-		error = dtv_demux_set_pidfilter(demux, pesfilt->pid, true);
+		error = dtv_demux_set_pidfilter(sc, demux, pesfilt->pid, true);
 		if (error)
 			return error;
 
@@ -437,17 +590,17 @@ dtv_demux_ioctl(struct file *fp, u_long cmd, void *data)
 		 * subsequent DMX_START ioctl).
 		 */
 		if (pesfilt->flags & DMX_IMMEDIATE_START) {
-			error = dtv_demux_start(demux);
+			error = dtv_demux_start(sc, demux);
 			if (error)
 				return error;
 		}
 		return 0;
 	case DMX_ADD_PID:
 		pid = *(uint16_t *)data;
-		return dtv_demux_set_pidfilter(demux, pid, true);
+		return dtv_demux_set_pidfilter(sc, demux, pid, true);
 	case DMX_REMOVE_PID:
 		pid = *(uint16_t *)data;
-		return dtv_demux_set_pidfilter(demux, pid, false);
+		return dtv_demux_set_pidfilter(sc, demux, pid, false);
 	default:
 		return EINVAL;
 	}
@@ -470,7 +623,9 @@ dtv_demux_poll(struct file *fp, int events)
 	 * entire section to become ready.
 	 */
 	mutex_enter(&demux->dd_lock);
-	if (demux->dd_mode == DTV_DEMUX_MODE_SECTION &&
+	if (demux->dd_gone) {
+		revents |= POLLHUP;
+	} else if (demux->dd_mode == DTV_DEMUX_MODE_SECTION &&
 	    demux->dd_secfilt.nsections > 0) {
 		revents |= POLLIN;
 	} else {
@@ -489,6 +644,7 @@ dtv_demux_read(struct file *fp, off_t *offp, struct uio *uio,
     kauth_cred_t cred, int flags)
 {
 	struct dtv_demux *demux = fp->f_data;
+	struct dtv_softc *sc;
 	struct dtv_ts_section *sec;
 	int error;
 
@@ -499,11 +655,19 @@ dtv_demux_read(struct file *fp, off_t *offp, struct uio *uio,
 	if (demux->dd_mode != DTV_DEMUX_MODE_SECTION)
 		return EIO;
 
+	if ((sc = dtv_demux_enter(demux)) == NULL)
+		return ENXIO;
+
 	sec = kmem_alloc(sizeof(*sec), KM_SLEEP);
 
 	/* Wait for a complete PSI section */
 	mutex_enter(&demux->dd_lock);
 	while (demux->dd_secfilt.nsections == 0) {
+		if (demux->dd_gone) {
+			mutex_exit(&demux->dd_lock);
+			error = EIO;
+			goto out;
+		}
 		if (flags & IO_NDELAY) {
 			mutex_exit(&demux->dd_lock);
 			/* No data available */
@@ -531,7 +695,7 @@ dtv_demux_read(struct file *fp, off_t *offp, struct uio *uio,
 	 * the demux after one PSI section is received.
 	 */
 	if (demux->dd_secfilt.params.flags & DMX_ONESHOT)
-		dtv_demux_stop(demux);
+		dtv_demux_stop(sc, demux);
 
 	/*
 	 * Copy the PSI section to userspace. If the receiving buffer is
@@ -544,8 +708,8 @@ dtv_demux_read(struct file *fp, off_t *offp, struct uio *uio,
 
 out:
 	kmem_free(sec, sizeof(*sec));
+	dtv_demux_exit(demux);
 	return error;
-	
 }
 
 /*

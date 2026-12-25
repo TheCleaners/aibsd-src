@@ -78,13 +78,27 @@ struct dtv_ts_section {
 	uint16_t		sec_length;
 };
 
+/*
+ * What a demux has of the device.  A demux belongs to an open file and
+ * may be there longer than the device, so it asks here each time, with
+ * dtv_demux_enter, whether there is still one.
+ */
+struct dtv_link {
+	kmutex_t		dl_lock;
+	kcondvar_t		dl_cv;		/* dl_users went to zero */
+	struct dtv_softc	*dl_sc;		/* NULL: device is gone */
+	unsigned int		dl_users;	/* threads that use dl_sc */
+	unsigned int		dl_refs;	/* device, and each demux */
+};
+
 struct dtv_demux {
-	struct dtv_softc	*dd_sc;
+	struct dtv_link		*dd_link;
 	struct selinfo		dd_sel;
 	kmutex_t		dd_lock;
 	kcondvar_t		dd_section_cv;
 
 	bool			dd_running;
+	bool			dd_gone;	/* device is gone */
 
 	dtv_demux_mode_t	dd_mode;
 	struct {
@@ -110,7 +124,8 @@ struct dtv_softc {
 
 	bool		sc_dying;
 
-	unsigned int	sc_open;
+	unsigned int	sc_open;	/* open nodes, and demuxes */
+	unsigned int	sc_opennodes;	/* 1 << DTVDEV of the open nodes */
 	kmutex_t	sc_lock;
 
 	size_t		sc_bufsize;
@@ -119,6 +134,7 @@ struct dtv_softc {
 	struct dtv_stream sc_stream;
 	struct dtv_ts	sc_ts;
 
+	struct dtv_link	*sc_link;
 	TAILQ_HEAD(, dtv_demux) sc_demux_list;
 	kmutex_t	sc_demux_lock;
 	int		sc_demux_runcnt;
@@ -145,6 +161,9 @@ struct dtv_softc {
 
 int	dtv_frontend_ioctl(struct dtv_softc *, u_long, void *, int);
 
+void	dtv_demux_attach(struct dtv_softc *);
+void	dtv_demux_detach(struct dtv_softc *);
+bool	dtv_demux_inuse(void);
 int	dtv_demux_open(struct dtv_softc *, int, int, lwp_t *);
 void	dtv_demux_write(struct dtv_softc *, const uint8_t *, size_t);
 
@@ -153,6 +172,7 @@ int	dtv_buffer_setup(struct dtv_softc *);
 int	dtv_buffer_destroy(struct dtv_softc *);
 int	dtv_buffer_read(struct dtv_softc *, struct uio *, int);
 int	dtv_buffer_poll(struct dtv_softc *, int, lwp_t *);
+void	dtv_buffer_wakeup(struct dtv_softc *);
 void	dtv_buffer_submit(void *, const struct dtv_payload *);
 
 void	dtv_common_close(struct dtv_softc *);

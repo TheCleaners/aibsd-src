@@ -40,6 +40,7 @@ __KERNEL_RCSID(0, "$NetBSD: dtv_device.c,v 1.15 2025/11/15 19:12:13 jmcneill Exp
 #include <sys/module.h>
 #include <sys/poll.h>
 #include <sys/select.h>
+#include <sys/vnode.h>
 
 #include <dev/dtv/dtvvar.h>
 
@@ -53,6 +54,8 @@ static dev_type_read(dtvread);
 static dev_type_ioctl(dtvioctl);
 static dev_type_poll(dtvpoll);
 
+static int	dtv_unit(dev_t);
+
 const struct cdevsw dtv_cdevsw = {
 	.d_open = dtvopen,
 	.d_close = dtvclose,
@@ -65,6 +68,8 @@ const struct cdevsw dtv_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &dtv_cd,
+	.d_devtounit = dtv_unit,
 	.d_flag = D_OTHER | D_MPSAFE,
 };
 
@@ -79,6 +84,12 @@ CFATTACH_DECL_NEW(dtv,
     dtv_detach,
     NULL
 );
+
+static int
+dtv_unit(dev_t dev)
+{
+	return DTVUNIT(dev);
+}
 
 static int
 dtv_match(device_t parent, cfdata_t cfdata, void *aa)
@@ -98,7 +109,9 @@ dtv_attach(device_t parent, device_t self, void *aa)
 	sc->sc_hw = daa->hw;
 	sc->sc_priv = daa->priv;
 	sc->sc_open = 0;
+	sc->sc_opennodes = 0;
 	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_NONE);
+	dtv_demux_attach(sc);
 
 	ds->ds_nbufs = 0;
 	ds->ds_buf = NULL;
@@ -114,10 +127,6 @@ dtv_attach(device_t parent, device_t self, void *aa)
 		sc->sc_dying = true;
 		return;
 	}
-
-	mutex_init(&sc->sc_demux_lock, MUTEX_DEFAULT, IPL_SCHED);
-	TAILQ_INIT(&sc->sc_demux_list);
-	sc->sc_demux_runcnt = 0;
 
 	dtv_device_get_devinfo(sc, &info);
 
@@ -145,6 +154,22 @@ dtv_detach(device_t self, int flags)
 {
 	struct dtv_softc *sc = device_private(self);
 	struct dtv_stream *ds = &sc->sc_stream;
+	int maj, mn, node;
+
+	/* Whoever waits for data looks at sc_dying again.  */
+	sc->sc_dying = true;
+	dtv_buffer_wakeup(sc);
+
+	/* Close the nodes, and wait for all who use them.  */
+	maj = cdevsw_lookup_major(&dtv_cdevsw);
+	for (node = DTV_DEVICE_FRONTEND; node <= DTV_DEVICE_DVR; node++) {
+		mn = DTVMINOR(device_unit(self), node);
+		vdevgone(maj, mn, mn, VCHR);
+	}
+
+	/* The demuxes that are open lose the device.  */
+	dtv_demux_detach(sc);
+	KASSERTMSG(sc->sc_open == 0, "%u", sc->sc_open);
 
 	cv_destroy(&ds->ds_sample_cv);
 	mutex_destroy(&ds->ds_ingress_lock);
@@ -153,7 +178,6 @@ dtv_detach(device_t self, int flags)
 	dtv_buffer_realloc(sc, 0);
 	dtv_scatter_buf_destroy(&ds->ds_data);
 
-	mutex_destroy(&sc->sc_demux_lock);
 	mutex_destroy(&sc->sc_lock);
 
 	return 0;
@@ -189,10 +213,15 @@ dtv_modcmd(modcmd_t cmd, void *arg)
 #ifdef _MODULE
 		error = config_fini_component(cfdriver_ioconf_dtv,
 		    cfattach_ioconf_dtv, cfdata_ioconf_dtv);
-		if (error == 0)
-			devsw_detach(NULL, &dtv_cdevsw);
-
-		return error;
+		if (error)
+			return error;
+		if (dtv_demux_inuse()) {
+			(void)config_init_component(cfdriver_ioconf_dtv,
+			    cfattach_ioconf_dtv, cfdata_ioconf_dtv);
+			return EBUSY;
+		}
+		devsw_detach(NULL, &dtv_cdevsw);
+		return 0;
 #else
 		return 0;
 #endif
@@ -206,8 +235,11 @@ dtvopen(dev_t dev, int flags, int mode, lwp_t *l)
 {
 	struct dtv_softc *sc;
 	struct dtv_ts *ts;
+	const unsigned int node = 1U << DTVDEV(dev);
 	int error;
 
+	if (DTVDEV(dev) >= DTV_NUM_DEVICES)
+		return ENXIO;
 	if ((sc = device_lookup_private(&dtv_cd, DTVUNIT(dev))) == NULL)
 		return ENXIO;
 	if (sc->sc_dying == true)
@@ -217,17 +249,32 @@ dtvopen(dev_t dev, int flags, int mode, lwp_t *l)
 	mutex_enter(&sc->sc_lock);
 	if (sc->sc_open == 0) {
 		error = dtv_device_open(sc, flags);
-		if (error)
+		if (error) {
+			mutex_exit(&sc->sc_lock);
 			return error;
+		}
 		sc->sc_bufsize = DTV_DEFAULT_BUFSIZE;
 		sc->sc_bufsize_chg = true;
 		memset(ts->ts_pidfilter, 0, sizeof(ts->ts_pidfilter));
 	}
-	++sc->sc_open;
+	/*
+	 * Each open of the demux makes a new one, and each of them is
+	 * closed.  The other nodes are closed once, by the last close.
+	 */
+	if (ISDTVDEMUX(dev)) {
+		++sc->sc_open;
+	} else if ((sc->sc_opennodes & node) == 0) {
+		sc->sc_opennodes |= node;
+		++sc->sc_open;
+	}
 	mutex_exit(&sc->sc_lock);
 
-	if (ISDTVDEMUX(dev))
-		return dtv_demux_open(sc, flags, mode, l);
+	if (ISDTVDEMUX(dev)) {
+		error = dtv_demux_open(sc, flags, mode, l);
+		if (error != EMOVEFD)
+			dtv_common_close(sc);
+		return error;
+	}
 
 	return 0;
 }
@@ -236,11 +283,19 @@ static int
 dtvclose(dev_t dev, int flags, int mode, lwp_t *l)
 {
 	struct dtv_softc *sc;
+	const unsigned int node = 1U << DTVDEV(dev);
+	bool wasopen;
 
 	if ((sc = device_lookup_private(&dtv_cd, DTVUNIT(dev))) == NULL)
 		return ENXIO;
 
-	dtv_common_close(sc);
+	mutex_enter(&sc->sc_lock);
+	wasopen = (sc->sc_opennodes & node) != 0;
+	sc->sc_opennodes &= ~node;
+	mutex_exit(&sc->sc_lock);
+
+	if (wasopen)
+		dtv_common_close(sc);
 
 	return 0;
 }

@@ -44,6 +44,7 @@
 
 #define	DTVUNIT(x)		(minor(x) & 0x0f)
 #define	DTVDEV(x)		((minor(x) & 0xf0) >> 4)
+#define	DTVMINOR(unit, dev)	((unit) | ((dev) << 4))
 
 #define	ISDTVFRONTEND(x)	(DTVDEV((x)) == DTV_DEVICE_FRONTEND)
 #define	ISDTVDEMUX(x)		(DTVDEV((x)) == DTV_DEVICE_DEMUX)
