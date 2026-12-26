@@ -461,27 +461,30 @@ VN_INTEREST(const struct vnode *vp)
 }
 
 /*
- * Macro to determine kevent interest on a vnode.
+ * Is any knote interested in this?  A knote that is attached at the same
+ * time may miss what is asked about.
  */
-#define	_VN_KEVENT_INTEREST(vp, n)					\
-	(((vp)->v_klist->vk_interest & (n)) != 0)
-
 static inline bool
-VN_KEVENT_INTEREST(struct vnode *vp, long hint)
+VN_KEVENT_INTEREST(const struct vnode *vp, long hint)
 {
-	mutex_enter(vp->v_interlock);
-	bool rv = _VN_KEVENT_INTEREST(vp, hint);
-	mutex_exit(vp->v_interlock);
-	return rv;
+
+	return (VN_INTEREST(vp) & hint) != 0;
 }
 
+/*
+ * Activate the knotes of a vnode.  This takes v_interlock only if one of
+ * them may be interested.
+ */
 static inline void
 VN_KNOTE(struct vnode *vp, long hint)
 {
+
+	if (__predict_true(!VN_KEVENT_INTEREST(vp, hint)))
+		return;
+
 	mutex_enter(vp->v_interlock);
-	if (__predict_false(_VN_KEVENT_INTEREST(vp, hint))) {
+	if (__predict_true((vp->v_klist->vk_interest & hint) != 0))
 		knote(&vp->v_klist->vk_klist, hint);
-	}
 	mutex_exit(vp->v_interlock);
 }
 
