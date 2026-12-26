@@ -143,6 +143,9 @@ u_int		x86_mmap_flags(paddr_t);
 #define	__HAVE_PMAP_ENTER_RUN	1
 u_int		pmap_enter_run(struct pmap *, vaddr_t, struct vm_page **,
 		    u_int, vm_prot_t);
+#define	__HAVE_PMAP_ENTER_AROUND	1
+bool		pmap_enter_around(struct pmap *, vaddr_t, struct vm_page **,
+		    u_int, vm_prot_t, uint32_t);
 
 #if defined(__HAVE_DIRECT_MAP) && !defined(XENPV)
 /* Enter a block of fresh, contiguous pages with one large mapping. */

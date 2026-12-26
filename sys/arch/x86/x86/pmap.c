@@ -2404,6 +2404,45 @@ pmap_release_pv(struct pmap *pmap, rb_tree_t *tree, struct pv_entry *pve)
 }
 
 /*
+ * pmap_embed_pv: track a mapping in the page itself, if there is room
+ */
+static inline bool
+pmap_embed_pv(struct pmap_page *pp, struct vm_page *ptp, vaddr_t va)
+{
+	bool ok;
+
+	if (atomic_load_relaxed(&pp->pp_pte.pte_ptp) != NULL ||
+	    atomic_load_relaxed(&pp->pp_pte.pte_va) != 0) {
+		return false;
+	}
+	mutex_spin_enter(&pp->pp_lock);
+	ok = !pv_pte_embedded(pp);
+	if (__predict_true(ok)) {
+		pp->pp_pte.pte_ptp = ptp;
+		pp->pp_pte.pte_va = va;
+	}
+	mutex_spin_exit(&pp->pp_lock);
+	return ok;
+}
+
+/*
+ * pmap_link_pv: put a dynamic entry to use
+ */
+static inline void
+pmap_link_pv(struct pv_entry *pve, struct pmap_page *pp, struct vm_page *ptp,
+    vaddr_t va)
+{
+
+	KASSERT(pve->pve_pp == NULL);
+	pve->pve_pte.pte_ptp = ptp;
+	pve->pve_pte.pte_va = va;
+	pve->pve_pp = pp;
+	mutex_spin_enter(&pp->pp_lock);
+	LIST_INSERT_HEAD(&pp->pp_pvlist, pve, pve_list);
+	mutex_spin_exit(&pp->pp_lock);
+}
+
+/*
  * pmap_enter_pv: enter a mapping onto a pmap_page lst
  *
  * => pmap must be locked
@@ -2453,18 +2492,10 @@ pmap_enter_pv(struct pmap *pmap, struct pmap_page *pp, struct vm_page *ptp,
 	 * be tracked in the page itself.
 	 */
 	pmap_check_pv(pmap, ptp, pp, va, false);
-	if (atomic_load_relaxed(&pp->pp_pte.pte_ptp) == NULL &&
-	    atomic_load_relaxed(&pp->pp_pte.pte_va) == 0) {
-		mutex_spin_enter(&pp->pp_lock);
-		if (__predict_true(!pv_pte_embedded(pp))) {
-			pp->pp_pte.pte_ptp = ptp;
-			pp->pp_pte.pte_va = va;
-			mutex_spin_exit(&pp->pp_lock);
-			*new_embedded = true;
-			pmap_check_pv(pmap, ptp, pp, va, true);
-			return 0;
-		}
-		mutex_spin_exit(&pp->pp_lock);
+	if (pmap_embed_pv(pp, ptp, va)) {
+		*new_embedded = true;
+		pmap_check_pv(pmap, ptp, pp, va, true);
+		return 0;
 	}
 
 	/*
@@ -2479,13 +2510,7 @@ pmap_enter_pv(struct pmap *pmap, struct pmap_page *pp, struct vm_page *ptp,
 			return ENOMEM;
 		}
 	}
-	KASSERT(pve->pve_pp == NULL);
-	pve->pve_pte.pte_ptp = ptp;
-	pve->pve_pte.pte_va = va;
-	pve->pve_pp = pp;
-	mutex_spin_enter(&pp->pp_lock);
-	LIST_INSERT_HEAD(&pp->pp_pvlist, pve, pve_list);
-	mutex_spin_exit(&pp->pp_lock);
+	pmap_link_pv(pve, pp, ptp, va);
 	*new_pve = pve;
 	pmap_check_pv(pmap, ptp, pp, va, true);
 
@@ -5595,6 +5620,98 @@ pmap_enter_run(struct pmap *pmap, vaddr_t va, struct vm_page **pgs, u_int n,
 	pmap_stats_update(pmap, i, 0);
 	mutex_exit(&pmap->pm_lock);
 	return i;
+#endif
+}
+
+/*
+ * pmap_enter_around: enter pages of an object around the one that is wanted,
+ * at their addresses from va on, unless something is mapped there already.
+ * It's a guess that they will be used: they become neither referenced nor
+ * modified, and it's no loss if some or all are left out.
+ *
+ * => pgs[i] may be NULL.  If bit i is set in "readonly", pgs[i] is not to be
+ *    written to, whatever the protection.
+ * => returns false if the caller has to use pmap_enter() instead.
+ * => the caller has to call pmap_update().
+ */
+bool
+pmap_enter_around(struct pmap *pmap, vaddr_t va, struct vm_page **pgs, u_int n,
+    vm_prot_t prot, uint32_t readonly)
+{
+#ifdef XENPV
+	return false;
+#else
+	pt_entry_t *ptes, *ptep, bits, robits;
+	pd_entry_t * const *pdes;
+	struct pmap *pmap2;
+	struct pmap_page *pp;
+	struct pv_block *pvb;
+	struct pv_entry *pve;
+	struct vm_page *ptp;
+	rb_tree_t *tree;
+	u_int i, count;
+
+	KASSERT(n <= 32);
+
+	if (__predict_false(pmap->pm_enter != NULL || pmap == pmap_kernel()))
+		return false;
+	KASSERT(va < VM_MAXUSER_ADDRESS);
+	if (__predict_false(pl1_pi(va) + n > PAGE_SIZE / sizeof(pt_entry_t)))
+		return false;
+
+	bits = PTE_P | PTE_PVLIST;
+	if (pmap_is_user(pmap))
+		bits |= PTE_U;
+	robits = bits | protection_codes[prot & ~VM_PROT_WRITE];
+	bits |= protection_codes[prot];
+
+	mutex_enter(&pmap->pm_lock);
+	if ((ptp = pmap_find_ptp(pmap, va, 1)) == NULL) {
+		mutex_exit(&pmap->pm_lock);
+		return false;
+	}
+	pmap_split_block(pmap, ptp, va);
+	tree = &VM_PAGE_TO_PP(ptp)->pp_rb;
+	pvb = NULL;
+	count = 0;
+	pmap_map_ptes(pmap, &pmap2, &ptes, &pdes);
+	ptep = &ptes[pl1_i(va)];
+	for (i = 0; i < n; i++, va += PAGE_SIZE) {
+		if (pgs[i] == NULL || ptep[i] != 0)
+			continue;
+		pp = VM_PAGE_TO_PP(pgs[i]);
+		PMAP_CHECK_PP(pp);
+		/* pmap_enter() knows what to do with these. */
+		if (__predict_false((atomic_load_relaxed(&pp->pp_attrs) &
+		    PP_ATTRS_CACHE_MASK) != 0))
+			continue;
+
+		pmap_check_pv(pmap, ptp, pp, va, false);
+		if (!pmap_embed_pv(pp, ptp, va)) {
+			if (pvb != NULL && pvb->pvb_va == pvb_base(va)) {
+				pvb->pvb_nused++;
+				pve = pmap_pvb_entry(pvb, va);
+				pmap_link_pv(pve, pp, ptp, va);
+			} else {
+				pve = pmap_alloc_pv(pmap, tree, va);
+				if (__predict_false(pve == NULL))
+					break;
+				pmap_link_pv(pve, pp, ptp, va);
+				pvb = pmap_pve_to_pvb(pve);
+			}
+		}
+		pmap_pte_set(&ptep[i], pmap_pa2pte(VM_PAGE_TO_PHYS(pgs[i])) |
+		    ((readonly & __BIT(i)) != 0 ? robits : bits));
+		pmap_ptp_range_set(ptp, va);
+		count++;
+		pmap_check_pv(pmap, ptp, pp, va, true);
+	}
+	pmap_pte_flush();
+	pmap_unmap_ptes(pmap, pmap2);
+	ptp->wire_count += count;
+	pmap_stats_update(pmap, count, 0);
+	mutex_exit(&pmap->pm_lock);
+	return true;
 #endif
 }
 
