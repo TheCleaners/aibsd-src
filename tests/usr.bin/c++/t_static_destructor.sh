@@ -153,11 +153,6 @@ static_destructor_body() {
 
 static_destructor_profile_body() {
 	mktest main
-	case $(uname -p) in
-	riscv*)
-		atf_expect_fail "PR toolchain/59710: various pic profile tests are failing and/or broken"
-		;;
-	esac
 	ccmain -static -pg
 }
 
