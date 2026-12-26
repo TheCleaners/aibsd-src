@@ -1087,6 +1087,7 @@ void
 lwp_exit(struct lwp *l)
 {
 	struct proc *p = l->l_proc;
+	struct lwpexit *le = NULL;
 	struct lwp *l2;
 	bool current;
 
@@ -1142,6 +1143,13 @@ lwp_exit(struct lwp *l)
 	/* Delete the specificdata while it's still safe to sleep. */
 	lwp_finispecific(l);
 
+	/* Likewise get what it may take to tell a debugger of the exit. */
+	if ((p->p_slflag & (PSL_TRACED|PSL_TRACELWP_EXIT)) ==
+	    (PSL_TRACED|PSL_TRACELWP_EXIT)) {
+		le = kmem_alloc(sizeof(*le), KM_SLEEP);
+		le->le_lid = l->l_lid;
+	}
+
 	/*
 	 * Release our cached credentials.
 	 */
@@ -1149,30 +1157,31 @@ lwp_exit(struct lwp *l)
 	callout_destroy(&l->l_timeout_ch);
 
 	/*
-	 * If traced, report LWP exit event to the debugger.
+	 * If traced, report LWP exit event to the debugger.  If we have been
+	 * told to exit, the LWP that told us does it, see lwpexit_report().
 	 *
 	 * Remove the LWP from the global list.
 	 * Free its LID from the PID namespace if needed.
 	 */
 	mutex_enter(&proc_lock);
 
-	if ((p->p_slflag & (PSL_TRACED|PSL_TRACELWP_EXIT)) ==
+	if (le != NULL && (p->p_slflag & (PSL_TRACED|PSL_TRACELWP_EXIT)) ==
 	    (PSL_TRACED|PSL_TRACELWP_EXIT)) {
 		mutex_enter(p->p_lock);
-		if (ISSET(p->p_sflag, PS_WEXIT)) {
+		if (!eventswitch(TRAP_LWP, PTRACE_LWP_EXIT, l->l_lid)) {
+			mutex_enter(p->p_lock);
+			SLIST_INSERT_HEAD(&p->p_lwpexits, le, le_entry);
 			mutex_exit(p->p_lock);
-			/*
-			 * We are exiting, bail out without informing parent
-			 * about a terminating LWP as it would deadlock.
-			 */
-		} else {
-			eventswitch(TRAP_LWP, PTRACE_LWP_EXIT, l->l_lid);
-			mutex_enter(&proc_lock);
+			le = NULL;
 		}
+		mutex_enter(&proc_lock);
 	}
 
 	LIST_REMOVE(l, l_list);
 	mutex_exit(&proc_lock);
+
+	if (le != NULL)
+		kmem_free(le, sizeof(*le));
 
 	/*
 	 * Get rid of all references to the LWP that others (e.g. procfs)

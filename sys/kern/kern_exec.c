@@ -1535,6 +1535,13 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 	if (!no_local_exec_lock)
 		rw_exit(&exec_lock);
 
+	/* Tell a debugger of the LWPs that went, now that it can act. */
+	if (!is_spawn) {
+		mutex_enter(p->p_lock);
+		lwpexit_report(l, true);
+		mutex_exit(p->p_lock);
+	}
+
 	mutex_enter(&proc_lock);
 
 	/* posix_spawn(3) reports a single event with implied exec(3) */

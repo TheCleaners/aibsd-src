@@ -231,6 +231,12 @@ struct emul {
  */
 struct vmspace;
 
+/* The exit of an LWP that a debugger is still to be told of */
+struct lwpexit {
+	SLIST_ENTRY(lwpexit) le_entry;	/* p: p_lwpexits */
+	lwpid_t		le_lid;		/* :: the LWP, gone by then */
+};
+
 struct proc {
 	LIST_ENTRY(proc) p_list;	/* l: List of all processes */
 	kmutex_t	*p_lock;	/* :: general mutex */
@@ -292,6 +298,7 @@ struct proc {
 	u_int		p_nstopchild;	/* l: Count of stopped/dead children */
 	u_int		p_waited;	/* l: parent has waited on child */
 	struct lwp	*p_zomblwp;	/* p: detached LWP to be reaped */
+	SLIST_HEAD(, lwpexit) p_lwpexits; /* p: exits to tell the debugger */
 	struct lwp	*p_vforklwp;	/* p: parent LWP waiting at vfork() */
 
 	/* scheduling */
@@ -559,6 +566,7 @@ void	proc_free_lwpid(struct proc *, pid_t);
 void	proc_free_mem(struct proc *);
 void	proc_addchild(struct proc *, struct proc *);
 void	exit_lwps(struct lwp *l);
+void	lwpexit_report(struct lwp *, bool);
 int	fork1(struct lwp *, int, int, void *, size_t,
 	    void (*)(void *), void *, register_t *);
 int	pgid_in_session(struct proc *, pid_t);

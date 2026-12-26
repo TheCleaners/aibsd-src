@@ -1,7 +1,7 @@
 .\"	$NetBSD: ptrace.2,v 1.86 2024/05/12 23:55:57 msaitoh Exp $
 .\"
 .\" This file is in the public domain.
-.Dd May 14, 2020
+.Dd December 25, 2026
 .Dt PTRACE 2
 .Os
 .Sh NAME
@@ -523,6 +523,25 @@ but the parent blocks after giving birth to the child.
 The
 .Dv PTRACE_VFORK_DONE
 event can be used to report unblocking of the parent.
+.Pp
+With
+.Dv PTRACE_LWP_EXIT
+an LWP that ends by itself is reported when it is about to go.
+The LWPs that end because another one calls
+.Xr execve 2
+or
+.Xr exit 2
+are reported as well, one after another, when they are gone:
+.Fa pe_lwp
+still names the LWP, but no other request will find it.
+For
+.Xr execve 2
+this happens before the
+.Dv TRAP_EXEC
+event, with the new program already in place, and for
+.Xr exit 2
+before the process ends.
+If a signal ends the process its LWPs are not reported.
 .Pp
 .Fn posix_spawn
 on

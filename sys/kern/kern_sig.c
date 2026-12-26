@@ -95,6 +95,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_sig.c,v 1.413 2026/01/04 01:41:34 riastradh Exp
 #include <sys/file.h>
 #include <sys/filedesc.h>
 #include <sys/kauth.h>
+#include <sys/kmem.h>
 #include <sys/ktrace.h>
 #include <sys/module.h>
 #include <sys/pool.h>
@@ -1618,8 +1619,12 @@ proc_stop_done(struct proc *p, int ppmask)
 /*
  * Stop the current process and switch away to the debugger notifying
  * an event specific to a traced process only.
+ *
+ * Called with proc_lock and p_lock held, returns without them.  Returns
+ * false if the event was not reported because the LWP has been told to
+ * exit; lwp_exit() then has it reported later.
  */
-void
+bool
 eventswitch(int code, int pe_report_event, int entity)
 {
 	struct lwp *l = curlwp;
@@ -1649,32 +1654,41 @@ repeat:
 	 * This avoids notifying tracer and deadlocking.
 	 */
 	if (__predict_false(ISSET(p->p_sflag, PS_WEXIT))) {
-		mutex_exit(p->p_lock);
-		mutex_exit(&proc_lock);
-
-		if (pe_report_event == PTRACE_LWP_EXIT) {
-			/* Avoid double lwp_exit() and panic. */
-			return;
+		if (pe_report_event != PTRACE_LWP_EXIT) {
+			mutex_exit(p->p_lock);
+			mutex_exit(&proc_lock);
+			lwp_exit(l);
+			panic("eventswitch");
+			/* NOTREACHED */
 		}
-
-		lwp_exit(l);
-		panic("eventswitch");
-		/* NOTREACHED */
+		if (p->p_nlwps > 1) {
+			/* We are in lwp_exit() already. */
+			mutex_exit(p->p_lock);
+			mutex_exit(&proc_lock);
+			return false;
+		}
+		/* The last LWP, in lwpexit_report(). */
 	}
 
 	/*
 	 * If we are no longer traced, abandon this event signal.
 	 *
 	 * This avoids killing a process after detaching the debugger.
-	 *
+	 */
+	if (__predict_false(!ISSET(p->p_slflag, PSL_TRACED))) {
+		mutex_exit(p->p_lock);
+		mutex_exit(&proc_lock);
+		return true;
+	}
+
+	/*
 	 * Likewise if this LWP has been told to exit, or to stay for a
 	 * core dump: it must not stop any more, see issignal().
 	 */
-	if (__predict_false(!ISSET(p->p_slflag, PSL_TRACED) ||
-	    ISSET(l->l_flag, LW_WEXIT | LW_WCORE))) {
+	if (__predict_false(ISSET(l->l_flag, LW_WEXIT | LW_WCORE))) {
 		mutex_exit(p->p_lock);
 		mutex_exit(&proc_lock);
-		return;
+		return false;
 	}
 
 	/*
@@ -1684,7 +1698,7 @@ repeat:
 	    sigismember(&p->p_sigpend.sp_set, SIGKILL)) {
 		mutex_exit(p->p_lock);
 		mutex_exit(&proc_lock);
-		return;
+		return true;
 	}
 
 	/*
@@ -1699,7 +1713,8 @@ repeat:
 	}
 
 	KSI_INIT_TRAP(&ksi);
-	ksi.ksi_lid = l->l_lid;
+	/* The LWP that exits need not be this one, see lwpexit_report(). */
+	ksi.ksi_lid = pe_report_event == PTRACE_LWP_EXIT ? entity : l->l_lid;
 	ksi.ksi_signo = signo;
 	ksi.ksi_code = code;
 	ksi.ksi_pe_report_event = pe_report_event;
@@ -1731,6 +1746,65 @@ repeat:
 			p->p_emul->e_ktrpsig(signo, action, mask, &ksi);
 		else
 			ktrpsig(signo, action, mask, &ksi);
+	}
+
+	return true;
+}
+
+/*
+ * Tell the debugger of the LWPs that exit_lwps() told to exit, if it wants to
+ * know (PTRACE_LWP_EXIT) and "report" is true; else forget them.
+ *
+ * They cannot stop for it themselves.  The LWP in exit_lwps() waits for
+ * them and would have to stop too, and in execve(2) it holds p_reflock,
+ * without which ptrace(2) can do nothing for the process, not even continue
+ * it.  So each leaves its ID in p_lwpexits, and the LWP that is left calls
+ * this when it is free to stop, and stops once for each.
+ *
+ * Called with p_lock held, which is given up meanwhile.
+ */
+void
+lwpexit_report(struct lwp *l, bool report)
+{
+	struct proc *p = l->l_proc;
+	const int wanted = PSL_TRACED | PSL_TRACELWP_EXIT;
+	struct lwpexit *le;
+	lwpid_t lid;
+
+	KASSERT(l == curlwp);
+	KASSERT(mutex_owned(p->p_lock));
+	KASSERT(p->p_nlwps == 1);
+
+	/*
+	 * A stop may have begun before the others were told, and it may be
+	 * the report of one that exited by itself.  Let it come to its end.
+	 */
+	while (report && (p->p_sflag & PS_STOPPING) != 0 &&
+	    (p->p_slflag & wanted) == wanted &&
+	    (l->l_flag & (LW_WEXIT | LW_WCORE)) == 0 &&
+	    !sigismember(&p->p_sigpend.sp_set, SIGKILL)) {
+		sigswitch_unlock_and_switch_away(l);
+		mutex_enter(p->p_lock);
+	}
+
+	while ((le = SLIST_FIRST(&p->p_lwpexits)) != NULL) {
+		SLIST_REMOVE_HEAD(&p->p_lwpexits, le_entry);
+		mutex_exit(p->p_lock);
+		lid = le->le_lid;
+		kmem_free(le, sizeof(*le));
+		if (report) {
+			mutex_enter(&proc_lock);
+			mutex_enter(p->p_lock);
+			if ((p->p_slflag & wanted) == wanted) {
+				/* Releases both locks. */
+				report = eventswitch(TRAP_LWP,
+				    PTRACE_LWP_EXIT, lid);
+			} else {
+				mutex_exit(p->p_lock);
+				mutex_exit(&proc_lock);
+			}
+		}
+		mutex_enter(p->p_lock);
 	}
 }
 

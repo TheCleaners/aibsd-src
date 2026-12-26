@@ -222,11 +222,6 @@ exit1(struct lwp *l, int exitcode, int signo)
 		panic("init died (signal %d, exit %d)", signo, exitcode);
 	}
 
-	/*
-	 * A stop that has not come to its end does not go on: the parent
-	 * is told of the exit instead.
-	 */
-	p->p_sflag &= ~PS_STOPPING;
 	p->p_sflag |= PS_WEXIT;
 
 	/*
@@ -236,6 +231,18 @@ exit1(struct lwp *l, int exitcode, int signo)
 	if (p->p_nlwps > 1) {
 		exit_lwps(l);
 	}
+
+	/*
+	 * A debugger may want to know of each LWP that went.  Not if a signal
+	 * ends the process: that is all there is to tell then.
+	 */
+	lwpexit_report(l, signo == 0);
+
+	/*
+	 * A stop that has not come to its end does not go on: the parent
+	 * is told of the exit instead.
+	 */
+	p->p_sflag &= ~PS_STOPPING;
 
 	ksiginfo_queue_init(&kq);
 
