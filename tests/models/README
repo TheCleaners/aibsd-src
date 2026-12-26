@@ -638,6 +638,20 @@ vfs/SpecDetach.tla	Device nodes opened, closed and revoked while
 			before and after, vdevgone() waits for
 			bdev_size(), and the driver gives .d_devtounit.
 
+vfs/InotifyWatch.tla	The end of an inotify watch (vfs_inotify.c):
+			used up, file removed, file system unmounted
+			by force, inotify_rm_watch() and the last close
+			at once.  Each watch is freed once, by the
+			thread that took it out of the tree of its
+			descriptor, and nobody uses it after that; no
+			event follows its last one; no vnode that is
+			dead has watches, and none stays referenced;
+			and when events are lost there is one overflow
+			record in the queue until a reader has it --
+			if vnodes are released where no vnode is locked,
+			and a reader gives the record free before it
+			copies it out.
+
 vfs/NfsRootPath.tla	A diskless root's network path
 			(nfs_bootroot.c): interfaces with the path's
 			link address detach and attach again, an
