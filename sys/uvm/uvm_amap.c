@@ -778,6 +778,14 @@ amap_wipeout(struct vm_amap *amap)
 		KASSERT(anon != NULL);
 		KASSERT(anon->an_ref != 0);
 
+		/* Don't wait for one after the other to come from memory. */
+		if (lcv + 8 < amap->am_nused)
+			__builtin_prefetch(
+			    amap->am_anon[amap->am_slots[lcv + 8]], 1);
+		if (lcv + 4 < amap->am_nused)
+			__builtin_prefetch(
+			    amap->am_anon[amap->am_slots[lcv + 4]]->an_page, 1);
+
 		KASSERT(anon->an_lock == amap->am_lock);
 		UVMHIST_LOG(maphist,"  processing anon %#jx, ref=%jd",
 		    (uintptr_t)anon, anon->an_ref, 0, 0);

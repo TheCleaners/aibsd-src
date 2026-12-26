@@ -4233,6 +4233,8 @@ pmap_unmap_pte(void)
  * functions that remove mappings
  */
 
+#define	PMAP_REMOVE_EARLY	8	/* pages */
+
 /*
  * pmap_remove_ptes: remove PTEs from a PTP
  *
@@ -4266,6 +4268,18 @@ pmap_remove_ptes(struct pmap *pmap, struct vm_page *ptp, vaddr_t ptpva,
 	 * to keep track of the number of real PTEs in the PTP).
 	 */
 	while (startva < endva && (ptp == NULL || ptp->wire_count > 1)) {
+		/*
+		 * The time goes into waiting for the vm_pages to come from
+		 * memory: ask for them early.
+		 */
+		if (endva - startva > PMAP_REMOVE_EARLY * PAGE_SIZE &&
+		    (~pte[PMAP_REMOVE_EARLY] & (PTE_P | PTE_PVLIST)) == 0) {
+			struct vm_page * const pg = PHYS_TO_VM_PAGE(
+			    pmap_pte2pa(pte[PMAP_REMOVE_EARLY]));
+
+			if (pg != NULL)
+				__builtin_prefetch(VM_PAGE_TO_PP(pg), 1);
+		}
 		(void)pmap_remove_pte(pmap, ptp, pte, startva);
 		startva += PAGE_SIZE;
 		pte++;
