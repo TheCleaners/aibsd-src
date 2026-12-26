@@ -95,7 +95,13 @@ linux_gfp_to_kmem(gfp_t gfp)
 	return KM_NOSLEEP;
 }
 
-/* kmalloc memory; vmalloc's is separate (<linux/vmalloc.h>).  */
+/*
+ * kmalloc memory; vmalloc's is separate (<linux/vmalloc.h>).
+ *
+ * Linux's kmalloc has no more than the largest run of its page allocator
+ * and returns NULL above that.
+ */
+#define	KMALLOC_MAX_SIZE	((size_t)PAGE_SIZE << MAX_PAGE_ORDER)
 
 static inline void *
 kmalloc(size_t size, gfp_t gfp)
@@ -103,7 +109,8 @@ kmalloc(size_t size, gfp_t gfp)
 	struct linux_malloc *lm;
 	int kmflags = linux_gfp_to_kmem(gfp);
 
-	KASSERTMSG(size < SIZE_MAX - sizeof(*lm), "size=%zu", size);
+	if (size > KMALLOC_MAX_SIZE)
+		return NULL;
 
 	if (sizeof(*lm) + size > PAGE_SIZE)
 		return linux_kmalloc_large(size, kmflags,

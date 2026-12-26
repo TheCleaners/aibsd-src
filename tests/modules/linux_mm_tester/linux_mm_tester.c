@@ -963,7 +963,8 @@ out:	if (f != NULL && !IS_ERR(f))
  * up to a page; beyond, a run of pages if one is free or else vmalloc
  * memory, and vmalloc memory past the longest run it tries for; kvfree
  * frees either; kvrealloc moves between them, keeping the contents.
- * vmalloc_to_page follows the mapping page by page.
+ * vmalloc_to_page follows the mapping page by page.  A size that cannot
+ * be had gives NULL, at once.
  */
 static void
 test_vmalloc(void)
@@ -1022,6 +1023,22 @@ test_vmalloc(void)
 	CHECK(kv == NULL || !is_vmalloc_addr(kv));
 	kvfree(kv);
 	kv = NULL;
+
+	k = kmalloc(KMALLOC_MAX_SIZE, GFP_KERNEL);
+	CHECK(k != NULL);
+	kfree(k);
+	k = kmalloc(KMALLOC_MAX_SIZE + 1, GFP_KERNEL);
+	CHECK(k == NULL);
+	k = kmalloc(SIZE_MAX, GFP_KERNEL);
+	CHECK(k == NULL);
+	k = kmalloc_array(UINT_MAX, sizeof(uint32_t), GFP_KERNEL);
+	CHECK(k == NULL);
+	v = vmalloc(ptoa((unsigned long)physmem));
+	CHECK(v == NULL);
+	v = vmalloc(ULONG_MAX);
+	CHECK(v == NULL);
+	kv = kvmalloc(ptoa((unsigned long)physmem), GFP_KERNEL);
+	CHECK(kv == NULL);
 	strlcpy(result, "ok", sizeof(result));
 out:	vfree(v);
 	kfree(k);

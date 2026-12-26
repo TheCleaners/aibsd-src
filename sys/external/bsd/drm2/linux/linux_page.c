@@ -340,6 +340,9 @@ linux_kva_unmap(const volatile void *addr)
  * as Linux's.  Recorded with the mappings, so that is_vmalloc_addr tells
  * it from kmalloc memory (callers walk vmalloc memory page by page,
  * vmalloc_to_page) and so that unload catches leaks.
+ *
+ * The size may come from outside: NULL if the machine cannot have it, or
+ * has nothing left to reclaim.
  */
 void *
 vmalloc_gfp(unsigned long size, gfp_t gfp)
@@ -348,14 +351,15 @@ vmalloc_gfp(unsigned long size, gfp_t gfp)
 	struct linux_kva *lk, *other __diagused;
 	uvm_flag_t flags;
 
-	if (size == 0)
+	if (size == 0 || size > uvm_km_maxsize())
 		return NULL;
 	lk = kmem_alloc(sizeof(*lk), sleep ? KM_SLEEP : KM_NOSLEEP);
 	if (lk == NULL)
 		return NULL;
 	lk->lk_size = round_page(size);
 	lk->lk_vmalloc = true;
-	flags = UVM_KMF_WIRED | (sleep ? UVM_KMF_WAITVA : UVM_KMF_NOWAIT);
+	flags = UVM_KMF_WIRED |
+	    (sleep ? UVM_KMF_WAITVA | UVM_KMF_CANFAIL : UVM_KMF_NOWAIT);
 	if (gfp & __GFP_ZERO)
 		flags |= UVM_KMF_ZERO;
 	lk->lk_va = uvm_km_alloc(kernel_map, lk->lk_size, 0, flags);
