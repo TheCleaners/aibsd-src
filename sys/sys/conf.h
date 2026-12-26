@@ -52,6 +52,7 @@ struct knote;
 struct lwp;
 struct tty;
 struct uio;
+struct uvm_object;
 struct vnode;
 
 /*
@@ -102,6 +103,8 @@ struct cdevsw {
 	int		(*d_devtounit)(dev_t);
 	struct cfdriver	*d_cfdriver;
 	int		d_flag;
+	int		(*d_mmap_object)(dev_t, off_t, size_t, int, int *,
+			    struct uvm_object **);
 };
 
 #ifdef _KERNEL
@@ -127,6 +130,8 @@ typedef void dev_stop_t(struct tty *, int);
 typedef struct tty *dev_tty_t(dev_t);
 typedef int dev_poll_t(dev_t, int, struct lwp *);
 typedef paddr_t dev_mmap_t(dev_t, off_t, int);
+typedef int dev_mmap_object_t(dev_t, off_t, size_t, int, int *,
+    struct uvm_object **);
 typedef void dev_strategy_t(struct buf *);
 typedef int dev_dump_t(dev_t, daddr_t, void *, size_t);
 typedef int dev_size_t(dev_t);
@@ -143,6 +148,7 @@ typedef int dev_discard_t(dev_t, off_t, off_t);
 #define	dev_type_tty(n)		dev_tty_t n
 #define	dev_type_poll(n)	dev_poll_t n
 #define	dev_type_mmap(n)	dev_mmap_t n
+#define	dev_type_mmap_object(n)	dev_mmap_object_t n
 #define	dev_type_strategy(n)	dev_strategy_t n
 #define	dev_type_dump(n)	dev_dump_t n
 #define	dev_type_size(n)	dev_size_t n
@@ -218,6 +224,7 @@ dev_type_stop(cdev_stop);
 dev_type_tty(cdev_tty);
 dev_type_poll(cdev_poll);
 dev_type_mmap(cdev_mmap);
+dev_type_mmap_object(cdev_mmap_object);
 dev_type_kqfilter(cdev_kqfilter);
 dev_type_discard(cdev_discard);
 

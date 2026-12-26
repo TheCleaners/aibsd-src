@@ -1514,6 +1514,30 @@ spec_kqfilter(void *v)
 }
 
 /*
+ * The object that a character device wants to be mapped, see
+ * cdev_mmap_object.  The driver is not closed or detached meanwhile.
+ */
+int
+spec_mmap_object(struct vnode *vp, off_t off, size_t size, int prot,
+    int *maxprotp, struct uvm_object **uobjp)
+{
+	struct specnode *sn;
+	dev_t dev;
+	int error;
+
+	KASSERT(vp->v_type == VCHR);
+
+	error = spec_io_enter(vp, &sn, &dev);
+	if (error)
+		return error;
+
+	error = cdev_mmap_object(dev, off, size, prot, maxprotp, uobjp);
+
+	spec_io_exit(vp, sn);
+	return error;
+}
+
+/*
  * Allow mapping of only D_DISK.  This is called only for VBLK.
  */
 int

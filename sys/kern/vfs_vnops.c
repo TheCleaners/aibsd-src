@@ -1196,6 +1196,19 @@ vn_mmap(struct file *fp, off_t *offp, size_t size, int prot, int *flagsp,
 		int i = maxprot;
 
 		/*
+		 * A driver may have an object of its own to map, which
+		 * lives as long as the mapping, whatever becomes of the
+		 * device.
+		 */
+		error = spec_mmap_object(vp, off, size, prot, &maxprot, &uobj);
+		if (error == 0) {
+			*advicep = UVM_ADV_RANDOM;
+			goto mapped;
+		}
+		if (error != ENODEV)
+			return error;
+
+		/*
 		 * XXX Some devices don't like to be mapped with
 		 * XXX PROT_EXEC or PROT_WRITE, but we don't really
 		 * XXX have a better way of handling this, right now
@@ -1211,6 +1224,7 @@ vn_mmap(struct file *fp, off_t *offp, size_t size, int prot, int *flagsp,
 		}
 		*advicep = UVM_ADV_RANDOM;
 	}
+mapped:
 
 	/*
 	 * Set vnode flags to indicate the new kinds of mapping.

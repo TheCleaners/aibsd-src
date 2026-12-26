@@ -1725,6 +1725,29 @@ cdev_mmap(dev_t dev, off_t off, int flag)
 	return rv;
 }
 
+/*
+ * The object to map for this range of the device, with a reference for
+ * the caller; ENODEV if the driver has none, and cdev_mmap is to be used.
+ */
+int
+cdev_mmap_object(dev_t dev, off_t off, size_t size, int prot, int *maxprotp,
+    struct uvm_object **uobjp)
+{
+	const struct cdevsw *d;
+	int rv, mpflag;
+
+	if ((d = cdevsw_lookup(dev)) == NULL)
+		return SET_ERROR(ENXIO);
+	if (d->d_mmap_object == NULL)
+		return SET_ERROR(ENODEV);
+
+	DEV_LOCK(d);
+	rv = (*d->d_mmap_object)(dev, off, size, prot, maxprotp, uobjp);
+	DEV_UNLOCK(d);
+
+	return rv;
+}
+
 int
 cdev_kqfilter(dev_t dev, struct knote *kn)
 {

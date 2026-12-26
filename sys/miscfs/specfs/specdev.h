@@ -122,6 +122,8 @@ int	spec_ioctl(void *);
 int	spec_poll(void *);
 int	spec_kqfilter(void *);
 int	spec_mmap(void *);
+int	spec_mmap_object(struct vnode *, off_t, size_t, int, int *,
+	    struct uvm_object **);
 int	spec_fsync(void *);
 #define	spec_seek	genfs_nullop		/* XXX should query device */
 int	spec_inactive(void *);

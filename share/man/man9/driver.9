@@ -226,6 +226,59 @@ driver return, and others not begin to sleep, until
 .Va d_close
 is called, which happens after all of them returned.
 .Pp
+There are two ways to let users map a character device.
+.Va d_mmap
+returns the page number of the physical page at an offset, in the form
+that
+.Xr bus_space_mmap 9
+or
+.Fn atop
+gives, and \-1 if there is none; nothing else is taken for an error.
+It is called for each page when the mapping is made, and again whenever a
+page of the mapping is touched for the first time, which can be long after
+the device was closed, and after it was detached.
+So it is for the memory of a device, which does not go away, and not for
+memory that the driver allocates and frees.
+.Pp
+For that there is
+.Va d_mmap_object :
+.Bd -literal -offset indent
+int
+foommap_object(dev_t dev, off_t off, size_t size, int prot,
+    int *maxprotp, struct uvm_object **uobjp)
+.Ed
+.Pp
+It checks that the range is within the object it returns in
+.Fa uobjp ,
+to which it takes a reference for the mapping.
+.Fa off
+is the offset in this object.
+The driver can remove rights from
+.Fa maxprotp ,
+which the mapping then can never get.
+.Fn uvm_km_alloc_object
+allocates such memory:
+.Bd -literal -offset indent
+error = uvm_km_alloc_object(size, &va, &uobj);
+\&...
+uao_reference(uobj);	/* in d_mmap_object */
+\&...
+uvm_km_free_object(va, size);
+.Ed
+.Pp
+The memory is zeroed, wired, and mapped at
+.Va va
+for the kernel.
+After
+.Fn uvm_km_free_object
+the pages stay with those who have them mapped.
+If
+.Va d_mmap_object
+is not set or returns
+.Er ENODEV ,
+.Va d_mmap
+is used.
+.Pp
 During system bootstrap, the autoconfiguration framework searches the
 system for devices.
 For each device driver, its match function is called

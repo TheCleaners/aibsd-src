@@ -874,6 +874,59 @@ uvm_km_free(struct vm_map *map, vaddr_t addr, vsize_t size, uvm_flag_t flags)
 	uvm_unmap1(map, addr, addr + size, UVM_FLAG_VAONLY);
 }
 
+/*
+ * uvm_km_alloc_object: allocate zeroed, wired kernel memory that can also
+ * be mapped by users.
+ *
+ * => the memory is an anonymous object.  A mapping by a user takes a
+ *	reference to it with uao_reference(), and keeps the pages when the
+ *	kernel gives them up.
+ * => the kernel's mapping holds the only reference at first, which
+ *	uvm_km_free_object() gives up.
+ * => may sleep.
+ */
+int
+uvm_km_alloc_object(vsize_t size, vaddr_t *vap, struct uvm_object **uobjp)
+{
+	struct uvm_object *uobj;
+	vaddr_t va = 0;
+	int error;
+
+	size = round_page(size);
+	KASSERT(size > 0);
+
+	uobj = uao_create(size, 0);
+	error = uvm_map(kernel_map, &va, size, uobj, 0, 0,
+	    UVM_MAPFLAG(UVM_PROT_RW, UVM_PROT_RW, UVM_INH_NONE,
+	    UVM_ADV_RANDOM, 0));
+	if (error) {
+		uao_detach(uobj);
+		return error;
+	}
+	/* The mapping has our reference now. */
+
+	error = uvm_map_pageable(kernel_map, va, va + size, false, 0);
+	if (error) {
+		uvm_unmap(kernel_map, va, va + size);
+		return error;
+	}
+
+	*vap = va;
+	*uobjp = uobj;
+	return 0;
+}
+
+/*
+ * uvm_km_free_object: end the kernel's use of such memory.  The pages are
+ * freed when no user has them mapped any more.
+ */
+void
+uvm_km_free_object(vaddr_t va, vsize_t size)
+{
+
+	uvm_unmap(kernel_map, va, va + round_page(size));
+}
+
 /* Sanity; must specify both or none. */
 #if (defined(PMAP_MAP_POOLPAGE) || defined(PMAP_UNMAP_POOLPAGE)) && \
     (!defined(PMAP_MAP_POOLPAGE) || !defined(PMAP_UNMAP_POOLPAGE))

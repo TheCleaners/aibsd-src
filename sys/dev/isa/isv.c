@@ -37,6 +37,7 @@ __KERNEL_RCSID(0, "$NetBSD: isv.c,v 1.7 2014/07/25 08:10:37 dholland Exp $");
 #include <sys/kernel.h>
 #include <sys/device.h>
 #include <sys/conf.h>
+#include <sys/vnode.h>
 
 #include <uvm/uvm_extern.h>
 
@@ -46,6 +47,8 @@ __KERNEL_RCSID(0, "$NetBSD: isv.c,v 1.7 2014/07/25 08:10:37 dholland Exp $");
 #include <dev/isa/isavar.h>
 
 #include <dev/isa/isvio.h>
+
+extern struct cfdriver isv_cd;
 
 #define	ISV_CONTROL	0x0		/* control: write-only */
 #define	ISV_CONTROL_MODE_MASK		__BIT(0)
@@ -78,14 +81,13 @@ struct isv_softc {
 	struct isv_regs	sc_ir;
 	device_t	sc_dev;
 	uint16_t	*sc_frame;
+	struct uvm_object *sc_uobj;	/* the frame, for its users */
 	int		sc_speed;
 };
 
-extern struct cfdriver isv_cd;
-
 static dev_type_ioctl(isv_ioctl);
 static dev_type_open(isv_open);
-static dev_type_mmap(isv_mmap);
+static dev_type_mmap_object(isv_mmap_object);
 
 static int	isv_capture(struct isv_softc *);
 static int 	isv_match(device_t, cfdata_t, void *);
@@ -113,9 +115,12 @@ const struct cdevsw isv_cdevsw = {
 	.d_stop = nostop,
 	.d_tty = notty,
 	.d_poll = nopoll,
-	.d_mmap = isv_mmap,
+	.d_mmap = nommap,
+	.d_mmap_object = isv_mmap_object,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &isv_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -260,6 +265,8 @@ int
 isv_open(dev_t dev, int flag, int devtype, lwp_t *l)
 {
 	vaddr_t va;
+	struct uvm_object *uobj;
+	int error;
 	struct isv_softc *sc = device_lookup_private(&isv_cd, minor(dev));
 
 	if (sc == NULL)
@@ -268,10 +275,17 @@ isv_open(dev_t dev, int flag, int devtype, lwp_t *l)
 	if (sc->sc_frame != NULL)
 		return 0;
 
-	if ((va = uvm_km_alloc(kernel_map, ISV_WIDTH * ISV_LINES, PAGE_SIZE,
-	    UVM_KMF_WIRED|UVM_KMF_ZERO|UVM_KMF_CANFAIL|UVM_KMF_WAITVA)) == 0)
-		return ENOMEM;
+	error = uvm_km_alloc_object(ISV_WIDTH * ISV_LINES, &va, &uobj);
+	if (error)
+		return error;
 
+	/* Another open may have been faster while we slept. */
+	if (sc->sc_frame != NULL) {
+		uvm_km_free_object(va, ISV_WIDTH * ISV_LINES);
+		return 0;
+	}
+
+	sc->sc_uobj = uobj;
 	sc->sc_frame = (uint16_t *)(void *)va;
 	return 0;
 }
@@ -406,6 +420,9 @@ isv_ioctl(dev_t dev, u_long cmd, void *data, int flag, lwp_t *l)
 	struct isv_cmd ic;
 	struct isv_softc *sc = device_lookup_private(&isv_cd, minor(dev));
 
+	if (sc == NULL)
+		return ENXIO;
+
 	if (cmd != ISV_CMD)
 		return ENOTTY;
 
@@ -419,25 +436,29 @@ isv_ioctl(dev_t dev, u_long cmd, void *data, int flag, lwp_t *l)
 	return isv_capture(sc);
 }
 
-paddr_t
-isv_mmap(dev_t dev, off_t offset, int prot)
+int
+isv_mmap_object(dev_t dev, off_t offset, size_t size, int prot, int *maxprotp,
+    struct uvm_object **uobjp)
 {
+	const vsize_t framesize = round_page(ISV_WIDTH * ISV_LINES);
 	struct isv_softc *sc = device_lookup_private(&isv_cd, minor(dev));
-	paddr_t pa;
 
-	if ((prot & ~(VM_PROT_READ)) != 0)
-		return -1;
+	if (sc == NULL)
+		return ENXIO;
+
+	if ((prot & VM_PROT_WRITE) != 0)
+		return EACCES;
 
 	if (sc->sc_frame == NULL)
-		return -1;
+		return ENXIO;
 
-	if (offset >= ISV_WIDTH * ISV_LINES)
-		return -1;
+	if (offset < 0 || offset >= framesize || size > framesize - offset)
+		return EINVAL;
 
-	if (!pmap_extract(pmap_kernel(), (vaddr_t)&sc->sc_frame[offset/2], &pa))
-		return -1;
-
-	return atop(pa);
+	*maxprotp &= ~VM_PROT_WRITE;
+	uao_reference(sc->sc_uobj);
+	*uobjp = sc->sc_uobj;
+	return 0;
 }
 
 static int
@@ -445,10 +466,17 @@ isv_detach(device_t self, int flags)
 {
 	struct isv_softc *sc = device_private(self);
 	struct isv_regs *ir = &sc->sc_ir;
+	int maj, mn;
 
+	/* Nobody uses the device after this. */
+	maj = cdevsw_lookup_major(&isv_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
+
+	/* Those who have the frame mapped keep the pages. */
 	if (sc->sc_frame != NULL) {
-		uvm_km_free(kernel_map, (vaddr_t)sc->sc_frame,
-		    ISV_WIDTH * ISV_LINES, UVM_KMF_WIRED);
+		uvm_km_free_object((vaddr_t)sc->sc_frame,
+		    ISV_WIDTH * ISV_LINES);
 	}
 	bus_space_unmap(ir->ir_bt, ir->ir_bh, 8);
 	return 0;

@@ -755,6 +755,9 @@ int			uvm_km_protect(struct vm_map *, vaddr_t, vsize_t,
 			    vm_prot_t);
 void			uvm_km_free(struct vm_map *, vaddr_t, vsize_t,
 			    uvm_flag_t);
+int			uvm_km_alloc_object(vsize_t, vaddr_t *,
+			    struct uvm_object **);
+void			uvm_km_free_object(vaddr_t, vsize_t);
 
 struct vm_map		*uvm_km_suballoc(struct vm_map *, vaddr_t *,
 			    vaddr_t *, vsize_t, int, bool,
