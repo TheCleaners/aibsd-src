@@ -6,6 +6,7 @@
 KMOD=	compat_linux
 
 CPPFLAGS+=	-DSYSVSHM -DSYSVSEM -DSYSVMSG -DCOMPAT_LINUX
+CPPFLAGS+=	-DINET -DINET6
 
 .PATH:	${S}/compat/linux/common
 SRCS=	linux_blkio.c linux_cdrom.c linux_errno.c linux_exec.c

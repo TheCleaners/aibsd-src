@@ -8,6 +8,7 @@ TESTS_SH+=	t_auxv
 TESTS_SH+=	t_ioctl
 TESTS_SH+=	t_madvise
 TESTS_SH+=	t_procfs
+TESTS_SH+=	t_sockopt
 TESTS_SH+=	t_termios
 
 TC_PROGS=	h_inotify_init
@@ -18,6 +19,7 @@ TC_PROGS+=	h_auxv
 TC_PROGS+=	h_ioctl
 TC_PROGS+=	h_madvise
 TC_PROGS+=	h_procfs
+TC_PROGS+=	h_sockopt
 TC_PROGS+=	h_termios
 
 .PATH: ${.CURDIR}/arch/${MACHINE_ARCH}

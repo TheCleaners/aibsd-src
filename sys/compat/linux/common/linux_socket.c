@@ -52,6 +52,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_socket.c,v 1.164 2026/10/17 14:59:45 alnsn Exp
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/socketvar.h>
+#include <sys/un.h>
 #include <sys/domain.h>
 #include <net/if.h>
 #include <net/if_dl.h>
@@ -124,6 +125,7 @@ static int linux_get_sa(struct lwp *, int, struct sockaddr_big *,
 		const struct osockaddr *, socklen_t);
 static int linux_sa_put(struct osockaddr *osa);
 static int linux_to_bsd_msg_flags(int);
+static int linux_send_flags(int, int, int *);
 static int bsd_to_linux_msg_flags(int);
 static int linux_to_bsd_msghdr(const struct linux_msghdr *, struct msghdr *);
 static void bsd_to_linux_msghdr(const struct msghdr *, struct linux_msghdr *);
@@ -204,13 +206,14 @@ static const struct {
 	{MSG_BCAST,		0},		/* not supported, clear */
 	{MSG_MCAST,		0},		/* not supported, clear */
 	{MSG_NOSIGNAL,		LINUX_MSG_NOSIGNAL},
+	{MSG_CMSG_CLOEXEC,	LINUX_MSG_CMSG_CLOEXEC},
+	{0, /* only a hint */	LINUX_MSG_CONFIRM},
+	{0, /* only a hint */	LINUX_MSG_MORE},	/* linux_send_flags */
 	{-1, /* not supp */	LINUX_MSG_PROBE},
 	{-1, /* not supp */	LINUX_MSG_FIN},
 	{-1, /* not supp */	LINUX_MSG_SYN},
-	{-1, /* not supp */	LINUX_MSG_CONFIRM},
 	{-1, /* not supp */	LINUX_MSG_RST},
-	{-1, /* not supp */	LINUX_MSG_ERRQUEUE},
-	{-1, /* not supp */	LINUX_MSG_MORE},
+	{-1, /* not supp */	LINUX_MSG_ERRQUEUE},	/* linux_recv_flags */
 };
 
 /*
@@ -407,10 +410,9 @@ linux_sys_sendto(struct lwp *l, const struct linux_sys_sendto_args *uap, registe
 	int error;
 
 	/* Translate message flags.  */
-	bflags = linux_to_bsd_msg_flags(SCARG(uap, flags));
-	if (bflags < 0)
-		/* Some supported flag */
-		return EINVAL;
+	error = linux_send_flags(SCARG(uap, s), SCARG(uap, flags), &bflags);
+	if (error)
+		return error;
 
 	msg.msg_flags = 0;
 	msg.msg_name = NULL;
@@ -502,62 +504,257 @@ bsd_to_linux_msghdr(const struct msghdr *bmsg, struct linux_msghdr *lmsg)
 	lmsg->msg_flags = bmsg->msg_flags;
 }
 
-int
-linux_sys_sendmsg(struct lwp *l, const struct linux_sys_sendmsg_args *uap, register_t *retval)
+/*
+ * The type of a control message that a Linux program sends, below the level
+ * of the socket.  Returns -1 if we don't know it.
+ */
+static int
+linux_to_bsd_cmsg_type(int level, int type)
 {
-	/* {
-		syscallarg(int) s;
-		syscallarg(struct linux_msghdr *) msg;
-		syscallarg(u_int) flags;
-	} */
-	struct msghdr	msg;
-	struct linux_msghdr lmsg;
-	int		error;
-	int		bflags;
-	struct sockaddr_big nam;
-	u_int8_t	*control;
-	struct mbuf     *ctl_mbuf = NULL;
 
-	error = copyin(SCARG(uap, msg), &lmsg, sizeof(lmsg));
-	if (error)
-		return error;
-	error = linux_to_bsd_msghdr(&lmsg, &msg);
-	if (error)
-		return error;
+	switch (level) {
+	case LINUX_SOL_IP:
+		return type == LINUX_IP_PKTINFO ? IP_PKTINFO : -1;
+#ifdef INET6
+	case LINUX_SOL_IPV6:
+		switch (type) {
+		case LINUX_IPV6_PKTINFO:
+		case LINUX_IPV6_HOPLIMIT:
+		case LINUX_IPV6_HOPOPTS:
+		case LINUX_IPV6_RTHDRDSTOPTS:
+		case LINUX_IPV6_RTHDR:
+		case LINUX_IPV6_DSTOPTS:
+		case LINUX_IPV6_DONTFRAG:
+		case LINUX_IPV6_TCLASS:
+			return linux_to_bsd_ipv6_sockopt(type);
+		}
+		return -1;
+#endif
+	default:
+		return -1;
+	}
+}
 
-	msg.msg_flags = MSG_IOVUSRSPACE;
+/* What a control message for a Linux program holds, if not the same. */
+union linux_cmsg_buf {
+	struct linux_ucred	ucred;
+	struct linux_in_pktinfo	pktinfo;
+	struct linux_timeval	tv;
+	int			val;
+};
+
+/*
+ * Make level, type and data of a control message those of Linux.  *data and
+ * *len are ours on entry.  Returns false for a message Linux doesn't have.
+ */
+static bool
+bsd_to_linux_cmsg(struct linux_cmsghdr *lc, const void **data, size_t *len,
+    union linux_cmsg_buf *buf)
+{
+	struct sockcred sc;
+	struct in_pktinfo pi;
+	struct timeval tv;
+
+	memset(buf, 0, sizeof(*buf));
+	switch (lc->cmsg_level) {
+	case SOL_SOCKET:
+		lc->cmsg_level = LINUX_SOL_SOCKET;
+		switch (lc->cmsg_type) {
+		case SCM_RIGHTS:
+			/* Linux SCM_RIGHTS is same as NetBSD */
+			return true;
+		case SCM_CREDS:
+			if (*len < SOCKCREDSIZE(0))
+				return false;
+			memcpy(&sc, *data, offsetof(struct sockcred,
+			    sc_ngroups));
+			buf->ucred.pid = sc.sc_pid;
+			buf->ucred.uid = sc.sc_uid;
+			buf->ucred.gid = sc.sc_gid;
+			lc->cmsg_type = LINUX_SCM_CREDENTIALS;
+			*data = &buf->ucred;
+			*len = sizeof(buf->ucred);
+			return true;
+		case SCM_TIMESTAMP:
+			if (*len < sizeof(tv))
+				return false;
+			memcpy(&tv, *data, sizeof(tv));
+			buf->tv.tv_sec = tv.tv_sec;
+			buf->tv.tv_usec = tv.tv_usec;
+			lc->cmsg_type = LINUX_SCM_TIMESTAMP;
+			*data = &buf->tv;
+			*len = sizeof(buf->tv);
+			return true;
+		}
+		return false;
+
+	case IPPROTO_IP:
+		switch (lc->cmsg_type) {
+		case IP_PKTINFO:
+			if (*len < sizeof(pi))
+				return false;
+			memcpy(&pi, *data, sizeof(pi));
+			buf->pktinfo.lipi_ifindex = pi.ipi_ifindex;
+			buf->pktinfo.lipi_spec_dst = pi.ipi_addr;
+			buf->pktinfo.lipi_addr = pi.ipi_addr;
+			lc->cmsg_type = LINUX_IP_PKTINFO;
+			*data = &buf->pktinfo;
+			*len = sizeof(buf->pktinfo);
+			return true;
+		case IP_RECVTTL:
+			if (*len < sizeof(uint8_t))
+				return false;
+			buf->val = *(const uint8_t *)*data;
+			lc->cmsg_type = LINUX_IP_TTL;
+			*data = &buf->val;
+			*len = sizeof(buf->val);
+			return true;
+		}
+		return false;
+
+#ifdef INET6
+	case IPPROTO_IPV6:
+		switch (lc->cmsg_type) {
+		case IPV6_PKTINFO:
+			lc->cmsg_type = LINUX_IPV6_PKTINFO;
+			return true;
+		case IPV6_HOPLIMIT:
+			lc->cmsg_type = LINUX_IPV6_HOPLIMIT;
+			return true;
+		case IPV6_TCLASS:
+			lc->cmsg_type = LINUX_IPV6_TCLASS;
+			return true;
+		case IPV6_HOPOPTS:
+			lc->cmsg_type = LINUX_IPV6_HOPOPTS;
+			return true;
+		case IPV6_DSTOPTS:
+			lc->cmsg_type = LINUX_IPV6_DSTOPTS;
+			return true;
+		case IPV6_RTHDR:
+			lc->cmsg_type = LINUX_IPV6_RTHDR;
+			return true;
+		case IPV6_PATHMTU:
+			lc->cmsg_type = LINUX_IPV6_PATHMTU;
+			return true;
+		}
+		return false;
+#endif
+
+	default:
+		return false;
+	}
+}
+
+/*
+ * Convert the flags of a call that sends.
+ */
+static int
+linux_send_flags(int s, int lflags, int *flags)
+{
+	struct socket *so;
+	int error, type;
 
 	/*
-	 * Translate message flags.
+	 * That more is to come is a hint for a stream, but it makes one
+	 * datagram of several calls, which we can't do.
 	 */
-	bflags = linux_to_bsd_msg_flags(SCARG(uap, flags));
-	if (bflags < 0)
-		/* Some supported flag */
-		return EINVAL;
-
-	if (lmsg.msg_name) {
-		/* Read in and convert the sockaddr */
-		error = linux_get_sa(l, SCARG(uap, s), &nam, msg.msg_name,
-		    msg.msg_namelen);
+	if ((lflags & LINUX_MSG_MORE) != 0) {
+		error = fd_getsock(s, &so);
 		if (error)
-			return (error);
-		msg.msg_name = &nam;
+			return error;
+		type = so->so_type;
+		fd_putfile(s);
+		if (type != SOCK_STREAM)
+			return EOPNOTSUPP;
+	}
+
+	*flags = linux_to_bsd_msg_flags(lflags);
+	return *flags < 0 ? EINVAL : 0;
+}
+
+/*
+ * Convert the flags of a call that receives.
+ */
+static int
+linux_recv_flags(int s, int lflags, int *flags)
+{
+	struct socket *so;
+	int error;
+
+	/* Errors have a queue of their own there; ours is always empty. */
+	if ((lflags & LINUX_MSG_ERRQUEUE) != 0) {
+		error = fd_getsock(s, &so);
+		if (error)
+			return error;
+		fd_putfile(s);
+		return EAGAIN;
+	}
+
+	*flags = linux_to_bsd_msg_flags(lflags);
+	return *flags < 0 ? EINVAL : 0;
+}
+
+/*
+ * The flags of a received message, without those of the call.
+ */
+static int
+linux_received_flags(int flags)
+{
+
+	return bsd_to_linux_msg_flags(flags & (MSG_OOB | MSG_EOR | MSG_TRUNC |
+	    MSG_CTRUNC | MSG_CMSG_CLOEXEC));
+}
+
+/*
+ * Convert the header of a message to send.  The name and the control
+ * messages end up in mbufs, which do_sys_sendmsg() frees; on failure
+ * nothing is left to free.
+ */
+static int
+linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
+    struct msghdr *msg)
+{
+	struct sockaddr_big nam;
+	struct mbuf *ctl_mbuf = NULL, *m;
+	u_int8_t *control = NULL;
+	int error;
+
+	error = linux_to_bsd_msghdr(lmsg, msg);
+	if (error)
+		return error;
+
+	msg->msg_flags = MSG_IOVUSRSPACE;
+
+	if (msg->msg_name != NULL) {
+		error = linux_get_sa(l, s, &nam, msg->msg_name,
+		    msg->msg_namelen);
+		if (error)
+			return error;
+		error = sockargs(&m, &nam, nam.sb_len, UIO_SYSSPACE,
+		    MT_SONAME);
+		if (error)
+			return error;
+		msg->msg_flags |= MSG_NAMEMBUF;
+		msg->msg_name = m;
+		msg->msg_namelen = nam.sb_len;
 	}
 
 	/*
 	 * Handle cmsg if there is any.
 	 */
-	if (LINUX_CMSG_FIRSTHDR(&lmsg)) {
+	if (LINUX_CMSG_FIRSTHDR(lmsg)) {
 		struct linux_cmsghdr l_cmsg, *l_cc;
 		struct cmsghdr *cmsg;
-		socklen_t resid = msg.msg_controllen;
+		socklen_t resid = msg->msg_controllen;
 		size_t clen, cidx = 0, cspace;
+		int bsdtype;
+		bool pktinfo;
 
 		ctl_mbuf = m_get(M_WAIT, MT_CONTROL);
 		clen = MLEN;
 		control = mtod(ctl_mbuf, void *);
 
-		l_cc = LINUX_CMSG_FIRSTHDR(&lmsg);
+		l_cc = LINUX_CMSG_FIRSTHDR(lmsg);
 		do {
 			if (resid < sizeof(l_cmsg)) {
 				error = EINVAL;
@@ -595,6 +792,7 @@ linux_sys_sendmsg(struct lwp *l, const struct linux_sys_sendmsg_args *uap, regis
 			 * Refuse unsupported control messages, and
 			 * translate fields as appropriate.
 			 */
+			pktinfo = false;
 			switch (l_cmsg.cmsg_level) {
 			case LINUX_SOL_SOCKET:
 				/* It only differs on some archs */
@@ -607,14 +805,13 @@ linux_sys_sendmsg(struct lwp *l, const struct linux_sys_sendmsg_args *uap, regis
 					break;
 
 				case LINUX_SCM_CREDENTIALS:
-					/* no native equivalent, just drop it */
-					if (control != mtod(ctl_mbuf, void *))
-						free(control, M_MBUF);
-					m_free(ctl_mbuf);
-					ctl_mbuf = NULL;
-					msg.msg_control = NULL;
-					msg.msg_controllen = 0;
-					goto skipcmsg;
+					/*
+					 * The kernel tells the receiver who
+					 * sent it, if it wants to know.
+					 */
+					resid -= MIN(resid,
+					    LINUX_CMSG_ALIGN(l_cmsg.cmsg_len));
+					continue;
 
 				default:
 					/* other types not supported */
@@ -622,8 +819,24 @@ linux_sys_sendmsg(struct lwp *l, const struct linux_sys_sendmsg_args *uap, regis
 					goto done;
 				}
 				break;
+			case LINUX_SOL_IP:
+				if (l_cmsg.cmsg_type == LINUX_IP_PKTINFO) {
+					if (l_cmsg.cmsg_len != sizeof(l_cmsg) +
+					    sizeof(struct linux_in_pktinfo)) {
+						error = EINVAL;
+						goto done;
+					}
+					pktinfo = true;
+				}
+				/* FALLTHROUGH */
 			default:
-				/* pray and leave intact */
+				bsdtype = linux_to_bsd_cmsg_type(
+				    l_cmsg.cmsg_level, l_cmsg.cmsg_type);
+				if (bsdtype < 0) {
+					error = EINVAL;
+					goto done;
+				}
+				l_cmsg.cmsg_type = bsdtype;
 				break;
 			}
 
@@ -640,7 +853,7 @@ linux_sys_sendmsg(struct lwp *l, const struct linux_sys_sendmsg_args *uap, regis
 					goto done;
 				}
 				nc = realloc(clen <= MLEN ? NULL : control,
-						nclen, M_TEMP, M_WAITOK);
+						nclen, M_MBUF, M_WAITOK);
 				if (!nc) {
 					error = ENOMEM;
 					goto done;
@@ -669,9 +882,32 @@ linux_sys_sendmsg(struct lwp *l, const struct linux_sys_sendmsg_args *uap, regis
 			if (error)
 				goto done;
 
+			if (pktinfo) {
+				struct linux_in_pktinfo lpi;
+				struct in_pktinfo pi;
+
+				/* The address to send from is spec_dst. */
+				memcpy(&lpi, CMSG_DATA(cmsg), sizeof(lpi));
+				memset(&pi, 0, sizeof(pi));
+				pi.ipi_addr = lpi.lipi_spec_dst;
+				pi.ipi_ifindex = lpi.lipi_ifindex;
+				memcpy(CMSG_DATA(cmsg), &pi, sizeof(pi));
+				cmsg->cmsg_len = CMSG_LEN(sizeof(pi));
+				cspace = CMSG_SPACE(sizeof(pi));
+			}
+
 			resid -= LINUX_CMSG_ALIGN(l_cmsg.cmsg_len);
 			cidx += cspace;
-		} while ((l_cc = LINUX_CMSG_NXTHDR(&msg, l_cc, &l_cmsg)) && resid > 0);
+		} while ((l_cc = LINUX_CMSG_NXTHDR(msg, l_cc, &l_cmsg)) && resid > 0);
+
+		if (cidx == 0) {
+			/* Nothing but what we drop. */
+			m_free(ctl_mbuf);
+			ctl_mbuf = NULL;
+			msg->msg_control = NULL;
+			msg->msg_controllen = 0;
+			return 0;
+		}
 
 		/* If we allocated a buffer, attach to mbuf */
 		if (cidx > MLEN) {
@@ -681,25 +917,48 @@ linux_sys_sendmsg(struct lwp *l, const struct linux_sys_sendmsg_args *uap, regis
 		control = NULL;
 		ctl_mbuf->m_len = cidx;
 
-		msg.msg_control = ctl_mbuf;
-		msg.msg_flags |= MSG_CONTROLMBUF;
+		msg->msg_control = ctl_mbuf;
+		msg->msg_flags |= MSG_CONTROLMBUF;
 
 		ktrkuser("mbcontrol", mtod(ctl_mbuf, void *),
-		    msg.msg_controllen);
+		    msg->msg_controllen);
 	}
-
-skipcmsg:
-	error = do_sys_sendmsg(l, SCARG(uap, s), &msg, bflags, retval);
-	/* Freed internally */
-	ctl_mbuf = NULL;
+	return 0;
 
 done:
-	if (ctl_mbuf != NULL) {
-		if (control != NULL && control != mtod(ctl_mbuf, void *))
-			free(control, M_MBUF);
-		m_free(ctl_mbuf);
-	}
-	return (error);
+	if (control != NULL && control != mtod(ctl_mbuf, void *))
+		free(control, M_MBUF);
+	m_free(ctl_mbuf);
+	if ((msg->msg_flags & MSG_NAMEMBUF) != 0)
+		m_freem(msg->msg_name);
+	return error;
+}
+
+int
+linux_sys_sendmsg(struct lwp *l, const struct linux_sys_sendmsg_args *uap, register_t *retval)
+{
+	/* {
+		syscallarg(int) s;
+		syscallarg(struct linux_msghdr *) msg;
+		syscallarg(u_int) flags;
+	} */
+	struct msghdr	msg;
+	struct linux_msghdr lmsg;
+	int		error;
+	int		bflags;
+
+	error = copyin(SCARG(uap, msg), &lmsg, sizeof(lmsg));
+	if (error)
+		return error;
+
+	error = linux_send_flags(SCARG(uap, s), SCARG(uap, flags), &bflags);
+	if (error)
+		return error;
+
+	error = linux_send_msghdr(l, SCARG(uap, s), &lmsg, &msg);
+	if (error)
+		return error;
+	return do_sys_sendmsg(l, SCARG(uap, s), &msg, bflags, retval);
 }
 
 int
@@ -720,9 +979,9 @@ linux_sys_recvfrom(struct lwp *l, const struct linux_sys_recvfrom_args *uap, reg
 	/*
 	 * Translate message flags.
 	 */
-	bflags = linux_to_bsd_msg_flags(SCARG(uap, flags));
-	if (bflags < 0)
-		return EINVAL;
+	error = linux_recv_flags(SCARG(uap, s), SCARG(uap, flags), &bflags);
+	if (error)
+		return error;
 
 	memset(&bra, 0, sizeof(bra));
 	SCARG(&bra, s) = SCARG(uap, s);
@@ -744,11 +1003,13 @@ linux_sys_recvfrom(struct lwp *l, const struct linux_sys_recvfrom_args *uap, reg
 static int
 linux_copyout_msg_control(struct lwp *l, struct msghdr *mp, struct mbuf *control)
 {
-	socklen_t dlen;
 	int error = 0;
 	struct cmsghdr *cmsg;
 	struct linux_cmsghdr linux_cmsg;
+	union linux_cmsg_buf buf;
 	struct mbuf *m;
+	const void *data;
+	size_t dlen;
 	char *q, *q_end;
 
 	if (mp->msg_controllen <= 0 || control == 0) {
@@ -762,100 +1023,52 @@ linux_copyout_msg_control(struct lwp *l, struct msghdr *mp, struct mbuf *control
 	q = (char *)mp->msg_control;
 	q_end = q + mp->msg_controllen;
 
-	for (m = control; m != NULL; ) {
+	for (m = control; m != NULL; m = m->m_next) {
 		cmsg = mtod(m, struct cmsghdr *);
 
 		/*
-		 * Fixup cmsg. We handle two things:
+		 * Fixup cmsg. We handle three things:
 		 * 0. different sizeof cmsg_len.
-		 * 1. different values for level/type on some archs
+		 * 1. different values for level/type, and different data
 		 * 2. different alignment of CMSG_DATA on some archs
 		 */
 		memset(&linux_cmsg, 0, sizeof(linux_cmsg));
-		CTASSERT(LINUX_CMSG_ALIGN_DELTA >= 0);
-		CTASSERT(CMSG_LEN(0) ==
-		    sizeof(linux_cmsg) + LINUX_CMSG_ALIGN_DELTA);
 		KASSERTMSG(cmsg->cmsg_len >= CMSG_LEN(0),
 		    "cmsg->cmsg_len=%u", cmsg->cmsg_len);
-		linux_cmsg.cmsg_len = cmsg->cmsg_len - LINUX_CMSG_ALIGN_DELTA;
-		KASSERTMSG(linux_cmsg.cmsg_len >= sizeof(linux_cmsg),
-		    "linux_cmsg.cmsg_len=%zu", linux_cmsg.cmsg_len);
 		linux_cmsg.cmsg_level = cmsg->cmsg_level;
 		linux_cmsg.cmsg_type = cmsg->cmsg_type;
+		data = CCMSG_DATA(cmsg);
+		dlen = cmsg->cmsg_len - CMSG_LEN(0);
+		if (!bsd_to_linux_cmsg(&linux_cmsg, &data, &dlen, &buf))
+			continue;
+		linux_cmsg.cmsg_len = LINUX_CMSG_LEN(dlen);
 
-		dlen = q_end - q;
-		if (linux_cmsg.cmsg_len > dlen) {
+		if (linux_cmsg.cmsg_len > q_end - q) {
 			/* Not enough room for the parameter */
-			if (dlen < sizeof linux_cmsg)
+			mp->msg_flags |= MSG_CTRUNC;
+			if (q_end - q <= sizeof(linux_cmsg))
 				/* Discard if header wont fit */
 				break;
-			dlen -= sizeof linux_cmsg;
-			mp->msg_flags |= MSG_CTRUNC;
-			if (linux_cmsg.cmsg_level == SOL_SOCKET
-			    && linux_cmsg.cmsg_type == SCM_RIGHTS)
+			if (cmsg->cmsg_level == SOL_SOCKET &&
+			    cmsg->cmsg_type == SCM_RIGHTS)
 				/* Do not truncate me ... */
 				break;
-		} else
-			dlen = linux_cmsg.cmsg_len - sizeof linux_cmsg;
-
-		/*
-		 * NetBSD will not create a cmsg record whose header
-		 * length plus aligned content length would overflow
-		 * socklen_t.  This justifies computing
-		 * LINUX_CMSG_SPACE(dlen) (and LINUX_CMSG_LEN) below
-		 * without overflow.
-		 */
-		CTASSERT(LINUX_CMSG_SPACE(1) <= CMSG_SPACE(1));
-		CTASSERT(CMSG_SPACE(0) <=
-		    __type_max(__typeof(cmsg->cmsg_len)));
-		KASSERTMSG((dlen <= __type_max(__typeof(dlen)) -
-			CMSG_SPACE(0)),
-		    "dlen=%u", dlen);
-		CTASSERT(LINUX_CMSG_LEN(1) <= LINUX_CMSG_SPACE(1));
-
-		switch (linux_cmsg.cmsg_level) {
-		case SOL_SOCKET:
-			linux_cmsg.cmsg_level = LINUX_SOL_SOCKET;
-			switch (linux_cmsg.cmsg_type) {
-			case SCM_RIGHTS:
-				/* Linux SCM_RIGHTS is same as NetBSD */
-				break;
-
-			default:
-				/* other types not supported */
-				error = EINVAL;
-				goto done;
-			}
-			/* machine dependent ! */
-			break;
-		default:
-			/* pray and leave intact */
-			break;
+			dlen = q_end - q - sizeof(linux_cmsg);
+			linux_cmsg.cmsg_len = LINUX_CMSG_LEN(dlen);
 		}
 
 		/* There can be padding between the header and data... */
-		error = copyout(&linux_cmsg, q, sizeof linux_cmsg);
-		if (error != 0) {
+		error = copyout(&linux_cmsg, q, sizeof(linux_cmsg));
+		if (error != 0)
 			break;
-		}
-		error = copyout(CCMSG_DATA(cmsg), q + sizeof linux_cmsg, dlen);
-		if (error != 0) {
+		error = copyout(data, q + sizeof(linux_cmsg), dlen);
+		if (error != 0)
 			break;
-		}
-		m = m->m_next;
-		if (m == NULL || LINUX_CMSG_SPACE(dlen) > q_end - q) {
-			q += LINUX_CMSG_LEN(dlen);
-			break;
-		}
-		q += LINUX_CMSG_SPACE(dlen);
+		q += MIN(LINUX_CMSG_SPACE(dlen), q_end - q);
 	}
 
-  done:
-	if (error) {
-		/* We must free all the SCM_RIGHTS */
-		m = control;
-	}
-	free_control_mbuf(l, control, m);
+	/* The files of messages that didn't get there are closed. */
+	free_control_mbuf(l, control, error ? control : m);
 
 	mp->msg_controllen = q - (char *)mp->msg_control;
 	return error;
@@ -881,11 +1094,10 @@ linux_sys_recvmsg(struct lwp *l, const struct linux_sys_recvmsg_args *uap, regis
 	if (error)
 		return error;
 
-	msg.msg_flags = linux_to_bsd_msg_flags(SCARG(uap, flags));
-	if (msg.msg_flags < 0) {
-		/* Some unsupported flag */
-		return (EINVAL);
-	}
+	error = linux_recv_flags(SCARG(uap, s), SCARG(uap, flags),
+	    &msg.msg_flags);
+	if (error)
+		return error;
 	msg.msg_flags |= MSG_IOVUSRSPACE;
 
 	error = do_sys_recvmsg(l, SCARG(uap, s), &msg, &from,
@@ -908,7 +1120,7 @@ linux_sys_recvmsg(struct lwp *l, const struct linux_sys_recvmsg_args *uap, regis
 		m_free(from);
 
 	if (error == 0) {
-		msg.msg_flags = bsd_to_linux_msg_flags(msg.msg_flags);
+		msg.msg_flags = linux_received_flags(msg.msg_flags);
 		if (msg.msg_flags < 0)
 			/* Some flag unsupported by Linux */
 			error = EINVAL;
@@ -958,9 +1170,10 @@ linux_to_bsd_so_sockopt(int lopt)
 	switch (lopt) {
 	case LINUX_SO_DEBUG:
 		return SO_DEBUG;
+	case LINUX_SO_REUSEPORT:
 	case LINUX_SO_REUSEADDR:
 		/*
-		 * Linux does not implement SO_REUSEPORT, but allows reuse of
+		 * Linux allows reuse of
 		 * a host:port pair through SO_REUSEADDR even if the address
 		 * is not a multicast-address. Effectively, this means that we
 		 * should use SO_REUSEPORT to allow Linux applications to not
@@ -984,12 +1197,13 @@ linux_to_bsd_so_sockopt(int lopt)
 	case LINUX_SO_OOBINLINE:
 		return SO_OOBINLINE;
 	case LINUX_SO_NO_CHECK:
-	case LINUX_SO_PRIORITY:
 		return -1;
+	case LINUX_SO_PRIORITY:
+		return -2;	/* a hint */
 	case LINUX_SO_LINGER:
 		return SO_LINGER;
 	case LINUX_SO_BSDCOMPAT:
-	case LINUX_SO_PASSCRED:
+	case LINUX_SO_PASSCRED:		/* not on this level, see below */
 	case LINUX_SO_PEERCRED:
 		return -1;
 	case LINUX_SO_RCVLOWAT:
@@ -997,8 +1211,14 @@ linux_to_bsd_so_sockopt(int lopt)
 	case LINUX_SO_SNDLOWAT:
 		return SO_SNDLOWAT;
 	case LINUX_SO_RCVTIMEO:
+#if defined(LINUX_SO_RCVTIMEO_NEW) && defined(_LP64)
+	case LINUX_SO_RCVTIMEO_NEW:
+#endif
 		return SO_RCVTIMEO;
 	case LINUX_SO_SNDTIMEO:
+#if defined(LINUX_SO_SNDTIMEO_NEW) && defined(_LP64)
+	case LINUX_SO_SNDTIMEO_NEW:
+#endif
 		return SO_SNDTIMEO;
 	case LINUX_SO_SECURITY_AUTHENTICATION:
 	case LINUX_SO_SECURITY_ENCRYPTION_TRANSPORT:
@@ -1062,8 +1282,14 @@ linux_to_bsd_ip_sockopt(int lopt)
 		return IP_ADD_MEMBERSHIP;
 	case LINUX_IP_DROP_MEMBERSHIP:
 		return IP_DROP_MEMBERSHIP;
+	case LINUX_IP_RECVTTL:
+		return IP_RECVTTL;
+	case LINUX_IP_MINTTL:
+		return IP_MINTTL;
+	case LINUX_IP_MTU_DISCOVER:
 	case LINUX_IP_RECVERR:
 	case LINUX_IP_FREEBIND:
+	case LINUX_IP_BIND_ADDRESS_NO_PORT:
 		return -2;	/* ignored */
 	case LINUX_IP_MULTICAST_ALL:
 		return -3;	/* noprotoopt */
@@ -1083,8 +1309,55 @@ linux_to_bsd_ipv6_sockopt(int lopt)
 	switch (lopt) {
 	case LINUX_IPV6_V6ONLY:
 		return IPV6_V6ONLY;
+	case LINUX_IPV6_CHECKSUM:
+		return IPV6_CHECKSUM;
+	case LINUX_IPV6_UNICAST_HOPS:
+		return IPV6_UNICAST_HOPS;
+	case LINUX_IPV6_MULTICAST_IF:
+		return IPV6_MULTICAST_IF;
 	case LINUX_IPV6_MULTICAST_HOPS:
 		return IPV6_MULTICAST_HOPS;
+	case LINUX_IPV6_MULTICAST_LOOP:
+		return IPV6_MULTICAST_LOOP;
+	case LINUX_IPV6_JOIN_GROUP:
+		return IPV6_JOIN_GROUP;
+	case LINUX_IPV6_LEAVE_GROUP:
+		return IPV6_LEAVE_GROUP;
+	case LINUX_IPV6_RECVPKTINFO:
+		return IPV6_RECVPKTINFO;
+	case LINUX_IPV6_PKTINFO:
+		return IPV6_PKTINFO;
+	case LINUX_IPV6_RECVHOPLIMIT:
+		return IPV6_RECVHOPLIMIT;
+	case LINUX_IPV6_HOPLIMIT:
+		return IPV6_HOPLIMIT;
+	case LINUX_IPV6_RECVHOPOPTS:
+		return IPV6_RECVHOPOPTS;
+	case LINUX_IPV6_HOPOPTS:
+		return IPV6_HOPOPTS;
+	case LINUX_IPV6_RTHDRDSTOPTS:
+		return IPV6_RTHDRDSTOPTS;
+	case LINUX_IPV6_RECVRTHDR:
+		return IPV6_RECVRTHDR;
+	case LINUX_IPV6_RTHDR:
+		return IPV6_RTHDR;
+	case LINUX_IPV6_RECVDSTOPTS:
+		return IPV6_RECVDSTOPTS;
+	case LINUX_IPV6_DSTOPTS:
+		return IPV6_DSTOPTS;
+	case LINUX_IPV6_RECVPATHMTU:
+		return IPV6_RECVPATHMTU;
+	case LINUX_IPV6_PATHMTU:
+		return IPV6_PATHMTU;
+	case LINUX_IPV6_DONTFRAG:
+		return IPV6_DONTFRAG;
+	case LINUX_IPV6_RECVTCLASS:
+		return IPV6_RECVTCLASS;
+	case LINUX_IPV6_TCLASS:
+		return IPV6_TCLASS;
+	case LINUX_IPV6_MTU_DISCOVER:
+	case LINUX_IPV6_RECVERR:
+		return -2;	/* ignored */
 	case LINUX_IPV6_MULTICAST_ALL:
 		return -3;	/* noprotoopt */
 	default:
@@ -1105,6 +1378,19 @@ linux_to_bsd_tcp_sockopt(int lopt)
 		return TCP_NODELAY;
 	case LINUX_TCP_MAXSEG:
 		return TCP_MAXSEG;
+	case LINUX_TCP_KEEPIDLE:
+		return TCP_KEEPIDLE;
+	case LINUX_TCP_KEEPINTVL:
+		return TCP_KEEPINTVL;
+	case LINUX_TCP_KEEPCNT:
+		return TCP_KEEPCNT;
+	case LINUX_TCP_CONGESTION:
+		return TCP_CONGCTL;
+	case LINUX_TCP_CORK:
+	case LINUX_TCP_SYNCNT:
+	case LINUX_TCP_DEFER_ACCEPT:
+	case LINUX_TCP_QUICKACK:
+		return -2;	/* hints */
 	default:
 		return -1;
 	}
@@ -1121,6 +1407,67 @@ linux_to_bsd_udp_sockopt(int lopt)
 	default:
 		return -1;
 	}
+}
+
+/*
+ * Linux has the options for credentials at the level of the socket, and
+ * says EOPNOTSUPP where they mean nothing.
+ */
+static int
+linux_check_local(int s)
+{
+	struct socket *so;
+	int error, family;
+
+	/* fd_getsock() will use the descriptor for us */
+	error = fd_getsock(s, &so);
+	if (error)
+		return error;
+	family = so->so_proto->pr_domain->dom_family;
+	fd_putfile(s);
+	return family == AF_LOCAL ? 0 : EOPNOTSUPP;
+}
+
+/*
+ * SO_PEERCRED: who was at the other end when it connected.
+ */
+static int
+linux_getpeercred(int s, void *val, int *vallen)
+{
+	struct linux_ucred cred = { .pid = 0, .uid = -1, .gid = -1 };
+	struct unpcbid id;
+	struct sockopt sopt;
+	struct socket *so;
+	socklen_t len;
+	int error;
+
+	error = copyin(vallen, &len, sizeof(len));
+	if (error)
+		return error;
+	if (len > INT_MAX)
+		return EINVAL;
+
+	/* fd_getsock() will use the descriptor for us */
+	error = fd_getsock(s, &so);
+	if (error)
+		return error;
+	if (so->so_proto->pr_domain->dom_family == AF_LOCAL) {
+		sockopt_init(&sopt, SOL_LOCAL, LOCAL_PEEREID, sizeof(id));
+		if (sogetopt(so, &sopt) == 0 &&
+		    sockopt_get(&sopt, &id, sizeof(id)) == 0) {
+			cred.pid = id.unp_pid;
+			cred.uid = id.unp_euid;
+			cred.gid = id.unp_egid;
+		}
+		sockopt_destroy(&sopt);
+	}
+	fd_putfile(s);
+
+	len = MIN(len, sizeof(cred));
+	error = copyout(&cred, val, len);
+	if (error)
+		return error;
+	return copyout(&len, vallen, sizeof(len));
 }
 
 /*
@@ -1147,6 +1494,17 @@ linux_sys_setsockopt(struct lwp *l, const struct linux_sys_setsockopt_args *uap,
 	SCARG(&bsa, level) = linux_to_bsd_sopt_level(SCARG(uap, level));
 	SCARG(&bsa, val) = SCARG(uap, optval);
 	SCARG(&bsa, valsize) = SCARG(uap, optlen);
+
+	if (SCARG(uap, level) == LINUX_SOL_SOCKET &&
+	    SCARG(uap, optname) == LINUX_SO_PASSCRED) {
+		int error = linux_check_local(SCARG(uap, s));
+
+		if (error)
+			return error;
+		SCARG(&bsa, level) = SOL_LOCAL;
+		SCARG(&bsa, name) = LOCAL_CREDS;
+		return sys_setsockopt(l, &bsa, retval);
+	}
 
 	/*
 	 * Linux supports only SOL_SOCKET for AF_LOCAL domain sockets
@@ -1189,10 +1547,9 @@ linux_sys_setsockopt(struct lwp *l, const struct linux_sys_setsockopt_args *uap,
 	}
 
 	switch (name) {
-	case -1:
-		return EINVAL;
 	case -2:
 		return 0;
+	case -1:
 	case -3:
 		return ENOPROTOOPT;
 	}
@@ -1223,6 +1580,21 @@ linux_sys_getsockopt(struct lwp *l, const struct linux_sys_getsockopt_args *uap,
 	SCARG(&bga, val) = SCARG(uap, optval);
 	SCARG(&bga, avalsize) = (socklen_t *)SCARG(uap, optlen);
 
+	if (SCARG(uap, level) == LINUX_SOL_SOCKET) {
+		switch (SCARG(uap, optname)) {
+		case LINUX_SO_PASSCRED:
+			error = linux_check_local(SCARG(uap, s));
+			if (error)
+				return error;
+			SCARG(&bga, level) = SOL_LOCAL;
+			SCARG(&bga, name) = LOCAL_CREDS;
+			return sys_getsockopt(l, &bga, retval);
+		case LINUX_SO_PEERCRED:
+			return linux_getpeercred(SCARG(uap, s),
+			    SCARG(uap, optval), SCARG(uap, optlen));
+		}
+	}
+
 	switch (SCARG(&bga, level)) {
 	case SOL_SOCKET:
 		name = linux_to_bsd_so_sockopt(SCARG(uap, optname));
@@ -1248,7 +1620,6 @@ linux_sys_getsockopt(struct lwp *l, const struct linux_sys_getsockopt_args *uap,
 	switch (name) {
 	case -1:
 	case -2: /* we can't ignore, since we don't know what to return */
-		return EINVAL;
 	case -3:
 		return ENOPROTOOPT;
 	}
@@ -1971,14 +2342,15 @@ linux_sys_sendmmsg(struct lwp *l, const struct linux_sys_sendmmsg_args *uap,
 	file_t *fp;
 	struct msghdr *msg = &bmsg.msg_hdr;
 	int error, s;
-	unsigned int vlen, flags, dg;
-
-	if ((flags = linux_to_bsd_msg_flags(SCARG(uap, flags))) == -1)
-		return EINVAL;
-
-	flags = (flags & MSG_USERFLAGS) | MSG_IOVUSRSPACE;
+	unsigned int vlen, dg;
+	int flags;
 
 	s = SCARG(uap, s);
+	error = linux_send_flags(s, SCARG(uap, flags), &flags);
+	if (error)
+		return error;
+	flags &= MSG_USERFLAGS;
+
 	if ((error = fd_getsock1(s, &so, &fp)) != 0)
 		return error;
 
@@ -1990,11 +2362,9 @@ linux_sys_sendmmsg(struct lwp *l, const struct linux_sys_sendmmsg_args *uap,
 		error = copyin(SCARG(uap, msgvec) + dg, &lmsg, sizeof(lmsg));
 		if (error)
 			break;
-		error = linux_to_bsd_msghdr(&lmsg.msg_hdr, &bmsg.msg_hdr);
+		error = linux_send_msghdr(l, s, &lmsg.msg_hdr, msg);
 		if (error)
 			break;
-
-		msg->msg_flags = flags;
 
 		error = do_sys_sendmsg_so(l, s, so, fp, msg, flags, retval);
 		if (error)
@@ -2040,7 +2410,16 @@ linux_sys_recvmmsg(struct lwp *l, const struct linux_sys_recvmmsg_args *uap,
 	struct mbuf *from, *control;
 	struct timespec ts = {0}, now;
 	struct linux_timespec lts;
-	unsigned int vlen, flags, dg;
+	unsigned int vlen, dg;
+	int flags, lflags;
+	bool waitforone;
+
+	waitforone = (SCARG(uap, flags) & LINUX_MSG_WAITFORONE) != 0;
+	error = linux_recv_flags(SCARG(uap, s), SCARG(uap, flags) &
+	    ~LINUX_MSG_WAITFORONE, &flags);
+	if (error)
+		return error;
+	flags = (flags & MSG_USERFLAGS) | MSG_IOVUSRSPACE;
 
 	if (SCARG(uap, timeout)) {
 		error = copyin(SCARG(uap, timeout), &lts, sizeof(lts));
@@ -2071,7 +2450,6 @@ linux_sys_recvmmsg(struct lwp *l, const struct linux_sys_recvmmsg_args *uap,
 		vlen = 1024;
 
 	from = NULL;
-	flags = (SCARG(uap, flags) & MSG_USERFLAGS) | MSG_IOVUSRSPACE;
 
 	for (dg = 0; dg < vlen;) {
 		error = copyin(SCARG(uap, msgvec) + dg, &lmsg, sizeof(lmsg));
@@ -2080,7 +2458,7 @@ linux_sys_recvmmsg(struct lwp *l, const struct linux_sys_recvmmsg_args *uap,
 		error = linux_to_bsd_msghdr(&lmsg.msg_hdr, &bmsg.msg_hdr);
 		if (error)
 			break;
-		msg->msg_flags = flags & ~MSG_WAITFORONE;
+		msg->msg_flags = flags;
 
 		if (from != NULL) {
 			m_free(from);
@@ -2108,12 +2486,14 @@ linux_sys_recvmmsg(struct lwp *l, const struct linux_sys_recvmmsg_args *uap,
 			    &msg->msg_namelen, 0, from);
 			if (error)
 				break;
-		}
-
+		} else
+			msg->msg_namelen = 0;
 
 		lmsg.msg_len = *retval;
 		ktrkuser("msghdr", msg, sizeof(*msg));
 		bsd_to_linux_msghdr(msg, &lmsg.msg_hdr);
+		lflags = linux_received_flags(msg->msg_flags);
+		lmsg.msg_hdr.msg_flags = lflags < 0 ? 0 : lflags;
 		error = copyout(&lmsg, SCARG(uap, msgvec) + dg, sizeof(lmsg));
 		if (error)
 			break;
@@ -2129,7 +2509,7 @@ linux_sys_recvmmsg(struct lwp *l, const struct linux_sys_recvmmsg_args *uap,
 				break;
 		}
 
-		if (flags & MSG_WAITFORONE)
+		if (waitforone)
 			flags |= MSG_DONTWAIT;
 
 	}
