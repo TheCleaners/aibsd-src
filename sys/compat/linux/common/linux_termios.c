@@ -76,6 +76,9 @@ linux_ioctl_termios(struct lwp *l, const struct linux_sys_ioctl_args *uap, regis
 	u_long com;
 	struct linux_termio tmplt;
 	struct linux_termios tmplts;
+#ifdef LINUX_TCGETS2
+	struct linux_termios2 tmplts2;
+#endif
 	struct termios tmpbts;
 	int idat;
 	struct sys_ioctl_args ia;
@@ -132,6 +135,29 @@ linux_ioctl_termios(struct lwp *l, const struct linux_sys_ioctl_args *uap, regis
 		}
 		error = (*bsdioctl)(fp, com, &tmpbts);
 		goto out;
+#ifdef LINUX_TCGETS2
+	case LINUX_TCGETS2:
+		error = (*bsdioctl)(fp, TIOCGETA, &tmpbts);
+		if (error)
+			goto out;
+		bsd_termios_to_linux_termios2(&tmpbts, &tmplts2);
+		error = copyout(&tmplts2, SCARG(uap, data), sizeof tmplts2);
+		goto out;
+	case LINUX_TCSETS2:
+	case LINUX_TCSETSW2:
+	case LINUX_TCSETSF2:
+		/* As above. */
+		error = (*bsdioctl)(fp, TIOCGETA, &tmpbts);
+		if (error)
+			goto out;
+		error = copyin(SCARG(uap, data), &tmplts2, sizeof tmplts2);
+		if (error)
+			goto out;
+		linux_termios2_to_bsd_termios(&tmplts2, &tmpbts);
+		error = (*bsdioctl)(fp, com == LINUX_TCSETS2 ? TIOCSETA :
+		    com == LINUX_TCSETSW2 ? TIOCSETAW : TIOCSETAF, &tmpbts);
+		goto out;
+#endif
 	case LINUX_TCGETA:
 		error = (*bsdioctl)(fp, TIOCGETA, &tmpbts);
 		if (error)
@@ -320,6 +346,24 @@ linux_ioctl_termios(struct lwp *l, const struct linux_sys_ioctl_args *uap, regis
 				error = (*bsdioctl)(fp, TIOCCBRK, NULL);
 			goto out;
 		}
+		break;
+	case LINUX_TIOCSCTTY:
+		SCARG(&ia, com) = TIOCSCTTY;
+		break;
+	case LINUX_TIOCGSID:
+		SCARG(&ia, com) = TIOCGSID;
+		break;
+	case LINUX_TIOCOUTQ:
+		SCARG(&ia, com) = TIOCOUTQ;
+		break;
+	case LINUX_TIOCPKT:
+		SCARG(&ia, com) = TIOCPKT;
+		break;
+	case LINUX_TIOCSBRK:
+		SCARG(&ia, com) = TIOCSBRK;
+		break;
+	case LINUX_TIOCCBRK:
+		SCARG(&ia, com) = TIOCCBRK;
 		break;
 	case LINUX_TIOCMGET:
 		SCARG(&ia, com) = TIOCMGET;

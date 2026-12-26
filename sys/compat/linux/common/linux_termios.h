@@ -52,6 +52,30 @@
 #error Undefined linux_termios.h machine type.
 #endif
 
+#ifndef LINUX_TIOCSBRK
+#define	LINUX_TIOCSBRK	0x5427
+#define	LINUX_TIOCCBRK	0x5428
+#endif
+#ifndef LINUX_TIOCGSID
+#ifdef __mips__
+#define	LINUX_TIOCGSID	0x7416
+#else
+#define	LINUX_TIOCGSID	0x5429
+#endif
+#endif
+
+/*
+ * Any speed, as a number: all ports but the two with termios of their own.
+ */
+#if LINUX_CBAUDEX != 0
+#define	LINUX_BOTHER	LINUX_CBAUDEX
+#define	LINUX_IBSHIFT	16
+#define	LINUX_TCGETS2	_LINUX_IOR('T', 0x2a, struct linux_termios2)
+#define	LINUX_TCSETS2	_LINUX_IOW('T', 0x2b, struct linux_termios2)
+#define	LINUX_TCSETSW2	_LINUX_IOW('T', 0x2c, struct linux_termios2)
+#define	LINUX_TCSETSF2	_LINUX_IOW('T', 0x2d, struct linux_termios2)
+#endif
+
 struct linux_winsize {
 	unsigned short ws_row;
 	unsigned short ws_col;
@@ -151,6 +175,19 @@ static const int linux_spmasks[] = {
 	LINUX_B57600, LINUX_B115200, LINUX_B230400
 };
 
+/* The speed that a code in c_cflag stands for, or old if we know none. */
+static int
+linux_baud_to_speed(unsigned int cflag, int old)
+{
+	size_t i;
+
+	for (i = 0; i < __arraycount(linux_spmasks); i++) {
+		if ((cflag & LINUX_CBAUD) == linux_spmasks[i])
+			return linux_speeds[i];
+	}
+	return old;
+}
+
 #ifdef COMPAT_LINUX32
 struct linux32_termio;
 struct linux32_termios;
@@ -192,7 +229,6 @@ linux32_termio_to_bsd_termios(struct linux32_termio *lt, struct termios *bts)
 linux_termio_to_bsd_termios(struct linux_termio *lt, struct termios *bts)
 #endif
 {
-	int index;
 
 	bts->c_iflag = 0;
 	bts->c_iflag |= cvtto_bsd_mask(lt->c_iflag, LINUX_IGNBRK, IGNBRK);
@@ -256,10 +292,8 @@ linux_termio_to_bsd_termios(struct linux_termio *lt, struct termios *bts)
 	bts->c_lflag |= cvtto_bsd_mask(lt->c_lflag, LINUX_PENDIN, PENDIN);
 	bts->c_lflag |= cvtto_bsd_mask(lt->c_lflag, LINUX_IEXTEN, IEXTEN);
 
-	index = lt->c_cflag & LINUX_CBAUD;
-	if (index & LINUX_CBAUDEX)
-		index = (index & ~LINUX_CBAUDEX) + LINUX_NSPEEDS - 1;
-	bts->c_ispeed = bts->c_ospeed = linux_speeds[index];
+	bts->c_ispeed = bts->c_ospeed =
+	    linux_baud_to_speed(lt->c_cflag, bts->c_ospeed);
 
 	bts->c_cc[VINTR] = lt->c_cc[LINUX_OLD_VINTR];
 	bts->c_cc[VQUIT] = lt->c_cc[LINUX_OLD_VQUIT];
@@ -370,7 +404,6 @@ linux32_termios_to_bsd_termios(struct linux32_termios *lts, struct termios *bts)
 linux_termios_to_bsd_termios(struct linux_termios *lts, struct termios *bts)
 #endif
 {
-	int index;
 
 	bts->c_iflag = 0;
 	bts->c_iflag |= cvtto_bsd_mask(lts->c_iflag, LINUX_IGNBRK, IGNBRK);
@@ -430,10 +463,8 @@ linux_termios_to_bsd_termios(struct linux_termios *lts, struct termios *bts)
 	bts->c_lflag |= cvtto_bsd_mask(lts->c_lflag, LINUX_PENDIN, PENDIN);
 	bts->c_lflag |= cvtto_bsd_mask(lts->c_lflag, LINUX_IEXTEN, IEXTEN);
 
-	index = lts->c_cflag & LINUX_CBAUD;
-	if (index & LINUX_CBAUDEX)
-		index = (index & ~LINUX_CBAUDEX) + LINUX_NSPEEDS - 1;
-	bts->c_ispeed = bts->c_ospeed = linux_speeds[index];
+	bts->c_ispeed = bts->c_ospeed =
+	    linux_baud_to_speed(lts->c_cflag, bts->c_ospeed);
 	/*
 	 * A null c_ospeed causes NetBSD to hangup the terminal.
 	 * Linux does not do this, and it sets c_ospeed to zero
@@ -568,4 +599,78 @@ bsd_termios_to_linux_termios(struct termios *bts, struct linux_termios *lts)
 	/* XXX should be fixed someday */
 	lts->c_line = 0;
 }
+
+#ifdef LINUX_BOTHER
+/*
+ * struct termios2 has the speeds as numbers too.  They count where the
+ * code in c_cflag, in its upper half for input, is LINUX_BOTHER.
+ */
+#ifdef COMPAT_LINUX32
+#define	linux_termios		linux32_termios
+#define	linux_termios_to_bsd_termios	linux32_termios_to_bsd_termios
+#define	bsd_termios_to_linux_termios	bsd_termios_to_linux32_termios
+#endif
+
+struct linux_termios2 {
+	struct linux_termios	t;
+	uint32_t		c_ispeed;
+	uint32_t		c_ospeed;
+};
+
+static void __unused
+linux_termios2_to_bsd_termios(struct linux_termios2 *lts, struct termios *bts)
+{
+	const unsigned int obaud = lts->t.c_cflag & LINUX_CBAUD;
+	const unsigned int ibaud =
+	    (lts->t.c_cflag >> LINUX_IBSHIFT) & LINUX_CBAUD;
+
+	linux_termios_to_bsd_termios(&lts->t, bts);
+	if (obaud == LINUX_BOTHER && lts->c_ospeed <= INT_MAX) {
+		/* 0 would hang up, see above. */
+		bts->c_ospeed = lts->c_ospeed != 0 ? (int)lts->c_ospeed : -1;
+	}
+	if (ibaud == LINUX_BOTHER && lts->c_ispeed != 0 &&
+	    lts->c_ispeed <= INT_MAX)
+		bts->c_ispeed = lts->c_ispeed;
+	else if (ibaud != LINUX_B0 && ibaud != LINUX_BOTHER)
+		bts->c_ispeed = linux_baud_to_speed(ibaud, bts->c_ospeed);
+	else
+		bts->c_ispeed = bts->c_ospeed;
+}
+
+static unsigned int
+linux_speed_to_baud(int speed)
+{
+	size_t i;
+
+	for (i = 0; i < __arraycount(linux_speeds); i++) {
+		if (speed == linux_speeds[i])
+			return linux_spmasks[i];
+	}
+	return LINUX_BOTHER;
+}
+
+static void __unused
+bsd_termios_to_linux_termios2(struct termios *bts, struct linux_termios2 *lts)
+{
+
+	memset(lts, 0, sizeof(*lts));
+	bsd_termios_to_linux_termios(bts, &lts->t);
+	lts->c_ospeed = bts->c_ospeed;
+	lts->c_ispeed = bts->c_ispeed > 0 ? bts->c_ispeed : bts->c_ospeed;
+	lts->t.c_cflag &= ~LINUX_CBAUD;
+	lts->t.c_cflag |= linux_speed_to_baud(lts->c_ospeed);
+	if (lts->c_ispeed != lts->c_ospeed) {
+		lts->t.c_cflag |=
+		    linux_speed_to_baud(lts->c_ispeed) << LINUX_IBSHIFT;
+	}
+}
+
+#ifdef COMPAT_LINUX32
+#undef	linux_termios
+#undef	linux_termios_to_bsd_termios
+#undef	bsd_termios_to_linux_termios
+#endif
+#endif /* LINUX_BOTHER */
+
 #endif /* !_LINUX_TERMIOS_H */
