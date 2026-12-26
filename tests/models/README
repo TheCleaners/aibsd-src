@@ -679,6 +679,13 @@ vfs/TmpfsCredit.tla	How much of its limit a tmpfs has used, with
 			back with all their locks held; one after the
 			other isn't enough.
 
+vfs/VnodeCache.tla	The locks of the vnode cache (vfs_vnode.c), one for
+			many chains: no file has two vnodes, a lookup never
+			ends with the vnode of another file, and nobody
+			waits forever -- if two locks are taken in one
+			order, and who takes a loading vnode out wakes
+			those who wait for it.
+
 vfs/PathWalk.tla	Path names looked up in the name cache without
 			locks (namei_unlocked): the walk reads the
 			sequence count of a directory, its permission

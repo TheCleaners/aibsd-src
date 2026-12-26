@@ -581,6 +581,17 @@ vfs/TmpfsCredit.tla	sys/fs/tmpfs/tmpfs_mem.c		tmpfs_mem_settle		43e832276d1c3afc
 vfs/TmpfsCredit.tla	sys/fs/tmpfs/tmpfs_mem.c		tmpfs_mem_unsettle		4885d6540767772ef5a4cc6e91d45c1463265171f35f700f1f5f8dcf23ee5654
 vfs/TmpfsCredit.tla	sys/fs/tmpfs/tmpfs_mem.c		tmpfs_mem_incr		6f6642b92e2564bbfc9269283f128103d3146c288e069d8ffedf87c6820954ed
 vfs/TmpfsCredit.tla	sys/fs/tmpfs/tmpfs_mem.c		tmpfs_mem_decr		859e5f6ab8e8d2cd5eba7f48f0460af62be1fa62fc12889b8bf01e7a38424ed5
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_lock2		79dd9c147bbd3540dda9edf3aba12f94c7c039f08e937309398fdc2eebcc0c8e
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_unlock2		b458f44778ae77e0d117dc21efeaeaa9b5494472fe8eb00eec6cfe4420039ab2
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_reinit		3db76ddb4c2128e15a014aac56346b2b12b366d955b8cd57a39dafdad3398e58
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_loaded		aefc320364cf38ebda68defe8d7a52e4d577797bfdb2dd1395dce6caa48ed81a
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_dealloc		a6fec4f9fd87067ec8503861ab728ec43a3fcaa90c557b0d498e8532671d35ed
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_get		1a8d4d1c74f08086169a07761bbdbe89ff244e042ae5927b2dece075ccfeb43c
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_new		a225c6788b09e98f037740a884c3c9dd1f709282cf21e1c3a5c04d06650de387
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_rekey_enter		29a3cb35d49638ae1f390a10b51dde3063b70fdfcf431437ae5761afb0993505
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_rekey_exit		11c9dc76c8c495cc8f491700c1204e4a44012ae200347c625e0685539dec32ef
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_reclaim		ed2b81ab9e722e3ae40edaaa7775b4d08e5cf40f8fcf08e3a60625f121099d69
+vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_make_anon		08dbca90c641ac3d3eab8f21a5df57dd5c212442c183487452ebcc26e31060f1
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_open		cf0307e371e3660206e4635b9776cf72fb96e09433c9de83cb3d8d57e74369c6
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_open_enter		c795a12ef0925a1e137f02c9ce4d7a81a6003449b04b9289645c001d99c4aba3
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_open_leave		a8fe42eb808f6de523bc3cf0a73b1dfd27cd9b31c1503cb52b39935b4020c01b
