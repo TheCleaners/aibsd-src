@@ -1313,6 +1313,7 @@ distributed on and moved between CPUs.
 .It kern.sched.mints	   integer	 yes
 .It kern.sched.name	   string	 no
 .It kern.sched.rtts	   integer	 no
+.It kern.sched.slice	   integer	 yes
 .It kern.sched.pri_min	   integer	 no
 .It kern.sched.pri_max	   integer	 no
 .It kern.sched.wake_idle	   integer	 yes
@@ -1417,6 +1418,14 @@ Provided both by the M2 and the 4BSD scheduler.
 .It Li kern.sched.rtts ( dynamic )
 Fixed scheduler specific round-robin time quantum in milliseconds.
 Provided both by the M2 and the 4BSD scheduler.
+.It Li kern.sched.slice ( dynamic )
+How long a time-sharing thread runs, in milliseconds, while another one of at
+least the same priority waits for its CPU.
+Its turn ends with the first clock tick after that time.
+A thread that nobody waits for goes on.
+With 0 its turn lasts for one to two of the
+.Li kern.sched.rtts .
+Provided by the 4BSD scheduler.
 .It Li kern.sched.pri_min ( dynamic )
 Minimal POSIX real-time priority.
 See

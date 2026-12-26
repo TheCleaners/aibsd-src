@@ -90,12 +90,49 @@ __KERNEL_RCSID(0, "$NetBSD: sched_4bsd.c,v 1.48 2026/03/01 13:56:50 yamt Exp $")
 static void updatepri(struct lwp *);
 static void resetpriority(struct lwp *);
 
-/* Number of hardclock ticks per sched_tick() */
+/* Number of hardclock ticks per round */
 u_int sched_rrticks __read_mostly;
 
 /*
- * Force switch among equal priority processes every 100ms.
- * Called from hardclock every hz/10 == sched_rrticks hardclock ticks.
+ * Milliseconds after which an LWP makes room for one that waits; 0 if only
+ * a round ends its turn.  Hardclock looks, so that a turn ends with the
+ * first tick after them.
+ */
+static u_int sched_slice __read_mostly;
+
+/*
+ * sched_slice_over: has another LWP waited long enough?
+ *
+ * An LWP that waits for this CPU and is as good as the one that runs gets
+ * its turn after a slice.  A round is much too long for that: a program
+ * may do nothing useful until the other one has run.
+ *
+ * The turn is measured, not counted in ticks: a tick that comes right
+ * after the switch must not end it, and one that comes a little early must
+ * not make it twice as long.
+ */
+static bool
+sched_slice_over(struct schedstate_percpu *spc, struct lwp *l, u_int slice)
+{
+	struct bintime ran;
+
+	if (l->l_class != SCHED_OTHER ||
+	    atomic_load_relaxed(&spc->spc_count) == 0 ||
+	    atomic_load_relaxed(&spc->spc_maxpriority) < spc->spc_curpriority)
+		return false;
+
+	/* mi_switch() sets l_stime, with interrupts of our level blocked. */
+	binuptime(&ran);
+	bintime_sub(&ran, &l->l_stime);
+	return ran.sec > 0 ||
+	    (ran.sec == 0 && ran.frac >= slice * (UINT64_MAX / 1000));
+}
+
+/*
+ * Force switch among equal priority processes, at the end of a slice if
+ * one of them waits, and every 100ms (a round) in any case.
+ * Called from hardclock at every tick, or every sched_rrticks of them if
+ * the CPU is idle or there are no slices.
  */
 /* ARGSUSED */
 void
@@ -104,8 +141,12 @@ sched_tick(struct cpu_info *ci)
 	struct schedstate_percpu *spc = &ci->ci_schedstate;
 	pri_t pri = PRI_NONE;
 	lwp_t *l;
+	const u_int slice = atomic_load_relaxed(&sched_slice);
 
-	spc->spc_ticks = sched_rrticks;
+	if (slice == 0 || CURCPU_IDLE_P())
+		spc->spc_ticks = sched_rrticks;
+	else
+		spc->spc_ticks = 1;
 
 	if (CURCPU_IDLE_P()) {
 		spc_lock(ci);
@@ -122,6 +163,19 @@ sched_tick(struct cpu_info *ci)
 	 * (if we interrupted priority inheritance trylock dance).
 	 */
 	KASSERT(l->l_mutex != spc->spc_mutex);
+
+	if (slice != 0) {
+		if (sched_slice_over(spc, l, slice)) {
+			spc_lock(ci);
+			sched_resched_cpu(ci, MAXPRI_KTHREAD, true);
+			/* spc now unlocked */
+			return;
+		}
+		/* One tick in each round goes on to the old rules. */
+		if ((u_int)getticks() % sched_rrticks != 0)
+			return;
+	}
+
 	switch (l->l_class) {
 	case SCHED_FIFO:
 		/* No timeslicing for FIFO jobs. */
@@ -515,7 +569,12 @@ sched_lwp_collect(struct lwp *t)
 void
 sched_oncpu(lwp_t *l)
 {
+	struct schedstate_percpu * const spc = &l->l_cpu->ci_schedstate;
 
+	/* An idle CPU looks once in a round only. */
+	if (atomic_load_relaxed(&sched_slice) != 0 &&
+	    (l->l_flag & LW_IDLE) == 0)
+		spc->spc_ticks = 1;
 }
 
 void
@@ -539,6 +598,23 @@ sysctl_sched_rtts(SYSCTLFN_ARGS)
 	return sysctl_lookup(SYSCTLFN_CALL(&node));
 }
 
+static int
+sysctl_sched_slice(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node;
+	int ms = sched_slice, error;
+
+	node = *rnode;
+	node.sysctl_data = &ms;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (ms < 0 || ms > hztoms(sched_rrticks))
+		return EINVAL;
+	atomic_store_relaxed(&sched_slice, ms);
+	return 0;
+}
+
 SYSCTL_SETUP(sysctl_sched_4bsd_setup, "sysctl sched setup")
 {
 	const struct sysctlnode *node = NULL;
@@ -554,6 +630,7 @@ SYSCTL_SETUP(sysctl_sched_4bsd_setup, "sysctl sched setup")
 		return;
 
 	sched_rrticks = hz / 10;
+	sched_slice = 4;
 
 	sysctl_createv(NULL, 0, &node, NULL,
 		CTLFLAG_PERMANENT,
@@ -565,5 +642,12 @@ SYSCTL_SETUP(sysctl_sched_4bsd_setup, "sysctl sched setup")
 		CTLTYPE_INT, "rtts",
 		SYSCTL_DESCR("Round-robin time quantum (in milliseconds)"),
 		sysctl_sched_rtts, 0, NULL, 0,
+		CTL_CREATE, CTL_EOL);
+	sysctl_createv(NULL, 0, &node, NULL,
+		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+		CTLTYPE_INT, "slice",
+		SYSCTL_DESCR("Turn of a thread while another one waits "
+		    "(in milliseconds)"),
+		sysctl_sched_slice, 0, NULL, 0,
 		CTL_CREATE, CTL_EOL);
 }

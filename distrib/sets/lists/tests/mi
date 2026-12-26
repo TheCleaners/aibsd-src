@@ -2391,6 +2391,7 @@
 ./usr/tests/kernel/t_rnd				tests-kernel-tests	atf,rump
 ./usr/tests/kernel/t_progress				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_sched_llc				tests-kernel-tests	compattestfile,atf
+./usr/tests/kernel/t_sched_slice				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_semtimedop				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_sigaction				tests-obsolete		obsolete
 ./usr/tests/kernel/t_signal_and_fpu			tests-kernel-tests	compattestfile,atf
