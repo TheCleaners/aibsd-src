@@ -84,6 +84,7 @@ init_rwsem(struct rw_semaphore *rwsem)
 	cv_init(&rwsem->rws_cv, "lnxrwsem");
 	rwsem->rws_writer = NULL;
 	rwsem->rws_readers = 0;
+	rwsem->rws_writewanted = false;
 
 #ifdef LOCKDEBUG
 	rwsem->rws_debug = LOCKDEBUG_ALLOC(rwsem, &rwsem_lockops,
