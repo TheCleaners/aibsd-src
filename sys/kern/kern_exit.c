@@ -1079,8 +1079,17 @@ find_stopped_child(struct proc *parent, idtype_t idtype, id_t id, int options,
 			    options, wru, si);
 			if (rv == -1)
 				break;
-			if (rv == 0)
+			if (rv == 0) {
+				/*
+				 * The child asked for is the only one to
+				 * look at.
+				 */
+				if (idtype == P_PID) {
+					child = NULL;
+					break;
+				}
 				continue;
+			}
 
 			/*
 			 * Wait for processes with p_exitsig != SIGCHLD
