@@ -507,18 +507,38 @@ out:	pmap_cacheattr_force_rendezvous = false;
 static void
 test_rendezvous(void)
 {
+	enum { MAXSPLIT = 32 };
 	const size_t npages = NBPD_L2 / PAGE_SIZE;
 	struct pglist pl;
 	struct vm_page **pgs = NULL;
 	uint64_t before = ev_count("rendezvous");
 	paddr_t pa;
+	struct {
+		struct vm_page **pgs;
+		struct pglist pl;
+	} *split;
+	u_int nsplit = 0;
 
-	pgs = alloc_region(npages, &pl);
-	if (pgs == NULL)
-		FAIL("no 2MB region");
-	pa = VM_PAGE_TO_PHYS(pgs[7]);
-	if (dmap_is_split(pa))
-		FAIL("region already split; run on a fresh boot");
+	split = kmem_zalloc(MAXSPLIT * sizeof(*split), KM_SLEEP);
+
+	/*
+	 * A region stays split once it was, and one that was just freed is
+	 * likely to come again: keep those while looking for a new one.
+	 */
+	for (;;) {
+		pgs = alloc_region(npages, &pl);
+		if (pgs == NULL)
+			FAIL("no 2MB region that is not split, %u are", nsplit);
+		pa = VM_PAGE_TO_PHYS(pgs[7]);
+		if (!dmap_is_split(pa))
+			break;
+		if (nsplit == MAXSPLIT)
+			FAIL("%u regions in a row are split", nsplit + 1);
+		split[nsplit].pgs = pgs;
+		TAILQ_INIT(&split[nsplit].pl);
+		TAILQ_CONCAT(&split[nsplit].pl, &pl, pageq.queue);
+		nsplit++;
+	}
 	fill(pa, 0x383);
 	pmap_cacheattr_force_rendezvous = true;
 	CHECK(pmap_page_set_cacheattr(&pgs[7], 1, PMAP_WRITE_COMBINE) == 0);
@@ -532,6 +552,9 @@ test_rendezvous(void)
 out:	pmap_cacheattr_force_rendezvous = false;
 	if (pgs != NULL)
 		free_region(pgs, npages, &pl);
+	while (nsplit-- > 0)
+		free_region(split[nsplit].pgs, npages, &split[nsplit].pl);
+	kmem_free(split, MAXSPLIT * sizeof(*split));
 }
 
 /* 8. Only RAM is direct-mapped.  */
