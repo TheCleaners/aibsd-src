@@ -94,6 +94,36 @@ __KERNEL_RCSID(0, "$NetBSD: procfs_map.c,v 1.47 2019/09/27 14:36:19 christos Exp
 #define BUFFERSIZE (64 * 1024)
 #define MAXBUFFERSIZE (256 * 1024)
 
+/* Whether an entry and the next one look like one mapping to Linux. */
+static bool
+procfs_map_joins(struct vm_map *map, struct vm_map_entry *entry)
+{
+	struct vm_map_entry *next = entry->next;
+
+	return next != &map->header && next->start == entry->end &&
+	    !UVM_ET_ISOBJ(entry) && !UVM_ET_ISOBJ(next) &&
+	    !UVM_ET_ISSUBMAP(next) &&
+	    next->protection == entry->protection &&
+	    UVM_ET_ISCOPYONWRITE(next) == UVM_ET_ISCOPYONWRITE(entry);
+}
+
+/* The names that Linux gives to two pieces of anonymous memory. */
+static void
+procfs_map_name(struct vmspace *vm, vaddr_t start, vaddr_t end, char *name)
+{
+	const vaddr_t stack = (vaddr_t)vm->vm_minsaddr;
+	const vaddr_t brk = (vaddr_t)vm->vm_daddr + ctob(vm->vm_dsize);
+
+#ifdef __MACHINE_STACK_GROWS_UP
+	if (start <= stack && stack < end)
+#else
+	if (start < stack && stack <= end)
+#endif
+		strcpy(name, "[stack]");
+	else if (start >= (vaddr_t)vm->vm_daddr && start < brk && end >= brk)
+		strcpy(name, "[heap]");
+}
+
 /*
  * The map entries can *almost* be read with programs like cat.  However,
  * large maps need special programs to read.  It is not easy to implement
@@ -119,9 +149,8 @@ procfs_domap(struct lwp *curl, struct proc *p, struct pfsnode *pfs,
 	struct vattr va;
 	dev_t dev;
 	long fileid;
-	size_t pos;
-	int width = (int)((curl->l_proc->p_flag & PK_32) ? sizeof(int32_t) : 
-	    sizeof(void *)) * 2;
+	size_t pos, line;
+	vaddr_t start;
 
 	if (uio->uio_rw != UIO_READ)
 		return EOPNOTSUPP;
@@ -149,6 +178,15 @@ again:
 			continue;
 
 		if (linuxmode != 0) {
+			/*
+			 * As Linux does, show anonymous memory of one kind
+			 * as one.  C libraries take the size of the stack
+			 * from here, and it has at least two entries.
+			 */
+			start = entry->start;
+			while (procfs_map_joins(map, entry))
+				entry = entry->next;
+
 			*path = 0;
 			dev = (dev_t)0;
 			fileid = 0;
@@ -165,18 +203,33 @@ again:
 					    MAXPATHLEN * 4, vp, curl, p);
 				}
 			}
+			if (!UVM_ET_ISOBJ(entry))
+				procfs_map_name(vm, start, entry->end, path);
+
+			line = pos;
 			pos += snprintf(buffer + pos, bufsize - pos,
-			    "%.*"PRIxVADDR"-%.*"PRIxVADDR" %c%c%c%c "
-			    "%.*lx %.2llx:%.2llx %-8ld %25.s %s\n",
-			    width, entry->start,
-			    width, entry->end,
+			    "%08"PRIxVADDR"-%08"PRIxVADDR" %c%c%c%c "
+			    "%08llx %02llx:%02llx %lu",
+			    start, entry->end,
 			    (entry->protection & VM_PROT_READ) ? 'r' : '-',
 			    (entry->protection & VM_PROT_WRITE) ? 'w' : '-',
 			    (entry->protection & VM_PROT_EXECUTE) ? 'x' : '-',
 			    (entry->etype & UVM_ET_COPYONWRITE) ? 'p' : 's',
-			    width, (unsigned long)entry->offset,
+			    UVM_ET_ISOBJ(entry) ?
+				(unsigned long long)entry->offset : 0ULL,
 			    (unsigned long long)major(dev),
-			    (unsigned long long)minor(dev), fileid, "", path);
+			    (unsigned long long)minor(dev),
+			    (unsigned long)fileid);
+			/* A name starts in column 74, where it can. */
+			if (pos < bufsize && *path != '\0') {
+				pos += snprintf(buffer + pos, bufsize - pos,
+				    "%*s%s", (int)(pos - line < 73 ?
+				    73 - (pos - line) : 1), "", path);
+			}
+			if (pos < bufsize) {
+				pos += snprintf(buffer + pos, bufsize - pos,
+				    "\n");
+			}
 		} else {
 			pos += snprintf(buffer + pos, bufsize - pos,
 			    "%#"PRIxVADDR" %#"PRIxVADDR" "

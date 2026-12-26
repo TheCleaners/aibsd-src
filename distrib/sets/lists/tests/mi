@@ -1323,11 +1323,13 @@
 ./usr/tests/compat/linux/h_inotify_watch_change		tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_ioctl			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_madvise			tests-compat-tests	compattestfile,atf
+./usr/tests/compat/linux/h_procfs			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_termios			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_auxv				tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_inotify			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_ioctl			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_madvise			tests-compat-tests	compattestfile,atf
+./usr/tests/compat/linux/t_procfs			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_termios			tests-compat-tests	compattestfile,atf
 ./usr/tests/crypto					tests-crypto-tests	compattestfile,atf
 ./usr/tests/crypto/Atffile				tests-crypto-tests	compattestfile,atf
