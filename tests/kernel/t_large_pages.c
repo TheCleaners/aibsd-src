@@ -400,6 +400,44 @@ backwards(char *p, size_t len)
 	return b.ru_minflt - a.ru_minflt;
 }
 
+ATF_TC(aligned);
+ATF_TC_HEAD(aligned, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Memory that is a multiple of a large "
+	    "page begins where a large page can");
+}
+ATF_TC_BODY(aligned, tc)
+{
+	size_t sz;
+	void *p, *q;
+	int large;
+
+	sz = sizeof(large);
+	if (sysctlbyname("vm.large_pages", &large, &sz, NULL, 0) != 0)
+		atf_tc_skip("no large pages on this machine");
+	if (large == 0)
+		atf_tc_skip("large pages are switched off");
+	pgsz = (size_t)sysconf(_SC_PAGESIZE);
+
+	for (size_t i = 1; i < 5; i++) {
+		/* Something of another size, to get off the boundary. */
+		p = mmap(NULL, i * pgsz, PROT_READ | PROT_WRITE,
+		    MAP_ANON | MAP_PRIVATE, -1, 0);
+		ATF_REQUIRE(p != MAP_FAILED);
+		q = mmap(NULL, i * LARGE, PROT_READ | PROT_WRITE,
+		    MAP_ANON | MAP_PRIVATE, -1, 0);
+		ATF_REQUIRE(q != MAP_FAILED);
+		ATF_CHECK_MSG(((uintptr_t)q & (LARGE - 1)) == 0,
+		    "%zu large pages at %p", i, q);
+	}
+
+	/* An address that is asked for and free is still taken. */
+	ATF_REQUIRE_EQ(munmap(q, 4 * LARGE), 0);
+	p = mmap((char *)q + pgsz, LARGE, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_PRIVATE | MAP_TRYFIXED, -1, 0);
+	ATF_CHECK_EQ(p, (void *)((char *)q + pgsz));
+}
+
 ATF_TC(advice);
 ATF_TC_HEAD(advice, tc)
 {
@@ -459,6 +497,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, give_back);
 	ATF_TP_ADD_TC(tp, threads);
 	ATF_TP_ADD_TC(tp, same_block);
+	ATF_TP_ADD_TC(tp, aligned);
 	ATF_TP_ADD_TC(tp, advice);
 
 	return atf_no_error();

@@ -308,6 +308,7 @@ sys_mmap(struct lwp *l, const struct sys_mmap_args *uap, register_t *retval)
 	struct uvm_object *uobj;
 	int error;
 	vaddr_t orig_addr;
+	int blockflag = 0;
 
 	/*
 	 * first, extract syscall args from the uap.
@@ -448,8 +449,28 @@ sys_mmap(struct lwp *l, const struct sys_mmap_args *uap, register_t *retval)
 		if (uobj)
 			(*uobj->pgops->pgo_reference)(uobj);
 	}
+#ifdef __HAVE_PMAP_ENTER_BLOCK
+	/*
+	 * Private memory that is a multiple of a large page begins at a
+	 * boundary of one, unless the caller or the space has other ideas.
+	 */
+	if ((flags & (MAP_ANON | MAP_SHARED | MAP_FIXED | MAP_STACK |
+	    MAP_ALIGNMENT_MASK)) == MAP_ANON &&
+	    orig_addr == 0 && uvm_large_pages != 0 &&
+	    (size & (((vsize_t)1 << PMAP_BLOCK_SHIFT) - 1)) == 0) {
+		blockflag = MAP_ALIGNED(PMAP_BLOCK_SHIFT);
+	}
+#endif
 	error = uvm_mmap(&p->p_vmspace->vm_map, &addr, size, prot, maxprot,
-	    flags, advice, uobj, pos, p->p_rlimit[RLIMIT_MEMLOCK].rlim_cur);
+	    flags | blockflag, advice, uobj, pos,
+	    p->p_rlimit[RLIMIT_MEMLOCK].rlim_cur);
+	if (error == ENOMEM && blockflag != 0) {
+		addr = defaddr;
+		pax_aslr_mmap(l, &addr, orig_addr, flags);
+		error = uvm_mmap(&p->p_vmspace->vm_map, &addr, size, prot,
+		    maxprot, flags, advice, uobj, pos,
+		    p->p_rlimit[RLIMIT_MEMLOCK].rlim_cur);
+	}
 	if (addrhint) {
 		if (error) {
 			addr = defaddr;

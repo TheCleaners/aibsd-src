@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)madvise.2	8.1 (Berkeley) 6/9/93
 .\"
-.Dd December 21, 2026
+.Dd December 25, 2026
 .Dt MADVISE 2
 .Os
 .Sh NAME
@@ -101,6 +101,10 @@ the order of its addresses; see
 in
 .Xr sysctl 7 .
 Neither changes memory that has been touched already.
+A large page fits where its first address is a multiple of its size;
+.Xr mmap 2
+places private anonymous memory that way if its length is a multiple of that
+size.
 .El
 .Pp
 Portable programs that call the
