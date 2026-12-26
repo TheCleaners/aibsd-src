@@ -103,6 +103,8 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_vnops.c,v 1.246 2025/07/09 07:39:39 bad Exp $");
 #include <miscfs/specfs/specdev.h>
 
 #include <uvm/uvm_device.h>
+#include <miscfs/genfs/genfs.h>
+
 #include <uvm/uvm_extern.h>
 #include <uvm/uvm_readahead.h>
 
@@ -1331,6 +1333,20 @@ vn_seek(struct file *fp, off_t delta, int whence, off_t *newoffp, int flags)
 
 	if (vp->v_type == VFIFO)
 		return SET_ERROR(ESPIPE);
+
+	/*
+	 * pread(2) and pwrite(2) only ask whether they may use an offset.
+	 * genfs_seek() looks at nothing but that: no need for the lock,
+	 * which the transfer takes right afterwards.
+	 */
+	if (whence == SEEK_SET && (flags & FOF_UPDATE_OFFSET) == 0 &&
+	    atomic_load_relaxed(&vp->v_op)[VOFFSET(vop_seek)] == genfs_seek) {
+		if (delta < 0)
+			return SET_ERROR(EINVAL);
+		if (newoffp)
+			*newoffp = delta;
+		return 0;
+	}
 
 	/*
 	 * SEEK_DATA and SEEK_HOLE: a file system that knows its holes
