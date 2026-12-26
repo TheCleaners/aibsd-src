@@ -58,9 +58,11 @@ RCSID("$NetBSD: bcopy.S,v 1.4 2024/02/07 04:20:25 msaitoh Exp $")
 
 /*
  * void bcopy(const void *src, void *dst, size_t len);
+ *
+ * The two areas may overlap, as with memmove().
  */
 #define FUNCTION		bcopy
-#define NO_OVERLAP
+#undef NO_OVERLAP
 #define SRC0			x0
 #define DST0			x1
 #define LEN			x2
