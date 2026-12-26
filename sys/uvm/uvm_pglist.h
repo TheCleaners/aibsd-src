@@ -44,9 +44,10 @@ LIST_HEAD(pgflist, vm_page);
 
 /*
  * The global uvm.page_free list (uvm_page.c, uvm_pglist.c).  Free pages are
- * stored according to freelist, bucket, and cache colour.
+ * stored according to freelist, bucket, and the size of the block of
+ * contiguous pages that is free with them (uvm_pgstore.c).
  *
- * pglist = &uvm.page_free[freelist].pgfl_buckets[bucket].pgb_color[color];
+ * list = &uvm.page_free[freelist].pgfl_buckets[bucket]->pgb_blocks[order];
  *
  * Freelists provide a priority ordering of pages for allocation, based upon
  * how valuable they are for special uses (e.g.  device driver DMA).  MD
@@ -57,14 +58,19 @@ LIST_HEAD(pgflist, vm_page);
  * example L2/L3 cache locality.  Each bucket has its own lock, and the
  * locks are shared among freelists for the same numbered buckets.
  *
- * Inside each bucket, pages are further distributed by cache color.
+ * A block that a large page can map must be able to form, so the pages of one
+ * all belong to the same bucket (UVM_PAGE_BLOCK_BUCKET()).
  *
  * We want these data structures to occupy as few cache lines as possible,
  * as they will be highly contended.
  */
+#define	PGFL_ORDERS	10		/* blocks of 1, 2, 4 ... 512 pages */
+
 struct pgflbucket {
-	uintptr_t	pgb_nfree;	/* total # free pages, all colors */
-	struct pgflist	pgb_colors[1];	/* variable size array */
+	uintptr_t	pgb_nfree;	/* total # free pages */
+	paddr_t		pgb_start;	/* segment last used: first page ... */
+	paddr_t		pgb_end;	/* ... and one past its last */
+	struct pgflist	pgb_blocks[PGFL_ORDERS]; /* free blocks by order */
 };
 
 /*

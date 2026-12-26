@@ -198,6 +198,27 @@ for cfg; do
 	*.run.c)
 		name=$(basename "${cfg%.run.c}")
 		holds=$(cc_run "$cfg")
+		variants=$(sed -n \
+		    's/^ \* Variant \(NO_[A-Z0-9_]*\) breaks: \(.*\)$/\1=\2/p' \
+		    "$cfg")
+		if [ -n "$variants" ]; then
+			# Each has to break the very property it names.
+			bad=
+			[ "$holds" = ok ] || bad=" as it is"
+			for v in $variants; do
+				${CC:-cc} -O2 "-D${v%%=*}" -o "$work/run" \
+				    "$cfg" 2>/dev/null &&
+				    [ "$("$work/run" 2>&1 | head -1)" = \
+				    "broken: ${v#*=}" ] || bad="$bad ${v%%=*}"
+			done
+			if [ -z "$bad" ]; then
+				echo "$name: ok, and every variant fails"
+			else
+				echo "$name: FAILED:$bad"
+				status=1
+			fi
+			continue
+		fi
 		broken=$(cc_run "$cfg" -DNO_BARRIER)
 		if [ "$holds" = ok ] && [ -z "$broken" ]; then
 			echo "$name: ok, and fails without the barrier"

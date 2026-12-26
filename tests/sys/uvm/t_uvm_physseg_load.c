@@ -153,6 +153,11 @@ panic(const char *fmt, ...)
 }
 
 static void
+uvm_page_segs_changed(void)
+{
+}
+
+static void
 uvm_pagefree(struct vm_page *pg)
 {
 	return;

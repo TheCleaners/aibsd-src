@@ -1272,8 +1272,8 @@ uvm_page_physload(paddr_t start, paddr_t end, paddr_t avail_start,
 	return upm;
 }
 
-bool
-uvm_physseg_unplug(paddr_t pfn, size_t pages)
+static bool
+uvm_physseg_unplug1(paddr_t pfn, size_t pages)
 {
 	uvm_physseg_t upm;
 	paddr_t off = 0, start __diagused, end;
@@ -1443,4 +1443,14 @@ uvm_physseg_unplug(paddr_t pfn, size_t pages)
 	printf("%s: Tried to unplug unknown range \n", __func__);
 
 	return false;
+}
+
+bool
+uvm_physseg_unplug(paddr_t pfn, size_t pages)
+{
+	const bool ok = uvm_physseg_unplug1(pfn, pages);
+
+	if (ok && uvm.page_init_done)
+		uvm_page_segs_changed();
+	return ok;
 }

@@ -61,48 +61,42 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_pgflcache.c,v 1.6 2020/10/18 18:31:31 chs Exp $"
 #include <uvm/uvm.h>
 #include <uvm/uvm_pglist.h>
 #include <uvm/uvm_pgflcache.h>
+#include <uvm/uvm_pgstore.h>
 
 /* There is no point doing any of this on a uniprocessor. */
 #ifdef MULTIPROCESSOR
 
 /*
- * MAXPGS - maximum pages per color, per bucket.
- * FILLPGS - number of pages to allocate at once, per color, per bucket.
+ * A stack of free pages for each CPU and freelist, so that most allocations
+ * and frees need no lock, and those that do move many pages at once.
  *
- * Why the chosen values:
+ * It is filled to half, and half is given back when it is full: a CPU that
+ * goes back and forth between allocating and freeing then stays off the lock.
+ * What is given back are the pages that were freed the longest ago; the ones
+ * freed last may still be in the CPU's caches.
  *
- * (1) In 2019, an average Intel system has 4kB pages and 8x L2 cache
- * colors.  We make the assumption that most of the time allocation activity
- * will be centered around one UVM freelist, so most of the time there will
- * be no more than 224kB worth of cached pages per-CPU.  That's tiny, but
- * enough to hugely reduce contention on the freelist locks, and give us a
- * small pool of pages which if we're very lucky may have some L1/L2 cache
- * locality, and do so without subtracting too much from the L2/L3 cache
- * benefits of having per-package free lists in the page allocator.
- *
- * (2) With the chosen values on _LP64, the data structure for each color
- * takes up a single cache line (64 bytes) giving this very low overhead
- * even in the "miss" case.
- *
- * (3) We don't want to cause too much pressure by hiding away memory that
- * could otherwise be put to good use.
+ * We don't want to cause too much pressure by hiding away memory that could
+ * otherwise be put to good use: all CPUs together have less than 1/256 of the
+ * memory, unless there is very little.
  */
-#define	MAXPGS		7
-#define	FILLPGS		6
+#define	PGFLCACHE_MAX		64
+#define	PGFLCACHE_MIN		8
 
-/* Variable size, according to # colors. */
+static u_int		uvm_pgflcache_max;	/* even */
+
 struct pgflcache {
-	struct pccolor {
-		intptr_t	count;
-		struct vm_page	*pages[MAXPGS];
-	} color[1];
-};
+	u_int		count;
+	struct vm_page	*pages[PGFLCACHE_MAX];
+} __aligned(COHERENCY_UNIT);
+
+/* How far down in the stack to look for a page of a color. */
+#define	COLOR_TRIES		8
 
 static kmutex_t		uvm_pgflcache_lock;
 static int		uvm_pgflcache_sem;
 
 /*
- * uvm_pgflcache_fill: fill specified freelist/color from global list
+ * uvm_pgflcache_fill: fill specified freelist's cache from global list
  *
  * => must be called at IPL_VM
  * => must be called with given bucket lock held
@@ -110,14 +104,12 @@ static int		uvm_pgflcache_sem;
  */
 
 void
-uvm_pgflcache_fill(struct uvm_cpu *ucpu, int fl, int b, int c)
+uvm_pgflcache_fill(struct uvm_cpu *ucpu, int fl, int b)
 {
 	struct pgflbucket *pgb;
 	struct pgflcache *pc;
-	struct pccolor *pcc;
-	struct pgflist *head;
 	struct vm_page *pg;
-	int count;
+	u_int count, want, got, i;
 
 	KASSERT(mutex_owned(&uvm_freelist_locks[b].lock));
 	KASSERT(ucpu->pgflbucket == b);
@@ -127,85 +119,88 @@ uvm_pgflcache_fill(struct uvm_cpu *ucpu, int fl, int b, int c)
 		return;
 	}
 
-	/* Fill only to the limit. */
-	pcc = &pc->color[c];
+	/* Fill only to the limit, and not out of the reserve. */
 	pgb = uvm.page_free[fl].pgfl_buckets[b];
-	head = &pgb->pgb_colors[c];
-	if (pcc->count >= FILLPGS) {
+	count = pc->count;
+	if (count >= uvm_pgflcache_max / 2 ||
+	    pgb->pgb_nfree <= uvmexp.reserve_kernel) {
 		return;
 	}
+	want = MIN(uvm_pgflcache_max / 2 - count,
+	    pgb->pgb_nfree - uvmexp.reserve_kernel);
+	got = uvm_pgstore_get_pages(pgb, &pc->pages[count], want);
+	CPU_COUNT(CPU_COUNT_FREEPAGES, -(int64_t)got);
+	pc->count = count + got;
 
-	/* Pull pages from the bucket until it's empty, or we are full. */
-	count = pcc->count;
-	pg = LIST_FIRST(head);
-	while (__predict_true(pg != NULL && count < FILLPGS)) {
-		KASSERT(pg->flags & PG_FREE);
-		KASSERT(uvm_page_get_bucket(pg) == b);
-		pcc->pages[count++] = pg;
-		pg = LIST_NEXT(pg, pageq.list);
+	/* Hand them out in the order of their addresses. */
+	for (i = 0; i < got / 2; i++) {
+		pg = pc->pages[count + i];
+		pc->pages[count + i] = pc->pages[count + got - 1 - i];
+		pc->pages[count + got - 1 - i] = pg;
 	}
-
-	/* Violate LIST abstraction to remove all pages at once. */
-	head->lh_first = pg;
-	if (__predict_true(pg != NULL)) {
-		pg->pageq.list.le_prev = &head->lh_first;
-	}
-	pgb->pgb_nfree -= (count - pcc->count);
-	CPU_COUNT(CPU_COUNT_FREEPAGES, -(count - pcc->count));
-	pcc->count = count;
 }
 
 /*
- * uvm_pgflcache_spill: spill specified freelist/color to global list
+ * uvm_pgflcache_spill: give pages back until only some are left
  *
  * => must be called at IPL_VM
  * => mark __noinline so we don't pull it into uvm_pgflcache_free()
  */
 
 static void __noinline
-uvm_pgflcache_spill(struct uvm_cpu *ucpu, int fl, int c)
+uvm_pgflcache_spill(struct uvm_cpu *ucpu, int fl, u_int keep)
 {
+	struct pgflcache *pc = ucpu->pgflcache[fl];
+	const u_int b = ucpu->pgflbucket;
+	struct vm_page *pg;
 	struct pgflbucket *pgb;
-	struct pgfreelist *pgfl;
-	struct pgflcache *pc;
-	struct pccolor *pcc;
-	struct pgflist *head;
 	kmutex_t *lock;
-	int b, adj;
+	u_int i, n, run;
 
-	pc = ucpu->pgflcache[fl];
-	pcc = &pc->color[c];
-	pgfl = &uvm.page_free[fl];
-	b = ucpu->pgflbucket;
-	pgb = pgfl->pgfl_buckets[b];
-	head = &pgb->pgb_colors[c];
+	if (pc == NULL || pc->count <= keep) {
+		return;
+	}
+	n = pc->count - keep;
 	lock = &uvm_freelist_locks[b].lock;
 
 	mutex_spin_enter(lock);
-	for (adj = pcc->count; pcc->count != 0;) {
-		pcc->count--;
-		KASSERT(pcc->pages[pcc->count] != NULL);
-		KASSERT(pcc->pages[pcc->count]->flags & PG_FREE);
-		LIST_INSERT_HEAD(head, pcc->pages[pcc->count], pageq.list);
+	pgb = uvm.page_free[fl].pgfl_buckets[b];
+	for (i = 0; i < n; i += run) {
+		pg = pc->pages[i];
+		KASSERT(pg->flags & PG_FREE);
+
+		/*
+		 * Memory is often given up in the order of its addresses.
+		 * Pages in a row are cheaper to give back together.
+		 */
+		for (run = 1; i + run < n && pc->pages[i + run] == pg + run &&
+		    VM_PAGE_TO_PHYS(pg + run) == VM_PAGE_TO_PHYS(pg) +
+		    ptoa((paddr_t)run); run++)
+			KASSERT(pg[run].flags & PG_FREE);
+		uvm_pgstore_add(pgb, pg, run);
 	}
-	pgb->pgb_nfree += adj;
-	CPU_COUNT(CPU_COUNT_FREEPAGES, adj);
+	CPU_COUNT(CPU_COUNT_FREEPAGES, n);
 	mutex_spin_exit(lock);
+
+	for (i = 0; i < keep; i++)
+		pc->pages[i] = pc->pages[n + i];
+	pc->count = keep;
 }
 
 /*
  * uvm_pgflcache_alloc: try to allocate a cached page.
  *
  * => must be called at IPL_VM
- * => allocate only from the given freelist and given page color
+ * => allocate only from the given freelist
+ * => and only a page of the given color, unless that is -1
  */
 
 struct vm_page *
 uvm_pgflcache_alloc(struct uvm_cpu *ucpu, int fl, int c)
 {
 	struct pgflcache *pc;
-	struct pccolor *pcc;
 	struct vm_page *pg;
+	u_int i;
 
 	/* If caching is off, then bail out. */
 	if (__predict_false((pc = ucpu->pgflcache[fl]) == NULL)) {
@@ -213,11 +208,22 @@ uvm_pgflcache_alloc(struct uvm_cpu *ucpu, int fl, int c)
 	}
 
 	/* Very simple: if we have a page then return it. */
-	pcc = &pc->color[c];
-	if (__predict_false(pcc->count == 0)) {
+	if (__predict_false(pc->count == 0)) {
 		return NULL;
 	}
-	pg = pcc->pages[--(pcc->count)];
+	i = pc->count - 1;
+	pg = pc->pages[i];
+	if (__predict_false(c != -1 && VM_PGCOLOR(pg) != c)) {
+		const u_int last = i < COLOR_TRIES ? 0 : i - (COLOR_TRIES - 1);
+
+		do {
+			if (i == last)
+				return NULL;
+			pg = pc->pages[--i];
+		} while (VM_PGCOLOR(pg) != c);
+		pc->pages[i] = pc->pages[pc->count - 1];
+	}
+	pc->count--;
 	KASSERT(pg != NULL);
 	KASSERT(pg->flags == PG_FREE);
 	KASSERT(uvm_page_get_freelist(pg) == fl);
@@ -237,8 +243,7 @@ bool
 uvm_pgflcache_free(struct uvm_cpu *ucpu, struct vm_page *pg)
 {
 	struct pgflcache *pc;
-	struct pccolor *pcc;
-	int fl, c;
+	int fl;
 
 	KASSERT(uvm_page_get_bucket(pg) == ucpu->pgflbucket);
 
@@ -248,16 +253,13 @@ uvm_pgflcache_free(struct uvm_cpu *ucpu, struct vm_page *pg)
 		return false;
 	}
 
-	/* If the array is full spill it first, then add page to array. */
-	c = VM_PGCOLOR(pg);
-	pcc = &pc->color[c];
+	/* If the stack is full spill it first, then add page to it. */
 	KASSERT((pg->flags & PG_FREE) == 0);
-	if (__predict_false(pcc->count == MAXPGS)) {
-		uvm_pgflcache_spill(ucpu, fl, c);
+	if (__predict_false(pc->count >= uvm_pgflcache_max)) {
+		uvm_pgflcache_spill(ucpu, fl, uvm_pgflcache_max / 2);
 	}
 	pg->flags = PG_FREE;
-	pcc->pages[pcc->count] = pg;
-	pcc->count++;
+	pc->pages[pc->count++] = pg;
 	return true;
 }
 
@@ -271,15 +273,13 @@ static void
 uvm_pgflcache_init_cpu(struct cpu_info *ci)
 {
 	struct uvm_cpu *ucpu;
-	size_t sz;
 
 	ucpu = ci->ci_data.cpu_uvm;
 	KASSERT(ucpu->pgflcachemem == NULL);
 	KASSERT(ucpu->pgflcache[0] == NULL);
 
-	sz = offsetof(struct pgflcache, color[uvmexp.ncolors]);
-	ucpu->pgflcachememsz =
-	    (roundup2(sz * VM_NFREELIST, coherency_unit) + coherency_unit - 1);
+	ucpu->pgflcachememsz = sizeof(struct pgflcache) * VM_NFREELIST +
+	    COHERENCY_UNIT - 1;
 	ucpu->pgflcachemem = kmem_zalloc(ucpu->pgflcachememsz, KM_SLEEP);
 }
 
@@ -293,14 +293,12 @@ static void
 uvm_pgflcache_fini_cpu(void *arg1 __unused, void *arg2 __unused)
 {
 	struct uvm_cpu *ucpu;
-	int fl, color, s;
+	int fl, s;
 
 	ucpu = curcpu()->ci_data.cpu_uvm;
 	for (fl = 0; fl < VM_NFREELIST; fl++) {
 		s = splvm();
-		for (color = 0; color < uvmexp.ncolors; color++) {
-			uvm_pgflcache_spill(ucpu, fl, color);
-		}
+		uvm_pgflcache_spill(ucpu, fl, 0);
 		ucpu->pgflcache[fl] = NULL;
 		splx(s);
 	}
@@ -335,8 +333,7 @@ uvm_pgflcache_resume(void)
 	CPU_INFO_ITERATOR cii;
 	struct cpu_info *ci;
 	struct uvm_cpu *ucpu;
-	uintptr_t addr;
-	size_t sz;
+	struct pgflcache *pc;
 	int fl;
 
 	/* Last guy out takes care of business. */
@@ -357,13 +354,12 @@ uvm_pgflcache_resume(void)
 	 * Then set all of the pointers in place on each CPU.  As soon as
 	 * each pointer is set, caching is operational in that dimension.
 	 */
-	sz = offsetof(struct pgflcache, color[uvmexp.ncolors]);
 	for (CPU_INFO_FOREACH(cii, ci)) {
 		ucpu = ci->ci_data.cpu_uvm;
-		addr = roundup2((uintptr_t)ucpu->pgflcachemem, coherency_unit);
+		pc = (struct pgflcache *)roundup2(
+		    (uintptr_t)ucpu->pgflcachemem, COHERENCY_UNIT);
 		for (fl = 0; fl < VM_NFREELIST; fl++) {
-			ucpu->pgflcache[fl] = (struct pgflcache *)addr;
-			addr += sz;
+			ucpu->pgflcache[fl] = &pc[fl];
 		}
 	}
 	mutex_exit(&uvm_pgflcache_lock);
@@ -390,6 +386,9 @@ uvm_pgflcache_start(void)
 	if (ncpu == uvm.bucketcount) {
 		return;
 	}
+
+	uvm_pgflcache_max = MAX(PGFLCACHE_MIN, MIN(PGFLCACHE_MAX,
+	    rounddown2(uvmexp.npages / (ncpu * 256), 2)));
 
 	/* Create data structures for each CPU. */
 	for (CPU_INFO_FOREACH(cii, ci)) {
@@ -429,7 +428,7 @@ uvm_pgflcache_free(struct uvm_cpu *ucpu, struct vm_page *pg)
 }
 
 void
-uvm_pgflcache_fill(struct uvm_cpu *ucpu, int fl, int b, int c)
+uvm_pgflcache_fill(struct uvm_cpu *ucpu, int fl, int b)
 {
 
 }

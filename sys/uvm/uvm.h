@@ -82,7 +82,6 @@ struct uvm_cpu {
 	struct pgflcache *pgflcache[VM_NFREELIST];/* cpu-local cached pages */
 	void		*pgflcachemem;		/* pointer to allocated mem */
 	size_t		pgflcachememsz;		/* size of allocated memory */
-	u_int		pgflcolor;		/* next color to allocate */
 	u_int		pgflbucket;		/* where to send our pages */
 
 	/* uvmpdpol: queue of intended page status changes. */

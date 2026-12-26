@@ -580,3 +580,16 @@ dev/LdDetach.tla	sys/kern/vfs_subr.c		vdevgone		58548c055d9dee5439b88568225666c2
 net/Nb6Options.seq.c	sys/netinet6/netboot6.c		nd_option		055c053312bc3bcf6035f4e4cc079317589a7f2ceaa17c88dc19e6f23cdd7135
 net/Nb6Options.seq.c	sys/netinet6/netboot6.c		dhcp_option		cda36a29d4506303bedb3386088167b1614c9cd19994682b7ee281fa520fbe3f
 net/Nb6Options.seq.c	sys/netinet6/netboot6.c		nb6_addr_parse		f66654041a2e4131bb996954e9e14c35480ebc18a717bfdba316fe8503d7f48c
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		block_head_p		d9589f0ee32e51f902988eafffd810e53f9ac73783da563475741b13e0157493
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		range_find		d6704d20d94a16ae0e0cc63f50fc4152b6230b37b42c2287d70c5bbb8d18aa86
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		block_insert		b5d7d5fc3562988255a38e6a648e240cd8f942093d5e4c2df0c61c5eceb5d749
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		block_remove		d347cb4d1c9720a61c00b65eb3bd6913bed7a111e2c82d9972cc31de0dec2a9f
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		block_add		c14a521bfa49567e0b5c6f23bb31da385f444e5281bd775da451ee6c2a51a871
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		block_trim		3def3a033b87027dc17e455f9a954416b2ceae4985ab14c1c355f01b6819d72b
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		block_carve		29d392439143aa7bbe338a99a0b9773b52af4984d4cba880e7c45090f33ac710
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_add		63b27995f4ca1315ad7f38c8afaebce355d69763f6b6a07b4a78086c6d7191e8
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_get		c951c9fca6ccab3a68f7c21b00108bb505a82ba42f418512a5e7fed74bc54c8d
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_get_color		f91e57ab0e5f86f82b60ab95ea7488d57e76f735f2eaa060a9fb8c60e9ec8da0
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_get_pages		68facecf88ce904b7474993cf970bdf69018464eaad5e12a26bb83f1e93e8225
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_lookup		63a4b7c1fb484cd2f3021b2018b72e2212a02dbf620690dd4d4016781628cbdf
+uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_take		6f0cb0b7d8bd19cd8e543502f8bb1bbd833acdfa8fcba570f46639d5280f8331

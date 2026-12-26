@@ -350,6 +350,7 @@ void uvm_page_own(struct vm_page *, const char *);
 bool uvm_page_physget(paddr_t *);
 #endif
 void uvm_page_recolor(int);
+void uvm_page_segs_changed(void);
 void uvm_page_rebucket(void);
 
 void uvm_pageactivate(struct vm_page *);

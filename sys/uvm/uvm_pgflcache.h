@@ -33,7 +33,7 @@
 #define	_UVM_PGFLCACHE_H_
 
 struct vm_page	*uvm_pgflcache_alloc(struct uvm_cpu *, int, int);
-void		uvm_pgflcache_fill(struct uvm_cpu *, int, int, int);
+void		uvm_pgflcache_fill(struct uvm_cpu *, int, int);
 bool		uvm_pgflcache_free(struct uvm_cpu *, struct vm_page *);
 void		uvm_pgflcache_init(void);
 void		uvm_pgflcache_pause(void);

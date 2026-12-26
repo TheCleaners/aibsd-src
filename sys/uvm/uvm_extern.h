@@ -864,6 +864,8 @@ void			uvm_estimatepageable(int *, int *);
 /* uvm_pglist.c */
 int			uvm_pglistalloc(psize_t, paddr_t, paddr_t,
 			    paddr_t, paddr_t, struct pglist *, int, int);
+bool			uvm_pglistalloc_block(int, paddr_t, paddr_t, paddr_t,
+			    paddr_t, struct pglist *);
 void			uvm_pglistfree(struct pglist *);
 
 /* uvm_swap.c */

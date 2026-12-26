@@ -58,6 +58,7 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_pglist.c,v 1.93 2026/08/23 22:08:41 riastradh Ex
 #include <uvm/uvm.h>
 #include <uvm/uvm_pdpolicy.h>
 #include <uvm/uvm_pgflcache.h>
+#include <uvm/uvm_pgstore.h>
 
 #ifdef VM_PAGE_ALLOC_MEMORY_STATS
 #define	STAT_INCR(v)	(v)++
@@ -91,6 +92,7 @@ EVCNT_ATTACH_STATIC(uvm_contig_ev_##name)
 
 CONTIG_EVCNT_DEFINE(requests, "requests");
 CONTIG_EVCNT_DEFINE(freerun, "free run found");
+CONTIG_EVCNT_DEFINE(freeblock, "free run found at once");
 CONTIG_EVCNT_DEFINE(aggrruns, "aggressive loop runs");
 CONTIG_EVCNT_DEFINE(aggressive, "aggressive loop succeeded");
 CONTIG_EVCNT_DEFINE(aggrpages, "aggressive loop pages taken");
@@ -143,6 +145,7 @@ static struct uvm_contigstat uvm_contig_stats[UVM_CONTIG_ORDERS];
 #define	CONTIG_FREERUN		1
 #define	CONTIG_AGGRESSIVE	2
 #define	CONTIG_RELOCATE		3
+#define	CONTIG_BLOCK		4	/* from the free blocks, at once */
 
 /* The pages the kernel pools hold when drained; 0: not drained yet. */
 static int uvm_contig_poolfloor;
@@ -189,17 +192,7 @@ uvm_pglist_add(struct vm_page *pg, struct pglist *rlist)
 	pgfl = &uvm.page_free[uvm_page_get_freelist(pg)];
 	pgb = pgfl->pgfl_buckets[uvm_page_get_bucket(pg)];
 
-#ifdef UVMDEBUG
-	struct vm_page *tp;
-	LIST_FOREACH(tp, &pgb->pgb_colors[VM_PGCOLOR(pg)], pageq.list) {
-		if (tp == pg)
-			break;
-	}
-	if (tp == NULL)
-		panic("uvm_pglistalloc: page not on freelist");
-#endif
-	LIST_REMOVE(pg, pageq.list);
-	pgb->pgb_nfree--;
+	uvm_pgstore_take(pgb, pg);
     	CPU_COUNT(CPU_COUNT_FREEPAGES, -1);
 	pg->flags = PG_CLEAN;
 	pg->uobject = NULL;
@@ -1367,6 +1360,76 @@ out:
 	return (error);
 }
 
+/*
+ * uvm_pglistalloc_block: a contiguous run out of a free block, if there is one
+ *
+ * => a block is aligned to its size, so a run at its start is well aligned
+ *    and crosses no boundary, if those are no larger than the block
+ * => costs little and needs nothing of other CPUs; false if it isn't that easy
+ * => rlist must be initialized; the pages are appended in order
+ */
+bool
+uvm_pglistalloc_block(int num, paddr_t low, paddr_t high, paddr_t alignment,
+    paddr_t boundary, struct pglist *rlist)
+{
+	const int reserve = uvmexp.reserve_pagedaemon + uvmexp.reserve_kernel;
+	u_int order = num < 2 ? 0 : ilog2(num - 1) + 1;
+	struct pgflbucket *pgb;
+	struct vm_page *pg;
+	paddr_t pa;
+	int b, i, n, first, s;
+
+	order = MAX(order, ilog2(atop(alignment)));
+	if (order >= PGFL_ORDERS ||
+	    (boundary != 0 && boundary < ptoa((paddr_t)1 << order)) ||
+	    uvm_availmem(false) - num <= reserve)
+		return false;
+
+	for (int fl = 0; fl < VM_NFREELIST; fl++) {
+		s = splvm();
+		first = curcpu()->ci_data.cpu_uvm->pgflbucket;
+		splx(s);
+		n = uvm.bucketcount;
+		for (i = 0; i < n; i++) {
+			b = (first + i) % n;
+			mutex_spin_enter(&uvm_freelist_locks[b].lock);
+			pgb = uvm.page_free[fl].pgfl_buckets[b];
+			if (pgb == NULL || pgb->pgb_nfree <= reserve + num ||
+			    (pg = uvm_pgstore_get(pgb, order)) == NULL) {
+				mutex_spin_exit(&uvm_freelist_locks[b].lock);
+				continue;
+			}
+			pa = VM_PAGE_TO_PHYS(pg);
+			if (pa < low || atop(pa) + num > atop(high)) {
+				uvm_pgstore_add(pgb, pg, 1U << order);
+				mutex_spin_exit(&uvm_freelist_locks[b].lock);
+				continue;
+			}
+			if (num < 1U << order)
+				uvm_pgstore_add(pgb, pg + num,
+				    (1U << order) - num);
+			/* PG_FREE goes under the lock, as everywhere. */
+			for (int p = 0; p < num; p++) {
+				KASSERT(pg[p].flags == PG_FREE);
+				pg[p].flags = PG_CLEAN;
+			}
+			CPU_COUNT(CPU_COUNT_FREEPAGES, -num);
+			mutex_spin_exit(&uvm_freelist_locks[b].lock);
+
+			for (int p = 0; p < num; p++) {
+				pg[p].uobject = NULL;
+				pg[p].uanon = NULL;
+				TAILQ_INSERT_TAIL(rlist, &pg[p], pageq.queue);
+			}
+#ifdef VM_PAGE_ALLOC_MEMORY_STATS
+			uvm_pglistalloc_npages += num;
+#endif
+			return true;
+		}
+	}
+	return false;
+}
+
 int
 uvm_pglistalloc(psize_t size, paddr_t low, paddr_t high, paddr_t alignment,
     paddr_t boundary, struct pglist *rlist, int nsegs, int waitok)
@@ -1408,18 +1471,23 @@ uvm_pglistalloc(psize_t size, paddr_t low, paddr_t high, paddr_t alignment,
 	if (nsegs < num || alignment != PAGE_SIZE || boundary != 0) {
 		struct timespec t0, t1;
 		uint64_t ns;
-		int path = 0;
+		int path = CONTIG_BLOCK;
 		bool waited = false;
 
-		/* Timed from the drain of the per-CPU free page caches. */
+		/* Timed with the drain of the per-CPU free page caches. */
 		SDT_PROBE4(sdt, uvm, contig, request, num, atop(alignment),
 		    atop(boundary), waitok);
 		nanouptime(&t0);
-		uvm_pgflcache_pause();
-		res = uvm_pglistalloc_contig(num, low, high, alignment,
-					     boundary, rlist, waitok, &path,
-					     &waited);
-		uvm_pgflcache_resume();
+		if (uvm_pglistalloc_block(num, low, high, alignment, boundary,
+		    rlist))
+			res = 0;
+		else {
+			path = 0;
+			uvm_pgflcache_pause();
+			res = uvm_pglistalloc_contig(num, low, high, alignment,
+			    boundary, rlist, waitok, &path, &waited);
+			uvm_pgflcache_resume();
+		}
 		nanouptime(&t1);
 		timespecsub(&t1, &t0, &t1);
 		ns = (uint64_t)t1.tv_sec * 1000000000 + t1.tv_nsec;
@@ -1490,7 +1558,9 @@ uvm_contig_account(int num, int error, int path, uint64_t ns, bool waitok,
 			uc->uc_nowait++;
 		}
 	}
-	else if (path == CONTIG_FREERUN) {
+	else if (path == CONTIG_FREERUN || path == CONTIG_BLOCK) {
+		if (path == CONTIG_BLOCK)
+			uvm_contig_ev_freeblock.ev_count++;
 		uvm_contig_ev_freerun.ev_count++;
 		uc->uc_freerun++;
 	} else if (path == CONTIG_RELOCATE) {

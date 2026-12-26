@@ -14,6 +14,14 @@ uvm/PoolDrain.tla	uvm_pool_drain_all() and the page daemon's pool
 			drain thread: nobody is told "drained" without
 			a whole drain after the request, no wakeup is
 			lost, and with the bounded wait nobody is stuck.
+uvm/PageStore.run.c	The free pages of a bucket, kept as blocks of
+			1, 2, 4 ... pages (uvm_pgstore.c): any free
+			pages, any call that adds or takes some.  Each
+			free page is in one block, the blocks are
+			aligned, within one bucket and one segment and
+			as large as they can be, the count is right,
+			and what is handed out was free.
+
 uvm/ContigSpare.tla	The pages a request for a run of contiguous
 			pages sets aside while it waits for memory
 			(uvm_pglistalloc_contig, uvm_contig_take): it
@@ -785,6 +793,10 @@ A C model may instead name a variant for each property it asserts,
 in comment lines "Variant NO_X breaks: property"; then every such
 variant must fail the __CPROVER_assert whose text is that property,
 so no assertion is one that cannot fail.
+
+The *.run.c models are compiled and run: they try every case, or a
+great many, and print "ok".  Their variants are named the same way,
+and each must print "broken: property".
 
 The *.genmc.c models need GenMC (GENMC=/path/to/genmc; skipped
 without it).  run-models checks each under the C11 model and the
