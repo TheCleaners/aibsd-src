@@ -2889,6 +2889,24 @@ struct netbsd32_shm_unlink_args {
 };
 check_syscall_args(netbsd32_shm_unlink)
 
+struct netbsd32_inotify_init1_args {
+	syscallarg(int) flags;
+};
+check_syscall_args(netbsd32_inotify_init1)
+
+struct netbsd32_inotify_add_watch_args {
+	syscallarg(int) fd;
+	syscallarg(const netbsd32_charp) path;
+	syscallarg(uint32_t) mask;
+};
+check_syscall_args(netbsd32_inotify_add_watch)
+
+struct netbsd32_inotify_rm_watch_args {
+	syscallarg(int) fd;
+	syscallarg(int) wd;
+};
+check_syscall_args(netbsd32_inotify_rm_watch)
+
 /*
  * System call prototypes.
  */
@@ -3786,5 +3804,11 @@ int	netbsd32_setresgid(struct lwp *, const struct netbsd32_setresgid_args *, reg
 int	netbsd32_shm_open(struct lwp *, const struct netbsd32_shm_open_args *, register_t *);
 
 int	netbsd32_shm_unlink(struct lwp *, const struct netbsd32_shm_unlink_args *, register_t *);
+
+int	netbsd32_inotify_init1(struct lwp *, const struct netbsd32_inotify_init1_args *, register_t *);
+
+int	netbsd32_inotify_add_watch(struct lwp *, const struct netbsd32_inotify_add_watch_args *, register_t *);
+
+int	netbsd32_inotify_rm_watch(struct lwp *, const struct netbsd32_inotify_rm_watch_args *, register_t *);
 
 #endif /* _NETBSD32_SYS_SYSCALLARGS_H_ */

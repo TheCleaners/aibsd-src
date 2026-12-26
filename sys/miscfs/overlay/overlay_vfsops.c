@@ -220,7 +220,8 @@ ov_unmount(struct mount *mp, int mntflags)
 	if (mntflags & MNT_FORCE)
 		flags |= FORCECLOSE;
 
-	if (vrefcnt(overlay_rootvp) > 1 && (mntflags & MNT_FORCE) == 0)
+	if (vrefcnt(overlay_rootvp) > 1 + vn_inotify_refs(overlay_rootvp) &&
+	    (mntflags & MNT_FORCE) == 0)
 		return (EBUSY);
 	if ((error = vflush(mp, overlay_rootvp, flags)) != 0)
 		return (error);

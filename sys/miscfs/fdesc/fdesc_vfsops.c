@@ -120,7 +120,8 @@ fdesc_unmount(struct mount *mp, int mntflags)
 	if (mntflags & MNT_FORCE)
 		flags |= FORCECLOSE;
 
-	if (vrefcnt(rtvp) > 1 && (mntflags & MNT_FORCE) == 0)
+	if (vrefcnt(rtvp) > 1 + vn_inotify_refs(rtvp) &&
+	    (mntflags & MNT_FORCE) == 0)
 		return (EBUSY);
 	if ((error = vflush(mp, rtvp, flags)) != 0)
 		return (error);

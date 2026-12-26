@@ -1,0 +1,381 @@
+.\"	$NetBSD$
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" Copyright (c) 2025 Klara, Inc.
+.\"
+.Dd December 26, 2026
+.Dt INOTIFY 2
+.Os
+.Sh NAME
+.Nm inotify_init ,
+.Nm inotify_init1 ,
+.Nm inotify_add_watch ,
+.Nm inotify_rm_watch
+.Nd watch files and directories for events
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.In sys/inotify.h
+.Ft int
+.Fn inotify_init "void"
+.Ft int
+.Fn inotify_init1 "int flags"
+.Ft int
+.Fn inotify_add_watch "int fd" "const char *path" "uint32_t mask"
+.Ft int
+.Fn inotify_rm_watch "int fd" "int wd"
+.Sh DESCRIPTION
+These functions tell a program what happens to files and directories.
+Unlike
+.Dv EVFILT_VNODE
+of
+.Xr kevent 2 ,
+they do not need an open descriptor for each file, and a watched directory
+reports the names of the files in it that something happens to.
+.Pp
+.Fn inotify_init1
+returns a new descriptor with a queue of events, which are read with
+.Xr read 2 .
+It may be used with
+.Xr poll 2 ,
+.Xr select 2 ,
+and the
+.Dv EVFILT_READ
+filter of
+.Xr kevent 2 ,
+which returns the number of bytes in the queue in
+.Va data ,
+as the
+.Dv FIONREAD
+.Xr ioctl 2
+does.
+The descriptor is inherited by
+.Xr fork 2 .
+.Fa flags
+is 0 or any of these:
+.Bl -tag -width IN_NONBLOCK
+.It Dv IN_NONBLOCK
+.Xr read 2
+fails with
+.Er EAGAIN
+instead of waiting for an event.
+.It Dv IN_CLOEXEC
+Close the descriptor on
+.Xr execve 2 .
+.El
+.Pp
+.Fn inotify_init
+is
+.Fn inotify_init1
+with no flags.
+.Pp
+.Fn inotify_add_watch
+adds the file
+.Fa path
+to those that the descriptor
+.Fa fd
+watches, and returns a watch descriptor, a positive number that the events
+carry.
+The caller needs permission to read the file.
+If
+.Fa fd
+watches the file already, whatever its name was then, the
+.Fa mask
+of that watch is replaced and its number returned.
+The watch follows the file, not the name.
+.Pp
+.Fn inotify_rm_watch
+removes a watch.
+.Ss Events
+.Xr read 2
+returns as many whole events as fit into the buffer:
+.Bd -literal -offset indent
+struct inotify_event {
+	int		wd;	/* watch descriptor */
+	uint32_t	mask;	/* event and flags */
+	uint32_t	cookie;	/* the same in both events of a move */
+	uint32_t	len;	/* bytes of name, padding included */
+	char		name[];	/* name in the watched directory */
+};
+.Ed
+.Pp
+If the event happened to a file in a watched directory,
+.Va name
+is its name there, terminated and padded with NUL bytes.
+If it happened to the watched file or directory itself,
+.Va len
+is 0.
+A buffer of
+.Li sizeof(struct inotify_event) + NAME_MAX + 1
+bytes has room for any event.
+.Pp
+.Fa mask
+is one or more of these events:
+.Bl -tag -width IN_CLOSE_NOWRITE
+.It Dv IN_ACCESS
+The file or directory was read.
+.It Dv IN_ATTRIB
+The mode, owner, times, flags, extended attributes, or link count changed.
+.It Dv IN_CLOSE_WRITE
+The file was closed after it was open for writing.
+.It Dv IN_CLOSE_NOWRITE
+The file was closed after it was open for reading only.
+.It Dv IN_CREATE
+A file was created in the watched directory, or got a name there with
+.Xr link 2 .
+.It Dv IN_DELETE
+A name was removed from the watched directory.
+.It Dv IN_DELETE_SELF
+The last name of the watched file was removed.
+.It Dv IN_MODIFY
+The file was written to, or its size was set.
+.It Dv IN_MOVE_SELF
+The watched file was renamed.
+.It Dv IN_MOVED_FROM
+A file in the watched directory was renamed: this is its old name.
+.It Dv IN_MOVED_TO
+A file was renamed: this is its new name in the watched directory.
+If both directories are watched, or it is one, the two events have the same
+.Va cookie .
+Other events may come between them.
+.It Dv IN_OPEN
+The file was opened.
+.El
+.Pp
+.Dv IN_CLOSE
+is both close events,
+.Dv IN_MOVE
+both events of a rename in its directories, and
+.Dv IN_ALL_EVENTS
+all of the above.
+.Pp
+These flags may be added to
+.Fa mask :
+.Bl -tag -width IN_CLOSE_NOWRITE
+.It Dv IN_DONT_FOLLOW
+If
+.Fa path
+is a symbolic link, watch the link.
+.It Dv IN_EXCL_UNLINK
+Accepted; this is what the system always does, see
+.Sx CAVEATS .
+.It Dv IN_MASK_ADD
+If the file is watched already, add to its mask instead of replacing it.
+.It Dv IN_MASK_CREATE
+If the file is watched already, fail with
+.Er EEXIST .
+.It Dv IN_ONESHOT
+Remove the watch after one event.
+.It Dv IN_ONLYDIR
+Fail with
+.Er ENOTDIR
+if the file is not a directory.
+.El
+.Pp
+Events may have these flags, or be one of these, without being asked for:
+.Bl -tag -width IN_CLOSE_NOWRITE
+.It Dv IN_IGNORED
+The watch is gone: it was removed with
+.Fn inotify_rm_watch ,
+was used up
+.Pq Dv IN_ONESHOT ,
+or the file is gone.
+It is the last event with this watch descriptor.
+.It Dv IN_ISDIR
+The event happened to a directory.
+This is not told in
+.Dv IN_DELETE_SELF
+and
+.Dv IN_MOVE_SELF .
+.It Dv IN_Q_OVERFLOW
+Events were lost, because the queue was full or for lack of memory.
+.Va wd
+is \-1.
+The program has to look at the watched files itself.
+.It Dv IN_UNMOUNT
+The file system was unmounted, or access to the file revoked
+.Pq see Xr revoke 2 .
+.El
+.Pp
+Watches do not keep a file system from being unmounted.
+.Pp
+An event equal to the last one in the queue is not queued again.
+.Sh RETURN VALUES
+.Fn inotify_init
+and
+.Fn inotify_init1
+return a descriptor,
+.Fn inotify_add_watch
+returns a watch descriptor, and
+.Fn inotify_rm_watch
+returns 0.
+On failure they return \-1 and set
+.Va errno .
+.Sh EXAMPLES
+Print the names of new files in the current directory:
+.Bd -literal -offset indent
+char buf[4096]
+    __aligned(__alignof(struct inotify_event));
+struct inotify_event *ev;
+ssize_t n;
+char *p;
+int fd;
+
+if ((fd = inotify_init1(IN_CLOEXEC)) == -1)
+	err(EXIT_FAILURE, "inotify_init1");
+if (inotify_add_watch(fd, ".", IN_CREATE | IN_MOVED_TO) == -1)
+	err(EXIT_FAILURE, "inotify_add_watch");
+while ((n = read(fd, buf, sizeof(buf))) > 0) {
+	for (p = buf; p < buf + n; p += sizeof(*ev) + ev->len) {
+		ev = (struct inotify_event *)p;
+		if (ev->mask & IN_Q_OVERFLOW)
+			warnx("events lost");
+		else if (ev->len != 0)
+			printf("%s\en", ev->name);
+	}
+}
+.Ed
+.Sh ERRORS
+.Fn inotify_init
+and
+.Fn inotify_init1
+fail if:
+.Bl -tag -width Er
+.It Bq Er EINVAL
+.Fa flags
+has other bits than those above.
+.It Bq Er EMFILE
+The process has too many open files, or the user has
+.Li vfs.inotify.max_user_instances
+inotify descriptors.
+.It Bq Er ENFILE
+The system file table is full.
+.El
+.Pp
+.Fn inotify_add_watch
+fails with the errors of
+.Xr stat 2
+for
+.Fa path ,
+and if:
+.Bl -tag -width Er
+.It Bq Er EACCES
+The file may not be read.
+.It Bq Er EBADF
+.Fa fd
+is not an open descriptor.
+.It Bq Er EEXIST
+The file is watched already, and
+.Dv IN_MASK_CREATE
+is set.
+.It Bq Er EINVAL
+.Fa fd
+is not an inotify descriptor;
+.Fa mask
+has no event, or bits other than those above;
+or both
+.Dv IN_MASK_ADD
+and
+.Dv IN_MASK_CREATE
+are set.
+.It Bq Er ENOSPC
+The user, or all users, have too many watches.
+.It Bq Er ENOTDIR
+.Dv IN_ONLYDIR
+is set, and the file is not a directory.
+.El
+.Pp
+.Fn inotify_rm_watch
+fails if:
+.Bl -tag -width Er
+.It Bq Er EBADF
+.Fa fd
+is not an open descriptor.
+.It Bq Er EINVAL
+.Fa fd
+is not an inotify descriptor, or has no watch
+.Fa wd .
+.El
+.Pp
+.Xr read 2
+of an inotify descriptor fails with
+.Er EINVAL
+if the buffer is too small for the next event.
+.Sh SYSCTL VARIABLES
+.Bl -tag -width indent
+.It Li vfs.inotify.coalesce
+If 0, an event is queued even if it equals the last one in the queue.
+.It Li vfs.inotify.event_drops
+The number of events that were lost.
+.It Li vfs.inotify.max_queued_events
+The number of events that a queue holds.
+.It Li vfs.inotify.max_user_instances
+The number of inotify descriptors that a user may have.
+.It Li vfs.inotify.max_user_watches
+The number of watches that a user may have; by default a third of
+.Li kern.maxvnodes ,
+because the vnode of a watched file stays in memory.
+.It Li vfs.inotify.max_watches
+The number of watches of all users; by default half of
+.Li kern.maxvnodes .
+.It Li vfs.inotify.watches
+The number of watches in use.
+.El
+.Sh SEE ALSO
+.Xr kevent 2 ,
+.Xr poll 2 ,
+.Xr read 2 ,
+.Xr revoke 2 ,
+.Xr sysctl 7
+.Sh STANDARDS
+The interface comes from Linux and is not part of any standard.
+.Sh HISTORY
+The kernel part follows that of
+.Fx 15.0 .
+.Sh CAVEATS
+A watch sees what is done through the vnode of the file on this system.
+It does not see access through
+.Xr mmap 2 ,
+nor what other hosts do to a file on a network file system.
+.Pp
+A watched directory hears of a file in it if the kernel has the name of the
+file in its name cache.
+It enters names when they are looked up or created, and keeps those of files
+that are in use.
+No events other than those of names
+.Po
+.Dv IN_CREATE ,
+.Dv IN_DELETE ,
+.Dv IN_MOVED_FROM ,
+and
+.Dv IN_MOVED_TO
+.Pc
+are reported to a directory in file systems without a name cache, such as
+.Xr mount_procfs 8 ,
+.Xr mount_kernfs 8 ,
+and
+.Xr mount_ptyfs 8 ,
+or for a file that was opened with
+.Xr fhopen 2 .
+The files themselves may be watched.
+.Pp
+If a file has several names in watched directories, an event is reported for
+each of them, whichever was used.
+.Pp
+When a name of a file is removed, its directory hears no more of the file,
+even if the file is still open.
+.Dv IN_DELETE_SELF
+does not wait for the last close.
+.Pp
+For devices,
+.Dv IN_ACCESS
+and
+.Dv IN_MODIFY
+are not reported: they would tell when somebody types.
+.Pp
+Changes made in the layers below a union mount
+.Pq see Xr mount_union 8
+are reported to a watched union directory only if they are made in the upper
+layer.

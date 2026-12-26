@@ -3302,14 +3302,18 @@ struct sysent sysent[] = {
 		.sy_call = (sy_call_t *)sys_shm_unlink
 	},		/* 774 = shm_unlink */
 	{
-		.sy_call = sys_nosys,
-	},		/* 775 = filler */
+		ns(struct sys_inotify_init1_args),
+		.sy_call = (sy_call_t *)sys_inotify_init1
+	},		/* 775 = inotify_init1 */
 	{
-		.sy_call = sys_nosys,
-	},		/* 776 = filler */
+		ns(struct sys_inotify_add_watch_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)sys_inotify_add_watch
+	},		/* 776 = inotify_add_watch */
 	{
-		.sy_call = sys_nosys,
-	},		/* 777 = filler */
+		ns(struct sys_inotify_rm_watch_args),
+		.sy_call = (sy_call_t *)sys_inotify_rm_watch
+	},		/* 777 = inotify_rm_watch */
 	{
 		.sy_call = sys_nosys,
 	},		/* 778 = filler */

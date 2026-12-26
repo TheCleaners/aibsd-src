@@ -342,6 +342,14 @@ void	nchinit(void);
 void	namecache_count_pass2(void);
 void	namecache_count_2passes(void);
 void	cache_purgevfs(struct mount *);
+void	cache_inotify_enter(struct vnode *, struct vnode *, const char *,
+			size_t);
+void	cache_inotify_purge(struct vnode *, struct vnode *, const char *,
+			size_t);
+void	cache_inotify_children(struct vnode *);
+void	cache_inotify_parents(struct vnode *,
+			void (*)(struct vnode *, const char *, size_t, void *),
+			void *);
 void	namecache_print(struct vnode *, void (*)(const char *, ...)
     __printflike(1, 2));
 

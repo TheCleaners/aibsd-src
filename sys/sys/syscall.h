@@ -1446,6 +1446,15 @@
 /* syscall: "shm_unlink" ret: "int" args: "const char *" */
 #define	SYS_shm_unlink	774
 
-#define	SYS_MAXSYSCALL	775
+/* syscall: "inotify_init1" ret: "int" args: "int" */
+#define	SYS_inotify_init1	775
+
+/* syscall: "inotify_add_watch" ret: "int" args: "int" "const char *" "uint32_t" */
+#define	SYS_inotify_add_watch	776
+
+/* syscall: "inotify_rm_watch" ret: "int" args: "int" "int" */
+#define	SYS_inotify_rm_watch	777
+
+#define	SYS_MAXSYSCALL	778
 #define	SYS_NSYSENT	1024
 #endif /* _SYS_SYSCALL_H_ */

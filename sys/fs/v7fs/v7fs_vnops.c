@@ -714,6 +714,7 @@ v7fs_remove(void *v)
 	error = v7fs_inode_load(fs, inode, inode->inode_number);
 	if (error)
 		goto out;
+	a->ctx_vp_new_nlink = v7fs_inode_nlink(inode);
 	/* Sync dirent size change. */
 	uvm_vnp_setsize(dvp, v7fs_inode_filesize(&parent_node->inode));
 

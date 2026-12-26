@@ -127,6 +127,7 @@ union file_data {
 	struct ksem *fd_ks;		// DTYPE_SEM
 	struct iscsifd *fd_iscsi;	// DTYPE_MISC (iscsi)
 	struct shmobj *fd_shm;		// DTYPE_MEMFD, DTYPE_SHM
+	struct inotify_softc *fd_inotify; // DTYPE_INOTIFY
 };
 
 /*
@@ -167,6 +168,7 @@ struct file {
 #define f_eventfd	f_undata.fd_eventfd
 #define f_timerfd	f_undata.fd_timerfd
 #define f_shm		f_undata.fd_shm
+#define f_inotify	f_undata.fd_inotify
 
 #define f_rndctx	f_undata.fd_rndctx
 #define f_audioctx	f_undata.fd_audioctx
@@ -193,10 +195,12 @@ struct file {
 #define	DTYPE_TIMERFD	10		/* timerfd */
 #define	DTYPE_MEMFD	11		/* memfd */
 #define	DTYPE_SHM	12		/* POSIX shared memory object */
+#define	DTYPE_INOTIFY	13		/* inotify */
 
 #define DTYPE_NAMES	\
     "0", "file", "socket", "pipe", "kqueue", "misc", "crypto", "mqueue", \
-    "semaphore", "eventfd", "timerfd", "memfd", "shm"
+    "semaphore", "eventfd", "timerfd", "memfd", "shm", \
+    "inotify"
 
 #ifdef _KERNEL
 

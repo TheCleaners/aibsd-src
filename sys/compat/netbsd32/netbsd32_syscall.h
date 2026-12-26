@@ -1380,6 +1380,15 @@
 /* syscall: "netbsd32_shm_unlink" ret: "int" args: "const netbsd32_charp" */
 #define	NETBSD32_SYS_netbsd32_shm_unlink	774
 
-#define	NETBSD32_SYS_MAXSYSCALL	775
+/* syscall: "netbsd32_inotify_init1" ret: "int" args: "int" */
+#define	NETBSD32_SYS_netbsd32_inotify_init1	775
+
+/* syscall: "netbsd32_inotify_add_watch" ret: "int" args: "int" "const netbsd32_charp" "uint32_t" */
+#define	NETBSD32_SYS_netbsd32_inotify_add_watch	776
+
+/* syscall: "netbsd32_inotify_rm_watch" ret: "int" args: "int" "int" */
+#define	NETBSD32_SYS_netbsd32_inotify_rm_watch	777
+
+#define	NETBSD32_SYS_MAXSYSCALL	778
 #define	NETBSD32_SYS_NSYSENT	1024
 #endif /* _NETBSD32_SYS_SYSCALL_H_ */

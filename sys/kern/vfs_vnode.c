@@ -1506,6 +1506,7 @@ vcache_free(vnode_impl_t *vip)
 	rw_destroy(&vip->vi_lock);
 	uvm_obj_destroy(&vp->v_uobj, true);
 	KASSERT(vp->v_klist == &vip->vi_klist);
+	KASSERT(LIST_EMPTY(&vip->vi_klist.vk_watches));
 	klist_fini(&vip->vi_klist.vk_klist);
 	cv_destroy(&vp->v_cv);
 	cache_vnode_fini(vp);
@@ -1861,6 +1862,7 @@ vcache_reclaim(vnode_t *vp)
 	lwp_t *l = curlwp;
 	vnode_impl_t *vip = VNODE_TO_VIMPL(vp);
 	struct mount *mp = vp->v_mount;
+	struct inotify_watch *watches;
 	uint32_t hash;
 	uint8_t temp_buf[64], *temp_key;
 	size_t temp_key_len;
@@ -1887,10 +1889,14 @@ vcache_reclaim(vnode_t *vp)
 	 * Once it's been posted, reset vp->v_klist to point to
 	 * our own local storage, in case we were sharing with
 	 * someone else.
+	 *
+	 * This ends the inotify watches of this vnode, too.
 	 */
 	KNOTE(&vp->v_klist->vk_klist, NOTE_REVOKE);
-	vp->v_klist = &vip->vi_klist;
+	watches = vn_inotify_revoke(vp);
+	atomic_store_relaxed(&vp->v_klist, &vip->vi_klist);
 	mutex_exit(vp->v_interlock);
+	vn_inotify_reap(watches);
 
 	rw_enter(vp->v_uobj.vmobjlock, RW_WRITER);
 	mutex_enter(vp->v_interlock);
@@ -2013,6 +2019,7 @@ void
 vcache_make_anon(vnode_t *vp)
 {
 	vnode_impl_t *vip = VNODE_TO_VIMPL(vp);
+	struct inotify_watch *watches;
 	uint32_t hash;
 	bool recycle;
 
@@ -2041,6 +2048,17 @@ vcache_make_anon(vnode_t *vp)
 	if (vn_lock(vp, LK_EXCLUSIVE)) {
 		vnpanic(vp, "%s: cannot lock", __func__);
 	}
+
+	/*
+	 * If v_klist is that of a lower vnode, VOP_RECLAIM() releases
+	 * that vnode.  Knotes are attached to the lower vnode only.
+	 */
+	mutex_enter(vp->v_interlock);
+	watches = vn_inotify_revoke(vp);
+	atomic_store_relaxed(&vp->v_klist, &vip->vi_klist);
+	mutex_exit(vp->v_interlock);
+	vn_inotify_reap(watches);
+
 	VOP_INACTIVE(vp, &recycle);
 	KASSERT(VOP_ISLOCKED(vp) == LK_EXCLUSIVE);
 	if (VOP_RECLAIM(vp)) {

@@ -813,9 +813,9 @@ const char *const netbsd32_syscallnames[] = {
 	/* 772 */	"netbsd32_setresgid",
 	/* 773 */	"netbsd32_shm_open",
 	/* 774 */	"netbsd32_shm_unlink",
-	/* 775 */	"# filler",
-	/* 776 */	"# filler",
-	/* 777 */	"# filler",
+	/* 775 */	"netbsd32_inotify_init1",
+	/* 776 */	"netbsd32_inotify_add_watch",
+	/* 777 */	"netbsd32_inotify_rm_watch",
 	/* 778 */	"# filler",
 	/* 779 */	"# filler",
 	/* 780 */	"# filler",
@@ -1850,9 +1850,9 @@ const char *const altnetbsd32_syscallnames[] = {
 	/* 772 */	"setresgid",
 	/* 773 */	"shm_open",
 	/* 774 */	"shm_unlink",
-	/* 775 */	NULL, /* filler */
-	/* 776 */	NULL, /* filler */
-	/* 777 */	NULL, /* filler */
+	/* 775 */	"inotify_init1",
+	/* 776 */	"inotify_add_watch",
+	/* 777 */	"inotify_rm_watch",
 	/* 778 */	NULL, /* filler */
 	/* 779 */	NULL, /* filler */
 	/* 780 */	NULL, /* filler */

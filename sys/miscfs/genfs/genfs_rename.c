@@ -170,6 +170,7 @@ genfs_insane_rename(void *v,
 		struct vnode *a_tdvp;
 		struct vnode *a_tvp;
 		struct componentname *a_tcnp;
+		bool ctx_inotify_posted;
 	} */ *ap = v;
 	struct vnode *fdvp = ap->a_fdvp;
 	struct vnode *fvp = ap->a_fvp;
@@ -218,6 +219,8 @@ genfs_insane_rename(void *v,
 	if (tvp != NULL)
 		vrele(tvp);
 
+	/* genfs_sane_rename() reports the events of inotify(2). */
+	ap->ctx_inotify_posted = true;
 	error = (*sane_rename)(fdvp, fcnp, tdvp, tcnp, cred, false);
 
 	/*
@@ -316,9 +319,13 @@ genfs_sane_rename(const struct genfs_rename_ops *ops,
 			/* XXX Can't use VOP_REMOVE because of locking.  */
 			error = genfs_rename_remove(ops, mp, cred,
 			    fdvp, fcnp, fde, fvp, &tvp_new_nlink);
+			if (error)
+				goto out;
 			VN_KNOTE(fdvp, NOTE_WRITE);
 			VN_KNOTE(fvp,
 			    tvp_new_nlink == 0 ? NOTE_DELETE : NOTE_LINK);
+			vn_inotify_remove(fdvp, fvp, fcnp, false,
+			    tvp_new_nlink);
 		}
 		goto out;
 	}
@@ -375,6 +382,7 @@ genfs_sane_rename(const struct genfs_rename_ops *ops,
 
 	/* Success!  */
 	genfs_rename_knote(fdvp, fvp, tdvp, tvp, tvp_new_nlink);
+	vn_inotify_rename(fdvp, fvp, fcnp, tdvp, tvp, tcnp, tvp_new_nlink);
 
 out:
 	genfs_rename_exit(ops, mp, fdvp, fvp, tdvp, tvp);

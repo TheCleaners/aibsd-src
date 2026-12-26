@@ -36,8 +36,8 @@ SRCS+=	vnode_if.c
 
 # sys/kern vfs
 SRCS+=	vfs_acl.c vfs_bio.c vfs_cache.c vfs_cwd.c vfs_dirhash.c 	\
-	vfs_getcwd.c vfs_hooks.c vfs_init.c vfs_lockf.c vfs_lookup.c	\
-	vfs_mount.c  vfs_subr.c vfs_syscalls.c vfs_trans.c vfs_vnode.c	\
+	vfs_getcwd.c vfs_hooks.c vfs_init.c vfs_inotify.c vfs_lockf.c	\
+	vfs_lookup.c vfs_mount.c vfs_subr.c vfs_syscalls.c vfs_trans.c vfs_vnode.c	\
 	vfs_vnops.c vfs_wapbl.c vfs_xattr.c
 
 # sys/kern module support

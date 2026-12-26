@@ -2936,14 +2936,17 @@ struct sysent netbsd32_sysent[] = {
 		.sy_call = (sy_call_t *)netbsd32_shm_unlink
 	},		/* 774 = netbsd32_shm_unlink */
 	{
-		.sy_call = sys_nosys,
-	},		/* 775 = filler */
+		ns(struct netbsd32_inotify_init1_args),
+		.sy_call = (sy_call_t *)netbsd32_inotify_init1
+	},		/* 775 = netbsd32_inotify_init1 */
 	{
-		.sy_call = sys_nosys,
-	},		/* 776 = filler */
+		ns(struct netbsd32_inotify_add_watch_args),
+		.sy_call = (sy_call_t *)netbsd32_inotify_add_watch
+	},		/* 776 = netbsd32_inotify_add_watch */
 	{
-		.sy_call = sys_nosys,
-	},		/* 777 = filler */
+		ns(struct netbsd32_inotify_rm_watch_args),
+		.sy_call = (sy_call_t *)netbsd32_inotify_rm_watch
+	},		/* 777 = netbsd32_inotify_rm_watch */
 	{
 		.sy_call = sys_nosys,
 	},		/* 778 = filler */

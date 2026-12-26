@@ -280,6 +280,41 @@ chgsemcnt(uid_t uid, int diff)
 	return semcnt;
 }
 
+/*
+ * Change the count associated with number of inotify descriptors
+ * a given user is using.
+ */
+int
+chginotifycnt(uid_t uid, int diff)
+{
+	struct uidinfo *uip;
+	long cnt;
+
+	uip = uid_find(uid);
+	cnt = atomic_add_long_nv(&uip->ui_inotifycnt, diff);
+	KASSERTMSG(cnt >= 0, "uid=%d diff=%d inotifycnt=%ld",
+	    uid, diff, cnt);
+	return cnt;
+}
+
+/*
+ * Change the count associated with number of inotify watches
+ * a given user is using.  Does not sleep for a user that has inotify
+ * descriptors.
+ */
+int
+chginotifywatchcnt(uid_t uid, int diff)
+{
+	struct uidinfo *uip;
+	long cnt;
+
+	uip = uid_find(uid);
+	cnt = atomic_add_long_nv(&uip->ui_inotifywatchcnt, diff);
+	KASSERTMSG(cnt >= 0, "uid=%d diff=%d inotifywatchcnt=%ld",
+	    uid, diff, cnt);
+	return cnt;
+}
+
 int
 chgsbsize(struct uidinfo *uip, u_long *hiwat, u_long to, rlim_t xmax)
 {

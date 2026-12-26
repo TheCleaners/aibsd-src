@@ -825,9 +825,9 @@ const char *const syscallnames[] = {
 	/* 772 */	"setresgid",
 	/* 773 */	"shm_open",
 	/* 774 */	"shm_unlink",
-	/* 775 */	"# filler",
-	/* 776 */	"# filler",
-	/* 777 */	"# filler",
+	/* 775 */	"inotify_init1",
+	/* 776 */	"inotify_add_watch",
+	/* 777 */	"inotify_rm_watch",
 	/* 778 */	"# filler",
 	/* 779 */	"# filler",
 	/* 780 */	"# filler",
@@ -1874,9 +1874,9 @@ const char *const altsyscallnames[] = {
 	/* 772 */	NULL, /* setresgid */
 	/* 773 */	NULL, /* shm_open */
 	/* 774 */	NULL, /* shm_unlink */
-	/* 775 */	NULL, /* filler */
-	/* 776 */	NULL, /* filler */
-	/* 777 */	NULL, /* filler */
+	/* 775 */	NULL, /* inotify_init1 */
+	/* 776 */	NULL, /* inotify_add_watch */
+	/* 777 */	NULL, /* inotify_rm_watch */
 	/* 778 */	NULL, /* filler */
 	/* 779 */	NULL, /* filler */
 	/* 780 */	NULL, /* filler */

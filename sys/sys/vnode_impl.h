@@ -106,7 +106,8 @@ struct vnode_impl {
 	mode_t		vi_nc_mode;		/* n,l cached mode or VNOVAL */
 	uid_t		vi_nc_uid;		/* n,l cached UID or VNOVAL */
 	gid_t		vi_nc_gid;		/* n,l cached GID or VNOVAL */
-	uint32_t	vi_nc_spare;		/* -   spare (padding) */
+	uint32_t	vi_nc_used;		/* -   the file system looks up
+						       names in the cache */
 
 	/*
 	 * Locks and expensive to access items which can be expected to
@@ -122,6 +123,13 @@ typedef struct vnode_impl vnode_impl_t;
 
 #define VIMPL_TO_VNODE(vip)	(&(vip)->vi_vnode)
 #define VNODE_TO_VIMPL(vp)	container_of((vp), struct vnode_impl, vi_vnode)
+
+/*
+ * The vnode that the vnode_klist of a vnode belongs to: the lowest one of
+ * a stack.
+ */
+#define	VN_KLIST_VNODE(vp)						\
+	VIMPL_TO_VNODE(container_of((vp)->v_klist, struct vnode_impl, vi_klist))
 
 /*
  * Vnode state assertion.

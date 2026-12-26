@@ -904,7 +904,8 @@ nfs_unmount(struct mount *mp, int mntflags)
 	if (error != 0)
 		goto err;
 
-	if ((mntflags & MNT_FORCE) == 0 && vrefcnt(vp) > 1) {
+	if ((mntflags & MNT_FORCE) == 0 &&
+	    vrefcnt(vp) > 1 + vn_inotify_refs(vp)) {
 		VOP_UNLOCK(vp);
 		error = EBUSY;
 		goto err;

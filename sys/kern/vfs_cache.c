@@ -228,6 +228,7 @@ static void	cache_activate(struct namecache *);
 static void	cache_update_stats(void *);
 static int	cache_compare_nodes(void *, const void *, const void *);
 static void	cache_deactivate(void);
+static void	cache_inotify_mark(struct vnode *);
 static void	cache_reclaim(void);
 static int	cache_stat_sysctl(SYSCTLFN_ARGS);
 
@@ -548,6 +549,11 @@ cache_lookup(struct vnode *dvp, const char *name, size_t namelen,
 	}
 	*vn_ret = NULL;
 
+	/* Names may be entered for this directory: they will be used. */
+	if (__predict_false(atomic_load_relaxed(&dvi->vi_nc_used) == 0)) {
+		atomic_store_relaxed(&dvi->vi_nc_used, 1);
+	}
+
 	if (__predict_false(namelen > cache_maxlen)) {
 		SDT_PROBE(vfs, namecache, lookup, toolong, dvp,
 		    name, namelen, 0, 0);
@@ -583,7 +589,15 @@ cache_lookup(struct vnode *dvp, const char *name, size_t namelen,
 		 * want cache entry to exist.
 		 */
 		KASSERT((cnflags & ISLASTCN) != 0);
-		cache_remove(ncp, true);
+		/*
+		 * In a directory that inotify(2) watches the name is still
+		 * needed if the operation fails.  If it succeeds the name
+		 * is purged: vn_inotify_remove(), vn_inotify_rename().
+		 */
+		if (ncp->nc_vp == NULL || __predict_true(
+		    (VN_INTEREST(dvp) & VK_INOTIFY_NAMES) == 0)) {
+			cache_remove(ncp, true);
+		}
 		rw_exit(&dvi->vi_nc_lock);
 		COUNT(ncs_badhits);
 		return false;
@@ -1002,7 +1016,127 @@ cache_enter(struct vnode *dvp, struct vnode *vp,
 		} else {
 			TAILQ_INSERT_HEAD(&vi->vi_nc_list, ncp, nc_list);
 		}
+		if (__predict_false((VN_INTEREST(dvp) & VK_INOTIFY) != 0)) {
+			cache_inotify_mark(vp);
+		}
 		rw_exit(&vi->vi_nc_listlock);
+	}
+	rw_exit(&dvi->vi_nc_lock);
+}
+
+/*
+ * inotify(2) reports what happens to a file to the directories that have
+ * its name, and finds them in the cache.  VK_INOTIFY_PARENT says that it
+ * is worth to look.  The mark is set with vi_nc_listlock held, when a
+ * name is entered in a watched directory and when a directory with names
+ * becomes watched, and is removed by the first event that finds no
+ * watched directory.
+ */
+static void
+cache_inotify_mark(struct vnode *vp)
+{
+	struct vnode_klist *vk = &VNODE_TO_VIMPL(vp)->vi_klist;
+
+	KASSERT(rw_write_held(&VNODE_TO_VIMPL(vp)->vi_nc_listlock));
+
+	mutex_enter(vp->v_interlock);
+	atomic_store_relaxed(&vk->vk_interest,
+	    vk->vk_interest | VK_INOTIFY_PARENT);
+	mutex_exit(vp->v_interlock);
+}
+
+/*
+ * A directory is watched from now on: mark the files that have names in
+ * it.
+ */
+void
+cache_inotify_children(struct vnode *dvp)
+{
+	vnode_impl_t *vi, *dvi = VNODE_TO_VIMPL(dvp);
+	struct namecache *ncp;
+
+	rw_enter(&dvi->vi_nc_lock, RW_READER);
+	RB_TREE_FOREACH(ncp, &dvi->vi_nc_tree) {
+		if (ncp->nc_vp == NULL) {
+			continue;
+		}
+		vi = VNODE_TO_VIMPL(ncp->nc_vp);
+		rw_enter(&vi->vi_nc_listlock, RW_WRITER);
+		cache_inotify_mark(ncp->nc_vp);
+		rw_exit(&vi->vi_nc_listlock);
+	}
+	rw_exit(&dvi->vi_nc_lock);
+}
+
+/*
+ * Call a function for each name of a vnode in a watched directory.  The
+ * function must not sleep.
+ */
+void
+cache_inotify_parents(struct vnode *vp,
+    void (*func)(struct vnode *, const char *, size_t, void *), void *arg)
+{
+	vnode_impl_t *vi = VNODE_TO_VIMPL(vp);
+	struct vnode_klist *vk = &vi->vi_klist;
+	struct namecache *ncp;
+	bool found = false;
+	int nlen;
+
+	rw_enter(&vi->vi_nc_listlock, RW_READER);
+	TAILQ_FOREACH(ncp, &vi->vi_nc_list, nc_list) {
+		nlen = NC_NLEN(ncp);
+		if (nlen == cache_mp_nlen) {
+			continue;
+		}
+		/* Dots are at the end of the list. */
+		if (ncp->nc_name[0] == '.' && (nlen == 1 ||
+		    (nlen == 2 && ncp->nc_name[1] == '.'))) {
+			break;
+		}
+		if ((VN_INTEREST(ncp->nc_dvp) & VK_INOTIFY) != 0) {
+			found = true;
+			(*func)(ncp->nc_dvp, ncp->nc_name, nlen, arg);
+		}
+	}
+	if (!found) {
+		mutex_enter(vp->v_interlock);
+		atomic_store_relaxed(&vk->vk_interest,
+		    vk->vk_interest & ~VK_INOTIFY_PARENT);
+		mutex_exit(vp->v_interlock);
+	}
+	rw_exit(&vi->vi_nc_listlock);
+}
+
+/*
+ * Enter a new name in a watched directory, which is locked, if the file
+ * system uses the cache.
+ */
+void
+cache_inotify_enter(struct vnode *dvp, struct vnode *vp, const char *name,
+    size_t namelen)
+{
+
+	if (atomic_load_relaxed(&VNODE_TO_VIMPL(dvp)->vi_nc_used) != 0) {
+		cache_enter(dvp, vp, name, namelen, MAKEENTRY);
+	}
+}
+
+/*
+ * Purge a name if it is still that of the given vnode.
+ */
+void
+cache_inotify_purge(struct vnode *dvp, struct vnode *vp, const char *name,
+    size_t namelen)
+{
+	vnode_impl_t *dvi = VNODE_TO_VIMPL(dvp);
+	struct namecache *ncp;
+	uintptr_t key;
+
+	key = cache_key(name, namelen);
+	rw_enter(&dvi->vi_nc_lock, RW_WRITER);
+	ncp = cache_lookup_entry(dvp, name, namelen, key);
+	if (ncp != NULL && ncp->nc_vp == vp) {
+		cache_remove(ncp, true);
 	}
 	rw_exit(&dvi->vi_nc_lock);
 }
@@ -1297,7 +1431,11 @@ static bool
 cache_vdir_filter(void *cookie, vnode_t *vp)
 {
 
-	return vp->v_type == VDIR;
+	/*
+	 * Names in watched directories are needed if the file system stays
+	 * mounted.  If it does not, they go with their vnodes.
+	 */
+	return vp->v_type == VDIR && (VN_INTEREST(vp) & VK_INOTIFY) == 0;
 }
 
 /*
@@ -1434,6 +1572,26 @@ cache_reclaim(void)
 			    ncp, nc_lru);
 			TAILQ_INSERT_TAIL(&cache_lru.list[LRU_INACTIVE],
 			    ncp, nc_lru);
+			continue;
+		}
+
+		/*
+		 * The name of a file that is in use stays: there is no
+		 * other way back from the vnode to its name, which
+		 * getcwd(3) and inotify(2) need.  With vi_nc_lock held
+		 * the entry stays, and so does its vnode.
+		 *
+		 * There is no end to the names a file may have: with twice
+		 * the entries there should be, those go, too.
+		 */
+		if (ncp->nc_vp != NULL && vrefcnt(ncp->nc_vp) > 0 &&
+		    cache_lru.count[LRU_ACTIVE] +
+		    cache_lru.count[LRU_INACTIVE] <= 2U * desiredvnodes) {
+			TAILQ_REMOVE(&cache_lru.list[LRU_INACTIVE],
+			    ncp, nc_lru);
+			TAILQ_INSERT_TAIL(&cache_lru.list[LRU_INACTIVE],
+			    ncp, nc_lru);
+			rw_exit(&dvi->vi_nc_lock);
 			continue;
 		}
 

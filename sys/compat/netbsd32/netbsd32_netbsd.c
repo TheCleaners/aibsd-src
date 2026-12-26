@@ -2915,6 +2915,54 @@ netbsd32_shm_unlink(struct lwp *l, const struct netbsd32_shm_unlink_args *uap,
 	return sys_shm_unlink(l, &ua, retval);
 }
 
+int
+netbsd32_inotify_init1(struct lwp *l,
+    const struct netbsd32_inotify_init1_args *uap, register_t *retval)
+{
+	/* {
+		syscallarg(int) flags;
+	} */
+	struct sys_inotify_init1_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TO64_UAP(flags);
+	return sys_inotify_init1(l, &ua, retval);
+}
+
+int
+netbsd32_inotify_add_watch(struct lwp *l,
+    const struct netbsd32_inotify_add_watch_args *uap, register_t *retval)
+{
+	/* {
+		syscallarg(int)				fd;
+		syscallarg(const netbsd32_charp)	path;
+		syscallarg(uint32_t)			mask;
+	} */
+	struct sys_inotify_add_watch_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TO64_UAP(fd);
+	NETBSD32TOP_UAP(path, const char);
+	NETBSD32TO64_UAP(mask);
+	return sys_inotify_add_watch(l, &ua, retval);
+}
+
+int
+netbsd32_inotify_rm_watch(struct lwp *l,
+    const struct netbsd32_inotify_rm_watch_args *uap, register_t *retval)
+{
+	/* {
+		syscallarg(int) fd;
+		syscallarg(int) wd;
+	} */
+	struct sys_inotify_rm_watch_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TO64_UAP(fd);
+	NETBSD32TO64_UAP(wd);
+	return sys_inotify_rm_watch(l, &ua, retval);
+}
+
 /*
  * MI indirect system call support.
  * Only used if the MD netbsd32_syscall.c doesn't intercept the calls.

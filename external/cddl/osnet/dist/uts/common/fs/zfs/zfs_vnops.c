@@ -2650,7 +2650,9 @@ zfs_rmdir(vnode_t *dvp, vnode_t *vp, char *name, cred_t *cr)
 		return (error);
 	}
 
+#ifndef __NetBSD__	/* The name goes with those of vp. */
 	cache_purge(dvp);
+#endif
 
 	error = zfs_link_destroy(dzp, name, zp, tx, ZEXISTS, NULL);
 
@@ -4390,10 +4392,12 @@ zfs_rename(vnode_t *sdvp, vnode_t **svpp, struct componentname *scnp,
 			if ((*tvpp)->v_type != VDIR) {
 				error = SET_ERROR(ENOTDIR);
 				goto unlockout;
+#ifndef __NetBSD__	/* The names that change are purged below. */
 			} else {
 				cache_purge(tdvp);
 				if (sdvp != tdvp)
 					cache_purge(sdvp);
+#endif
 			}
 		} else {
 			if ((*tvpp)->v_type == VDIR) {
@@ -4501,6 +4505,12 @@ zfs_rename(vnode_t *sdvp, vnode_t **svpp, struct componentname *scnp,
 			}
 		}
 		if (error == 0) {
+#ifdef __NetBSD__
+			/* The files in a directory keep their names. */
+			if ((*svpp)->v_type == VDIR)
+				cache_purge1(*svpp, "..", 2, PURGE_PARENTS);
+			else
+#endif
 			cache_purge(*svpp);
 			if (*tvpp != NULL)
 				cache_purge(*tvpp);
@@ -4519,6 +4529,18 @@ zfs_rename(vnode_t *sdvp, vnode_t **svpp, struct componentname *scnp,
 	}
 
 	dmu_tx_commit(tx);
+
+#ifdef __NetBSD__
+	if (error == 0) {
+		if (*svpp == *tvpp) {
+			vn_inotify_remove(sdvp, *svpp, scnp, false,
+			    szp->z_links);
+		} else {
+			vn_inotify_rename(sdvp, *svpp, scnp, tdvp, *tvpp, tcnp,
+			    tzp != NULL ? tzp->z_links : 0);
+		}
+	}
+#endif
 
 	if (zfsvfs->z_os->os_sync == ZFS_SYNC_ALWAYS)
 		zil_commit(zilog, 0);
@@ -5488,10 +5510,8 @@ zfs_netbsd_remove(void *v)
 
 	error = zfs_remove(dvp, vp, nm, cnp->cn_cred);
 
-	/*
-	 * XXX Should update ctx_vp_new_nlink, but for now the
-	 * XXX the kevent sent on "vp"  matches historical behavior.
-	 */
+	if (error == 0)
+		ap->ctx_vp_new_nlink = VTOZ(vp)->z_links;
 
 	PNBUF_PUT(nm);
 	vput(vp);
@@ -5813,8 +5833,9 @@ zfs_netbsd_rename(void *v)
 	tvp = NULL;
 
 	/*
-	 * Do the rename ZFSly.
+	 * Do the rename ZFSly.  This reports the events of inotify(2).
 	 */
+	ap->ctx_inotify_posted = true;
 	error = zfs_rename(fdvp, &fvp, fcnp, tdvp, &tvp, tcnp, cred);
 
 	/*

@@ -1910,12 +1910,21 @@ vn_knote_to_interest(const struct knote *kn)
 		return NOTE_WRITE | NOTE_ATTRIB;
 
 	case EVFILT_VNODE:
-		return kn->kn_sfflags;
+		/* The bits of inotify are not for programs to set. */
+		return kn->kn_sfflags & ~VK_INOTIFY_MASK;
 
 	case EVFILT_WRITE:
 	default:
 		return 0;
 	}
+}
+
+static void
+vn_knote_set_interest(struct vnode_klist *vk, long interest)
+{
+
+	atomic_store_relaxed(&vk->vk_interest,
+	    (vk->vk_interest & VK_INOTIFY_MASK) | interest);
 }
 
 void
@@ -1944,7 +1953,7 @@ vn_knote_attach(struct vnode *vp, struct knote *kn)
 	SLIST_FOREACH(kn, &vk->vk_klist, kn_selnext) {
 		interest |= vn_knote_to_interest(kn);
 	}
-	vk->vk_interest = interest;
+	vn_knote_set_interest(vk, interest);
 	mutex_exit(vp->v_interlock);
 }
 
@@ -1975,7 +1984,7 @@ vn_knote_detach(struct vnode *vp, struct knote *kn)
 		SLIST_FOREACH(kn, &vk->vk_klist, kn_selnext) {
 			interest |= vn_knote_to_interest(kn);
 		}
-		vk->vk_interest = interest;
+		vn_knote_set_interest(vk, interest);
 	} else {
 		struct knote *thiskn, *nextkn, *prevkn = NULL;
 
@@ -1990,7 +1999,7 @@ vn_knote_detach(struct vnode *vp, struct knote *kn)
 				prevkn = thiskn;
 			}
 		}
-		vk->vk_interest = interest;
+		vn_knote_set_interest(vk, interest);
 	}
 	mutex_exit(vp->v_interlock);
 }

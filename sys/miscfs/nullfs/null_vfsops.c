@@ -195,7 +195,8 @@ nullfs_unmount(struct mount *mp, int mntflags)
 	if (mntflags & MNT_FORCE)
 		flags |= FORCECLOSE;
 
-	if (vrefcnt(null_rootvp) > 1 && (mntflags & MNT_FORCE) == 0)
+	if (vrefcnt(null_rootvp) > 1 + vn_inotify_refs(null_rootvp) &&
+	    (mntflags & MNT_FORCE) == 0)
 		return EBUSY;
 
 	if ((error = vflush(mp, null_rootvp, flags)) != 0)

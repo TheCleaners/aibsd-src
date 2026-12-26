@@ -47,11 +47,15 @@ struct uidinfo {
 	u_long	ui_lockcnt;	/* Number of locks */
 	u_long	ui_semcnt;	/* Number of semaphores */
 	u_long	ui_sbsize;	/* Socket buffer size */
+	u_long	ui_inotifycnt;	/* Number of inotify descriptors */
+	u_long	ui_inotifywatchcnt; /* Number of inotify watches */
 };
 
 int	chgproccnt(uid_t, int);
 int	chglwpcnt(uid_t, int);
 int	chgsemcnt(uid_t, int);
+int	chginotifycnt(uid_t, int);
+int	chginotifywatchcnt(uid_t, int);
 int	chgsbsize(struct uidinfo *, u_long *, u_long, rlim_t);
 struct uidinfo *uid_find(uid_t);
 void	uid_init(void);

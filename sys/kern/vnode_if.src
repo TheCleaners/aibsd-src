@@ -179,6 +179,7 @@ vop_setattr {
 #% read               vp      L L L
 #
 vop_read {
+	PRE=vop_read_pre
 	POST=vop_read_post
 	IN LOCKED=YES struct vnode *vp;
 	INOUT struct uio *uio;
@@ -202,6 +203,7 @@ vop_write {
 #% fallocate  vp      L L L
 #
 vop_fallocate {
+	POST=vop_fallocate_post
 	IN LOCKED=YES struct vnode *vp;
 	IN off_t pos;
 	IN off_t len;
@@ -212,6 +214,7 @@ vop_fallocate {
 #% fdiscard   vp      L L L
 #
 vop_fdiscard {
+	POST=vop_fdiscard_post
 	IN LOCKED=YES struct vnode *vp;
 	IN off_t pos;
 	IN off_t len;
@@ -337,12 +340,15 @@ vop_link {
 #! rename tcnp	RENAME, LOCKPARENT | LOCKLEAF | NOCACHE
 #
 vop_rename {
+	PRE=vop_rename_pre
+	POST=vop_rename_post
 	IN WILLRELE struct vnode *fdvp;
 	IN WILLRELE struct vnode *fvp;
 	IN struct componentname *fcnp;
 	IN LOCKED=YES WILLPUT struct vnode *tdvp;
 	IN WILLPUT struct vnode *tvp;
 	IN struct componentname *tcnp;
+	CONTEXT bool inotify_posted;
 };
 
 #
@@ -395,6 +401,7 @@ vop_symlink {
 #% readdir    vp      L L L   
 #
 vop_readdir {
+	POST=vop_readdir_post
 	IN LOCKED=YES struct vnode *vp;
 	INOUT struct uio *uio;
 	IN kauth_cred_t cred;
@@ -629,6 +636,7 @@ vop_openextattr {
 #% deleteextattr vp L L L
 #
 vop_deleteextattr {
+	POST=vop_deleteextattr_post
 	IN LOCKED=EXCL struct vnode *vp;
 	IN int attrnamespace;
 	IN const char *name;
@@ -639,6 +647,7 @@ vop_deleteextattr {
 #% setextattr	vp L L L
 #
 vop_setextattr {
+	POST=vop_setextattr_post
 	IN LOCKED=EXCL struct vnode *vp;
 	IN int attrnamespace;
 	IN const char *name;

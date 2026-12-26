@@ -3470,6 +3470,30 @@ struct sys_shm_unlink_args {
 check_syscall_args(sys_shm_unlink)
 #endif /* !RUMP_CLIENT */
 
+#ifndef RUMP_CLIENT
+struct sys_inotify_init1_args {
+	syscallarg(int) flags;
+};
+check_syscall_args(sys_inotify_init1)
+#endif /* !RUMP_CLIENT */
+
+#ifndef RUMP_CLIENT
+struct sys_inotify_add_watch_args {
+	syscallarg(int) fd;
+	syscallarg(const char *) path;
+	syscallarg(uint32_t) mask;
+};
+check_syscall_args(sys_inotify_add_watch)
+#endif /* !RUMP_CLIENT */
+
+#ifndef RUMP_CLIENT
+struct sys_inotify_rm_watch_args {
+	syscallarg(int) fd;
+	syscallarg(int) wd;
+};
+check_syscall_args(sys_inotify_rm_watch)
+#endif /* !RUMP_CLIENT */
+
 /*
  * System call prototypes.
  */
@@ -4421,6 +4445,12 @@ int	sys_setresgid(struct lwp *, const struct sys_setresgid_args *, register_t *)
 int	sys_shm_open(struct lwp *, const struct sys_shm_open_args *, register_t *);
 
 int	sys_shm_unlink(struct lwp *, const struct sys_shm_unlink_args *, register_t *);
+
+int	sys_inotify_init1(struct lwp *, const struct sys_inotify_init1_args *, register_t *);
+
+int	sys_inotify_add_watch(struct lwp *, const struct sys_inotify_add_watch_args *, register_t *);
+
+int	sys_inotify_rm_watch(struct lwp *, const struct sys_inotify_rm_watch_args *, register_t *);
 
 #endif /* !RUMP_CLIENT */
 #endif /* _SYS_SYSCALLARGS_H_ */

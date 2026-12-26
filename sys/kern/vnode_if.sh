@@ -361,6 +361,9 @@ echo '
 
 if [ -z "${rump}" ] ; then
 	echo "
+#include <sys/inotify.h>
+#include <sys/vnode_impl.h>
+
 #include <miscfs/deadfs/deadfs.h>
 
 enum fst_op { FST_NO, FST_YES, FST_LAZY, FST_TRY };
@@ -426,14 +429,39 @@ vop_pre_get_size(struct vnode *vp)
  * associated with the vnode.
  */
 
-#define	VOP_POST_KNOTE(thisvp, e, n)					\\
+/*
+ * What happens to a vnode is reported to knotes and to inotify(2), see
+ * vfs_inotify.c.  VOP_INTEREST() is the only thing done for a vnode that
+ * nobody watches: one unlocked test of one word.
+ */
+#define	VOP_INTEREST(thisvp, bits)					\\
+	__predict_false((VN_INTEREST(thisvp) & (bits)) != 0)
+
+/*
+ * An event that happens to a file: for knotes and for the watches of the
+ * file and of the directories it is in.
+ */
+#define	VOP_POST_EVENT(thisvp, e, n, in)				\\
 do {									\\
-	if (__predict_true((e) == 0)) {					\\
-		/*							\\
-		 * VN_KNOTE() does the VN_KEVENT_INTEREST()		\\
-		 * check for us.					\\
-		 */							\\
-		VN_KNOTE((thisvp), (n));				\\
+	if (VOP_INTEREST((thisvp), (n) | VK_INOTIFY_ANY) && (e) == 0) {	\\
+		if ((n) != 0)						\\
+			VN_KNOTE((thisvp), (n));			\\
+		if (VN_INTEREST(thisvp) & VK_INOTIFY_ANY)		\\
+			vn_inotify((thisvp), (in));			\\
+	}								\\
+} while (/*CONSTCOND*/0)
+
+/*
+ * A new name in a directory.
+ */
+#define	VOP_POST_CREATE(ap, e, n)					\\
+do {									\\
+	if (VOP_INTEREST((ap)->a_dvp, (n) | VK_INOTIFY) && (e) == 0) {	\\
+		VN_KNOTE((ap)->a_dvp, (n));				\\
+		if (VN_INTEREST((ap)->a_dvp) & VK_INOTIFY) {		\\
+			vn_inotify_create((ap)->a_dvp, *(ap)->a_vpp,	\\
+			    (ap)->a_cnp);				\\
+		}							\\
 	}								\\
 } while (/*CONSTCOND*/0)
 
@@ -456,58 +484,96 @@ do {									\\
 } while (/*CONSTCOND*/0)
 
 #define	vop_create_post(ap, e)						\\
-	VOP_POST_KNOTE((ap)->a_dvp, (e), NOTE_WRITE)
+	VOP_POST_CREATE((ap), (e), NOTE_WRITE)
 
 #define	vop_mknod_post(ap, e)						\\
-	VOP_POST_KNOTE((ap)->a_dvp, (e), NOTE_WRITE)
+	VOP_POST_CREATE((ap), (e), NOTE_WRITE)
 
 #define	vop_setattr_pre(ap)						\\
 	u_quad_t osize = 0;						\\
-	long vp_events =						\\
-	    VN_KEVENT_INTEREST((ap)->a_vp, NOTE_ATTRIB | NOTE_EXTEND)	\\
-	    ? NOTE_ATTRIB : 0;						\\
+	uint32_t in_events = 0;						\\
+	long vp_events = 0;						\\
 	bool check_extend = false;					\\
-	if (__predict_false(vp_events != 0 &&				\\
-	    (ap)->a_vap->va_size != VNOVALSIZE)) {			\\
-		check_extend = true;					\\
-		osize = vop_pre_get_size((ap)->a_vp);			\\
+	if (VOP_INTEREST((ap)->a_vp,					\\
+	    NOTE_ATTRIB | NOTE_EXTEND | VK_INOTIFY_ANY)) {		\\
+		in_events = vn_inotify_setattr_events((ap)->a_vap);	\\
+		if (VN_KEVENT_INTEREST((ap)->a_vp,			\\
+		    NOTE_ATTRIB | NOTE_EXTEND)) {			\\
+			vp_events = NOTE_ATTRIB;			\\
+			if ((ap)->a_vap->va_size != VNOVALSIZE) {	\\
+				check_extend = true;			\\
+				osize = vop_pre_get_size((ap)->a_vp);	\\
+			}						\\
+		}							\\
 	}
 
 #define	vop_setattr_post(ap, e)						\\
 do {									\\
-	if (__predict_false(vp_events != 0)) {				\\
-		if (__predict_false(check_extend &&			\\
-		    (ap)->a_vap->va_size > osize)) {			\\
-			vp_events |= NOTE_EXTEND;			\\
+	if (__predict_false(in_events != 0) && (e) == 0) {		\\
+		if (vp_events != 0) {					\\
+			if (check_extend &&				\\
+			    (ap)->a_vap->va_size > osize) {		\\
+				vp_events |= NOTE_EXTEND;		\\
+			}						\\
+			VN_KNOTE((ap)->a_vp, vp_events);		\\
 		}							\\
-		VOP_POST_KNOTE((ap)->a_vp, (e), vp_events);		\\
+		if (VN_INTEREST((ap)->a_vp) & VK_INOTIFY_ANY)		\\
+			vn_inotify_setattr((ap)->a_vp, in_events);	\\
 	}								\\
 } while (/*CONSTCOND*/0)
 
 #define	vop_setacl_post(ap, e)						\\
-	VOP_POST_KNOTE((ap)->a_vp, (e), NOTE_ATTRIB)
+	VOP_POST_EVENT((ap)->a_vp, (e), NOTE_ATTRIB, IN_ATTRIB)
+
+#define	vop_setextattr_post(ap, e)					\\
+	VOP_POST_EVENT((ap)->a_vp, (e), 0, IN_ATTRIB)
+
+#define	vop_deleteextattr_post(ap, e)					\\
+	VOP_POST_EVENT((ap)->a_vp, (e), 0, IN_ATTRIB)
 
 #define	vop_link_post(ap, e)						\\
 do {									\\
-	VOP_POST_KNOTE((ap)->a_dvp, (e), NOTE_WRITE);			\\
-	VOP_POST_KNOTE((ap)->a_vp, (e), NOTE_LINK);			\\
+	if ((VOP_INTEREST((ap)->a_dvp, NOTE_WRITE | VK_INOTIFY) ||	\\
+	    VOP_INTEREST((ap)->a_vp, NOTE_LINK | VK_INOTIFY)) &&	\\
+	    (e) == 0) {							\\
+		VN_KNOTE((ap)->a_dvp, NOTE_WRITE);			\\
+		VN_KNOTE((ap)->a_vp, NOTE_LINK);			\\
+		if ((VN_INTEREST((ap)->a_dvp) |				\\
+		    VN_INTEREST((ap)->a_vp)) & VK_INOTIFY) {		\\
+			vn_inotify_link((ap)->a_dvp, (ap)->a_vp,	\\
+			    (ap)->a_cnp);				\\
+		}							\\
+	}								\\
 } while (/*CONSTCOND*/0)
 
 #define	vop_mkdir_post(ap, e)						\\
-	VOP_POST_KNOTE((ap)->a_dvp, (e), NOTE_WRITE | NOTE_LINK)
+	VOP_POST_CREATE((ap), (e), NOTE_WRITE | NOTE_LINK)
 
+/*
+ * Hold the vnode that has the vnode_klist: a layered vnode that was
+ * removed may be reclaimed before the operation returns, and has another
+ * vnode_klist then.
+ */
 #define	vop_remove_pre_common(ap)					\\
-	bool post_event_vp =						\\
-	    VN_KEVENT_INTEREST((ap)->a_vp, NOTE_DELETE | NOTE_LINK);	\\
-	if (__predict_false(post_event_vp)) {				\\
-		vhold((ap)->a_vp);					\\
+	struct vnode *event_vp = NULL;					\\
+	const bool event_isdir = (ap)->a_vp->v_type == VDIR;		\\
+	if (VOP_INTEREST((ap)->a_vp,					\\
+	    NOTE_DELETE | NOTE_LINK | VK_INOTIFY)) {			\\
+		event_vp = VN_KLIST_VNODE((ap)->a_vp);			\\
+		vhold(event_vp);					\\
 	}
 
-#define	vop_remove_post_common(ap, e, dn, lc)				\\
+#define	vop_remove_post_common(ap, e, dn, lc, nlink)			\\
 do {									\\
-	VOP_POST_KNOTE((ap)->a_dvp, (e), (dn));				\\
-	if (__predict_false(post_event_vp)) {				\\
-		VOP_POST_KNOTE_HELD((ap)->a_vp, (e),			\\
+	if ((VOP_INTEREST((ap)->a_dvp,					\\
+	    (dn) | VK_INOTIFY | VK_INOTIFY_NAMES) ||			\\
+	    __predict_false(event_vp != NULL)) && (e) == 0) {		\\
+		VN_KNOTE((ap)->a_dvp, (dn));				\\
+		vn_inotify_remove((ap)->a_dvp, event_vp, (ap)->a_cnp,	\\
+		    event_isdir, (nlink));				\\
+	}								\\
+	if (__predict_false(event_vp != NULL)) {			\\
+		VOP_POST_KNOTE_HELD(event_vp, (e),			\\
 		    (lc) ? NOTE_LINK : NOTE_DELETE);			\\
 	}								\\
 } while (/*CONSTCOND*/0)
@@ -529,26 +595,44 @@ do {									\\
 	(ap)->ctx_vp_new_nlink = 0;
 
 #define	vop_remove_post(ap, e)						\\
-	vop_remove_post_common((ap), (e), NOTE_WRITE, 0)
+	vop_remove_post_common((ap), (e), NOTE_WRITE, 0,		\\
+	    (ap)->ctx_vp_new_nlink)
 
 #define	vop_rmdir_pre(ap)						\\
 	vop_remove_pre_common(ap)
 
 #define	vop_rmdir_post(ap, e)						\\
-	vop_remove_post_common((ap), (e), NOTE_WRITE | NOTE_LINK, 0)
+	vop_remove_post_common((ap), (e), NOTE_WRITE | NOTE_LINK, 0, 0)
+
+/*
+ * The knotes of a rename are up to the file system.  Those that report
+ * it to inotify(2), too, while the vnodes are locked, set
+ * ctx_inotify_posted; for others it is done here.
+ */
+#define	vop_rename_pre(ap)						\\
+	struct vn_inotify_vnodes event_vnodes;				\\
+	vn_inotify_rename_pre(&event_vnodes, (ap)->a_fdvp, (ap)->a_fvp,	\\
+	    (ap)->a_tdvp, (ap)->a_tvp);					\\
+	(ap)->ctx_inotify_posted = false;
+
+#define	vop_rename_post(ap, e)						\\
+	vn_inotify_rename_post(&event_vnodes, (ap)->a_fcnp,		\\
+	    (ap)->a_tcnp, (ap)->ctx_inotify_posted, (e))
 
 #define	vop_symlink_post(ap, e)						\\
-	VOP_POST_KNOTE((ap)->a_dvp, (e), NOTE_WRITE)
+	VOP_POST_CREATE((ap), (e), NOTE_WRITE)
 
 #define	vop_open_post(ap, e)						\\
-	VOP_POST_KNOTE((ap)->a_vp, (e), NOTE_OPEN)
+	VOP_POST_EVENT((ap)->a_vp, (e), NOTE_OPEN, IN_OPEN)
 
 #define	vop_close_post(ap, e)						\\
 do {									\\
 	/* See the definition of VN_KNOTE() in <sys/vnode.h>. */	\\
-	if (__predict_false(VN_KEVENT_INTEREST((ap)->a_vp,		\\
-	    NOTE_CLOSE_WRITE | NOTE_CLOSE) && (e) == 0)) {		\\
+	if (VOP_INTEREST((ap)->a_vp,					\\
+	    NOTE_CLOSE_WRITE | NOTE_CLOSE | VK_INOTIFY_ANY) &&		\\
+	    (e) == 0) {							\\
 		struct vnode *thisvp = (ap)->a_vp;			\\
+		bool dead;						\\
 		mutex_enter(thisvp->v_interlock);			\\
 		/*							\\
 		 * Don't send NOTE_CLOSE when closing a vnode that's	\\
@@ -556,27 +640,56 @@ do {									\\
 		 * has already been sent, and this close is effectively	\\
 		 * meaningless from the watcher's perspective.		\\
 		 */							\\
-		if (__predict_true(thisvp->v_op != dead_vnodeop_p)) {	\\
+		dead = thisvp->v_op == dead_vnodeop_p;			\\
+		if (__predict_true(!dead)) {				\\
 			knote(&thisvp->v_klist->vk_klist,		\\
 			    ((ap)->a_fflag & FWRITE)			\\
 			    ? NOTE_CLOSE_WRITE : NOTE_CLOSE);		\\
 		}							\\
 		mutex_exit(thisvp->v_interlock);			\\
+		if (!dead && (VN_INTEREST(thisvp) & VK_INOTIFY_ANY)) {	\\
+			vn_inotify(thisvp, ((ap)->a_fflag & FWRITE)	\\
+			    ? IN_CLOSE_WRITE : IN_CLOSE_NOWRITE);	\\
+		}							\\
 	}								\\
 } while (/*CONSTCOND*/0)
 
+#define	vop_read_pre(ap)						\\
+	size_t oresid = 0;						\\
+	bool post_event = false;					\\
+	if (VOP_INTEREST((ap)->a_vp, NOTE_READ | VK_INOTIFY_ANY)) {	\\
+		post_event = true;					\\
+		oresid = (ap)->a_uio->uio_resid;			\\
+	}
+
 #define	vop_read_post(ap, e)						\\
-	VOP_POST_KNOTE((ap)->a_vp, (e), NOTE_READ)
+do {									\\
+	if (__predict_false(post_event) && (e) == 0) {			\\
+		VN_KNOTE((ap)->a_vp, NOTE_READ);			\\
+		/* No event at the end of the file. */			\\
+		if ((VN_INTEREST((ap)->a_vp) & VK_INOTIFY_ANY) &&	\\
+		    (ap)->a_uio->uio_resid < oresid)			\\
+			vn_inotify((ap)->a_vp, IN_ACCESS);		\\
+	}								\\
+} while (/*CONSTCOND*/0)
+
+#define	vop_readdir_post(ap, e)						\\
+	VOP_POST_EVENT((ap)->a_vp, (e), 0, IN_ACCESS)
 
 #define	vop_write_pre(ap)						\\
 	off_t ooffset = 0, noffset = 0;					\\
 	u_quad_t osize = 0;						\\
-	long vp_events =						\\
-	    VN_KEVENT_INTEREST((ap)->a_vp, NOTE_WRITE | NOTE_EXTEND)	\\
-	    ? NOTE_WRITE : 0;						\\
-	if (__predict_false(vp_events != 0)) {				\\
+	long vp_events = 0;						\\
+	bool post_event = false;					\\
+	if (VOP_INTEREST((ap)->a_vp,					\\
+	    NOTE_WRITE | NOTE_EXTEND | VK_INOTIFY_ANY)) {		\\
+		post_event = true;					\\
 		ooffset = (ap)->a_uio->uio_offset;			\\
-		osize = vop_pre_get_size((ap)->a_vp);			\\
+		if (VN_KEVENT_INTEREST((ap)->a_vp,			\\
+		    NOTE_WRITE | NOTE_EXTEND)) {			\\
+			vp_events = NOTE_WRITE;				\\
+			osize = vop_pre_get_size((ap)->a_vp);		\\
+		}							\\
 	}
 
 #define	vop_write_post(ap, e)						\\
@@ -586,13 +699,23 @@ do {									\\
 	 * there was an error.						\\
 	 */								\\
 	noffset = (ap)->a_uio->uio_offset;				\\
-	if (__predict_false(vp_events != 0 && noffset > ooffset)) {	\\
-		if (noffset > osize) {					\\
-			vp_events |= NOTE_EXTEND;			\\
+	if (__predict_false(post_event) && noffset > ooffset) {		\\
+		if (vp_events != 0) {					\\
+			if (noffset > osize) {				\\
+				vp_events |= NOTE_EXTEND;		\\
+			}						\\
+			VN_KNOTE((ap)->a_vp, vp_events);		\\
 		}							\\
-		VN_KNOTE((ap)->a_vp, vp_events);			\\
+		if (VN_INTEREST((ap)->a_vp) & VK_INOTIFY_ANY)		\\
+			vn_inotify((ap)->a_vp, IN_MODIFY);		\\
 	}								\\
 } while (/*CONSTCOND*/0)
+
+#define	vop_fallocate_post(ap, e)					\\
+	VOP_POST_EVENT((ap)->a_vp, (e), 0, IN_MODIFY)
+
+#define	vop_fdiscard_post(ap, e)					\\
+	VOP_POST_EVENT((ap)->a_vp, (e), 0, IN_MODIFY)
 
 static inline void
 vop_post(vnode_t *vp, struct mount *mp, bool mpsafe, enum fst_op op)

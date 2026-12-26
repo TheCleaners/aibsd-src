@@ -9,7 +9,8 @@ LIBC_SYS_Makefile_ParseDir:=${.PARSEDIR}
 SRCS+=	cpuset.c
 # glue to offer userland wrappers for some syscalls
 SRCS+=	accept4.c clock_getcpuclockid.c eventfd_read.c \
-	eventfd_write.c posix_fadvise.c posix_madvise.c ppoll.c sched.c \
+	eventfd_write.c inotify_init.c posix_fadvise.c posix_madvise.c \
+	ppoll.c sched.c \
 	sigqueue.c sigtimedwait.c sigwait.c sigwaitinfo.c statvfs.c swapon.c \
 	semctl.c vadvise.c
 
@@ -123,6 +124,7 @@ ASM=\
 		getpriority.S getrandom.S getresgid.S getresuid.S getrlimit.S \
 		__getrusage50.S getsid.S \
 		getsockname.S getsockopt.S getsockopt2.S \
+	inotify_add_watch.S inotify_init1.S inotify_rm_watch.S \
 	ioctl.S \
 	kqueue.S kqueue1.S ktrace.S \
 		_ksem_clockwait.S _ksem_close.S _ksem_destroy.S \
@@ -273,7 +275,7 @@ MAN+=	accept.2 access.2 acct.2 adjtime.2 bind.2 brk.2 chdir.2 \
 	getitimer.2 getlogin.2 getpeername.2 getpgrp.2 getpid.2 \
 	getpriority.2 getrandom.2 getrlimit.2 getrusage.2 getsid.2 \
 	getsockname.2 getsockopt.2 gettimeofday.2 getuid.2\
-	intro.2 ioctl.2 issetugid.2 \
+	inotify.2 intro.2 ioctl.2 issetugid.2 \
 	kill.2 kqueue.2 ktrace.2 _ksem.2 \
 	lfs_bmapv.2 lfs_markv.2 lfs_segclean.2 lfs_segwait.2 \
 	link.2 listen.2 lseek.2 \
@@ -351,6 +353,10 @@ MLINKS+=getsockopt.2 getsockopt2.2
 MLINKS+=getsockopt.2 setsockopt.2
 MLINKS+=gettimeofday.2 settimeofday.2
 MLINKS+=getuid.2 geteuid.2
+MLINKS+=inotify.2 inotify_init.2 \
+	inotify.2 inotify_init1.2 \
+	inotify.2 inotify_add_watch.2 \
+	inotify.2 inotify_rm_watch.2
 MLINKS+=intro.2 errno.2
 MLINKS+=kqueue.2 kevent.2
 MLINKS+=kqueue.2 kqueue1.2

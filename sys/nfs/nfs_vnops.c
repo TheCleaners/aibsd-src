@@ -1859,7 +1859,7 @@ nfs_rename(void *v)
 	VN_KNOTE(tdvp, NOTE_WRITE);
 	if (error == 0 || error == EEXIST) {
 		if (fvp->v_type == VDIR)
-			cache_purge(fvp);
+			cache_purge1(fvp, "..", 2, PURGE_PARENTS);
 		else
 			cache_purge1(fdvp, fcnp->cn_nameptr, fcnp->cn_namelen,
 				     0);
@@ -1868,6 +1868,8 @@ nfs_rename(void *v)
 		else
 			cache_purge1(tdvp, tcnp->cn_nameptr, tcnp->cn_namelen,
 				     0);
+		if (error == 0)
+			vn_inotify_name(tdvp, fvp, tcnp);
 	}
 out:
 	if (tdvp == tvp)

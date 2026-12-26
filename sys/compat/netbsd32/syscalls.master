@@ -1253,3 +1253,7 @@
 773	STD		{ int|netbsd32||shm_open(const netbsd32_charp name, \
 			    int oflag, mode_t mode); }
 774	STD		{ int|netbsd32||shm_unlink(const netbsd32_charp name); }
+775	STD		{ int|netbsd32||inotify_init1(int flags); }
+776	STD		{ int|netbsd32||inotify_add_watch(int fd, \
+			    const netbsd32_charp path, uint32_t mask); }
+777	STD		{ int|netbsd32||inotify_rm_watch(int fd, int wd); }

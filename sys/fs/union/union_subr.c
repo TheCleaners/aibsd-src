@@ -232,11 +232,10 @@ union_newupper(struct union_node *un, struct vnode *uppervp)
 	unlock_ap.a_desc = VDESC(vop_unlock);
 	unlock_ap.a_vp = UNIONTOV(un);
 	genfs_unlock(&unlock_ap);
-	/* Update union vnode interlock, vmobjlock, & klist. */
-	vshareilock(UNIONTOV(un), uppervp);
+	/* Update union vnode interlock, klist, & vmobjlock. */
+	vn_inotify_relayer(UNIONTOV(un), uppervp);
 	rw_obj_hold(uppervp->v_uobj.vmobjlock);
 	uvm_obj_setlock(&UNIONTOV(un)->v_uobj, uppervp->v_uobj.vmobjlock);
-	vshareklist(UNIONTOV(un), uppervp);
 	mutex_exit(&un->un_lock);
 	if (ohash != nhash) {
 		LIST_INSERT_HEAD(&uhashtbl[nhash], un, un_cache);

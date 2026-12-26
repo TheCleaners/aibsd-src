@@ -1,4 +1,4 @@
-/*	$NetBSD: namei.h,v 1.120 2024/07/01 00:58:43 christos Exp $	*/
+/*	$NetBSD: gennameih.awk,v 1.5 2009/12/23 14:17:19 pooka Exp $	*/
 
 
 /*
@@ -350,6 +350,14 @@ void	nchinit(void);
 void	namecache_count_pass2(void);
 void	namecache_count_2passes(void);
 void	cache_purgevfs(struct mount *);
+void	cache_inotify_enter(struct vnode *, struct vnode *, const char *,
+			size_t);
+void	cache_inotify_purge(struct vnode *, struct vnode *, const char *,
+			size_t);
+void	cache_inotify_children(struct vnode *);
+void	cache_inotify_parents(struct vnode *,
+			void (*)(struct vnode *, const char *, size_t, void *),
+			void *);
 void	namecache_print(struct vnode *, void (*)(const char *, ...)
     __printflike(1, 2));
 

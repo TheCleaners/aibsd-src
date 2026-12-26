@@ -1,4 +1,4 @@
-/*	$NetBSD: rump_namei.h,v 1.53 2024/07/01 00:58:43 christos Exp $	*/
+/*	$NetBSD: gennameih.awk,v 1.5 2009/12/23 14:17:19 pooka Exp $	*/
 
 
 /*

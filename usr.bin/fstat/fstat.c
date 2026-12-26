@@ -554,6 +554,7 @@ ftrans(fdfile_t *fp, int i)
 	case DTYPE_SEM:
 	case DTYPE_MEMFD:
 	case DTYPE_SHM:
+	case DTYPE_INOTIFY:
 		if (checkfile == 0)
 			misctrans(&file, i);
 		break;

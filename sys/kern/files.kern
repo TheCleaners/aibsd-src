@@ -223,6 +223,7 @@ define	vfs: kern
 file	kern/vfs_acl.c			vfs
 file	kern/vfs_bio.c			vfs
 file	kern/vfs_cache.c		vfs
+file	kern/vfs_inotify.c		vfs
 file	kern/vfs_cwd.c			vfs
 file	kern/vfs_dirhash.c		vfs
 file	kern/vfs_getcwd.c		vfs

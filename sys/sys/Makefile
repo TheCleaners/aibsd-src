@@ -26,7 +26,8 @@ INCS=	_byteorder.h _null.h _oflags.h _sockaddr_storage.h _stdint.h _timer.h _tim
 	fault.h \
 	fcntl.h fd_set.h fdio.h featuretest.h file.h filedesc.h filio.h \
 	flashio.h float_ieee754.h fstypes.h futex.h gcq.h gmon.h gpio.h hash.h \
-	hook.h idtype.h ieee754.h intr.h intrio.h inttypes.h ioccom.h ioctl.h \
+	hook.h idtype.h ieee754.h inotify.h intr.h intrio.h inttypes.h ioccom.h \
+	ioctl.h \
 	ioctl_compat.h iostat.h ipc.h ipmi.h \
 	joystick.h \
 	kcore.h kcov.h kcpuset.h kgdb.h kmem.h kmemstat.h ksem.h ksyms.h ktrace.h \

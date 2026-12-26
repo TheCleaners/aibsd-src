@@ -693,6 +693,13 @@ vflush(struct mount *mp, vnode_t *skipvp, int flags)
 		 */
 		vrele_flush(mp);
 
+		/*
+		 * If only inotify watches keep vnodes busy, or it does
+		 * not matter, remove them.
+		 */
+		if ((flags & WRITECLOSE) == 0)
+			vfs_inotify_unmount(mp, skipvp, flags);
+
 		vfs_vnode_iterator_init(mp, &marker);
 
 		while ((vp = vflushnext(marker, &when)) != NULL) {

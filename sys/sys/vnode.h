@@ -203,7 +203,20 @@ typedef struct vnode vnode_t;
 struct vnode_klist {
 	struct klist	vk_klist;	/* i   notes attached to vnode */
 	long		vk_interest;	/* i   what the notes are interested in */
+	LIST_HEAD(, inotify_watch) vk_watches; /* i   inotify watches */
 };
+
+/*
+ * Bits of vk_interest beside the NOTE_* bits of the notes.
+ */
+#define	VK_INOTIFY		0x10000000L	/* vk_watches is not empty */
+#define	VK_INOTIFY_PARENT	0x20000000L	/* a name of the vnode is, or
+						   was, in a directory that
+						   is watched */
+#define	VK_INOTIFY_NAMES	0x40000000L	/* a directory that is, or was,
+						   watched */
+#define	VK_INOTIFY_ANY		(VK_INOTIFY | VK_INOTIFY_PARENT)
+#define	VK_INOTIFY_MASK		(VK_INOTIFY_ANY | VK_INOTIFY_NAMES)
 #endif
 
 /*
@@ -430,6 +443,24 @@ void vref(struct vnode *);
 #define	NULLVP	((struct vnode *)NULL)
 
 /*
+ * What is anybody interested in, of what happens to a vnode?  The answer
+ * is a hint unless v_interlock is held.
+ *
+ * Without v_interlock, the vnode has to be locked, or referenced and in a
+ * file system that cannot be suspended meanwhile (a vnode of the same
+ * file system is locked): this keeps the vnode from being reclaimed, and
+ * until then v_klist is its own, or that of a lower vnode which it has a
+ * reference to.
+ */
+static inline long
+VN_INTEREST(const struct vnode *vp)
+{
+	const struct vnode_klist *vk = atomic_load_relaxed(&vp->v_klist);
+
+	return atomic_load_relaxed(&vk->vk_interest);
+}
+
+/*
  * Macro to determine kevent interest on a vnode.
  */
 #define	_VN_KEVENT_INTEREST(vp, n)					\
@@ -456,6 +487,48 @@ VN_KNOTE(struct vnode *vp, long hint)
 
 void	vn_knote_attach(struct vnode *, struct knote *);
 void	vn_knote_detach(struct vnode *, struct knote *);
+
+/*
+ * inotify(2), see kern/vfs_inotify.c.  Events are the IN_* bits of
+ * <sys/inotify.h>.  Callers test VN_INTEREST() first.
+ */
+struct componentname;
+struct inotify_watch;
+
+/* The vnodes of a rename, held. */
+struct vn_inotify_vnodes {
+	struct vnode	*iv_fdvp;	/* NULL: nobody is interested */
+	struct vnode	*iv_fvp;
+	struct vnode	*iv_tdvp;
+	struct vnode	*iv_tvp;
+	bool		iv_isdir;
+};
+
+void	vn_inotify(struct vnode *, uint32_t);
+uint32_t vn_inotify_setattr_events(const struct vattr *);
+void	vn_inotify_setattr(struct vnode *, uint32_t);
+void	vn_inotify_name(struct vnode *, struct vnode *,
+	    const struct componentname *);
+void	vn_inotify_create(struct vnode *, struct vnode *,
+	    const struct componentname *);
+void	vn_inotify_link(struct vnode *, struct vnode *,
+	    const struct componentname *);
+void	vn_inotify_remove(struct vnode *, struct vnode *,
+	    const struct componentname *, bool, nlink_t);
+void	vn_inotify_rename(struct vnode *, struct vnode *,
+	    const struct componentname *, struct vnode *, struct vnode *,
+	    const struct componentname *, nlink_t);
+void	vn_inotify_rename_pre(struct vn_inotify_vnodes *, struct vnode *,
+	    struct vnode *, struct vnode *, struct vnode *);
+void	vn_inotify_rename_post(struct vn_inotify_vnodes *,
+	    const struct componentname *, const struct componentname *,
+	    bool, int);
+struct inotify_watch *
+	vn_inotify_revoke(struct vnode *);
+void	vn_inotify_reap(struct inotify_watch *);
+void	vn_inotify_relayer(struct vnode *, struct vnode *);
+int	vn_inotify_refs(struct vnode *);
+void	vfs_inotify_unmount(struct mount *, struct vnode *, int);
 
 /*
  * Global vnode data.
