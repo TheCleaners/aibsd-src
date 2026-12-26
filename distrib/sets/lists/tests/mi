@@ -1685,6 +1685,7 @@
 ./usr/tests/fs/tmpfs/t_dots				tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs/t_exec				tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs/t_id_gen				tests-obsolete		obsolete
+./usr/tests/fs/tmpfs/t_limit				tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs/t_link				tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs/t_mkdir				tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs/t_mknod				tests-fs-tests		atf,rump

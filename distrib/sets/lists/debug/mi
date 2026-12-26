@@ -1821,6 +1821,7 @@
 ./usr/libdata/debug/usr/tests/fs/puffs/t_fuzz.debug			tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/puffs/t_io.debug			tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/tmpfs/h_tools.debug			tests-fs-debug		tmpfs,debug,atf,rump
+./usr/libdata/debug/usr/tests/fs/tmpfs/t_limit.debug		tests-fs-debug		tmpfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/tmpfs/t_renamerace.debug		tests-fs-debug		tmpfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/umapfs/t_basic.debug			tests-fs-debug		umapfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/union/t_basic.debug			tests-obsolete		obsolete,compattestfile

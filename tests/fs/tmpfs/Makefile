@@ -28,8 +28,10 @@ TESTS_SH+=	t_truncate
 TESTS_SH+=	t_vnd
 TESTS_SH+=	t_vnode_leak
 
+TESTS_C+=	t_limit
 TESTS_C+=	t_renamerace
 
+LDADD.t_limit+=	-lpthread
 LDADD.t_renamerace+= -lrumpfs_tmpfs ${LIBRUMPBASE}
 
 FILES=		h_funcs.subr
