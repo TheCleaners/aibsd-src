@@ -462,8 +462,9 @@ uvm_aio_aiodone_pages(struct vm_page **pgs, int npages, bool write, int error)
 		if (pg->flags & PG_FAKE) {
 			KASSERT(!write);
 			pg->flags &= ~PG_FAKE;
-#if defined(READAHEAD_STATS)
+			/* Until ubc_fault() has seen it. */
 			pg->flags |= PG_READAHEAD;
+#if defined(READAHEAD_STATS)
 			uvm_ra_total.ev_count++;
 #endif /* defined(READAHEAD_STATS) */
 			KASSERT(uvm_pagegetdirty(pg) == UVM_PAGE_STATUS_CLEAN);

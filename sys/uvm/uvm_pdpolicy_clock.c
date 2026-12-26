@@ -622,6 +622,22 @@ uvmpdpol_pageactivate_p(struct vm_page *pg)
 	}
 }
 
+/*
+ * uvmpdpol_pageisactive_p: would activating the page change nothing?
+ *
+ * For those who use a page often through no mapping.  A page that is
+ * taken off the active queue is activated at its next use.
+ */
+bool
+uvmpdpol_pageisactive_p(struct vm_page *pg)
+{
+	const uint32_t pqflags = atomic_load_relaxed(&pg->pqflags);
+
+	if ((pqflags & PQ_INTENT_SET) != 0)
+		return (pqflags & PQ_INTENT_MASK) == PQ_INTENT_A;
+	return (pqflags & PQ_ACTIVE) != 0;
+}
+
 void
 uvmpdpol_estimatepageable(int *active, int *inactive)
 {

@@ -1338,6 +1338,14 @@ uvmpdpol_pageactivate_p(struct vm_page *pg)
 	return true;
 }
 
+bool
+uvmpdpol_pageisactive_p(struct vm_page *pg)
+{
+
+	return (atomic_load_relaxed(&pg->pqflags) &
+	    (PQ_REFERENCED | PQ_SPECULATIVE)) == PQ_REFERENCED;
+}
+
 void
 uvmpdpol_scaninit(void)
 {

@@ -53,6 +53,9 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_bio.c,v 1.129 2026/08/23 22:08:41 riastradh Exp 
 
 #ifdef PMAP_DIRECT
 #  define UBC_USE_PMAP_DIRECT
+#  if defined(__HAVE_COPY_NOFAULT) && !defined(PMAP_PREFER)
+#    define UBC_COPY_CACHED
+#  endif
 #endif
 
 /*
@@ -294,7 +297,7 @@ ubc_fault_page(const struct uvm_faultinfo *ufi, const struct ubc_map *umap,
 	uvm_pageactivate(pg);
 	uvm_pagewakeup(pg);
 	uvm_pageunlock(pg);
-	pg->flags &= ~PG_BUSY;
+	pg->flags &= ~(PG_BUSY | PG_READAHEAD);
 	UVM_PAGE_OWN(pg, NULL);
 
 	return error;
@@ -736,6 +739,161 @@ ubc_release(void *va, int flags, struct vm_page **pgs, int npages)
 	rw_exit(ubc_object.uobj.vmobjlock);
 }
 
+#ifdef UBC_COPY_CACHED
+/*
+ * Copies between a process and pages that are in memory already.
+ *
+ * A window has to be looked up and referenced under the lock of
+ * ubc_object, which all files share.  A page that is there needs none:
+ * it cannot leave its object while the lock of the object is held, so
+ * the copy goes through the direct map with that lock held shared.
+ *
+ * The process's side may be the same object, mapped, or may need the
+ * lock for its page fault.  So the copy is one that fails in place of
+ * serving a fault, and then the caller goes through a window.  It does
+ * so too for whatever is not simple: a page that is missing or busy,
+ * the first use of a page that was read ahead (the fault on the window
+ * is what makes read-ahead go on), and writes to a page that the file
+ * system or the pager has to hear about first.
+ */
+
+/*
+ * ubc_cached_page: find a page that can be copied from, or to, now.
+ *
+ * => the object is locked; the page is good until it is unlocked.
+ * => sets *upgradep if the page would do were the lock held as writer.
+ */
+static struct vm_page *
+ubc_cached_page(struct uvm_object *uobj, voff_t off, bool write, krw_t op,
+    bool *upgradep)
+{
+	struct vm_page *pg;
+
+	pg = uvm_pagelookup(uobj, off);
+	if (pg == NULL ||
+	    (pg->flags & (PG_BUSY | PG_FAKE | PG_RELEASED | PG_READAHEAD)) != 0)
+		return NULL;
+
+	if (write) {
+		if ((pg->flags & PG_RDONLY) != 0 || pg->loan_count != 0)
+			return NULL;
+		switch (uvm_pagegetdirty(pg)) {
+		case UVM_PAGE_STATUS_DIRTY:
+			break;
+		case UVM_PAGE_STATUS_UNKNOWN:
+			/*
+			 * Nothing will be seen of this write in the pmap.
+			 */
+			if (!UVM_OBJ_IS_AOBJ(uobj))
+				return NULL;
+			if (op != RW_WRITER) {
+				*upgradep = true;
+				return NULL;
+			}
+			uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
+			break;
+		default:
+			return NULL;
+		}
+	}
+
+	/*
+	 * Nor does the pmap see that the page is in use.
+	 */
+	if (!uvmpdpol_pageisactive_p(pg)) {
+		uvm_pagelock(pg);
+		uvm_pageactivate(pg);
+		uvm_pageunlock(pg);
+	}
+	return pg;
+}
+
+static int
+ubc_copyout_process(void *win, size_t len, void *uaddr)
+{
+
+	return copyout_nofault(win, uaddr, len);
+}
+
+static int
+ubc_copyin_process(void *win, size_t len, void *uaddr)
+{
+
+	return copyin_nofault(uaddr, win, len);
+}
+
+/*
+ * ubc_uiomove_cached: copy up to todo bytes, as far as it is simple.
+ *
+ * => returns how much was copied; uio is advanced by as much.
+ */
+static vsize_t __noinline
+ubc_uiomove_cached(struct uvm_object *uobj, struct uio *uio, vsize_t todo,
+    int flags)
+{
+	const bool write = (flags & UBC_WRITE) != 0;
+	krw_t op = RW_READER;
+	vsize_t done = 0;
+	bool upgrade;
+
+	if (VMSPACE_IS_KERNEL_P(uio->uio_vmspace) ||
+	    uio->uio_vmspace != curproc->p_vmspace)
+		return 0;
+
+	do {
+		vsize_t batch = MIN(todo - done, ubc_winsize);
+
+		preempt_point();
+		upgrade = false;
+		rw_enter(uobj->vmobjlock, op);
+		while (batch > 0) {
+			struct iovec * const iov = uio->uio_iov;
+			const vsize_t pgoff = uio->uio_offset & PAGE_MASK;
+			struct vm_page *pg;
+			vsize_t len;
+			paddr_t pa;
+			int error;
+
+			if (iov->iov_len == 0) {
+				KASSERT(uio->uio_iovcnt > 1);
+				uio->uio_iov++;
+				uio->uio_iovcnt--;
+				continue;
+			}
+			len = MIN(MIN(batch, PAGE_SIZE - pgoff), iov->iov_len);
+
+			pg = ubc_cached_page(uobj, trunc_page(uio->uio_offset),
+			    write, op, &upgrade);
+			if (pg == NULL)
+				break;
+			/* Two calls, so that the compiler inlines them. */
+			pa = VM_PAGE_TO_PHYS(pg);
+			if (write)
+				error = pmap_direct_process(pa, pgoff, len,
+				    ubc_copyin_process, iov->iov_base);
+			else
+				error = pmap_direct_process(pa, pgoff, len,
+				    ubc_copyout_process, iov->iov_base);
+			if (error != 0)
+				break;
+
+			iov->iov_base = (char *)iov->iov_base + len;
+			iov->iov_len -= len;
+			uio->uio_resid -= len;
+			uio->uio_offset += len;
+			batch -= len;
+			done += len;
+		}
+		rw_exit(uobj->vmobjlock);
+		if (batch > 0 && !upgrade)
+			break;
+		op = upgrade ? RW_WRITER : RW_READER;
+	} while (done < todo);
+
+	return done;
+}
+#endif /* UBC_COPY_CACHED */
+
 /*
  * ubc_uiomove: move data to/from an object.
  */
@@ -778,6 +936,18 @@ ubc_uiomove(struct uvm_object *uobj, struct uio *uio, vsize_t todo, int advice,
 		vsize_t bytelen = todo;
 		void *win;
 
+#ifdef UBC_COPY_CACHED
+		if (error == 0) {
+			const vsize_t done = ubc_uiomove_cached(uobj, uio,
+			    todo, flags);
+
+			off += done;
+			todo -= done;
+			if (todo == 0)
+				break;
+			bytelen = todo;
+		}
+#endif
 		npages = __arraycount(pgs);
 		win = ubc_alloc(uobj, off, &bytelen, advice, flags, pgs,
 		    &npages);
