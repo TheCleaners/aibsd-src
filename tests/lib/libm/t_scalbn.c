@@ -488,8 +488,70 @@ ATF_TC_BODY(scalbnl_zero_pos, tc)
 	}
 }
 
+/*
+ * Exponents so far out that they do not fit when added to that of x.
+ */
+ATF_TC(scalbn_far);
+ATF_TC_HEAD(scalbn_far, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "The largest and smallest exponents");
+}
+
+ATF_TC_BODY(scalbn_far, tc)
+{
+	static const double xs[] = { 1.0, -2.0, 0x1p-1022, 0x1p-1074,
+	    0x1.fffffffffffffp1023, -0x1p-149, 0x1p-126, 0x1p127 };
+	static const long ns[] = { INT_MAX, INT_MAX - 1, 100000, 50001,
+#ifdef _LP64
+	    LONG_MAX, 1L << 32, (1L << 32) + 5, (1L << 32) - 5,
+	    (1L << 40) + 1,
+#endif
+	};
+	size_t i, j;
+	int s;
+
+	for (i = 0; i < __arraycount(xs); i++)
+		for (j = 0; j < __arraycount(ns); j++)
+			for (s = -1; s <= 1; s += 2) {
+				volatile double x = xs[i];
+				volatile float f = (float)x;
+				volatile long n = s * ns[j];
+				const double w =
+				    copysign(s > 0 ? HUGE_VAL : 0.0, x);
+				const double r = scalbln(x, n);
+
+				ATF_CHECK_MSG(r == w &&
+				    signbit(r) == signbit(w),
+				    "scalbln(%a, %ld) = %a", x, n, r);
+				if (n >= INT_MIN && n <= INT_MAX) {
+					ATF_CHECK_EQ_MSG(scalbn(x, (int)n), w,
+					    "scalbn(%a, %ld)", x, n);
+					ATF_CHECK_EQ_MSG(ldexp(x, (int)n), w,
+					    "ldexp(%a, %ld)", x, n);
+				}
+				if (f == 0 || isinf(f))
+					continue;
+				ATF_CHECK_EQ_MSG(scalblnf(f, n), (float)w,
+				    "scalblnf(%a, %ld)", f, n);
+				ATF_CHECK_EQ_MSG(scalblnl(x, n),
+				    (long double)w, "scalblnl(%a, %ld)", x, n);
+				if (n >= INT_MIN && n <= INT_MAX) {
+					ATF_CHECK_EQ_MSG(scalbnf(f, (int)n),
+					    (float)w, "scalbnf(%a, %ld)", f, n);
+				}
+			}
+
+	/* The whole way from the smallest to a large one, and back. */
+	volatile double x = 0x1p-1074;
+	ATF_CHECK_EQ(scalbn(x, 2097), 0x1p1023);
+	x = 0x1p1023;
+	ATF_CHECK_EQ(scalbn(x, -2097), 0x1p-1074);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
+
+	ATF_TP_ADD_TC(tp, scalbn_far);
 
 	ATF_TP_ADD_TC(tp, scalbn_val);
 	ATF_TP_ADD_TC(tp, scalbn_nan);

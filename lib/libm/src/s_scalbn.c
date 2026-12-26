@@ -69,18 +69,16 @@ scalbln(double x, long n)
 	    x *= two54;
 	    GET_HIGH_WORD(hx,x);
 	    k = (((uint32_t)hx&0x7ff00000)>>20) - 54;
-            if (n< -50000) return tiny*x; 	/*underflow*/
 	    }
         if (k==0x7ff) return x+x;		/* NaN or Inf */
+	/* A larger n would overflow k + n. */
+        if (n > 50000) return huge*copysign(huge,x);	/* overflow */
+        if (n < -50000) return tiny*copysign(tiny,x);	/* underflow */
         k = k+n;
         if (k >  0x7fe) return huge*copysign(huge,x); /* overflow  */
         if (k > 0) 				/* normal result */
 	    {SET_HIGH_WORD(x,(hx&0x800fffff)|(k<<20)); return x;}
-        if (k <= -54) {
-            if (n > 50000) 	/* in case integer overflow in n+k */
-		return huge*copysign(huge,x);	/*overflow*/
-	    else return tiny*copysign(tiny,x); 	/*underflow*/
-	}
+        if (k <= -54) return tiny*copysign(tiny,x);	/* underflow */
         k += 54;				/* subnormal result */
 	SET_HIGH_WORD(x,(hx&0x800fffff)|(k<<20));
         return x*twom54;
