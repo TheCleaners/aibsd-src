@@ -251,7 +251,14 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 
 	LIST_INIT(&pdev->pd_iomaps);
 	CTASSERT(__arraycount(pdev->pd_resources) == PCI_NUM_RESOURCES);
-	for (i = 0; i < PCI_NUM_RESOURCES; i++) {
+	/*
+	 * Sizing a BAR writes all-ones to it.  Do that only to the device
+	 * our driver attaches to: one met by a search (pci_get_class,
+	 * pci_get_domain_bus_and_slot, ...) belongs to another driver and
+	 * may be in use, and in a bridge the same registers hold its bus
+	 * numbers and windows.  Those have no resources here.
+	 */
+	for (i = 0; dev != NULL && i < PCI_NUM_RESOURCES; i++) {
 		const int reg = PCI_BAR(i);
 
 		/*
@@ -291,23 +298,17 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 			r->end = r->start + pdev->pd_resources[i].size - 1;
 			r->flags = PCI_MAPREG_TYPE(type) == PCI_MAPREG_TYPE_IO ?
 			    IORESOURCE_IO : IORESOURCE_MEM;
+			/* Drivers test the BAR's own bits too.  */
+			r->flags |= type;	/* without the prefetch bit */
 			if (PCI_MAPREG_TYPE(type) == PCI_MAPREG_TYPE_MEM &&
 			    PCI_MAPREG_MEM_TYPE(type) ==
 			    PCI_MAPREG_MEM_TYPE_64BIT)
 				r->flags |= IORESOURCE_MEM_64;
 			if (pdev->pd_resources[i].flags &
 			    BUS_SPACE_MAP_PREFETCHABLE)
-				r->flags |= IORESOURCE_PREFETCH;
-			/*
-			 * Devices met by a search (pci_get_class, ...) have
-			 * no autoconf device: name them by location.
-			 */
-			if (dev != NULL)
-				aprint_debug_dev(dev, "%s", "");
-			else
-				aprint_debug("pci %d:%d:%d: ", pa->pa_bus,
-				    pa->pa_device, pa->pa_function);
-			aprint_debug("BAR %d: %s at %#" PRIxBUSADDR
+				r->flags |= IORESOURCE_PREFETCH |
+				    PCI_MAPREG_MEM_PREFETCHABLE_MASK;
+			aprint_debug_dev(dev, "BAR %d: %s at %#" PRIxBUSADDR
 			    ", size %#" PRIxBUSSIZE "%s%s\n", i,
 			    (r->flags & IORESOURCE_IO) ? "I/O" : "memory",
 			    pdev->pd_resources[i].addr,
@@ -1065,6 +1066,8 @@ bus_addr_t
 pci_resource_start(struct pci_dev *pdev, unsigned i)
 {
 
+	if (i == PCI_NUM_RESOURCES)	/* the ROM: see pci_map_rom */
+		return 0;
 	if (i >= PCI_NUM_RESOURCES)
 		panic("resource %d >= max %d", i, PCI_NUM_RESOURCES);
 	return pdev->pd_resources[i].addr;
@@ -1074,6 +1077,8 @@ bus_size_t
 pci_resource_len(struct pci_dev *pdev, unsigned i)
 {
 
+	if (i == PCI_NUM_RESOURCES)	/* the ROM: see pci_map_rom */
+		return 0;
 	if (i >= PCI_NUM_RESOURCES)
 		panic("resource %d >= max %d", i, PCI_NUM_RESOURCES);
 	return pdev->pd_resources[i].size;
@@ -1090,6 +1095,8 @@ int
 pci_resource_flags(struct pci_dev *pdev, unsigned i)
 {
 
+	if (i == PCI_NUM_RESOURCES)	/* the ROM: see pci_map_rom */
+		return 0;
 	if (i >= PCI_NUM_RESOURCES)
 		panic("resource %d >= max %d", i, PCI_NUM_RESOURCES);
 	/* Linux's IORESOURCE_* (pd_resources has bus_space's flags).  */

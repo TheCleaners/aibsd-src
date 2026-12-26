@@ -37,12 +37,13 @@
 
 #include <linux/types.h>
 
-#define	IORESOURCE_IO		__BIT(0)
-#define	IORESOURCE_MEM		__BIT(1)
-#define	IORESOURCE_IRQ		__BIT(2)
-#define	IORESOURCE_UNSET	__BIT(3)
-#define	IORESOURCE_MEM_64	__BIT(4)
-#define	IORESOURCE_PREFETCH	__BIT(5)
+/* The low byte is the bus's own: for PCI, the low bits of the BAR.  */
+#define	IORESOURCE_IO		__BIT(8)
+#define	IORESOURCE_MEM		__BIT(9)
+#define	IORESOURCE_IRQ		__BIT(10)
+#define	IORESOURCE_PREFETCH	__BIT(13)
+#define	IORESOURCE_MEM_64	__BIT(20)
+#define	IORESOURCE_UNSET	__BIT(29)
 
 struct resource {
 	bus_addr_t start;
