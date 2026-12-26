@@ -98,7 +98,7 @@ vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_write_commit		093c8d33e66dd38d138
 vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_cache_sync		a59e7510c7c34dffd67b74d82c979e1aaf6fa116d45b607335ab51023b712a2e
 vfs/HoldReplay.tla	sys/kern/vfs_wapbl.c		wapbl_flush		fb65eba66b7ce670afc808c107a31482a91d8f867525e0d7ae29c7e376b3fd9b
 uvm/RelocTlb.tla	sys/uvm/uvm_relocate.c		uvm_page_relocate		fd5b3472c1fcfb6c8d788a6396f178437192347ff34d9f5d2f13070174df4953
-uvm/RelocTlb.tla	sys/arch/x86/x86/pmap.c		pmap_pp_remove		7fbd8b609cfac6cd2ec6827a90e0a5cc7f2007564735e1ce368c6f3db4f75ea1
+uvm/RelocTlb.tla	sys/arch/x86/x86/pmap.c		pmap_pp_remove		9ae174140e06fbd2b16411e5678434b5f3ae58b6cb16c09b57b1dead2f12a802
 uvm/RelocTlb.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		fbd8f87778c514347b1f9e951292b9bc460c33cff9a26716eb2f4c6d516849ea
 x86/TlbShoot.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_shootnow		fbd8f87778c514347b1f9e951292b9bc460c33cff9a26716eb2f4c6d516849ea
 x86/TlbShoot.tla	sys/arch/x86/x86/x86_tlb.c		pmap_tlb_intr		8df8e0762efe714e7937f0a1d1f013eaf7a351b8c7872c0d5534a44623bada57
@@ -593,3 +593,6 @@ uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_get_color		f91e57ab0e5f86
 uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_get_pages		68facecf88ce904b7474993cf970bdf69018464eaad5e12a26bb83f1e93e8225
 uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_lookup		63a4b7c1fb484cd2f3021b2018b72e2212a02dbf620690dd4d4016781628cbdf
 uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_take		6f0cb0b7d8bd19cd8e543502f8bb1bbd833acdfa8fcba570f46639d5280f8331
+x86/BlockSplit.tla	sys/arch/x86/x86/pmap.c		pmap_split_block		3868a67483eff04c79a26e76921e57a0c2c1df99006cf862c75be2a0e6d6df11
+x86/BlockSplit.tla	sys/arch/x86/x86/pmap.c		pmap_sync_pv		ae2208aaedfbf2e1b4e6ba362d0e5c9d307b343436915edd552ff0e41dd1c177
+x86/BlockSplit.tla	sys/arch/x86/x86/pmap.c		pmap_pp_clear_attrs		7abb6915302796d7859a9e2f4fefb7f0ef41f3bcf6c0989e38696d845f76cfea

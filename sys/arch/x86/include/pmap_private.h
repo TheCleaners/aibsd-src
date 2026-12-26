@@ -279,6 +279,7 @@ typedef enum tlbwhy {
 	TLBSHOOT_NVMM,
 	TLBSHOOT_BUS_DMA,
 	TLBSHOOT_BUS_SPACE,
+	TLBSHOOT_SPLIT,
 	TLBSHOOT__MAX,
 } tlbwhy_t;
 

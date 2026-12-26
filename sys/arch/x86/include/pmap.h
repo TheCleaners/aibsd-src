@@ -143,6 +143,14 @@ u_int		x86_mmap_flags(paddr_t);
 #define	__HAVE_PMAP_ENTER_RUN	1
 u_int		pmap_enter_run(struct pmap *, vaddr_t, struct vm_page **,
 		    u_int, vm_prot_t);
+
+#if defined(__HAVE_DIRECT_MAP) && !defined(XENPV)
+/* Enter a block of fresh, contiguous pages with one large mapping. */
+#define	__HAVE_PMAP_ENTER_BLOCK	1
+#define	PMAP_BLOCK_SHIFT	21
+bool		pmap_enter_block(struct pmap *, vaddr_t, struct vm_page **,
+		    vm_prot_t);
+#endif
 int		pmap_page_set_cacheattr(struct vm_page **, size_t, u_int);
 u_int		pmap_page_cacheattr(struct vm_page *);
 int		pmap_kva_set_cacheattr(vaddr_t, vsize_t, u_int);

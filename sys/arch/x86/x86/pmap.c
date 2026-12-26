@@ -509,7 +509,9 @@ static int pmap_get_ptp(struct pmap *, struct pmap_ptparray *, vaddr_t, int,
     struct vm_page **);
 static void pmap_unget_ptp(struct pmap *, struct pmap_ptparray *);
 static void pmap_install_ptp(struct pmap *, struct pmap_ptparray *, vaddr_t,
-    pd_entry_t * const *);
+    pd_entry_t * const *, pd_entry_t);
+static void pmap_split_block(struct pmap *, struct vm_page *, vaddr_t);
+static pt_entry_t *pmap_map_ptp(struct vm_page *);
 static struct vm_page *pmap_find_ptp(struct pmap *, vaddr_t, int);
 static void pmap_freepage(struct pmap *, struct vm_page *, int);
 static void pmap_free_ptp(struct pmap *, struct vm_page *, vaddr_t,
@@ -723,6 +725,32 @@ pmap_compare_key(void *context, const void *n, const void *k)
 }
 
 /*
+ * Large mappings of user memory.
+ *
+ * pmap_enter_block() maps a whole L2 slot of fresh pages with one PDE.  The
+ * PTP that would map them is there nevertheless, in the object of the pmap,
+ * with valid PTEs and with the PV entries of the pages pointing to it, but
+ * the PDE does not point to it: the PTP is marked with PTP_BLOCK.  Whoever
+ * is about to change anything within the block calls pmap_split_block()
+ * first, and then finds the PTP where it always is.
+ *
+ * The mark is set and cleared with pm_lock held.  pmap_sync_pv() looks at it
+ * with only the pp_lock of a page.  See tests/models/x86/BlockSplit.tla.
+ */
+#define	PTP_BLOCK	((vaddr_t)1)	/* in ptp->uanon, with the minimum VA */
+
+static inline bool
+pmap_ptp_block_p(const struct vm_page *ptp)
+{
+#ifdef __HAVE_PMAP_ENTER_BLOCK
+	return ptp != NULL &&
+	    ((vaddr_t)atomic_load_acquire(&ptp->uanon) & PTP_BLOCK) != 0;
+#else
+	return false;
+#endif
+}
+
+/*
  * pmap_ptp_range_set: abuse ptp->uanon to record minimum VA of PTE
  */
 static inline void
@@ -748,6 +776,7 @@ pmap_ptp_range_clip(struct vm_page *ptp, vaddr_t *startva, pt_entry_t **pte)
 	}
 
 	sclip = (vaddr_t)ptp->uanon;
+	KASSERT((sclip & PTP_BLOCK) == 0);
 	sclip = (*startva < sclip ? sclip : *startva);
 	*pte += (sclip - *startva) / PAGE_SIZE;
 	*startva = sclip;
@@ -2589,8 +2618,9 @@ pmap_free_ptp(struct pmap *pmap, struct vm_page *ptp, vaddr_t va,
 
 		invaladdr = level == 1 ? (vaddr_t)ptes :
 		    (vaddr_t)pdes[level - 2];
+		/* PTE_PS would have the address taken for one of a block. */
 		pmap_tlb_shootdown(pmap, invaladdr + index * PAGE_SIZE,
-		    opde, TLBSHOOT_FREE_PTP);
+		    opde & ~PTE_PS, TLBSHOOT_FREE_PTP);
 
 #if defined(XENPV)
 		pmap_tlb_shootnow();
@@ -2653,7 +2683,8 @@ pmap_get_ptp(struct pmap *pmap, struct pmap_ptparray *pt, vaddr_t va,
 			pmap_unget_ptp(pmap, pt);
 			return ENOMEM;
 		} else if (pt->alloced[i]) {
-			pt->pg[i]->uanon = (struct vm_anon *)(vaddr_t)~0L;
+			pt->pg[i]->uanon =
+			    (struct vm_anon *)trunc_page(~(vaddr_t)0);
 			rb_tree_init(&VM_PAGE_TO_PP(pt->pg[i])->pp_rb,
 			    &pmap_rbtree_ops);
 			PMAP_CHECK_PP(VM_PAGE_TO_PP(pt->pg[i]));
@@ -2673,10 +2704,12 @@ pmap_get_ptp(struct pmap *pmap, struct pmap_ptparray *pt, vaddr_t va,
  * => pmap should be locked
  * => PTEs must be mapped
  * => preemption must be disabled
+ * => with a leaf, the L2 entry gets that instead of the new PTP: see
+ *    pmap_enter_block()
  */
 static void
 pmap_install_ptp(struct pmap *pmap, struct pmap_ptparray *pt, vaddr_t va,
-    pd_entry_t * const *pdes)
+    pd_entry_t * const *pdes, pd_entry_t leaf)
 {
 	struct vm_page *ptp;
 	unsigned long index;
@@ -2706,8 +2739,8 @@ pmap_install_ptp(struct pmap *pmap, struct pmap_ptparray *pt, vaddr_t va,
 		ptp->wire_count = 1;
 		pmap->pm_ptphint[i - 2] = ptp;
 		pa = VM_PAGE_TO_PHYS(ptp);
-		pmap_pte_set(&pva[index], (pd_entry_t)
-		    (pmap_pa2pte(pa) | PTE_U | PTE_W | PTE_P));
+		pmap_pte_set(&pva[index], i == 2 && leaf != 0 ? leaf :
+		    (pd_entry_t)(pmap_pa2pte(pa) | PTE_U | PTE_W | PTE_P));
 
 		/*
 		 * On Xen-amd64 or SVS, we need to sync the top level page
@@ -2735,6 +2768,67 @@ pmap_install_ptp(struct pmap *pmap, struct pmap_ptparray *pt, vaddr_t va,
 			pt->pg[i + 1]->wire_count++;
 		}
 	}
+}
+
+/*
+ * pmap_split_block: have a large mapping made of small ones, if it is one
+ *
+ * => pmap should be locked
+ * => the PDE is taken away and flushed before it points to the PTP: no CPU
+ *    ever has a large and a small translation of one address, and none has
+ *    the data of the block where it looks for the PTEs (PTE_BASE)
+ * => who touches the memory meanwhile faults, and waits for the lock
+ */
+static void
+pmap_split_block(struct pmap *pmap, struct vm_page *ptp, vaddr_t va)
+{
+#ifdef __HAVE_PMAP_ENTER_BLOCK
+	struct vm_page *l2ptp;
+	pd_entry_t *pde, opde;
+
+	KASSERT(mutex_owned(&pmap->pm_lock));
+
+	if (__predict_true(!pmap_ptp_block_p(ptp)))
+		return;
+
+	va = x86_trunc_pdr(va);
+	KASSERT(((vaddr_t)ptp->uanon & ~PTP_BLOCK) == va);
+	l2ptp = pmap_find_ptp(pmap, va, 2);
+	KASSERT(l2ptp != NULL);
+
+	kpreempt_disable();
+	pde = (pd_entry_t *)pmap_map_ptp(l2ptp) + pl2_pi(va);
+	opde = pmap_pte_testset(pde, 0);
+	KASSERT((opde & (PTE_P | PTE_PS)) == (PTE_P | PTE_PS));
+	pmap_tlb_shootdown(pmap, va, opde, TLBSHOOT_SPLIT);
+	pmap_tlb_shootdown(pmap, (vaddr_t)&PTE_BASE[pl1_i(va)],
+	    opde & ~PTE_PS, TLBSHOOT_SPLIT);
+	pmap_tlb_shootnow();
+	pmap_pte_set(pde, pmap_pa2pte(VM_PAGE_TO_PHYS(ptp)) |
+	    PTE_U | PTE_W | PTE_P);
+	atomic_store_release(&ptp->uanon, (struct vm_anon *)va);
+	kpreempt_enable();
+#endif
+}
+
+/*
+ * pmap_pdes_split: pmap_pdes_valid() for who changes PTEs: a large mapping
+ * of user memory is split
+ */
+static bool
+pmap_pdes_split(struct pmap *pmap, vaddr_t va, pd_entry_t * const *pdes,
+    pd_entry_t *lastpde, int *lastlvl)
+{
+
+	if (!pmap_pdes_valid(va, pdes, lastpde, lastlvl))
+		return false;
+#ifdef __HAVE_PMAP_ENTER_BLOCK
+	if (__predict_false(*lastlvl == 2) && pmap != pmap_kernel()) {
+		pmap_split_block(pmap, pmap_find_ptp(pmap, va, 1), va);
+		return pmap_pdes_valid(va, pdes, lastpde, lastlvl);
+	}
+#endif
+	return true;
 }
 
 /*
@@ -3204,7 +3298,7 @@ pmap_zap_ptp(struct pmap *pmap, struct vm_page *ptp, pt_entry_t *pte,
 	tree = &VM_PAGE_TO_PP(ptp)->pp_rb;
 	pve = RB_TREE_MIN(tree);
 	wired = 0;
-	va = (vaddr_t)ptp->uanon;
+	va = (vaddr_t)ptp->uanon & ~PTP_BLOCK;
 	pte += ((va - startva) >> PAGE_SHIFT);
 
 	for (cnt = ptp->wire_count; cnt > 1; pte++, va += PAGE_SIZE) {
@@ -3353,11 +3447,13 @@ pmap_remove_all(struct pmap *pmap)
 
 			/* Make sure everything squares up... */
 			KASSERT(pmap_pdes_valid(va, pdes, &pde, &lvl));
-			KASSERT(lvl == 1);
+			KASSERT(lvl == (pmap_ptp_block_p(ptps[i]) ? 2 : 1));
 			KASSERT(pmap_find_ptp(pmap, va, 1) == ptps[i]);
 
-			/* Zap! */
-			pmap_zap_ptp(pmap, ptps[i], &ptes[pl1_i(va)], va,
+			/* Zap!  The PTP of a block is not where PTEs are. */
+			pmap_zap_ptp(pmap, ptps[i],
+			    pmap_ptp_block_p(ptps[i]) ?
+			    pmap_map_ptp(ptps[i]) : &ptes[pl1_i(va)], va,
 			    blkendva);
 
 			/* PTP should now be unused - free it. */
@@ -4386,7 +4482,7 @@ pmap_remove_locked(struct pmap *pmap, vaddr_t sva, vaddr_t eva)
 	 */
 
 	if (va + PAGE_SIZE == eva) {
-		if (pmap_pdes_valid(va, pdes, &pde, &lvl)) {
+		if (pmap_pdes_split(pmap, va, pdes, &pde, &lvl)) {
 			KASSERT(lvl == 1);
 
 			/* Get PTP if non-kernel mapping. */
@@ -4416,7 +4512,7 @@ pmap_remove_locked(struct pmap *pmap, vaddr_t sva, vaddr_t eva)
 		if (blkendva > eva)
 			blkendva = eva;
 
-		if (!pmap_pdes_valid(va, pdes, &pde, &lvl)) {
+		if (!pmap_pdes_split(pmap, va, pdes, &pde, &lvl)) {
 			/* Skip a range corresponding to an invalid pde. */
 			blkendva = (va & ptp_frames[lvl - 1]) + nbpd[lvl - 1];
 			continue;
@@ -4502,7 +4598,18 @@ pmap_sync_pv(struct pv_pte *pvpte, paddr_t pa, int clearbits, uint8_t *oattrs,
 		clearbits = pmap_pp_attrs_to_pte(clearbits);
 	}
 
-	ptep = pmap_map_pte(pmap, ptp, va);
+	if (__predict_false(pmap_ptp_block_p(ptp))) {
+		/*
+		 * The PTEs answer for the block, with PTE_A and PTE_D set
+		 * from the start.  To change one takes a split, for which
+		 * the caller has to take the pmap's lock.
+		 */
+		if (clearbits != 0)
+			return EAGAIN;
+		ptep = (pt_entry_t *)pmap_map_ptp(ptp) + pl1_pi(va);
+	} else {
+		ptep = pmap_map_pte(pmap, ptp, va);
+	}
 	do {
 		opte = *ptep;
 		KASSERT((opte & (PTE_D | PTE_A)) != PTE_D);
@@ -4667,6 +4774,7 @@ pmap_pp_remove(struct pmap_page *pp, paddr_t pa)
 		}
 #endif
 
+		pmap_split_block(pmap, ptp, va);
 		if (pmap_sync_pv(pvpte, pa, ~0, &oattrs, &opte)) {
 			panic("pmap_pp_remove: mapping not present");
 		}
@@ -4794,6 +4902,7 @@ pmap_pp_clear_attrs(struct pmap_page *pp, paddr_t pa, unsigned clearbits)
 	struct pv_pte *pvpte;
 	struct pmap *pmap;
 	uint8_t oattrs;
+	vaddr_t va;
 	u_int result;
 
 startover:
@@ -4805,12 +4914,17 @@ startover:
 			 * side to finish by acquiring pmap's lock.  it is
 			 * probably unmapping the page, and it will be gone
 			 * when the loop is restarted.
+			 *
+			 * or it is in a block, to be split.
 			 */
 			pmap = ptp_to_pmap(pvpte->pte_ptp);
+			va = pvpte->pte_va;
 			pmap_reference(pmap);
 			mutex_spin_exit(&pp->pp_lock);
 			mutex_enter(&pmap->pm_lock);
-			/* nothing. */
+			if (pmap != pmap_kernel() && pmap->pm_sync_pv == NULL)
+				pmap_split_block(pmap,
+				    pmap_find_ptp(pmap, va, 1), va);
 			mutex_exit(&pmap->pm_lock);
 			pmap_destroy(pmap);
 			goto startover;
@@ -4954,7 +5068,7 @@ pmap_write_protect(struct pmap *pmap, vaddr_t sva, vaddr_t eva, vm_prot_t prot)
 			blockend = eva;
 
 		/* Is it a valid block? */
-		if (!pmap_pdes_valid(va, pdes, NULL, &lvl)) {
+		if (!pmap_pdes_split(pmap, va, pdes, NULL, &lvl)) {
 			continue;
 		}
 		KASSERT(va < VM_MAXUSER_ADDRESS || va >= VM_MAX_ADDRESS);
@@ -5015,7 +5129,7 @@ pmap_unwire(struct pmap *pmap, vaddr_t va)
 	mutex_enter(&pmap->pm_lock);
 	pmap_map_ptes(pmap, &pmap2, &ptes, &pdes);
 
-	if (!pmap_pdes_valid(va, pdes, NULL, &lvl)) {
+	if (!pmap_pdes_split(pmap, va, pdes, NULL, &lvl)) {
 		panic("%s: invalid PDE va=%#" PRIxVADDR, __func__, va);
 	}
 	KASSERT(lvl == 1);
@@ -5169,6 +5283,8 @@ pmap_enter_ma(struct pmap *pmap, vaddr_t va, paddr_t ma, paddr_t pa,
 				panic("%s: get ptp failed, error=%d", __func__,
 				    error);
 			}
+		} else {
+			pmap_split_block(pmap, ptp, va);
 		}
 		tree = &VM_PAGE_TO_PP(ptp)->pp_rb;
 	} else {
@@ -5218,7 +5334,7 @@ pmap_enter_ma(struct pmap *pmap, vaddr_t va, paddr_t ma, paddr_t pa,
 
 	/* Install any newly allocated PTPs. */
 	if (getptp) {
-		pmap_install_ptp(pmap, &pt, va, pdes);
+		pmap_install_ptp(pmap, &pt, va, pdes, 0);
 	}
 
 	/* Check if there is an existing mapping. */
@@ -5394,6 +5510,7 @@ pmap_enter_run(struct pmap *pmap, vaddr_t va, struct vm_page **pgs, u_int n,
 		mutex_exit(&pmap->pm_lock);
 		return 0;
 	}
+	pmap_split_block(pmap, ptp, va);
 	pmap_map_ptes(pmap, &pmap2, &ptes, &pdes);
 	ptep = &ptes[pl1_i(va)];
 	for (i = 0; i < n; i++, va += PAGE_SIZE) {
@@ -5428,6 +5545,86 @@ pmap_enter_run(struct pmap *pmap, vaddr_t va, struct vm_page **pgs, u_int n,
 	return i;
 #endif
 }
+
+#ifdef __HAVE_PMAP_ENTER_BLOCK
+/*
+ * pmap_enter_block: map a whole L2 slot of fresh, contiguous pages at once
+ *
+ * => the pages belong to the caller, nobody else knows them yet
+ * => for memory that is written: the pages count as referenced and modified
+ *    from the start, so that the PDE never has to tell the PTEs anything
+ * => never executable (some CPUs can't have large and small translations of
+ *    code at once), never wired
+ * => returns false if there is something mapped already, or no memory for
+ *    PTPs: the caller enters the pages one by one then
+ */
+bool
+pmap_enter_block(struct pmap *pmap, vaddr_t va, struct vm_page **pgs,
+    vm_prot_t prot)
+{
+	const u_int n = NBPD_L2 / PAGE_SIZE;
+	pt_entry_t *ptes, *ptep, bits;
+	pd_entry_t * const *pdes;
+	struct pmap_ptparray pt;
+	struct pmap *pmap2;
+	struct pmap_page *pp;
+	struct vm_page *ptp;
+	paddr_t pa;
+	u_int i;
+
+	KASSERT(va < VM_MAXUSER_ADDRESS);
+	KASSERT(pmap != pmap_kernel());
+	KASSERT(x86_trunc_pdr(va) == va);
+
+	if (pmap->pm_enter != NULL ||
+	    (prot & (VM_PROT_WRITE | VM_PROT_EXECUTE)) != VM_PROT_WRITE)
+		return false;
+
+	pa = VM_PAGE_TO_PHYS(pgs[0]);
+	KASSERT((pa & (NBPD_L2 - 1)) == 0);
+	for (i = 0; i < n; i++) {
+		pp = VM_PAGE_TO_PP(pgs[i]);
+		PMAP_CHECK_PP(pp);
+		KASSERT(VM_PAGE_TO_PHYS(pgs[i]) == pa + ptoa(i));
+		if ((pp->pp_attrs & PP_ATTRS_CACHE_MASK) != 0)
+			return false;
+	}
+
+	bits = protection_codes[prot] | PTE_P | PTE_A | PTE_D;
+	if (pmap_is_user(pmap))
+		bits |= PTE_U;
+
+	mutex_enter(&pmap->pm_lock);
+	if (((ptp = pmap_find_ptp(pmap, va, 1)) != NULL &&
+	    ptp->wire_count != 0) ||
+	    pmap_get_ptp(pmap, &pt, va, PMAP_CANFAIL, &ptp) != 0) {
+		mutex_exit(&pmap->pm_lock);
+		return false;
+	}
+	KASSERT(pt.alloced[2]);
+
+	ptep = pmap_map_ptp(ptp);
+	for (i = 0; i < n; i++) {
+		pp = VM_PAGE_TO_PP(pgs[i]);
+		mutex_spin_enter(&pp->pp_lock);
+		KASSERT(!pv_pte_embedded(pp) && LIST_EMPTY(&pp->pp_pvlist));
+		pp->pp_pte.pte_ptp = ptp;
+		pp->pp_pte.pte_va = va + ptoa(i);
+		pp->pp_attrs &= ~(PP_ATTRS_A | PP_ATTRS_D);
+		mutex_spin_exit(&pp->pp_lock);
+		ptep[i] = pmap_pa2pte(pa + ptoa(i)) | bits | PTE_PVLIST;
+	}
+	atomic_store_release(&ptp->uanon, (struct vm_anon *)(va | PTP_BLOCK));
+
+	pmap_map_ptes(pmap, &pmap2, &ptes, &pdes);
+	pmap_install_ptp(pmap, &pt, va, pdes, pmap_pa2pte(pa) | bits | PTE_PS);
+	pmap_unmap_ptes(pmap, pmap2);
+	ptp->wire_count += n;
+	pmap_stats_update(pmap, n, 0);
+	mutex_exit(&pmap->pm_lock);
+	return true;
+}
+#endif
 
 #if defined(XEN) && defined(DOM0OPS)
 
@@ -5591,7 +5788,7 @@ pmap_enter_gnt(struct pmap *pmap, vaddr_t va, vaddr_t sva, int nentries,
 
 	/* Install any newly allocated PTPs. */
 	if (getptp) {
-		pmap_install_ptp(pmap, &pt, va, pdes);
+		pmap_install_ptp(pmap, &pt, va, pdes, 0);
 	}
 
 	/* Check if there is an existing mapping. */
@@ -6064,6 +6261,10 @@ pmap_dump(struct pmap *pmap, vaddr_t sva, vaddr_t eva)
 		/* valid block? */
 		if (!pmap_pdes_valid(sva, pdes, NULL, &lvl))
 			continue;
+		if (lvl == 2) {
+			printf("va %#" PRIxVADDR ": large\n", sva);
+			continue;
+		}
 		KASSERT(lvl == 1);
 
 		pte = &ptes[pl1_i(sva)];

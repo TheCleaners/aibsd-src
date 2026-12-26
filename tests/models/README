@@ -378,6 +378,16 @@ x86/MemType.tla		One memory type for every mapping of a page
 			changing under its lock and pmap_enter gives
 			way; not if mappers are only kept out while
 			the type is being changed.
+x86/BlockSplit.tla	Taking a large mapping of user memory apart
+			(pmap_split_block, pmap_sync_pv): the PDE is
+			cleared and flushed before it points to the
+			page table page, and the mark of a block goes
+			last.  No page is used after it was freed or
+			written after it was protected, no write goes
+			unseen, no CPU has a large and a small
+			translation of one address, and the kernel
+			never takes the data of the block for PTEs.
+			The variants named in the file each fail.
 linux/WorkFlush.tla	Waiting for all the work on a queue
 			(flush_workqueue): the worker runs its two
 			lists in batches and counts them; a flush

@@ -143,6 +143,7 @@ static const char *		tlbstat_name[ ] = {
 	"NVMM",
 	"BUS_DMA",
 	"BUS_SPACE",
+	"SPLIT",
 };
 #endif
 
