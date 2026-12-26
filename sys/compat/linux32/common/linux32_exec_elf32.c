@@ -115,7 +115,6 @@ linux32_elf32_copyargs(struct lwp *l, struct exec_package *pack,
 	struct linux32_extra_stack_data esd, *esdp;
 	Aux32Info *a, *ai __diagused;
 	struct elf_args *ap;
-	struct vattr *vap;
 	int error;
 
 	if ((error = netbsd32_copyargs(l, pack, arginfo, stackp, argp)) != 0)
@@ -169,15 +168,12 @@ linux32_elf32_copyargs(struct lwp *l, struct exec_package *pack,
 	a->a_v = hz;
 	a++;
 
-	vap = pack->ep_vap;
-
 	a->a_type = LINUX_AT_UID;
 	a->a_v = kauth_cred_getuid(l->l_cred);
 	a++;
 
 	a->a_type = LINUX_AT_EUID;
-	a->a_v = ((vap->va_mode & S_ISUID) ?
-	    vap->va_uid : kauth_cred_geteuid(l->l_cred));
+	a->a_v = kauth_cred_geteuid(l->l_cred);
 	a++;
 
 	a->a_type = LINUX_AT_GID;
@@ -185,12 +181,11 @@ linux32_elf32_copyargs(struct lwp *l, struct exec_package *pack,
 	a++;
 
 	a->a_type = LINUX_AT_EGID;
-	a->a_v = ((vap->va_mode & S_ISGID) ?
-	    vap->va_gid : kauth_cred_getegid(l->l_cred));
+	a->a_v = kauth_cred_getegid(l->l_cred);
 	a++;
 
 	a->a_type = LINUX_AT_SECURE;
-	a->a_v = 0;
+	a->a_v = linux_at_secure(l);
 	a++;
 
 	a->a_type = LINUX_AT_RANDOM;

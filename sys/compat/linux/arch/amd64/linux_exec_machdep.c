@@ -128,7 +128,6 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 {
 	struct linux_extra_stack_data64 *esdp, esd;
 	struct elf_args *ap;
-	struct vattr *vap;
 	Elf_Ehdr *eh;
 	Elf_Phdr *ph;
 	u_long phsize;
@@ -146,7 +145,6 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 	memset(&esd, 0, sizeof(esd));
 	esdp = (struct linux_extra_stack_data64 *)(*stackp);
 	ap = (struct elf_args *)pack->ep_emul_arg;
-	vap = pack->ep_vap;
 	eh = (Elf_Ehdr *)pack->ep_hdr;
 
 	/*
@@ -204,21 +202,19 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 	esd.ai[i++].a_v = (ap ? ap->arg_entry : eh->e_entry);
 
 	esd.ai[i].a_type = LINUX_AT_EGID;
-	esd.ai[i++].a_v = ((vap->va_mode & S_ISGID) ?
-	    vap->va_gid : kauth_cred_getegid(l->l_cred));
+	esd.ai[i++].a_v = kauth_cred_getegid(l->l_cred);
 
 	esd.ai[i].a_type = LINUX_AT_GID;
 	esd.ai[i++].a_v = kauth_cred_getgid(l->l_cred);
 
 	esd.ai[i].a_type = LINUX_AT_EUID;
-	esd.ai[i++].a_v = ((vap->va_mode & S_ISUID) ?
-	    vap->va_uid : kauth_cred_geteuid(l->l_cred));
+	esd.ai[i++].a_v = kauth_cred_geteuid(l->l_cred);
 
 	esd.ai[i].a_type = LINUX_AT_UID;
 	esd.ai[i++].a_v = kauth_cred_getuid(l->l_cred);
 
 	esd.ai[i].a_type = LINUX_AT_SECURE;
-	esd.ai[i++].a_v = 0;
+	esd.ai[i++].a_v = linux_at_secure(l);
 
 	esd.ai[i].a_type = LINUX_AT_PLATFORM;
 	esd.ai[i++].a_v = (Elf_Addr)&esdp->hw_platform[0];

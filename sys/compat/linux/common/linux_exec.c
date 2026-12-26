@@ -119,6 +119,18 @@ struct emul emul_linux = {
 };
 
 /*
+ * For AT_SECURE: the program runs with other rights than its caller's.
+ * The credentials are the new ones by now.
+ */
+int
+linux_at_secure(const struct lwp *l)
+{
+
+	return kauth_cred_getuid(l->l_cred) != kauth_cred_geteuid(l->l_cred) ||
+	    kauth_cred_getgid(l->l_cred) != kauth_cred_getegid(l->l_cred);
+}
+
+/*
  * Copy out the path that execve was given, for AT_EXECFN, and move *stackp
  * behind it.  Linux names a script here, not its interpreter, and for
  * fexecve the descriptor.

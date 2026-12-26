@@ -124,6 +124,10 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 		a->a_type = LINUX_AT_UID;
 		a->a_v = kauth_cred_getuid(l->l_cred);
 		a++;
+
+		a->a_type = LINUX_AT_SECURE;
+		a->a_v = linux_at_secure(l);
+		a++;
 #endif
 
 		a->a_type = AT_ENTRY;

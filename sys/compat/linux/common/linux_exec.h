@@ -85,7 +85,7 @@
 
 #ifndef LINUX_MACHDEP_ELF_COPYARGS
 /* Counted from linux_exec_elf32.c */
-#define LINUX_ELF_AUX_ENTRIES	15
+#define LINUX_ELF_AUX_ENTRIES	16
 #endif
 
 /*
@@ -123,6 +123,7 @@ extern struct emul emul_linux;
 int linux_sysctl(int *, u_int, void *, size_t *, void *, size_t,
     struct lwp *);
 void linux_setregs(struct lwp *, struct exec_package *, vaddr_t);
+int linux_at_secure(const struct lwp *);
 int linux_copyout_execfn(const struct exec_package *, char **);
 #ifdef EXEC_AOUT
 int exec_linux_aout_makecmds(struct lwp *, struct exec_package *);

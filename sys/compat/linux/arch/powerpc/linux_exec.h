@@ -74,7 +74,7 @@
  * Entries in the ELF auxiliary table. This is counted from
  * sys/compat/linux/arc/powerpc/linux_exec_powerpc.c
  */
-#define LINUX_ELF_AUX_ENTRIES 15
+#define LINUX_ELF_AUX_ENTRIES 16
 
 /*
  * Size of the auxiliary ELF table. On the PowerPC we need 16 extra bytes
