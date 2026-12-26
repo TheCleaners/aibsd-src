@@ -1074,7 +1074,7 @@ p9100mmap(dev_t dev, off_t off, int prot)
 			BUS_SPACE_MAP_LINEAR));
 	}
 
-	return EINVAL;
+	return (-1);
 }
 
 /* wscons stuff */

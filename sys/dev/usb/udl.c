@@ -674,7 +674,7 @@ udl_mmap(void *v, void *vs, off_t off, int prot)
 	paddr_t paddr;
 	bool rv __diagused;
 
-	if (off < 0 || off > roundup2(UDL_FBMEM_SIZE(sc), PAGE_SIZE))
+	if (off < 0 || off >= roundup2(UDL_FBMEM_SIZE(sc), PAGE_SIZE))
 		return -1;
 
 	/* allocate framebuffer memory */

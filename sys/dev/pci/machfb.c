@@ -2168,7 +2168,7 @@ mach64_mmap(void *v, void *vs, off_t offset, int prot)
 
 #ifdef PCI_MAGIC_IO_RANGE
 		if ((offset >= PCI_MAGIC_IO_RANGE) &&
-		    (offset <= PCI_MAGIC_IO_RANGE + 0x10000)) {
+		    (offset < PCI_MAGIC_IO_RANGE + 0x10000)) {
 		    	return bus_space_mmap(sc->sc_iot,
 		    	   offset - PCI_MAGIC_IO_RANGE, 0, prot, 0);
 		}

@@ -1109,9 +1109,9 @@ agpmmap(dev_t dev, off_t offset, int prot)
 	struct agp_softc *sc = device_lookup_private(&agp_cd, AGPUNIT(dev));
 
 	if (sc == NULL)
-		return ENODEV;
+		return -1;
 
-	if (offset > AGP_GET_APERTURE(sc))
+	if (offset < 0 || offset >= AGP_GET_APERTURE(sc))
 		return -1;
 
 	return (bus_space_mmap(sc->as_apt, sc->as_apaddr, offset, prot,

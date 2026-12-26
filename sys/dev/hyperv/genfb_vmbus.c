@@ -131,6 +131,9 @@ genfb_vmbus_mmap(void *v, void *vs, off_t offset, int prot)
 {
 	struct genfb_vmbus_softc *sc = v;
 
+	if (offset < 0 || offset >= sc->sc_gen.sc_fbsize)
+		return -1;
+
 	return bus_space_mmap(sc->sc_memt, sc->sc_gen.sc_fboffset, offset, prot,
 	    BUS_SPACE_MAP_LINEAR | BUS_SPACE_MAP_PREFETCHABLE);
 }

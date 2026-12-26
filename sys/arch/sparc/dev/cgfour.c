@@ -544,7 +544,8 @@ cgfourmmap(dev_t dev, off_t off, int prot)
 	if (off & PGOFSET)
 		panic("cgfourmap");
 
-	if (off < 0)
+	/* Only 32 bits of it are looked at below. */
+	if (off < 0 || off > UINT32_MAX)
 		return (-1);
 	else if ((u_int)off >= NOOVERLAY) {
 		off -= NOOVERLAY;
@@ -710,7 +711,7 @@ cgfour_mmap(void *v, void *vs, off_t offset, int prot)
 
        switch (sc->sc_mode) {
        case WSDISPLAYIO_MODE_DUMBFB:
-               if (offset >= 0 && offset <= sc->sc_fb.fb_type.fb_size) {
+               if (offset >= 0 && offset < sc->sc_fb.fb_type.fb_size) {
                        cookie = bus_space_mmap(sc->sc_bustag,
                            sc->sc_paddr, PFOUR_COLOR_OFF_COLOR + offset,
                            prot, BUS_SPACE_MAP_LINEAR);

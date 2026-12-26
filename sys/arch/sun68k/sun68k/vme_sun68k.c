@@ -247,7 +247,7 @@ sun68k_vme_mmap_cookie(vme_addr_t addr, vme_am_t mod, bus_space_handle_t *hp)
 
 	error = vmebus_translate(mod, addr, &iospace, &paddr);
 	if (error != 0)
-		return error;
+		return -1;
 
 	return bus_space_mmap2(sc->sc_bustag, iospace, paddr, 0, 0, 0);
 }

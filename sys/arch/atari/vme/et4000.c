@@ -471,7 +471,7 @@ et4kmmap(dev_t dev, off_t offset, int prot)
 	 * control registers
 	 * mapped from offset 0x0 to REG_MAPPABLE
 	 */
-	if (offset >= 0 && offset <= sc->sc_iosize)
+	if (offset >= 0 && offset < sc->sc_iosize)
 		return m68k_btop(sc->sc_iobase + offset);
 
 	/*

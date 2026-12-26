@@ -203,7 +203,7 @@ upa_bus_mmap(bus_space_tag_t t, bus_addr_t paddr, off_t off, int prot,
 
 	if (t->parent == 0 || t->parent->sparc_bus_map == 0) {
 		printf("\n__upa_bus_map: invalid parent");
-		return (EINVAL);
+		return (-1);
 	}
 
 	t = t->parent;
@@ -217,7 +217,7 @@ upa_bus_mmap(bus_space_tag_t t, bus_addr_t paddr, off_t off, int prot,
 		break;
 	}
 	if (i == sc->sc_nrange)
-		return (EINVAL);
+		return (-1);
 
 	paddr -= sc->sc_range[i].ur_space;
 	paddr += sc->sc_range[i].ur_addr;

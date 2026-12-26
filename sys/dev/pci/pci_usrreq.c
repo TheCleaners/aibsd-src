@@ -164,6 +164,8 @@ pcimmap(dev_t dev, off_t offset, int prot)
 	    NULL, NULL, NULL, NULL) != 0) {
 		return -1;
 	}
+	if (sc == NULL)
+		return -1;
 	/*
 	 * Since we allow mapping of the entire bus, we
 	 * take the offset to be the address on the bus,

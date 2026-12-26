@@ -298,7 +298,7 @@ fbmmap(dev_t dev, off_t off, int prot)
 	while (unit-- && fbl != NULL)
 		fbl = fbl->fb_next;
 	if (fbl == NULL || fbl->fb_dev == NULL)
-		return (ENXIO);
+		return (-1);
 
 	nunit = device_unit(fbl->fb_dev->fb_device);
 	paddr_t (*map)(dev_t, off_t, int) = fbl->fb_dev->fb_driver->fbd_mmap;

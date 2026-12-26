@@ -428,7 +428,8 @@ cgeightmmap(dev_t dev, off_t off, int prot)
 	if (off & PGOFSET)
 		panic("cgeightmap");
 
-	if (off < 0)
+	/* Only 32 bits of it are looked at below. */
+	if (off < 0 || off > UINT32_MAX)
 		return (-1);
 	else if ((u_int)off >= NOOVERLAY) {
 		off -= NOOVERLAY;

@@ -299,9 +299,12 @@ ascmmap(dev_t dev, off_t off, int prot)
 	paddr_t pa;
 
 	sc = device_lookup_private(&asc_cd, ASCUNIT(dev));
+	if (sc == NULL)
+		return (-1);
 	if ((u_int)off < MAC68K_ASC_LEN) {
-		(void) pmap_extract(pmap_kernel(), (vaddr_t)sc->sc_handle.base,
-		    &pa);
+		if (!pmap_extract(pmap_kernel(),
+		    (vaddr_t)sc->sc_handle.base, &pa))
+			return (-1);
 		return m68k_btop(pa + off);
 	}
 

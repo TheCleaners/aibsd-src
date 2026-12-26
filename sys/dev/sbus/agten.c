@@ -1206,10 +1206,10 @@ agten_fb_mmap(dev_t dev, off_t off, int prot)
 	 */
 
 	if (off < 0)
-		return EINVAL;
+		return -1;
 
 	if (off >= sc->sc_glint_fbsz + 0x10000)
-		return EINVAL;
+		return -1;
 
 	if (off < sc->sc_glint_fbsz) {
 		return (bus_space_mmap(sc->sc_bustag,
@@ -1227,5 +1227,5 @@ agten_fb_mmap(dev_t dev, off_t off, int prot)
 			prot,
 			BUS_SPACE_MAP_LINEAR));
 	}
-	return EINVAL;
+	return -1;
 }

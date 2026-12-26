@@ -717,13 +717,9 @@ fw_poll(dev_t dev, int events, struct lwp *td)
 paddr_t
 fw_mmap(dev_t dev, off_t offset, int nproto)
 {
-	struct firewire_softc *sc;
 
-	sc = device_lookup_private(&ieee1394if_cd, DEV2UNIT(dev));
-	if (sc == NULL)
-		return ENXIO;
-
-	return EINVAL;
+	/* Not a page number, but the only error there is. */
+	return -1;
 }
 
 void

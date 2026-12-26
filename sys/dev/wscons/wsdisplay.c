@@ -2142,6 +2142,8 @@ wsdisplaymmap(dev_t dev, off_t offset, int prot)
 	struct wsscreen *scr;
 
 	sc = device_lookup_private(&wsdisplay_cd, WSDISPLAYUNIT(dev));
+	if (sc == NULL)
+		return -1;
 
 	if (ISWSDISPLAYSTAT(dev))
 		return -1;

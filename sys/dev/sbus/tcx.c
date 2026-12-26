@@ -915,14 +915,14 @@ tcx_mmap(void *v, void *vs, off_t offset, int prot)
 	/* 'regular' framebuffer mmap()ing */
 	if (sc->sc_depth == 8) {
 		/* on 8Bit boards hand over the 8 bit aperture */
-		if (offset > sc->sc_fbsize)
+		if (offset >= sc->sc_fbsize)
 			return -1;
 		return bus_space_mmap(sc->sc_bustag,
 		    sc->sc_physaddr[TCX_REG_DFB8].oa_base + offset, 0, prot,
 		    BUS_SPACE_MAP_LINEAR);
 	} else {
 		/* ... but if we have a 24bit aperture we use it */
-		if (offset > sc->sc_fbsize * 4)
+		if (offset >= sc->sc_fbsize * 4)
 			return -1;
 		return bus_space_mmap(sc->sc_bustag,
 		    sc->sc_physaddr[TCX_REG_DFB24].oa_base + offset, 0, prot,

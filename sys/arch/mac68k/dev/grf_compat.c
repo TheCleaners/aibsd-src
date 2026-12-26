@@ -294,11 +294,11 @@ grfmmap(dev_t dev, off_t off, int prot)
 	int unit = GRFUNIT(dev);
 
 	if (grf_softc == NULL || unit >= numgrf)
-		return ENXIO;
+		return -1;
 
 	sc = &grf_softc[unit];
 	if (sc->mfb_sc == NULL)
-		return ENXIO;
+		return -1;
 
 	dc = sc->mfb_sc->sc_dc;
 

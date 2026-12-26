@@ -480,19 +480,19 @@ sisfb_mmap(void *v, void *vs, off_t offset, int prot)
 	}       
 
 	if (offset >= (fb->fbbase & ~PAGE_MASK) &&
-	    offset <= ((fb->fbbase + fb->fbsize + PAGE_SIZE - 1) & ~PAGE_MASK)) {
+	    offset < ((fb->fbbase + fb->fbsize + PAGE_SIZE - 1) & ~PAGE_MASK)) {
 		pa = bus_space_mmap(fb->fbt, fb->fbbase, offset - fb->fbbase,
 		    prot, BUS_SPACE_MAP_LINEAR|BUS_SPACE_MAP_PREFETCHABLE);
 		return pa;
 	}
 	if (offset >= (fb->mmiobase & ~PAGE_MASK) &&
-	    offset <= ((fb->mmiobase + fb->mmiosize + PAGE_SIZE - 1) & ~PAGE_MASK)) {
+	    offset < ((fb->mmiobase + fb->mmiosize + PAGE_SIZE - 1) & ~PAGE_MASK)) {
 		pa = bus_space_mmap(fb->mmiot, fb->mmiobase, offset - fb->mmiobase,
 		    prot, BUS_SPACE_MAP_LINEAR);
 		return pa;
 	}
 	if (offset >= (fb->iobase & ~PAGE_MASK) &&
-	    offset <= ((fb->iobase + fb->iosize + PAGE_SIZE - 1) & ~PAGE_MASK)) {
+	    offset < ((fb->iobase + fb->iosize + PAGE_SIZE - 1) & ~PAGE_MASK)) {
 		pa = bus_space_mmap(fb->iot, fb->iobase, offset - fb->iobase,
 		    prot, BUS_SPACE_MAP_LINEAR);
 		return pa;
