@@ -13,6 +13,7 @@ SUBDIR+=	helper_cycle_a
 SUBDIR+=	helper_dso1
 SUBDIR+=	helper_dso3
 SUBDIR+=	helper_fini_order
+SUBDIR+=	helper_fork_dso
 SUBDIR+=	helper_recurdso
 SUBDIR+=	.WAIT
 SUBDIR+=	helper_cycle_b
@@ -63,6 +64,7 @@ TESTS_C+=	t_dlsym_canonical_nopie
 TESTS_C+=	t_dlsym_next
 TESTS_C+=	t_dlvsym
 TESTS_C+=	t_fini_order
+TESTS_C+=	t_fork_init
 TESTS_C+=	t_hash
 TESTS_C+=	t_ifunc
 TESTS_C+=	t_ifunc_norelro
@@ -132,6 +134,7 @@ LDADD.t_cycle_startup=	-Wl,-rpath,${TESTSDIR} \
 			-L${CYCLEADIR} -lh_helper_cycle_a \
 			-L${CYCLEBDIR} -Wl,-rpath-link,${CYCLEBDIR}
 LDADD.t_fini_order=	-Wl,-rpath,${TESTSDIR} -Wl,--export-dynamic
+LDADD.t_fork_init=	-Wl,-rpath,${TESTSDIR}
 # The dynamic linker writes to the code, too: PaX MPROTECT refuses that.
 PAXCTL_FLAGS.t_textrel=	+m
 LDADD.t_textrel=	-Wl,-rpath,${TESTSDIR}
