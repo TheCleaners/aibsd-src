@@ -1134,8 +1134,9 @@ nfsrv_writegather(struct nfsrv_descript **ndp, struct nfssvc_sock *slp, struct l
 		mp = mp->m_next;
 	    }
 	    if (len > NFS_MAXDATA || len < 0  || i < len) {
-nfsmout:
 		m_freem(mrep);
+nfsmout:
+		/* mrep is not ours any more. */
 		error = EIO;
 		nfsm_writereply(2 * NFSX_UNSIGNED, v3);
 		if (v3)
@@ -1523,13 +1524,13 @@ nfsrv_create(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct lwp *l
 			    KAUTH_SYSTEM_MKNOD, 0, NULL, NULL, NULL))) {
 				VOP_ABORTOP(nd.ni_dvp, &nd.ni_cnd);
 				vput(nd.ni_dvp);
-				abort = 0;
-				nfsm_reply(0);
 				if (nd.ni_pathbuf != NULL) {
 					pathbuf_destroy(nd.ni_pathbuf);
 					nd.ni_pathbuf = NULL;
 				}
-				return (error);
+				abort = 0;
+				nfsm_reply(0);
+				return (0);
 			} else
 				va.va_rdev = (dev_t)rdev;
 			nqsrv_getl(nd.ni_dvp, ND_WRITE);
@@ -1733,7 +1734,6 @@ abort:
 		    (error = kauth_authorize_system(cred,
 		    KAUTH_SYSTEM_MKNOD, 0, NULL, NULL, NULL))) {
 			VOP_ABORTOP(nd.ni_dvp, &nd.ni_cnd);
-			vput(nd.ni_dvp);
 			goto out;
 		}
 		nqsrv_getl(nd.ni_dvp, ND_WRITE);
@@ -1977,15 +1977,7 @@ nfsrv_rename(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct lwp *l
 	fvp = fromnd.ni_vp;
 
 	nfsm_srvmtofh(&tnsfh);
-	if (v3) {
-		nfsm_dissect(tl, uint32_t *, NFSX_UNSIGNED);
-		len2 = fxdr_unsigned(uint32_t, *tl);
-		/* len2 will be checked by nfs_namei */
-	}
-	else {
-		/* NFSv2 */
-		nfsm_strsiz(len2, NFS_MAXNAMLEN);
-	}
+	nfsm_srvnamesiz(len2);
 	kauth_cred_seteuid(cred, saved_uid);
 	tond.ni_cnd.cn_cred = cred;
 	tond.ni_cnd.cn_nameiop = RENAME;
@@ -2164,6 +2156,7 @@ nfsrv_link(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct lwp *lwp
 	nfsrvfh_t nsfh, dnsfh;
 	u_quad_t frev;
 
+	nd.ni_pathbuf = NULL;
 	nfsm_srvmtofh(&nsfh);
 	nfsm_srvmtofh(&dnsfh);
 	nfsm_srvnamesiz(len);
@@ -2722,7 +2715,7 @@ nfsrv_readdir(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct lwp *
 #endif
 	}
 	if (!error)
-		error = nfsrv_access(vp, VEXEC, cred, rdonly, lwp, 0);
+		error = nfsrv_access(vp, VREAD, cred, rdonly, lwp, 0);
 	if (error) {
 		vput(vp);
 		nfsm_reply(NFSX_POSTOPATTR(v3));
@@ -3009,7 +3002,7 @@ nfsrv_readdirplus(struct nfsrv_descript *nfsd, struct nfssvc_sock *slp, struct l
 #endif
 	if (!error) {
 		nqsrv_getl(vp, ND_READ);
-		error = nfsrv_access(vp, VEXEC, cred, rdonly, lwp, 0);
+		error = nfsrv_access(vp, VREAD | VEXEC, cred, rdonly, lwp, 0);
 	}
 	if (error) {
 		vput(vp);

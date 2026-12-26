@@ -130,7 +130,7 @@ nfs_namei(struct nameidata *ndp, nfsrvfh_t *nsfh, uint32_t len, struct nfssvc_so
 	*retdirp = NULL;
 	ndp->ni_pathbuf = NULL;
 
-	if (len > NFS_MAXPATHLEN - 1)
+	if (len > (pubflag ? NFS_MAXPATHLEN - 1 : NFS_MAXNAMLEN))
 		return (ENAMETOOLONG);
 	if (len == 0)
 		return (EACCES);
@@ -317,7 +317,13 @@ nfsrv_fhtovp(nfsrvfh_t *nsfh, int lockflag, struct vnode **vpp,
 		return error;
 	}
 
+	/*
+	 * The export can outlive the mount: hold the file system.
+	 */
+	if (vfs_busy(mp) != 0)
+		return (ESTALE);
 	error = VFS_FHTOVP(mp, &fhp->fh_fid, LK_EXCLUSIVE, vpp);
+	vfs_unbusy(mp);
 	if (error)
 		return (error);
 

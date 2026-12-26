@@ -376,13 +376,10 @@
 			goto nfsmout; \
 		} }
 
+/* The length of a name, for nfs_namei(), which looks if it is too long. */
 #define	nfsm_srvnamesiz(s) \
 		{ nfsm_dissect(tl,uint32_t *,NFSX_UNSIGNED); \
-		if ((uint32_t)((s) = fxdr_unsigned(uint32_t,*tl)) > \
-		    NFS_MAXNAMLEN) \
-			error = NFSERR_NAMETOL; \
-		if (error) \
-			nfsm_reply(0); \
+		(s) = fxdr_unsigned(uint32_t,*tl); \
 		}
 
 #define nfsm_mtouio(p,s) \
