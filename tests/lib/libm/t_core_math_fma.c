@@ -53,10 +53,32 @@ typedef float f1_t(float);
 typedef float f2_t(float, float);
 typedef void sc_t(float, float *, float *);
 
-f1_t __cm_asinpif_base, __cm_asinpif_fma, __cm_coshf_base, __cm_coshf_fma;
-f1_t __cm_erfcf_base, __cm_erfcf_fma, __cm_exp10f_base, __cm_exp10f_fma;
-f1_t __cm_lgammaf_base, __cm_lgammaf_fma, __cm_log2p1f_base;
-f1_t __cm_log2p1f_fma, __cm_tanpif_base, __cm_tanpif_fma;
+f1_t __cm_acosf_base, __cm_acosf_fma;
+f1_t __cm_acoshf_base, __cm_acoshf_fma;
+f1_t __cm_acospif_base, __cm_acospif_fma;
+f1_t __cm_asinf_base, __cm_asinf_fma;
+f1_t __cm_asinhf_base, __cm_asinhf_fma;
+f1_t __cm_asinpif_base, __cm_asinpif_fma;
+f1_t __cm_atanf_base, __cm_atanf_fma;
+f1_t __cm_atanhf_base, __cm_atanhf_fma;
+f1_t __cm_atanpif_base, __cm_atanpif_fma;
+f1_t __cm_cbrtf_base, __cm_cbrtf_fma;
+f1_t __cm_cosf_base, __cm_cosf_fma;
+f1_t __cm_coshf_base, __cm_coshf_fma;
+f1_t __cm_erff_base, __cm_erff_fma;
+f1_t __cm_erfcf_base, __cm_erfcf_fma;
+f1_t __cm_exp10f_base, __cm_exp10f_fma;
+f1_t __cm_exp10m1f_base, __cm_exp10m1f_fma;
+f1_t __cm_exp2m1f_base, __cm_exp2m1f_fma;
+f1_t __cm_expm1f_base, __cm_expm1f_fma;
+f1_t __cm_lgammaf_base, __cm_lgammaf_fma;
+f1_t __cm_log10p1f_base, __cm_log10p1f_fma;
+f1_t __cm_log1pf_base, __cm_log1pf_fma;
+f1_t __cm_sinf_base, __cm_sinf_fma;
+f1_t __cm_sinhf_base, __cm_sinhf_fma;
+f1_t __cm_tanf_base, __cm_tanf_fma;
+f1_t __cm_tanhf_base, __cm_tanhf_fma;
+f1_t __cm_tanpif_base, __cm_tanpif_fma;
 f1_t __cm_tgammaf_base, __cm_tgammaf_fma;
 f2_t __cm_atan2f_base, __cm_atan2f_fma, __cm_atan2pif_base;
 f2_t __cm_atan2pif_fma, __cm_powf_base, __cm_powf_fma;
@@ -70,8 +92,12 @@ static const struct {
 	f1_t *pub1, *base1, *fma1;
 	f2_t *pub2, *base2, *fma2;
 } fns[] = {
-	F1(asinpif), F1(coshf), F1(erfcf), F1(exp10f), F1(lgammaf),
-	F1(log2p1f), F1(tanpif), F1(tgammaf),
+	F1(acosf), F1(acoshf), F1(acospif), F1(asinf), F1(asinhf),
+	F1(asinpif), F1(atanf), F1(atanhf), F1(atanpif), F1(cbrtf),
+	F1(cosf), F1(coshf), F1(erff), F1(erfcf), F1(exp10f),
+	F1(exp10m1f), F1(exp2m1f), F1(expm1f), F1(lgammaf), F1(log10p1f),
+	F1(log1pf), F1(sinf), F1(sinhf), F1(tanf), F1(tanhf),
+	F1(tanpif), F1(tgammaf),
 	F2(atan2f), F2(atan2pif), F2(powf),
 };
 

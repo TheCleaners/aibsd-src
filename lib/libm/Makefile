@@ -503,11 +503,16 @@ SRCS:=	${SRCS:N${f}.c:N${f}.S}
 .if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
 # Built twice, for the baseline and for x86-64-v3 (fused multiply-add),
 # chosen when the library is loaded: arch/x86_64/core_math_fma.c, which
-# also defines their _<name> aliases.  The ones at least 15% faster
-# with FMA, measured (lib/libm/arch/x86_64/core_math_fma.c lists the
-# figures); others gain nothing or lose.
-CORE_MATH_FMA=	asinpi atan2 atan2pi cosh erfc exp10 lgamma log2p1 pow \
-		sincos tanpi tgamma
+# also defines their _<name> aliases and has the figures.  Those that
+# aren't here gain less than 10%.
+CORE_MATH_FMA=	asinpi atan2 atan2pi cosh erfc exp10 lgamma pow sincos \
+		tanpi tgamma
+.endif
+.if ${MACHINE_ARCH} == "i386"
+CORE_MATH_FMA+=	log2p1
+.elif ${MACHINE_ARCH} == "x86_64"
+CORE_MATH_FMA+=	acos acosh acospi asin asinh atan atanh atanpi cbrt cos \
+		erf exp10m1 exp2m1 expm1 log10p1 log1p sin sinh tan tanh
 .endif
 .if ${MACHINE_ARCH} == "x86_64"
 SRCS+=		core_math_fma.c
@@ -519,9 +524,12 @@ CORE_MATH_V3=	-march=x86-64-v3
 CORE_MATH_F_SSE2= ${CORE_MATH_F}
 CORE_MATH_V3=	-march=x86-64-v3 -mfpmath=sse
 .endif
-CORE_MATH_COPTS= -DCORE_MATH_SUPPORT_ERRNO \
+# CORE-MATH is right with and without contraction, says its README, and
+# faster with it.  "on" is contraction within an expression only.
+CORE_MATH_COPTS= -DCORE_MATH_SUPPORT_ERRNO -ffp-contract=on \
 		-include ${.CURDIR}/src/core_math_glue.h
 # Faster ways for most arguments, in front of CORE-MATH's.
+CORE_MATH_FAST.hypot= -include ${.CURDIR}/src/core_math_hypotf_fast.h
 CORE_MATH_FAST.pow= -include ${.CURDIR}/src/core_math_powf_fast.h
 
 .for f in ${CORE_MATH_F}

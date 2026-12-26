@@ -456,6 +456,23 @@ DOMSL = {
     "rsqrt": [(0, "max")],
 }
 
+# Inputs that no random search finds.  hypotf: x^2 + y^2 = m^2 + 1 in units
+# of the last place, where m is a float or the point halfway between two.
+# In double, sum and root round to m itself, with nothing left to tell
+# that the result is above it.
+HARD = {
+    "hypotf": [
+        ["0x1.9cf666p+26", "0x1.282192p+23"],
+        ["0x1.ca917ap+27", "0x1.894684p+22"],
+        ["0x1.dfee1ap+26", "0x1.bd86dcp+22"],
+        ["0x1.d06a38p+26", "0x1.43395cp+22"],
+        ["0x1.b8f7b4p+26", "0x1.67d952p+23"],
+        ["0x1.8983e2p+27", "0x1.341e84p+22"],
+        ["0x1.8694a8p+26", "0x1.bce65cp+22"],
+        ["0x1.3b1bb8p+26", "0x1.c667aep+23"],
+    ],
+}
+
 SPECIALS = ["0", "-0", "inf", "-inf", "nan", "1", "-1", "0.5", "-0.5",
             "2", "-2", "MINSUB", "-MINSUB", "MINNORM", "-MINNORM",
             "MAX", "-MAX"]
@@ -576,6 +593,9 @@ def cases_for(fmt, name, fn, nargs, doms, cdir, cm, rng):
         for a in sp:
             for b in sp:
                 add([special_text(fmt, a), special_text(fmt, b)])
+
+    for texts in HARD.get(name + SUFFIX[fmt], []):
+        add(texts)
 
     for texts in wc_inputs(cm, fmt, cdir, nargs, rng):
         add(texts)

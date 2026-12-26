@@ -38,14 +38,20 @@
  * which costs a full powf a factor of five; both builds give the same,
  * correctly rounded results.
  *
- * The functions here are those whose v3 build was at least 15% faster
- * (ns per call, baseline -> v3, on a Zen 4 class processor; a call
- * costs at least about 3.9 ns in the loop measured): powf 9.3 -> 6.4,
- * asinpif 20.9 -> 3.9, exp10f 9.3 -> 3.9, coshf 7.5 -> 3.9,
- * tanpif 7.0 -> 3.9, lgammaf 10.8 -> 7.5, tgammaf 12.3 -> 8.8,
- * log2p1f 5.3 -> 3.9, atan2f 6.1 -> 4.7, erfcf 6.2 -> 4.8,
- * sincosf 4.8 -> 3.9, atan2pif 6.1 -> 4.9.  The rest gain less than
- * that, and acoshf, asinhf and log1pf lose 35-60%.
+ * The functions here are those whose v3 build was at least 10% faster.
+ * Measured on a Zen 4 processor, ns per call, baseline -> v3: acosf
+ * 3.9 -> 2.6, acoshf 3.6 -> 2.4, acospif 2.9 -> 2.3, asinf 4.0 -> 2.6,
+ * asinhf 4.0 -> 2.7, asinpif 4.3 -> 2.3, atanf 4.9 -> 3.4, atan2f
+ * 7.2 -> 5.2, atan2pif 7.3 -> 5.5, atanhf 3.5 -> 2.4, atanpif 4.0 -> 2.9,
+ * cbrtf 2.9 -> 2.3, cosf 4.3 -> 2.3, coshf 4.1 -> 2.3, erff 4.1 -> 2.3,
+ * erfcf 7.8 -> 5.5, exp10f 4.0 -> 2.3, exp10m1f 4.0 -> 2.3, exp2m1f
+ * 4.0 -> 2.3, expm1f 4.1 -> 2.3, lgammaf 7.0 -> 4.2, log10p1f
+ * 2.8 -> 2.3, log1pf 2.8 -> 2.3, powf (all of it CORE-MATH's) 16 -> 14,
+ * sinf 3.8 -> 2.3, sincosf 4.3 -> 3.0, sinhf 3.8 -> 2.3, tanf
+ * 4.2 -> 2.7, tanhf 3.4 -> 2.3, tanpif 6.5 -> 2.3, tgammaf 13 -> 9.7.
+ * 2.3 is what the loop that measured can show at best.  cospif, exp2f,
+ * expf, hypotf, log10f, log2f, log2p1f, logf, rsqrtf and sinpif gain
+ * nothing.
  *
  * The C23 double functions use fused multiply-add throughout and are
  * all here: acospi 269 -> 4.4, asinpi 45 -> 15, atanpi 78 -> 7.2,
@@ -77,18 +83,37 @@ name##_resolve(void)							\
 }									\
 __ifunc(name, name##_resolve)
 
+CM_DISPATCH(acosf, cm_f1_t);
+CM_DISPATCH(acoshf, cm_f1_t);
+CM_DISPATCH(acospif, cm_f1_t);
+CM_DISPATCH(asinf, cm_f1_t);
+CM_DISPATCH(asinhf, cm_f1_t);
 CM_DISPATCH(asinpif, cm_f1_t);
-CM_DISPATCH(atan2f, cm_f2_t);
-CM_DISPATCH(atan2pif, cm_f2_t);
+CM_DISPATCH(atanf, cm_f1_t);
+CM_DISPATCH(atanhf, cm_f1_t);
+CM_DISPATCH(atanpif, cm_f1_t);
+CM_DISPATCH(cbrtf, cm_f1_t);
+CM_DISPATCH(cosf, cm_f1_t);
 CM_DISPATCH(coshf, cm_f1_t);
+CM_DISPATCH(erff, cm_f1_t);
 CM_DISPATCH(erfcf, cm_f1_t);
 CM_DISPATCH(exp10f, cm_f1_t);
+CM_DISPATCH(exp10m1f, cm_f1_t);
+CM_DISPATCH(exp2m1f, cm_f1_t);
+CM_DISPATCH(expm1f, cm_f1_t);
 CM_DISPATCH(lgammaf, cm_f1_t);
-CM_DISPATCH(log2p1f, cm_f1_t);
-CM_DISPATCH(powf, cm_f2_t);
-CM_DISPATCH(sincosf, cm_sc_t);
+CM_DISPATCH(log10p1f, cm_f1_t);
+CM_DISPATCH(log1pf, cm_f1_t);
+CM_DISPATCH(sinf, cm_f1_t);
+CM_DISPATCH(sinhf, cm_f1_t);
+CM_DISPATCH(tanf, cm_f1_t);
+CM_DISPATCH(tanhf, cm_f1_t);
 CM_DISPATCH(tanpif, cm_f1_t);
 CM_DISPATCH(tgammaf, cm_f1_t);
+CM_DISPATCH(atan2f, cm_f2_t);
+CM_DISPATCH(atan2pif, cm_f2_t);
+CM_DISPATCH(powf, cm_f2_t);
+CM_DISPATCH(sincosf, cm_sc_t);
 
 /* The C23 double functions (Makefile, CORE_MATH_D_FMA): all of them. */
 CM_DISPATCH(acospi, cm_d1_t);
@@ -102,8 +127,17 @@ CM_DISPATCH(log10p1, cm_d1_t);
 CM_DISPATCH(log2p1, cm_d1_t);
 CM_DISPATCH(rsqrt, cm_d1_t);
 
-/* The _<name> symbols libm has always exported. */
+/* The _<name> symbols libm has always exported, and C23's logp1f. */
+__weak_alias(_acosf, acosf)
+__weak_alias(_asinf, asinf)
+__weak_alias(_atanf, atanf)
 __weak_alias(_atan2f, atan2f)
+__weak_alias(_cosf, cosf)
 __weak_alias(_coshf, coshf)
+__weak_alias(_log1pf, log1pf)
+__weak_alias(_sinf, sinf)
 __weak_alias(_sincosf, sincosf)
+__weak_alias(_sinhf, sinhf)
+__weak_alias(_tanf, tanf)
 __weak_alias(_tanpif, tanpif)
+__weak_alias(logp1f, log1pf)
