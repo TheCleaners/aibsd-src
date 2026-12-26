@@ -1583,6 +1583,31 @@ unp_externalize(struct mbuf *rights, struct lwp *l, int flags)
 }
 
 /*
+ * For MSG_PEEK: a copy of an SCM_RIGHTS message as it sits on the
+ * socket, with -1 in place of each descriptor.
+ */
+struct mbuf *
+unp_peek_rights(const struct mbuf *rights)
+{
+	const struct cmsghdr *cm = mtod(rights, const struct cmsghdr *);
+	struct mbuf *m;
+	size_t i, nfds;
+	int *fdp;
+
+	nfds = (cm->cmsg_len - CMSG_ALIGN(sizeof(*cm))) / sizeof(file_t *);
+	/* Called under the socket lock: no sleeping, no cluster chains. */
+	if (CMSG_SPACE(nfds * sizeof(int)) > MCLBYTES)
+		return NULL;
+	m = sbcreatecontrol1((void **)&fdp, nfds * sizeof(int), SCM_RIGHTS,
+	    SOL_SOCKET, M_DONTWAIT);
+	if (m == NULL)
+		return NULL;
+	for (i = 0; i < nfds; i++)
+		fdp[i] = -1;
+	return m;
+}
+
+/*
  * Second step of receiving descriptors (see unp_externalize()): with
  * deliver, install the files in the slots whose numbers were copied
  * out; otherwise free the slots and drop the files.  Does nothing for

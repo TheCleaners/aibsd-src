@@ -114,6 +114,8 @@ __KERNEL_RCSID(0, "$NetBSD: uipc_socket.c,v 1.314 2025/07/16 19:14:13 kre Exp $"
 #include <compat/sys/time.h>
 
 #include <uvm/uvm_extern.h>
+#include <sys/un.h>
+
 #include <uvm/uvm_loan.h>
 #include <uvm/uvm_page.h>
 
@@ -1387,7 +1389,18 @@ dontblock:
 
 		do {
 			if (flags & MSG_PEEK) {
-				if (controlp != NULL) {
+				if (controlp != NULL &&
+				    dom->dom_externalize != NULL &&
+				    mtod(m, struct cmsghdr *)->cmsg_type ==
+				    SCM_RIGHTS) {
+					/*
+					 * Nothing is received yet: show -1 for
+					 * each descriptor.
+					 */
+					*controlp = unp_peek_rights(m);
+					controlp = (*controlp == NULL ? NULL :
+					    &(*controlp)->m_next);
+				} else if (controlp != NULL) {
 					*controlp = m_copym(m, 0, m->m_len, M_DONTWAIT);
 					controlp = (*controlp == NULL ? NULL :
 					    &(*controlp)->m_next);

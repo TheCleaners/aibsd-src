@@ -76,6 +76,7 @@ __weak_alias(vlan_input,rumpnet_stub);
 
 /* local domain: SCM_RIGHTS messages exist only with it */
 __weak_alias(unp_externalize_finish,rumpnet_stub);
+__weak_alias(unp_peek_rights,rumpnet_stub);
 
 /* ipsec */
 /* FIXME: should modularize netipsec and reduce reverse symbol references */

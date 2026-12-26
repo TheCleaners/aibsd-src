@@ -103,6 +103,7 @@ int	unp_connect2(struct socket *, struct socket *);
 void 	unp_dispose(struct mbuf *);
 int 	unp_externalize(struct mbuf *, struct lwp *, int);
 void	unp_externalize_finish(struct mbuf *, struct lwp *, bool);
+struct mbuf *unp_peek_rights(const struct mbuf *);
 
 #else /* !_KERNEL */
 
