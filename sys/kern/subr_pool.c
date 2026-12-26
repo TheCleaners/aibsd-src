@@ -2466,10 +2466,15 @@ pool_cache_bootstrap_destroy(pool_cache_t pc)
 	/* First, invalidate the entire cache. */
 	pool_cache_invalidate(pc);
 
-	/* Disassociate it from the pool. */
+	/*
+	 * Disassociate it from the pool.  Who looks at the CPUs' data
+	 * through pr_cache holds pool_head_lock.
+	 */
+	mutex_enter(&pool_head_lock);
 	pool_lock(pp);
 	atomic_store_relaxed(&pp->pr_cache, NULL);
 	mutex_exit(&pp->pr_lock);
+	mutex_exit(&pool_head_lock);
 
 	/* Destroy per-CPU data */
 	for (i = 0; i < __arraycount(pc->pc_cpus); i++)
@@ -4188,105 +4193,126 @@ print:
 }
 #endif /* defined(DDB) */
 
+/*
+ * What sysctl(3) tells of one pool.  Called with pool_head_lock held, which
+ * keeps the pool, its cache and what the CPUs have of that.
+ */
+static void
+pool_sysctl_fill(struct pool *pp, struct pool_sysctl *data)
+{
+	struct pool_cache *pc;
+	pool_cache_cpu_t *cc;
+	size_t i;
+
+	KASSERT(mutex_owned(&pool_head_lock));
+
+	memset(data, 0, sizeof(*data));
+	strlcpy(data->pr_wchan, pp->pr_wchan, sizeof(data->pr_wchan));
+	data->pr_pagesize = pp->pr_alloc->pa_pagesz;
+	data->pr_flags = pp->pr_roflags | pp->pr_flags;
+#define COPY(field) data->field = pp->field
+	COPY(pr_size);
+
+	COPY(pr_itemsperpage);
+	COPY(pr_nitems);
+	COPY(pr_nout);
+	COPY(pr_hardlimit);
+	COPY(pr_npages);
+	COPY(pr_minpages);
+	COPY(pr_maxpages);
+
+	COPY(pr_nget);
+	COPY(pr_nfail);
+	COPY(pr_nput);
+	COPY(pr_npagealloc);
+	COPY(pr_npagefree);
+	COPY(pr_hiwat);
+	COPY(pr_nidle);
+#undef COPY
+
+	data->pr_cache_nmiss_pcpu = 0;
+	data->pr_cache_nhit_pcpu = 0;
+	data->pr_cache_nmiss_global = 0;
+	data->pr_cache_nempty = 0;
+	data->pr_cache_ncontended = 0;
+	data->pr_cache_npartial = 0;
+	if ((pc = atomic_load_consume(&pp->pr_cache)) != NULL) {
+		uint32_t nfull = 0;
+		data->pr_cache_meta_size = pc->pc_pcgsize;
+		for (i = 0; i < pc->pc_ncpu; ++i) {
+			cc = pc->pc_cpus[i];
+			if (cc == NULL)
+				continue;
+			data->pr_cache_ncontended += cc->cc_retry_depot +
+			    cc->cc_retry_empty;
+			data->pr_cache_nmiss_global += cc->cc_get_pool +
+			    cc->cc_put_pool;
+			data->pr_cache_nmiss_pcpu += cc->cc_get_depot +
+			    cc->cc_put_depot + cc->cc_get_pool +
+			    cc->cc_put_pool;
+			data->pr_cache_nhit_pcpu += cc->cc_gets -
+			    cc->cc_get_depot + cc->cc_puts -
+			    cc->cc_put_depot;
+			nfull += cc->cc_nfull; /* 32-bit rollover! */
+			data->pr_cache_npartial += cc->cc_npart;
+		}
+		data->pr_cache_nfull = nfull;
+	} else {
+		data->pr_cache_meta_size = 0;
+		data->pr_cache_nfull = 0;
+	}
+	data->pr_cache_nhit_global = data->pr_cache_nmiss_pcpu -
+	    data->pr_cache_nmiss_global;
+}
+
 static int
 pool_sysctl(SYSCTLFN_ARGS)
 {
-	struct pool_sysctl data;
+	struct pool_sysctl *data;
 	struct pool *pp;
-	struct pool_cache *pc;
-	pool_cache_cpu_t *cc;
+	size_t n, npools, max;
 	int error;
-	size_t i, written;
 
-	if (oldp == NULL) {
-		*oldlenp = 0;
-		TAILQ_FOREACH(pp, &pool_head, pr_poollist)
-			*oldlenp += sizeof(data);
-		return 0;
-	}
-
-	memset(&data, 0, sizeof(data));
-	error = 0;
-	written = 0;
-	mutex_enter(&pool_head_lock);
-	TAILQ_FOREACH(pp, &pool_head, pr_poollist) {
-		if (written + sizeof(data) > *oldlenp) {
-			error = SET_ERROR(ENOMEM);
-			break;
-		}
-		pp->pr_refcnt++;
-		strlcpy(data.pr_wchan, pp->pr_wchan, sizeof(data.pr_wchan));
-		data.pr_pagesize = pp->pr_alloc->pa_pagesz;
-		data.pr_flags = pp->pr_roflags | pp->pr_flags;
-#define COPY(field) data.field = pp->field
-		COPY(pr_size);
-
-		COPY(pr_itemsperpage);
-		COPY(pr_nitems);
-		COPY(pr_nout);
-		COPY(pr_hardlimit);
-		COPY(pr_npages);
-		COPY(pr_minpages);
-		COPY(pr_maxpages);
-
-		COPY(pr_nget);
-		COPY(pr_nfail);
-		COPY(pr_nput);
-		COPY(pr_npagealloc);
-		COPY(pr_npagefree);
-		COPY(pr_hiwat);
-		COPY(pr_nidle);
-#undef COPY
-
-		data.pr_cache_nmiss_pcpu = 0;
-		data.pr_cache_nhit_pcpu = 0;
-		data.pr_cache_nmiss_global = 0;
-		data.pr_cache_nempty = 0;
-		data.pr_cache_ncontended = 0;
-		data.pr_cache_npartial = 0;
-		if ((pc = atomic_load_consume(&pp->pr_cache)) != NULL) {
-			uint32_t nfull = 0;
-			data.pr_cache_meta_size = pc->pc_pcgsize;
-			for (i = 0; i < pc->pc_ncpu; ++i) {
-				cc = pc->pc_cpus[i];
-				if (cc == NULL)
-					continue;
-				data.pr_cache_ncontended += cc->cc_retry_depot +
-				    cc->cc_retry_empty;
-				data.pr_cache_nmiss_global += cc->cc_get_pool +
-				    cc->cc_put_pool;
-				data.pr_cache_nmiss_pcpu += cc->cc_get_depot +
-				    cc->cc_put_depot + cc->cc_get_pool +
-				    cc->cc_put_pool;
-				data.pr_cache_nhit_pcpu += cc->cc_gets -
-				    cc->cc_get_depot + cc->cc_puts -
-				    cc->cc_put_depot;
-				nfull += cc->cc_nfull; /* 32-bit rollover! */
-				data.pr_cache_npartial += cc->cc_npart;
-			}
-			data.pr_cache_nfull = nfull;
-		} else {
-			data.pr_cache_meta_size = 0;
-			data.pr_cache_nfull = 0;
-		}
-		data.pr_cache_nhit_global = data.pr_cache_nmiss_pcpu -
-		    data.pr_cache_nmiss_global;
-
-		if (pp->pr_refcnt == UINT_MAX) /* XXX possible? */
-			continue;
-		mutex_exit(&pool_head_lock);
-		error = sysctl_copyout(l, &data, oldp, sizeof(data));
+	/*
+	 * Collect all before anything is copied out: that can take as long
+	 * as it likes, and no pool shall wait for it.
+	 */
+	max = 0;
+	data = NULL;
+	for (;;) {
+		npools = n = 0;
 		mutex_enter(&pool_head_lock);
-		if (--pp->pr_refcnt == 0)
-			cv_broadcast(&pool_busy);
-		if (error)
+		TAILQ_FOREACH(pp, &pool_head, pr_poollist) {
+			npools++;
+			if (n < max)
+				pool_sysctl_fill(pp, &data[n++]);
+		}
+		mutex_exit(&pool_head_lock);
+		if (oldp == NULL) {
+			*oldlenp = npools * sizeof(*data);
+			return 0;
+		}
+		if (npools <= max)
 			break;
-		written += sizeof(data);
-		oldp = (char *)oldp + sizeof(data);
+		if (data != NULL)
+			kmem_free(data, max * sizeof(*data));
+		max = npools + 8;
+		data = kmem_alloc(max * sizeof(*data), KM_SLEEP);
 	}
-	mutex_exit(&pool_head_lock);
 
-	*oldlenp = written;
+	error = 0;
+	n = MIN(n, *oldlenp / sizeof(*data));
+	if (n < npools)
+		error = SET_ERROR(ENOMEM);
+	if (n > 0) {
+		int error1 = sysctl_copyout(l, data, oldp, n * sizeof(*data));
+		if (error1) {
+			error = error1;
+			n = 0;
+		}
+	}
+	kmem_free(data, max * sizeof(*data));
+	*oldlenp = n * sizeof(*data);
 	return error;
 }
 
