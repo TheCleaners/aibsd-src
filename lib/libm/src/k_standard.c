@@ -483,7 +483,7 @@ __kernel_standard(double x, double y, int type)
 		  if(signbit(x)&&rint(y)!=y) exc.retval = -HUGE_VAL;
 		}
 		if (_LIB_VERSION == _POSIX_)
-		  errno = EDOM;
+		  errno = ERANGE;		/* a pole */
 		else if (!matherr(&exc)) {
 		  if (_LIB_VERSION == _SVID_) {
 			(void) WRITE2("pow(0,neg): DOMAIN error\n", 25);

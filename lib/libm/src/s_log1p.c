@@ -82,6 +82,8 @@ __RCSID("$NetBSD: s_log1p.c,v 1.13 2024/07/16 14:52:50 riastradh Exp $");
 
 #include "namespace.h"
 
+#include <errno.h>
+
 #include "math.h"
 #include "math_private.h"
 
@@ -121,8 +123,13 @@ log1p(double x)
 	k = 1;
 	if (hx < 0x3FDA827A) {			/* x < 0.41422  */
 	    if(ax>=0x3ff00000) {		/* x <= -1.0 */
-		if(x==-1.0) return -two54/zero; /* log1p(-1)=+inf */
-		else return (x-x)/(x-x);	/* log1p(x<-1)=NaN */
+		if (x == -1.0) {		/* log1p(-1)=-inf */
+		    errno = ERANGE;
+		    return -two54/zero;
+		}
+		if (x < -1.0)			/* log1p(x<-1)=NaN */
+		    errno = EDOM;
+		return (x-x)/(x-x);
 	    }
 	    if(ax<0x3e200000) {			/* |x| < 2**-29 */
 		if(two54+x>zero			/* raise inexact */
