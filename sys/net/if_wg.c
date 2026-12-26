@@ -3484,6 +3484,7 @@ wg_receive_packets(struct wg_softc *wg, const int af)
 		    &flags);
 		if (error || m == NULL) {
 			//if (error == EWOULDBLOCK)
+			m_freem(paddr);
 			return;
 		}
 
@@ -3496,6 +3497,7 @@ wg_receive_packets(struct wg_softc *wg, const int af)
 		KASSERT(m_length(m) >= sizeof(struct wg_msg));
 		if (__predict_false(m_length(m) < sizeof(struct wg_msg))) {
 			m_freem(m);
+			m_freem(paddr);
 			continue;
 		}
 
@@ -3504,6 +3506,7 @@ wg_receive_packets(struct wg_softc *wg, const int af)
 		src = mtod(paddr, struct sockaddr *);
 
 		wg_handle_packet(wg, m, src);
+		m_freem(paddr);
 	}
 }
 
