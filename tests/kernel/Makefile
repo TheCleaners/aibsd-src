@@ -49,6 +49,8 @@ TESTS_C+=	t_timeleft
 TESTS_C+=	t_unmount
 .endif
 TESTS_C+=	t_usercopy
+TESTS_C+=	t_zero_ahead
+LDADD.t_zero_ahead+=	-lpthread
 TESTS_C+=	t_zombie
 
 TESTS_SH=	t_fexecve

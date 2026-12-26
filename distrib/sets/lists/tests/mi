@@ -2408,6 +2408,7 @@
 ./usr/tests/kernel/t_usercopy				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_wakelat				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_writev				tests-obsolete		obsolete
+./usr/tests/kernel/t_zero_ahead				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/t_zombie				tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/tty					tests-kernel-tests	compattestfile,atf
 ./usr/tests/kernel/tty/Atffile				tests-kernel-tests	atf,rump

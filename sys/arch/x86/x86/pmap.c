@@ -5354,6 +5354,81 @@ same_pa:
 	return 0;
 }
 
+/*
+ * pmap_enter_run: enter pages that nobody has mapped, at addresses that map
+ * nothing, one after the other, without the time for the lock and all the
+ * other questions for each.  The pages become neither referenced nor modified.
+ *
+ * => returns how many were entered: those at the end of the run may be left,
+ *    and are for pmap_enter().
+ * => the caller has to call pmap_update().
+ */
+u_int
+pmap_enter_run(struct pmap *pmap, vaddr_t va, struct vm_page **pgs, u_int n,
+    vm_prot_t prot)
+{
+#ifdef XENPV
+	return 0;
+#else
+	pt_entry_t *ptes, *ptep, bits;
+	pd_entry_t * const *pdes;
+	struct pmap *pmap2;
+	struct pmap_page *pp;
+	struct vm_page *ptp;
+	bool ok;
+	u_int i;
+
+	KASSERT(va < VM_MAXUSER_ADDRESS);
+	KASSERT(pmap != pmap_kernel());
+
+	if (__predict_false(pmap->pm_enter != NULL))
+		return 0;
+
+	n = MIN(n, (u_int)(PAGE_SIZE / sizeof(pt_entry_t) - pl1_pi(va)));
+	bits = protection_codes[prot] | PTE_P | PTE_PVLIST;
+	if (pmap_is_user(pmap))
+		bits |= PTE_U;
+
+	mutex_enter(&pmap->pm_lock);
+	if ((ptp = pmap_find_ptp(pmap, va, 1)) == NULL) {
+		mutex_exit(&pmap->pm_lock);
+		return 0;
+	}
+	pmap_map_ptes(pmap, &pmap2, &ptes, &pdes);
+	ptep = &ptes[pl1_i(va)];
+	for (i = 0; i < n; i++, va += PAGE_SIZE) {
+		pp = VM_PAGE_TO_PP(pgs[i]);
+		PMAP_CHECK_PP(pp);
+		if (ptep[i] != 0)
+			break;
+
+		mutex_spin_enter(&pp->pp_lock);
+		ok = !pv_pte_embedded(pp) && LIST_EMPTY(&pp->pp_pvlist) &&
+		    (pp->pp_attrs & PP_ATTRS_CACHE_MASK) == 0;
+		if (ok) {
+			pp->pp_pte.pte_ptp = ptp;
+			pp->pp_pte.pte_va = va;
+			/* These may be left from who had the page before. */
+			pp->pp_attrs &= ~(PP_ATTRS_A | PP_ATTRS_D);
+		}
+		mutex_spin_exit(&pp->pp_lock);
+		if (!ok)
+			break;
+
+		pmap_pte_set(&ptep[i],
+		    pmap_pa2pte(VM_PAGE_TO_PHYS(pgs[i])) | bits);
+		pmap_ptp_range_set(ptp, va);
+		pmap_check_pv(pmap, ptp, pp, va, true);
+	}
+	pmap_pte_flush();
+	pmap_unmap_ptes(pmap, pmap2);
+	ptp->wire_count += i;
+	pmap_stats_update(pmap, i, 0);
+	mutex_exit(&pmap->pm_lock);
+	return i;
+#endif
+}
+
 #if defined(XEN) && defined(DOM0OPS)
 
 struct pmap_data_gnt {

@@ -138,6 +138,11 @@ u_int		x86_mmap_flags(paddr_t);
  * applies to its direct-map alias and to every later mapping of it.
  */
 #define	__HAVE_PMAP_CACHEATTR	1
+
+/* Enter a run of fresh pages with the lock taken once. */
+#define	__HAVE_PMAP_ENTER_RUN	1
+u_int		pmap_enter_run(struct pmap *, vaddr_t, struct vm_page **,
+		    u_int, vm_prot_t);
 int		pmap_page_set_cacheattr(struct vm_page **, size_t, u_int);
 u_int		pmap_page_cacheattr(struct vm_page *);
 int		pmap_kva_set_cacheattr(vaddr_t, vsize_t, u_int);

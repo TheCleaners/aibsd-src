@@ -2406,6 +2406,98 @@ uvm_fault_lower_direct_loan(
 }
 
 /*
+ * uvm_fault_zero_ahead: fresh memory is often filled from its start to its
+ * end.  Then give the program the pages after this one now, instead of with
+ * one fault for each.
+ *
+ * As many as there are in a row before it, so that this doubles while it
+ * goes well; but only if the last of those was used, as it may be one that
+ * was itself given ahead.  Who uses a page here and there gets no more.
+ *
+ * => called with the amap locked, and the page at orig_rvaddr in it.
+ * => the caller has to call pmap_update().
+ */
+static void
+uvm_fault_zero_ahead(struct uvm_faultinfo *ufi, const struct uvm_faultctx *flt)
+{
+	struct vm_map_entry * const entry = ufi->entry;
+	struct vm_amap * const amap = entry->aref.ar_amap;
+	struct pmap * const pmap = ufi->orig_map->pmap;
+	const u_int here = atop(ufi->orig_rvaddr - entry->start);
+	const u_int end = atop(entry->end - entry->start);
+	struct vm_anon **slot = amap->am_anon + entry->aref.ar_pageoff;
+	struct vm_anon *anon;
+	struct vm_page *pg, *pgs[UVM_MAXRANGE - 1];
+	vaddr_t va = ufi->orig_rvaddr;
+	u_int i, n, most;
+
+	KASSERT(rw_write_held(amap->am_lock));
+
+	if (here == 0 || flt->wire_mapping || flt->wire_paging ||
+	    entry->advice == UVM_ADV_RANDOM ||
+	    (amap_flags(amap) & AMAP_SHARED) != 0)
+		return;
+
+	most = MIN(MIN(here, end - here - 1), __arraycount(pgs));
+	if (most == 0 || (anon = slot[here - 1]) == NULL ||
+	    (pg = anon->an_page) == NULL || !pmap_is_referenced(pg))
+		return;
+	for (n = 1; n < most && slot[here - 1 - n] != NULL; n++)
+		continue;
+
+	/* It's not worth making others wait for memory. */
+	if (uvm_availmem(true) < uvmexp.freetarg + (int)n)
+		return;
+
+	slot += here + 1;
+	for (i = 0; i < n && slot[i] == NULL; i++) {
+		va += PAGE_SIZE;
+		if ((anon = uvm_analloc()) == NULL)
+			break;
+		KASSERT(anon->an_lock == NULL);
+		anon->an_lock = amap->am_lock;
+		pg = uvm_pagealloc(NULL, va, anon,
+		    UVM_FLAG_COLORMATCH | UVM_PGA_ZERO);
+		if (pg == NULL) {
+			anon->an_lock = NULL;
+			anon->an_ref--;
+			uvm_anfree(anon);
+			break;
+		}
+		amap_add(&entry->aref, va - entry->start, anon, false);
+		pg->flags &= ~(PG_BUSY|PG_FAKE);
+		UVM_PAGE_OWN(pg, NULL);
+
+		uvm_pagelock(pg);
+		uvm_pageenqueue(pg);
+		uvm_pageunlock(pg);
+		cpu_count(CPU_COUNT_FLT_PRZERO, 1);
+		pgs[i] = pg;
+	}
+
+	n = i;
+	va = ufi->orig_rvaddr + PAGE_SIZE;
+#ifdef __HAVE_PMAP_ENTER_RUN
+	i = n != 0 ? pmap_enter_run(pmap, va, pgs, n, flt->enter_prot) : 0;
+#else
+	i = 0;
+#endif
+	for (; i < n; i++) {
+		/*
+		 * These may be left from who had the page before, and with
+		 * either of them some pmaps enter it as one that was used.
+		 */
+		(void)pmap_clear_reference(pgs[i]);
+		(void)pmap_clear_modify(pgs[i]);
+
+		/* If that fails it faults, as it would have otherwise. */
+		if (pmap_enter(pmap, va + ptoa(i), VM_PAGE_TO_PHYS(pgs[i]),
+		    flt->enter_prot, PMAP_CANFAIL) != 0)
+			break;
+	}
+}
+
+/*
  * uvm_fault_lower_promote: promote lower page.
  *
  *	1. call uvmfault_promote.
@@ -2484,6 +2576,8 @@ uvm_fault_lower_promote(
 
 		UVMHIST_LOG(maphist,"  zero fill anon/page %#jx/%#jx",
 		    (uintptr_t)anon, (uintptr_t)pg, 0, 0);
+
+		uvm_fault_zero_ahead(ufi, flt);
 	}
 
 	return uvm_fault_lower_enter(ufi, flt, uobj, anon, pg);
