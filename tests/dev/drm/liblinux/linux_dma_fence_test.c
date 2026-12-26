@@ -493,3 +493,70 @@ drm_linux_test_fence_unwrap(void)
 	dma_fence_put(c1);
 	return NULL;
 }
+
+/*
+ * Waiting for a chain: the callback runs once every link's fence has
+ * signalled, in whatever order they do, and not before.
+ */
+static volatile unsigned chain_called;
+
+static void
+chain_cb(struct dma_fence *f, struct dma_fence_cb *cb)
+{
+
+	atomic_inc_uint(&chain_called);
+}
+
+static bool
+chain_called_within(int ticks)
+{
+
+	while (chain_called == 0 && ticks-- > 0)
+		kpause("chaincb", false, 1, NULL);
+	return chain_called != 0;
+}
+
+const char *
+drm_linux_test_fence_chain_wait(void)
+{
+	struct dma_fence *a, *b;
+	struct dma_fence_chain *link1, *link2;
+	struct dma_fence_cb cb;
+	int newer_first;
+
+	drm_linux_test_setup();
+	for (newer_first = 0; newer_first < 2; newer_first++) {
+		a = new_fence(NULL, 1, false);
+		b = new_fence(NULL, 2, false);
+		link1 = dma_fence_chain_alloc();
+		dma_fence_chain_init(link1, NULL, dma_fence_get(a), 1);
+		link2 = dma_fence_chain_alloc();
+		dma_fence_chain_init(link2, &link1->base, dma_fence_get(b), 2);
+
+		chain_called = 0;
+		CHECK(dma_fence_add_callback(&link2->base, &cb, chain_cb)
+		    == 0);
+		CHECK(!chain_called_within(3));
+
+		dma_fence_signal(newer_first ? b : a);
+		CHECK(!chain_called_within(5));
+		CHECK(!dma_fence_is_signaled(&link2->base));
+
+		dma_fence_signal(newer_first ? a : b);
+		CHECK(chain_called_within(500));
+		CHECK(dma_fence_is_signaled(&link2->base));
+		CHECK(chain_called == 1);
+
+		/* Nothing left to wait for.  */
+		CHECK(dma_fence_add_callback(&link2->base, &cb, chain_cb)
+		    == -ENOENT);
+
+		dma_fence_put(&link2->base);
+		/* The chain has let go of the fences.  */
+		CHECK(kref_read(&a->refcount) == 1);
+		CHECK(kref_read(&b->refcount) == 1);
+		dma_fence_put(a);
+		dma_fence_put(b);
+	}
+	return NULL;
+}

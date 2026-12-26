@@ -121,9 +121,14 @@ dma_fence_chain_enable_signaling(struct dma_fence *fence)
 	dma_fence_chain_for_each(f, &chain->base) {
 		f1 = (chain1 = to_dma_fence_chain(f)) ? chain1->dfc_fence : f;
 
+		/*
+		 * Wait for the fence in the node, not for the node: the
+		 * first one is this chain, and our caller holds its lock.
+		 * The callback releases f1 and the chain.
+		 */
 		dma_fence_get(f1);
-		if (dma_fence_add_callback(f, &chain->dfc_callback,
-			dma_fence_chain_callback) != 0) {
+		if (dma_fence_add_callback(f1, &chain->dfc_callback,
+			dma_fence_chain_callback) == 0) {
 			dma_fence_put(f);
 			return true;
 		}

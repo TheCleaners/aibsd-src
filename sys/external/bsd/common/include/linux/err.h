@@ -49,7 +49,8 @@ IS_ERR_VALUE(uintptr_t n)
 static inline void *
 ERR_PTR(long error)
 {
-	KASSERT(error < 0);
+	/* No error is no pointer: callers pass on what a function returned. */
+	KASSERTMSG(error <= 0 && error >= -MAX_ERRNO, "error %ld", error);
 	return (void *)(intptr_t)error;
 }
 
