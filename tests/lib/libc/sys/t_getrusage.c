@@ -38,7 +38,9 @@ __RCSID("$NetBSD: t_getrusage.c,v 1.9 2024/04/12 07:16:50 gson Exp $");
 #include <stdio.h>
 #include <errno.h>
 #include <limits.h>
+#include <pthread.h>
 #include <signal.h>
+#include <time.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -261,6 +263,58 @@ ATF_TC_BODY(getrusage_utime_zero, tc)
 	atf_tc_fail("anticipated error did not occur");
 }
 
+ATF_TC(getrusage_thread);
+ATF_TC_HEAD(getrusage_thread, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Test the usage of one thread");
+}
+
+static double
+seconds(const struct rusage *ru)
+{
+
+	return (double)(ru->ru_utime.tv_sec + ru->ru_stime.tv_sec) +
+	    (double)(ru->ru_utime.tv_usec + ru->ru_stime.tv_usec) / 1e6;
+}
+
+static void *
+idle_thread(void *ru)
+{
+
+	ATF_REQUIRE_EQ(getrusage(RUSAGE_THREAD, ru), 0);
+	return NULL;
+}
+
+ATF_TC_BODY(getrusage_thread, tc)
+{
+	struct rusage self, me, other;
+	struct timespec ts;
+	pthread_t t;
+	double used;
+
+	do {
+		work();
+		ATF_REQUIRE_EQ(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts), 0);
+	} while (ts.tv_sec == 0 && ts.tv_nsec < 200000000);
+	ATF_REQUIRE_EQ(pthread_create(&t, NULL, idle_thread, &other), 0);
+	ATF_REQUIRE_EQ(pthread_join(t, NULL), 0);
+
+	/* What the thread has used lies between the clocks around it. */
+	ATF_REQUIRE_EQ(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts), 0);
+	used = (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+	ATF_REQUIRE_EQ(getrusage(RUSAGE_THREAD, &me), 0);
+	ATF_CHECK_MSG(seconds(&me) >= used - 2e-6, "%f < %f", seconds(&me),
+	    used);
+	ATF_REQUIRE_EQ(getrusage(RUSAGE_SELF, &self), 0);
+	ATF_CHECK_MSG(seconds(&self) >= seconds(&me) - 2e-6, "%f < %f",
+	    seconds(&self), seconds(&me));
+
+	/* The other one has done next to nothing. */
+	ATF_CHECK_MSG(seconds(&other) < 0.1, "%f", seconds(&other));
+	ATF_CHECK(other.ru_minflt <= self.ru_minflt);
+	ATF_CHECK_EQ(other.ru_maxrss > 0, true);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -270,6 +324,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, getrusage_msgsnd);
 	ATF_TP_ADD_TC(tp, getrusage_utime_back);
 	ATF_TP_ADD_TC(tp, getrusage_utime_zero);
+	ATF_TP_ADD_TC(tp, getrusage_thread);
 
 	return atf_no_error();
 }

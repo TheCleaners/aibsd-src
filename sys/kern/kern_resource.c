@@ -611,6 +611,43 @@ sys___getrusage50(struct lwp *l, const struct sys___getrusage50_args *uap,
 	return copyout(&ru, SCARG(uap, rusage), sizeof(ru));
 }
 
+/*
+ * What one thread has used.  Ticks are counted for the whole process only,
+ * so its share of user and system time is what divides the thread's.
+ */
+static void
+calclwpru(struct lwp *l, struct rusage *ru)
+{
+	struct proc *p = l->l_proc;
+	struct bintime tm = { 0, 0 };
+	struct timeval tv;
+	uint64_t st, ut, us, ticks;
+
+	mutex_enter(p->p_lock);
+	ruspace(p);
+	memcpy(ru, &l->l_ru, sizeof(*ru));
+	ru->ru_maxrss = p->p_stats->p_ru.ru_maxrss;
+	mutex_spin_enter(&p->p_stmutex);
+	st = p->p_sticks;
+	ut = p->p_uticks;
+	mutex_spin_exit(&p->p_stmutex);
+	addrulwp(l, &tm);
+	mutex_exit(p->p_lock);
+
+	bintime2timeval(&tm, &tv);
+	us = (uint64_t)tv.tv_sec * 1000000 + tv.tv_usec;
+	ticks = st + ut;
+	if (ticks == 0)
+		ut = us;
+	else	/* us * ut / ticks, which may overflow */
+		ut = us / ticks * ut + us % ticks * ut / ticks;
+	st = us - ut;
+	ru->ru_utime.tv_sec = ut / 1000000;
+	ru->ru_utime.tv_usec = ut % 1000000;
+	ru->ru_stime.tv_sec = st / 1000000;
+	ru->ru_stime.tv_usec = st % 1000000;
+}
+
 int
 getrusage1(struct proc *p, int who, struct rusage *ru)
 {
@@ -628,6 +665,11 @@ getrusage1(struct proc *p, int who, struct rusage *ru)
 		mutex_enter(p->p_lock);
 		memcpy(ru, &p->p_stats->p_cru, sizeof(*ru));
 		mutex_exit(p->p_lock);
+		break;
+	case RUSAGE_THREAD:
+		if (p != curproc)
+			return SET_ERROR(EINVAL);
+		calclwpru(curlwp, ru);
 		break;
 	default:
 		return SET_ERROR(EINVAL);

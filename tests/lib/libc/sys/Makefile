@@ -127,6 +127,7 @@ LDADD.t_clock_nanosleep+=	-lpthread
 LDADD.t_eventfd+=	-lpthread
 LDADD.t_shm_open+=	-lpthread
 LDADD.t_getpid+=	-lpthread
+LDADD.t_getrusage+=	-lpthread
 LDADD.t_kuserpage+=	-lpthread
 LDADD.t_mmap+=		-lpthread
 LDADD.t_poll+=		-lpthread

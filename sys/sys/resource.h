@@ -53,6 +53,9 @@
 
 #define	RUSAGE_SELF	0
 #define	RUSAGE_CHILDREN	-1
+#if defined(_NETBSD_SOURCE)
+#define	RUSAGE_THREAD	1
+#endif
 
 struct	rusage {
 	struct timeval ru_utime;	/* user time used */

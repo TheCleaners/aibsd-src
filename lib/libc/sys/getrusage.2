@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)getrusage.2	8.1 (Berkeley) 6/4/93
 .\"
-.Dd June 4, 1993
+.Dd December 25, 2026
 .Dt GETRUSAGE 2
 .Os
 .Sh NAME
@@ -41,18 +41,27 @@
 .In sys/resource.h
 .Fd #define	RUSAGE_SELF	 0
 .Fd #define	RUSAGE_CHILDREN	\-1
+.Fd #define	RUSAGE_THREAD	 1
 .Ft int
 .Fn getrusage "int who" "struct rusage *rusage"
 .Sh DESCRIPTION
 .Fn getrusage
 returns information describing the resources used by the current
-process, or all its terminated child processes.
+process, all its terminated child processes, or the calling thread.
 The
 .Fa who
-parameter is either
-.Dv RUSAGE_SELF
+parameter is
+.Dv RUSAGE_SELF ,
+.Dv RUSAGE_CHILDREN ,
 or
-.Dv RUSAGE_CHILDREN .
+.Dv RUSAGE_THREAD .
+For a thread, the sum of
+.Fa ru_utime
+and
+.Fa ru_stime
+is exact, but it is divided between the two as for the whole process, and
+.Fa ru_maxrss
+is that of the process.
 The buffer to which
 .Fa rusage
 points will be filled in with
