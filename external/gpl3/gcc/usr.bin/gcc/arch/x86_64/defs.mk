@@ -42,7 +42,7 @@ G_GTFILES_LANG_DIR_NAMES=
 G_HASH_TABLE_H=${GNUHOSTDIST}/gcc/../include/hashtab.h hash-table.h ggc.h gtype-desc.h statistics.h
 G_NOEXCEPTION_FLAGS=-fno-exceptions -fno-rtti -fasynchronous-unwind-tables
 G_NATIVE_SYSTEM_HEADER_DIR=/usr/include
-G_tm_defines=LIBC_GLIBC=1 LIBC_UCLIBC=2 LIBC_BIONIC=3 LIBC_MUSL=4 HEAP_TRAMPOLINES_INIT=0 USE_IX86_FRAME_POINTER=1
+G_tm_defines=LIBC_GLIBC=1 LIBC_UCLIBC=2 LIBC_BIONIC=3 LIBC_MUSL=4 HEAP_TRAMPOLINES_INIT=0
 G_host_xm_file=
 G_host_xm_defines=
 G_tm_p_file=

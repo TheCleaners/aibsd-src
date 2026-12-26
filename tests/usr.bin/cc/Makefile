@@ -35,6 +35,7 @@ TESTS_SH+=	t_bitint
 TESTS_SH+=	t_compiler_rt
 TESTS_SH+=	t_cpu_passes
 TESTS_SH+=	t_ctype_abuse
+TESTS_SH+=	t_frame_pointer
 TESTS_SH+=	t_hello
 TESTS_SH+=	t_libgomp
 TESTS_SH+=	t_libm_cabs
