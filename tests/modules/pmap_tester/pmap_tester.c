@@ -87,6 +87,7 @@ struct space {
 struct worker {
 	uint32_t	w_seed;
 	bool		w_alone;
+	u_int		w_around;		/* entered by op_around */
 	struct space	w_space[NPMAP];
 	lwp_t		*w_lwp;
 };
@@ -176,6 +177,46 @@ op_enter(struct worker *w, struct space *s)
 	}
 }
 
+#ifdef __HAVE_PMAP_ENTER_AROUND
+/*
+ * Pages where nothing is yet, in one go.  It may leave out any of them, but
+ * what is there already has to stay.
+ */
+static void
+op_around(struct worker *w, struct space *s)
+{
+	const u_int v = rnd(w, NPLACE);
+	const u_int most = MIN(NPLACE - v, 16);
+	const u_int n = 1 + rnd(w, most);
+	struct vm_page *pgs[16];
+	int8_t want[16];
+	paddr_t pa;
+	bool done;
+	u_int i;
+
+	for (i = 0; i < n; i++) {
+		want[i] = (int)rnd(w, NPAGE + 1) - 1;
+		pgs[i] = want[i] == -1 ? NULL : pages[want[i]];
+	}
+	rw_enter(&pages_lock, RW_READER);
+	for (i = 0; i < n && !w->w_alone; i++) {
+		if (!pmap_extract(s->s_pmap, PLACE(v + i), &pa))
+			s->s_page[v + i] = -1;
+	}
+	done = pmap_enter_around(s->s_pmap, PLACE(v), pgs, n,
+	    VM_PROT_READ | VM_PROT_WRITE, rnd(w, 0x10000));
+	pmap_update(s->s_pmap);
+	for (i = 0; i < n && done; i++) {
+		if (s->s_page[v + i] == -1 && want[i] != -1 &&
+		    pmap_extract(s->s_pmap, PLACE(v + i), &pa)) {
+			s->s_page[v + i] = want[i];
+			w->w_around++;
+		}
+	}
+	rw_exit(&pages_lock);
+}
+#endif
+
 static void
 op_remove(struct worker *w, struct space *s)
 {
@@ -234,6 +275,12 @@ work(struct worker *w)
 	for (n = 0; n < NOPS && !failed; n++) {
 		s = &w->w_space[rnd(w, NPMAP)];
 		x = rnd(w, 1000);
+#ifdef __HAVE_PMAP_ENTER_AROUND
+		if (x < 100) {
+			op_around(w, s);
+			what = "pmap_enter_around";
+		} else
+#endif
 		if (x < 850) {
 			op_enter(w, s);
 			what = "pmap_enter";
@@ -254,6 +301,10 @@ work(struct worker *w)
 		}
 		preempt_point();
 	}
+#ifdef __HAVE_PMAP_ENTER_AROUND
+	if (w->w_around == 0)
+		wrong("pmap_enter_around never entered anything");
+#endif
 	for (i = 0; i < NPMAP; i++)
 		op_exit(&w->w_space[i]);
 }

@@ -734,11 +734,101 @@ ATF_TC_BODY(mmap_len_zero, tc)
 	ATF_CHECK_EQ(errno, EINVAL);
 }
 
+/*
+ * A read of a mapped file maps the pages around it, too, if they are in
+ * memory.  Check that the first write to each of those is noticed: page
+ * for page, after a read of one of them.
+ */
+#define	AROUND_PAGES	64
+
+static void
+around_file(unsigned char *buf, size_t len)
+{
+	int fd;
+
+	memset(buf, 'a', len);
+	ATF_REQUIRE((fd = open("around", O_RDWR | O_CREAT | O_TRUNC,
+	    0600)) != -1);
+	ATF_REQUIRE_EQ(write(fd, buf, len), (ssize_t)len);
+	ATF_REQUIRE_EQ(fsync(fd), 0);
+	ATF_REQUIRE_EQ(close(fd), 0);
+}
+
+static void
+around(int flags)
+{
+	const size_t pgsz = (size_t)sysconf(_SC_PAGESIZE);
+	const size_t len = AROUND_PAGES * pgsz;
+	const unsigned char want = flags == MAP_SHARED ? 'b' : 'a';
+	unsigned char *buf, *map;
+	size_t first, i;
+	int fd;
+
+	ATF_REQUIRE((buf = malloc(len)) != NULL);
+	for (first = 0; first < AROUND_PAGES; first += 7) {
+		around_file(buf, len);
+		ATF_REQUIRE((fd = open("around", O_RDWR)) != -1);
+		map = mmap(NULL, len, PROT_READ | PROT_WRITE, flags, fd, 0);
+		ATF_REQUIRE(map != MAP_FAILED);
+
+		ATF_CHECK_EQ(*(volatile unsigned char *)&map[first * pgsz],
+		    'a');
+		for (i = 0; i < AROUND_PAGES; i++) {
+			if (i != first)
+				map[i * pgsz] = 'b';
+		}
+		for (i = 0; i < AROUND_PAGES; i++) {
+			ATF_CHECK_EQ_MSG(map[i * pgsz], i == first ? 'a' : 'b',
+			    "read %zu: page %zu of the mapping", first, i);
+		}
+
+		/* Write back, and drop what is in memory. */
+		if (flags == MAP_SHARED)
+			ATF_REQUIRE_EQ(msync(map, len,
+			    MS_SYNC | MS_INVALIDATE), 0);
+		ATF_REQUIRE_EQ(munmap(map, len), 0);
+		ATF_REQUIRE_EQ(pread(fd, buf, len, 0), (ssize_t)len);
+		for (i = 0; i < AROUND_PAGES; i++) {
+			ATF_CHECK_EQ_MSG(buf[i * pgsz], i == first ? 'a' :
+			    want, "read %zu: page %zu of the file is %#x",
+			    first, i, buf[i * pgsz]);
+		}
+		ATF_REQUIRE_EQ(close(fd), 0);
+	}
+	free(buf);
+}
+
+ATF_TC(mmap_around_shared);
+ATF_TC_HEAD(mmap_around_shared, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Writes to a shared mapping reach "
+	    "the file, also next to a page that was read");
+}
+ATF_TC_BODY(mmap_around_shared, tc)
+{
+
+	around(MAP_SHARED);
+}
+
+ATF_TC(mmap_around_private);
+ATF_TC_HEAD(mmap_around_private, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Writes to a private mapping never "
+	    "reach the file, also next to a page that was read");
+}
+ATF_TC_BODY(mmap_around_private, tc)
+{
+
+	around(MAP_PRIVATE);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	page = sysconf(_SC_PAGESIZE);
 	ATF_REQUIRE(page >= 0);
 
+	ATF_TP_ADD_TC(tp, mmap_around_private);
+	ATF_TP_ADD_TC(tp, mmap_around_shared);
 	ATF_TP_ADD_TC(tp, mmap_block);
 	ATF_TP_ADD_TC(tp, mmap_err);
 	ATF_TP_ADD_TC(tp, mmap_loan);
