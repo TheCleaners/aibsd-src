@@ -825,6 +825,11 @@ static int		uvm_fault_lower(
 static inline void	uvm_fault_lower_lookup(
 			    struct uvm_faultinfo *, const struct uvm_faultctx *,
 			    struct vm_page **);
+#ifdef __HAVE_PMAP_ENTER_AROUND
+static bool		uvm_fault_lower_around(
+			    struct uvm_faultinfo *, const struct uvm_faultctx *,
+			    struct vm_page **);
+#endif
 static inline void	uvm_fault_lower_neighbor(
 			    struct uvm_faultinfo *, const struct uvm_faultctx *,
 			    vaddr_t, struct vm_page *);
@@ -1147,14 +1152,26 @@ uvm_fault_check(
 		/* wide fault (!narrow) */
 		KASSERT(uvmadvice[ufi->entry->advice].advice ==
 			 ufi->entry->advice);
-		nback = MIN(uvmadvice[ufi->entry->advice].nback,
+		nback = uvmadvice[ufi->entry->advice].nback;
+		nforw = uvmadvice[ufi->entry->advice].nforw;
+		if (uobj != NULL && ufi->entry->advice == UVM_ADV_NORMAL &&
+		    (flt->access_type & VM_PROT_WRITE) == 0) {
+			/*
+			 * Pages of an object that are in memory cost little
+			 * to map along: take the aligned block around the
+			 * address.  Next time it will be another block.
+			 */
+			nback = atop(ufi->orig_rvaddr) & (UVM_MAXRANGE - 1);
+			nforw = UVM_MAXRANGE - 1 - nback;
+		}
+		nback = MIN(nback,
 		    (ufi->orig_rvaddr - ufi->entry->start) >> PAGE_SHIFT);
 		flt->startva = ufi->orig_rvaddr - (nback << PAGE_SHIFT);
 		/*
 		 * note: "-1" because we don't want to count the
 		 * faulting page as forw
 		 */
-		nforw = MIN(uvmadvice[ufi->entry->advice].nforw,
+		nforw = MIN(nforw,
 			    ((ufi->entry->end - ufi->orig_rvaddr) >>
 			     PAGE_SHIFT) - 1);
 		flt->npages = nback + nforw + 1;
@@ -2051,6 +2068,12 @@ uvm_fault_lower_lookup(
 		return;
 	}
 
+#ifdef __HAVE_PMAP_ENTER_AROUND
+	if (gotpages > 1 && !flt->wire_mapping &&
+	    uvm_fault_lower_around(ufi, flt, pages))
+		return;
+#endif
+
 	entered = false;
 	currva = flt->startva;
 	for (lcv = 0; lcv < flt->npages; lcv++, currva += PAGE_SIZE) {
@@ -2106,6 +2129,69 @@ uvm_fault_lower_borrowed_p(struct uvm_object *uobj, struct vm_page *pg)
 }
 
 /*
+ * uvm_fault_lower_readonly_p: does a neighbor page have to be mapped without
+ * write access, whatever the entry allows?
+ */
+
+static inline bool
+uvm_fault_lower_readonly_p(struct uvm_faultinfo *ufi, struct vm_page *pg)
+{
+
+	return uvm_pagereadonly_p(pg) || pg->loan_count > 0 ||
+	    uvm_fault_lower_borrowed_p(ufi->entry->object.uvm_obj, pg);
+}
+
+#ifdef __HAVE_PMAP_ENTER_AROUND
+/*
+ * uvm_fault_lower_around: enter the h/w mappings of all lower neighbor pages
+ * in one go.
+ *
+ * => returns false if that has to be done one by one.
+ */
+
+static bool
+uvm_fault_lower_around(
+	struct uvm_faultinfo *ufi, const struct uvm_faultctx *flt,
+	struct vm_page **pages)
+{
+	struct pmap * const pmap = ufi->orig_map->pmap;
+	struct vm_page *around[UVM_MAXRANGE], *pg;
+	uint32_t readonly = 0;
+	int lcv;
+
+	/* locked: maps(read), amap(if there), uobj */
+
+	for (lcv = 0; lcv < flt->npages; lcv++) {
+		pg = pages[lcv];
+		around[lcv] = NULL;
+		if (pg == NULL || pg == PGO_DONTCARE || lcv == flt->centeridx)
+			continue;
+		KASSERT(pg->uobject->vmobjlock ==
+		    ufi->entry->object.uvm_obj->vmobjlock);
+		KASSERT((pg->flags & (PG_BUSY|PG_PAGEOUT|PG_RELEASED)) == 0);
+		KASSERT(!UVM_OBJ_IS_CLEAN(pg->uobject) ||
+		    uvm_pagegetdirty(pg) == UVM_PAGE_STATUS_CLEAN);
+
+		/* see uvm_fault_lower_neighbor. */
+		if (!uvmpdpol_pageisqueued_p(pg) && pg->wire_count == 0) {
+			uvm_pagelock(pg);
+			uvm_pageenqueue(pg);
+			uvm_pageunlock(pg);
+		}
+		if (uvm_fault_lower_readonly_p(ufi, pg))
+			readonly |= __BIT(lcv);
+		around[lcv] = pg;
+		cpu_count(CPU_COUNT_FLTNOMAP, 1);
+	}
+	if (!pmap_enter_around(pmap, flt->startva, around, flt->npages,
+	    flt->enter_prot & MASK(ufi->entry), readonly))
+		return false;
+	pmap_update(pmap);
+	return true;
+}
+#endif
+
+/*
  * uvm_fault_lower_neighbor: enter h/w mapping of lower neighbor page.
  */
 
@@ -2114,8 +2200,7 @@ uvm_fault_lower_neighbor(
 	struct uvm_faultinfo *ufi, const struct uvm_faultctx *flt,
 	vaddr_t currva, struct vm_page *pg)
 {
-	const bool readonly = uvm_pagereadonly_p(pg) || pg->loan_count > 0 ||
-	    uvm_fault_lower_borrowed_p(ufi->entry->object.uvm_obj, pg);
+	const bool readonly = uvm_fault_lower_readonly_p(ufi, pg);
 	UVMHIST_FUNC(__func__); UVMHIST_CALLED(maphist);
 
 	/* locked: maps(read), amap(if there), uobj */
