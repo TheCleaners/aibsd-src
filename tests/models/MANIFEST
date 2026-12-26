@@ -253,7 +253,7 @@ kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_add_data_1		a6e59db587465c5341
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_add_data_cold		6d543da9b62051a9744d9c04001ad9137669f536e04fc6463a36bb094078834e
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		entropy_bootrequest		2b13d592890468526b3e524b1a8ba7d9fa973e1e4db41a027e201711cd56dc50
 kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_lock_sources		ed4f5dd6cc6f68d41e89ce3a8f5f4825815f52e32c6df85720178c0a9dceb3f0
-kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_unlock_sources		c5638ad0f251bcb5b2a8889ed6f0d5a2d19b86bded2747d8de627abea6329ee3
+kern/EntropyCold.tla	sys/kern/kern_entropy.c		rnd_unlock_sources		d46a50c30e3d6b6f8ef596701d6e08c997c579e9fa8505ac9682872802ffc632
 kern/CalloutLock.tla	sys/kern/kern_timeout.c		callout_lock_barrier		3bf99f66b2e4a5b3824a4cf52916097733d8ed2e5b83749176637043e0616243
 usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_device		4eb9355c5a3236fcfa9f32321680809b83fc9c2215cdd92f1f04c6b7fc5bfe4a
 usb/UsbDeviceReset.tla	sys/dev/usb/usb_subr.c		usbd_reset_device_run		4601550aa01df046652465563151c7cc947b42a70dec213b74494e9e70e93fb1
@@ -381,8 +381,8 @@ kern/TickIdle.tla	sys/sys/timevar.h		tick_coarse_catchup		03367fc2835f4f39019c0d
 kern/TcScale.run.c	sys/kern/kern_tc.c		tc_mul128		273edd01d6192eb79822dfd721c16ad443da9bed2193a5a665625ae2eccecaa9
 kern/TcScale.run.c	sys/kern/kern_tc.c		bintime_add_tc_delta		1686ba8f12b64527a1dc8e9d81a5685c9b08faaacb2c400ff38590b75fe48bd6
 kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_start		eb0266855b4007069097972e1f7d06de40fe9c6a3da21cbbfb9ff26ad50ff934
-kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_userret		bd74c578d38e326b55e105922f3614143073f5cca2344cf77081c47e61e7fee9
-kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_continue		2215f77c9cb2916828d87e107a32b33a7ddcba54010ffb98cc337a96bb1e2732
+kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_userret		af5447f3f184d300618665e83f8a1a53ad56dbad3fdc0e05507cd0bf16e277dd
+kern/LwpContinue.tla	sys/kern/kern_lwp.c		lwp_continue		327c6a8bdc5e41be46c787cda070acd9af52af6f993db1722782357c2f3272c1
 kern/SetIds.seq.c	sys/kern/kern_prot.c		do_setresuid		0f84b68df7d1770fb383e9d673a1bab050c687e5690c98b0ea2665ca6757cf83
 kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_setuid		254a59072f440fc110619a992bc0c18c369695303131111e9ab11b84ca75ef6a
 kern/SetIds.seq.c	sys/kern/kern_prot.c		sys_seteuid		446ead990d94d7c68dae3b8b34ee57d872710b42addd33e216bb5cefe940f0f9
@@ -430,10 +430,10 @@ kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_preempted		79510d3362cb9ffd70e
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_resched_cpu		cecee18557dfc0e5ac902a5f947d96982223b8a7b0806f458ac8d4a3267b33b7
 kern/SchedMigrate.tla	sys/kern/kern_synch.c		nextlwp		2a23033988e67a4275e1f88d9215ff88ea2735497eb05ad840f2878f80bf353c
 kern/SchedMigrate.tla	sys/kern/kern_synch.c		mi_switch		22e9b5ae35081e6acc52efe9c9ced2fe07f82628b791926b7f76f1fda69d57cf
-kern/SchedMigrate.tla	sys/kern/kern_synch.c		setrunnable		686fac3f45ddef1a6b1d0a433a31c28c57300f5d35063f92b78c69f5b6bde50e
+kern/SchedMigrate.tla	sys/kern/kern_synch.c		setrunnable		767463c768bfd77ded3934c40c7705537ba72840999530384887e1403314b24c
 kern/SchedMigrate.tla	sys/kern/kern_synch.c		sched_changepri		d5199b5db2effc3e091fccd8919e036f1d7c72b091cfd4407b03e1abd9d9c754
 kern/SchedMigrate.tla	sys/kern/kern_synch.c		sched_lendpri		8180f83dc755686a94418c7a60ce5b6754b19462ed6c2e6b36a37058cc107eb0
-kern/SchedMigrate.tla	sys/kern/kern_lwp.c		lwp_migrate		bed44851a4093eb1b0c2b5488919869fa3d1fed433e5d3c01f7db72ab68938ef
+kern/SchedMigrate.tla	sys/kern/kern_lwp.c		lwp_migrate		269980df676f3d54a172334e7965afda8ef506cb812651ccd42dc00787174f21
 kern/SchedMigrate.tla	sys/kern/kern_lwp.c		lwp_lock		fc23541eec422a7e48e5413d3ef2fb9f18de0bde3ffe4b199571e602f5f9c68a
 kern/SchedMigrate.tla	sys/kern/kern_lwp.c		lwp_eprio		41516e564f5a8441c5e2b9d4015ec202a29d88289ece08ef5f651250c52d6e3c
 kern/SchedMigrate.tla	sys/kern/kern_sleepq.c		sleepq_enter		08016b67da436b6d300cd12b650278eae0317cb8b202f0da51e020c6e534cb2f
@@ -484,9 +484,9 @@ kern/ChildList.run.c	sys/kern/kern_exit.c		proc_addchild		ca95c970851353c517cf91
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_remchild		ebb47dab7ee61c40a0282d0eedd69f128490c90ca802da5fed93426c1bcdab0d
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_reparent		22464031ebd01053118ac21b6ede832fe28d3cf1c5328b1e96ab11ce32447d73
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_changeparent		eee2733608ed020c2d39e2fe9d5fd53ef0a831c1748e1bba8766afb2101fb807
-kern/ChildList.run.c	sys/kern/kern_exit.c		exit1		e089e9f50d8192b90f33747f4c925579be6ad90a7e1c0961183bd5bb93b1bfb9
+kern/ChildList.run.c	sys/kern/kern_exit.c		exit1		0d39550b5e27950c7057ab61f515aab67b266db31ca537e81bf5c388acbc74d9
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_free		1f6c71cf8914d428ad03c7027227ab10c3d763de0e26b7635d00595ffb20f01a
-kern/ChildList.run.c	sys/kern/kern_exit.c		find_stopped_child		7bc43465f7ec2d4a006f1d89822ecefa3de8c0120e3f98af70b5270cc679692d
+kern/ChildList.run.c	sys/kern/kern_exit.c		find_stopped_child		9c8def8e7c0d003a8b55169d892740edf08b2d1864996458a57c02a1dc24a6e3
 kern/ChildList.run.c	sys/kern/kern_exit.c		match_process		5a739e2b2a037b1ab9a6103588ca89941a780f14c68398636d9a9ab29a1df889
 kern/ChildList.run.c	sys/kern/kern_exit.c		debugged_child_exists		745ee9c0880d822b096a39be0567d1d274683b1c0232ef58a61f628f1f65ec9c
 kern/ChildList.run.c	sys/kern/kern_exit.c		do_sys_waitid		74330b05fe5bf67da94d78f396ac558470534dbb0bd9371c2f509f92f22cc0b1
@@ -595,6 +595,6 @@ uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_get_color		f91e57ab0e5f86
 uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_get_pages		68facecf88ce904b7474993cf970bdf69018464eaad5e12a26bb83f1e93e8225
 uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_lookup		63a4b7c1fb484cd2f3021b2018b72e2212a02dbf620690dd4d4016781628cbdf
 uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_take		6f0cb0b7d8bd19cd8e543502f8bb1bbd833acdfa8fcba570f46639d5280f8331
-x86/BlockSplit.tla	sys/arch/x86/x86/pmap.c		pmap_split_block		3868a67483eff04c79a26e76921e57a0c2c1df99006cf862c75be2a0e6d6df11
+x86/BlockSplit.tla	sys/arch/x86/x86/pmap.c		pmap_split_block		fdf26eb75a9d2995d531682c632e8833949d20a0b7986a8fee41eea7523ef4e6
 x86/BlockSplit.tla	sys/arch/x86/x86/pmap.c		pmap_sync_pv		ae2208aaedfbf2e1b4e6ba362d0e5c9d307b343436915edd552ff0e41dd1c177
 x86/BlockSplit.tla	sys/arch/x86/x86/pmap.c		pmap_pp_clear_attrs		7abb6915302796d7859a9e2f4fefb7f0ef41f3bcf6c0989e38696d845f76cfea
