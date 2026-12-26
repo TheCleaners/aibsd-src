@@ -14,6 +14,7 @@ CSTD=	gnu23
 
 GCC_MACHINE_ARCH?=${MACHINE_ARCH:S/earmv5/earm/}
 .include "../../../lgpl3/gmp/Makefile.arch"
+.include "${.PARSEDIR}/../Makefile.profile"
 
 TOP=		${NETBSDSRCDIR}
 DIST=		${GCCDIST}

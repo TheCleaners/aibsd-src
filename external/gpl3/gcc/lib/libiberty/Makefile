@@ -9,6 +9,8 @@ GCC_MACHINE_ARCH?=${MACHINE_ARCH:S/earmv5/earm/}
 
 LIB=		iberty
 
+.include "${NETBSDSRCDIR}/external/gpl3/gcc/Makefile.profile"
+
 .include "${.CURDIR}/defs.mk"
 
 DIST=		${GCCDIST}

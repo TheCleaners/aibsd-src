@@ -2,6 +2,9 @@
 
 LIBISPRIVATE=   yes
 
+.include <bsd.init.mk>
+.include "${NETBSDSRCDIR}/external/gpl3/gcc/Makefile.profile"
+
 LIB=	backtrace
 
 .include "Makefile.sources"

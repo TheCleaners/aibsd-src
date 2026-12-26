@@ -1,0 +1,28 @@
+Profile of the compiler for the compiler
+========================================
+
+ARCH.tar.xz has what cc1 and cc1plus counted while they compiled kernel
+sources and parts of GCC itself: how often each branch was taken.  Built with
+it (see ../Makefile.profile), they need 6 to 7 % less time for other programs,
+and about 15 % less if they are also linked with MKGCCLTO=yes, which takes long.
+The compiler that comes out makes the same code as one built without.
+
+The counters belong to the control flow of each function, not to a line or an
+address.  After a small change of the source, or with other options, they go
+on being used for all functions that stayed as they were.  After an update to
+a new release of GCC they should be made anew: the format has a version, and
+files of another version are not read.
+
+To make them, on a host with a built tree and a machine that runs the target:
+
+ 1. Build the native compiler in an object directory of its own with
+    GCCPROFILE_RECORD=yes and keep the output (LOG).  It needs, in order,
+    ../lib/lib{backtrace,iberty}, the host-*, backend, frontend, common,
+    common-target, libc* and libdecnumber directories of ../usr.bin, and
+    then cc1 and cc1plus.
+ 2. ./inputs.py KERNEL-LOG KERNEL-OBJDIR LOG BACKEND-OBJDIR in
+ 3. On the target:  sh train.sh ./cc1 ./cc1plus in out
+ 4. ./pack.sh out ARCH
+
+Do not train with programs that are used to measure the compiler, such as
+SQLite and Lua.

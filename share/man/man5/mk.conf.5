@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 25, 2026
+.Dd December 26, 2026
 .Dt MK.CONF 5
 .Os
 .\" turn off hyphenation
@@ -1170,6 +1170,27 @@ on
 .Sy m68000 ;
 .Dq yes
 on other platforms.
+.
+.It Sy MKGCCLTO
+.YorN
+If
+.Dq yes ,
+the compilers that
+.Xr gcc 1
+runs are optimized as a whole when they are linked.
+They are faster then, but building them takes much longer, and about
+4 GB of memory.
+.DFLTn
+.
+.It Sy MKGCCPROFILE
+.YorN
+If
+.Dq yes ,
+.Xr gcc 1
+is optimized with a profile of itself at work, on the ports for which there
+is one in
+.Pa external/gpl3/gcc/profile .
+.DFLTy
 .
 .It Sy MKGDB
 .YorN
