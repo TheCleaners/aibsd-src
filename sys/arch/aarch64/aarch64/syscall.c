@@ -132,7 +132,7 @@ EMULNAME(syscall)(struct trapframe *tf)
 	}
 #endif /* !SYSCALL_NO_INDIRECT */
 
-	code &= EMULNAMEU(SYS_NSYSENT) - 1;
+	code = syscall_index(code, EMULNAMEU(SYS_NSYSENT));
 	const struct sysent * const callp = p->p_emul->e_sysent + code;
 
 	if (__predict_false(callp->sy_narg > nargs)) {

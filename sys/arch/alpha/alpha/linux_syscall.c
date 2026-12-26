@@ -163,7 +163,7 @@ linux_syscall_plain(struct lwp *l, uint64_t code, struct trapframe *framep)
 		break;
 	}
 
-	code &= (LINUX_SYS_NSYSENT - 1);
+	code = syscall_index(code, LINUX_SYS_NSYSENT);
 	callp += code;
 
 	nargs = callp->sy_narg + hidden;
@@ -245,7 +245,7 @@ linux_syscall_fancy(struct lwp *l, uint64_t code, struct trapframe *framep)
 		break;
 	}
 
-	code &= (LINUX_SYS_NSYSENT - 1);
+	code = syscall_index(code, LINUX_SYS_NSYSENT);
 	callp += code;
 
 	nargs = callp->sy_narg + hidden;

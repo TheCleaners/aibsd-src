@@ -81,16 +81,14 @@ SYS_SYSCALL(struct lwp *l, const struct CONCAT(SYS_SYSCALL, _args) *uap,
 
 	/*
 	 * The table is the process's emulation's, which may be smaller
-	 * than the one whose size the mask is.  (Ports with minimal
-	 * emulations keep no table sizes; there only the native table and
-	 * netbsd32's, which is compiled with its own SYS_NSYSENT, map
-	 * this call, and the mask alone bounds the index.)
+	 * than the native one.  (Ports with minimal emulations keep no
+	 * table sizes; there only the native table and netbsd32's, which
+	 * is compiled with its own SYS_NSYSENT, map this call.)
 	 */
-	__CTASSERT(powerof2(SYS_NSYSENT));
-	code = SCARG(uap, code) & (SYS_NSYSENT - 1);
 #ifndef __HAVE_MINIMAL_EMUL
-	if (__predict_false(code >= p->p_emul->e_nsysent))
-		return ENOSYS;
+	code = syscall_index(SCARG(uap, code), p->p_emul->e_nsysent);
+#else
+	code = syscall_index(SCARG(uap, code), SYS_NSYSENT);
 #endif
 	SYSCALL_COUNT(syscall_counts, code);
 	callp += code;

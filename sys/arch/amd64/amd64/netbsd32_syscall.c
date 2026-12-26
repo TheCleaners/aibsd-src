@@ -76,7 +76,8 @@ netbsd32_syscall(struct trapframe *frame)
 	l = curlwp;
 	p = l->l_proc;
 
-	code = frame->tf_rax & (SYS_NSYSENT - 1);
+	/* The upper half of %rax is undefined after 32-bit code. */
+	code = syscall_index((uint32_t)frame->tf_rax, SYS_NSYSENT);
 	callp = p->p_emul->e_sysent + code;
 
 	SYSCALL_COUNT(syscall_counts, code);

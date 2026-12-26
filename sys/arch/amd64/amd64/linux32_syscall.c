@@ -43,11 +43,11 @@ linux32_syscall(struct trapframe *frame)
 	l = curlwp;
 	p = l->l_proc;
 
-	code = frame->tf_rax;
+	/* The upper half of %rax is undefined after 32-bit code. */
+	code = syscall_index((uint32_t)frame->tf_rax, LINUX32_SYS_NSYSENT);
 
 	callp = p->p_emul->e_sysent;
 
-	code &= (LINUX32_SYS_NSYSENT - 1);
 	callp += code;
 
 	/*

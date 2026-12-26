@@ -106,10 +106,8 @@ EMULNAME(syscall)(struct trapframe *tf)
 		args++;		/* shuffle args */
 	}
 
-	if (code >= p->p_emul->e_nsysent)
-		callp += p->p_emul->e_nosys;
-	else
-		callp += code;
+	code = syscall_index(code, p->p_emul->e_nsysent);
+	callp += code;
 
 #ifdef _LP64
 	const size_t nargs = callp->sy_narg;

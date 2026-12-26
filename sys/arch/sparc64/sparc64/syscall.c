@@ -178,9 +178,7 @@ getargs(struct proc *p, struct trapframe64 *tf, register_t *code,
 		break;
 	}
 
-	if (*code >= p->p_emul->e_nsysent)
-		return ENOSYS;
-
+	*code = syscall_index(*code, p->p_emul->e_nsysent);
 	*callp += *code;
 
 	if (*s64) {

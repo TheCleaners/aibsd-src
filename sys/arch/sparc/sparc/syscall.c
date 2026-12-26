@@ -154,9 +154,7 @@ getargs(struct proc *p, struct trapframe *tf, register_t *code,
 		break;
 	}
 
-	if (*code >= p->p_emul->e_nsysent)
-		return ENOSYS;
-
+	*code = syscall_index(*code, p->p_emul->e_nsysent);
 	*callp += *code;
 	i = (*callp)->sy_argsize / sizeof(register_t);
 	if (__predict_false(i > nap)) {	/* usually false */

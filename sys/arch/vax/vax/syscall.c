@@ -78,10 +78,8 @@ syscall(struct trapframe *tf)
  
 	l->l_md.md_utf = tf;
 
-	if ((unsigned long) tf->tf_code >= emul->e_nsysent)
-		callp += emul->e_nosys;
-	else
-		callp += tf->tf_code;
+	tf->tf_code = syscall_index(tf->tf_code, emul->e_nsysent);
+	callp += tf->tf_code;
 
 	rval[0] = 0;
 	rval[1] = tf->tf_r1;

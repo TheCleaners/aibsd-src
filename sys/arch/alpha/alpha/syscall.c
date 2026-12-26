@@ -157,7 +157,7 @@ syscall(struct lwp *l, uint64_t code, struct trapframe *tf)
 		break;
 	}
 
-	code &= (SYS_NSYSENT - 1);
+	code = syscall_index(code, SYS_NSYSENT);
 	callp += code;
 
 	nargs = callp->sy_narg + hidden;

@@ -100,7 +100,7 @@ syscall(void)
 	/* XXX do we want do do emulation? */
 	md_syscall_get_opcode(ucp, &opcode);
 	md_syscall_get_syscallnumber(ucp, &code);
-	code &= (SYS_NSYSENT -1);
+	code = syscall_index(code, SYS_NSYSENT);
 
 	callp   = p->p_emul->e_sysent + code;
 	nargs   = callp->sy_narg;

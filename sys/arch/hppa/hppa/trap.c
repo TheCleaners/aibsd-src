@@ -1353,10 +1353,8 @@ syscall(struct trapframe *frame, int *args)
 	 *
 	 */
 
-	if (code < 0 || code >= nsys)
-		callp += p->p_emul->e_nosys;	/* bad syscall # */
-	else
-		callp += code;
+	code = syscall_index(code, nsys);
+	callp += code;
 
 	nargs64 = SYCALL_NARGS64(callp);
 	if (nargs64 != 0) {

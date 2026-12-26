@@ -87,7 +87,7 @@ linux_syscall(struct trapframe *frame)
 
 	callp = p->p_emul->e_sysent;
 
-	code &= (LINUX_SYS_NSYSENT - 1);
+	code = syscall_index(code, LINUX_SYS_NSYSENT);
 	callp += code;
 
 	/*

@@ -118,7 +118,7 @@ EMULNAME(syscall)(struct trapframe *tf)
 			break;
 		}
 
-		code &= EMULNAMEU(SYS_NSYSENT) - 1;
+		code = syscall_index(code, EMULNAMEU(SYS_NSYSENT));
 		callp = p->p_emul->e_sysent + code;
 	}
 

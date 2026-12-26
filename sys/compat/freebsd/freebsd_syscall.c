@@ -111,7 +111,7 @@ freebsd_syscall(struct trapframe *frame)
 		break;
 	}
 
-	code &= (FREEBSD_SYS_NSYSENT - 1);
+	code = syscall_index(code, FREEBSD_SYS_NSYSENT);
 	callp += code;
 	argsize = callp->sy_argsize;
 	if (argsize) {

@@ -166,10 +166,8 @@ EMULNAME(syscall)(struct lwp *l, u_int status, u_int cause, vaddr_t pc)
 		nregs -= 2;
 	}
 
-	if (code >= p->p_emul->e_nsysent)
-		callp += p->p_emul->e_nosys;
-	else
-		callp += code;
+	code = syscall_index(code, p->p_emul->e_nsysent);
+	callp += code;
 
 	nargs = callp->sy_narg;
 #if !defined(__mips_o32)

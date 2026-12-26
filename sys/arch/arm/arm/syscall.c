@@ -220,12 +220,11 @@ syscall(struct trapframe *tf, lwp_t *l, uint32_t insn)
 		return;
 	}
 
-	code &= (SYS_NSYSENT - 1);
+	code = syscall_index(code, SYS_NSYSENT);
 
 	if (__predict_false(code == SYS_syscall)) {
 		off = 1;
-		code = tf->tf_r0;
-		code &= (SYS_NSYSENT - 1);
+		code = syscall_index(tf->tf_r0, SYS_NSYSENT);
 		if (__predict_false(code == SYS_syscall)) {
 			error = EINVAL;
 			goto bad;

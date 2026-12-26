@@ -125,7 +125,8 @@ syscall_establish(const struct emul *em, const struct syscall_package *sp)
 	 * on error.
 	 */
 	for (i = 0; sp[i].sp_call != NULL; i++) {
-		if (sp[i].sp_code >= SYS_NSYSENT)
+		/* The last entry stays the filler; see syscall_index(). */
+		if (sp[i].sp_code >= SYS_NSYSENT - 1)
 			return SET_ERROR(EINVAL);
 		if (sy[sp[i].sp_code].sy_call != sys_nomodule &&
 		    sy[sp[i].sp_code].sy_call != sys_nosys) {

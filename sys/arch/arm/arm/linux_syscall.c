@@ -125,7 +125,7 @@ linux_syscall_plain(trapframe_t *frame, struct lwp *l, uint32_t insn)
 		if (code > LINUX_ARM_NR_BASE)
 			code = code - LINUX_ARM_NR_BASE + LINUX_SYS_ARMBASE;
 	}
-	code &= LINUX_SYS_NSYSENT - 1;
+	code = syscall_index(code, LINUX_SYS_NSYSENT);
 
 	/* Linux passes all arguments in order in registers, which is nice. */
 	args = &frame->tf_r0;
@@ -176,7 +176,7 @@ linux_syscall_fancy(trapframe_t *frame, struct lwp *l, uint32_t insn)
 		if (code > LINUX_ARM_NR_BASE)
 			code = code - LINUX_ARM_NR_BASE + LINUX_SYS_ARMBASE;
 	}
-	code &= LINUX_SYS_NSYSENT - 1;
+	code = syscall_index(code, LINUX_SYS_NSYSENT);
 
 	/* Linux passes all arguments in order in registers, which is nice. */
 	args = &frame->tf_r0;

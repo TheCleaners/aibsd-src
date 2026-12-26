@@ -100,6 +100,24 @@ sy_invoke(const struct sysent *sy, struct lwp *l, const void *uap,
 	return error;
 }
 
+/*
+ * syscall_index(code, tablesize)
+ *
+ *	The table index for system call number code, as the user passed
+ *	it at full width (a quad for __syscall()), in a table of tablesize
+ *	entries.  A number
+ *	outside the table selects the last entry, a filler that
+ *	makesyscalls.sh always emits, so the emulation answers as for any
+ *	unassigned number (natively SIGSYS and ENOSYS).  Reducing the
+ *	number into the table instead would run some other system call.
+ */
+static __inline u_long
+syscall_index(uint64_t code, u_long tablesize)
+{
+
+	return __predict_true(code < tablesize) ? code : tablesize - 1;
+}
+
 /* inclusion in the kernel currently depends on SYSCALL_DEBUG */
 extern const char * const syscallnames[];
 extern const char * const altsyscallnames[];

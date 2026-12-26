@@ -77,7 +77,7 @@ linux_syscall(struct trapframe *frame)
 
 	l = curlwp;
 
-	code = frame->tf_eax & (LINUX_SYS_NSYSENT - 1);
+	code = syscall_index(frame->tf_eax, LINUX_SYS_NSYSENT);
 	callp = linux_sysent;
 
 	callp += code;

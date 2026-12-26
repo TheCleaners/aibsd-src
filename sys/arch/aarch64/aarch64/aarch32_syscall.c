@@ -109,7 +109,7 @@ EMULNAME(syscall)(struct trapframe *tf)
 	code = SYSCALL_CODE_REMAP(code);
 #endif
 
-	code %= EMULNAMEU(SYS_NSYSENT);
+	code = syscall_index(code, EMULNAMEU(SYS_NSYSENT));
 	callp = p->p_emul->e_sysent + code;
 #ifndef SYSCALL_NO_INDIRECT
 	if (__predict_false(callp->sy_flags & SYCALL_INDIRECT)) {
@@ -130,7 +130,7 @@ EMULNAME(syscall)(struct trapframe *tf)
 		else
 #endif
 			code = tf->tf_reg[0];
-		code %= EMULNAMEU(SYS_NSYSENT);
+		code = syscall_index(code, EMULNAMEU(SYS_NSYSENT));
 		callp = p->p_emul->e_sysent + code;
 
 		/* don't allow nested syscall */

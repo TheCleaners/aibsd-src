@@ -199,10 +199,8 @@ syscall_plain(register_t code, struct lwp *l, struct frame *frame)
 		break;
 	}
 
-	if (code < 0 || code >= nsys)
-		callp += p->p_emul->e_nosys;		/* illegal */
-	else
-		callp += code;
+	code = syscall_index(code, nsys);
+	callp += code;
 
 	argsize = callp->sy_argsize;
 	if (argsize) {
@@ -327,10 +325,8 @@ syscall_fancy(register_t code, struct lwp *l, struct frame *frame)
 		break;
 	}
 
-	if (code < 0 || code >= nsys)
-		callp += p->p_emul->e_nosys;		/* illegal */
-	else
-		callp += code;
+	code = syscall_index(code, nsys);
+	callp += code;
 
 	argsize = callp->sy_argsize;
 	if (argsize) {

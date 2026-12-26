@@ -107,7 +107,7 @@ syscall(struct trapframe *frame)
 	l = curlwp;
 	p = l->l_proc;
 
-	code = X86_TF_RAX(frame) & (SYS_NSYSENT - 1);
+	code = syscall_index(X86_TF_RAX(frame), SYS_NSYSENT);
 	callp = p->p_emul->e_sysent + code;
 
 	SYSCALL_COUNT(syscall_counts, code);

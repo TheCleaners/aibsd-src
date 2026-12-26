@@ -1226,8 +1226,10 @@ END {
 	maxsyscall = syscall
 
 	if (nsysent) {
-		if (syscall > nsysent) {
-			printf("%s: line %d: too many syscalls [%d > %d]\n", infile, NR, syscall, nsysent)
+		# The last entry is always a filler: the system call
+		# entry code runs it for any number outside the table.
+		if (syscall >= nsysent) {
+			printf("%s: line %d: too many syscalls [%d >= %d], no room for the closing filler\n", infile, NR, syscall, nsysent)
 			exit 1
 		}
 		while (syscall < nsysent) {
