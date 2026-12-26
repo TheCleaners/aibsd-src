@@ -577,6 +577,37 @@ ATF_TC_BODY(sockaddr_un_fstat, tc)
 	    "test(true, true, true, 100): %s", strerror(errno));
 }
 
+ATF_TC(socketpair_peereid);
+ATF_TC_HEAD(socketpair_peereid, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr", "Checks that both sockets of "
+	    "socketpair(2) know who made them");
+}
+
+ATF_TC_BODY(socketpair_peereid, tc)
+{
+	static const int types[] = { SOCK_STREAM, SOCK_SEQPACKET };
+	uid_t euid;
+	gid_t egid;
+	pid_t pid;
+	int s[2];
+
+	for (size_t i = 0; i < __arraycount(types); i++) {
+		ATF_REQUIRE_EQ(socketpair(AF_LOCAL, types[i], 0, s), 0);
+		for (int j = 0; j < 2; j++) {
+			ATF_REQUIRE_EQ_MSG(peercred(s[j], &euid, &egid, &pid),
+			    0, "type %d, socket %d: %s", types[i], j,
+			    strerror(errno));
+			ATF_CHECK_EQ(euid, geteuid());
+			ATF_CHECK_EQ(egid, getegid());
+			ATF_CHECK_EQ(pid, getpid());
+		}
+		close(s[0]);
+		close(s[1]);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -586,6 +617,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, sockaddr_un_local_connwait);
 	ATF_TP_ADD_TC(tp, sockaddr_un_local_peereid);
 	ATF_TP_ADD_TC(tp, sockaddr_un_fstat);
+	ATF_TP_ADD_TC(tp, socketpair_peereid);
 	return atf_no_error();
 }
 #else

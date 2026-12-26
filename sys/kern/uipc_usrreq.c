@@ -1323,6 +1323,11 @@ unp_connect2(struct socket *so, struct socket *so2)
 		return error;
 
 	unp2 = sotounpcb(so2);
+
+	/* The maker of the pair is at both ends. */
+	unp_connid(curlwp, unp, UNP_EIDSVALID);
+	unp_connid(curlwp, unp2, UNP_EIDSVALID);
+
 	switch (so->so_type) {
 
 	/*

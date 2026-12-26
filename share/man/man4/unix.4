@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)unix.4	8.1 (Berkeley) 6/9/93
 .\"
-.Dd June 28, 2022
+.Dd December 25, 2026
 .Dt UNIX 4
 .Os
 .Sh NAME
@@ -249,6 +249,9 @@ peer when it did
 .Xr connect 2
 or
 .Xr bind 2 .
+The two sockets of
+.Xr socketpair 2
+have the IDs of the process that made them.
 The returned structure is
 .Bd -literal
 struct unpcbid {
