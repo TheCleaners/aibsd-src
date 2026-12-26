@@ -1192,6 +1192,9 @@ ptyioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 	if (error == EPASSTHROUGH)
 		 error = ttioctl(tp, cmd, data, flag, l);
 	if (error == EPASSTHROUGH) {
+		/* There's no line that a break could be on. */
+		if (cmd == TIOCSBRK || cmd == TIOCCBRK)
+			return 0;
 		if (pti->pt_flags & PF_UCNTL &&
 		    (cmd & ~0xff) == UIOCCMD(0)) {
 			if (cmd & 0xff) {

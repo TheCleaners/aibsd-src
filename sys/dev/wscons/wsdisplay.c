@@ -1791,6 +1791,10 @@ wsdisplayioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 		error = ttioctl(tp, cmd, data, flag, l);
 		if (error != EPASSTHROUGH)
 			return error;
+
+		/* There's no line that a break could be on. */
+		if (cmd == TIOCSBRK || cmd == TIOCCBRK)
+			return 0;
 	}
 
 #ifdef WSDISPLAY_COMPAT_USL
