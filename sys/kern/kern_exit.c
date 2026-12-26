@@ -550,6 +550,18 @@ exit1(struct lwp *l, int exitcode, int signo)
 	 * this situation).
 	 */
 	if (old_parent->p_flag & (PK_NOCLDWAIT|PK_CLDSIGIGN)) {
+		/*
+		 * If the parent traced its own child, the trace ends here.
+		 * The parent of a child that was not reparented has no
+		 * PSL_CHTRACED.
+		 */
+		if ((p->p_slflag & PSL_TRACED) != 0 &&
+		    p->p_opptr == old_parent) {
+			mutex_enter(p->p_lock);
+			p->p_slflag &= ~(PSL_TRACED|PSL_SYSCALL);
+			mutex_exit(p->p_lock);
+			p->p_opptr = NULL;
+		}
 		proc_reparent(p, initproc);
 		wakeinit = 1;
 
