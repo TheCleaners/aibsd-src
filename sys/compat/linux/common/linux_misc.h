@@ -190,4 +190,18 @@ int linux_do_futex(int *, int, int, struct timespec *, int *, int, int,
 __END_DECLS
 #endif /* !_KERNEL */
 
+/* epoll_ctl(2) */
+#define	LINUX_EPOLLEXCLUSIVE	0x10000000
+
+/* mlock2(2) */
+#define	LINUX_MLOCK_ONFAULT	0x01
+
+/* membarrier(2) */
+#define	LINUX_MEMBARRIER_CMD_QUERY				0
+#define	LINUX_MEMBARRIER_CMD_GLOBAL				0x01
+#define	LINUX_MEMBARRIER_CMD_GLOBAL_EXPEDITED			0x02
+#define	LINUX_MEMBARRIER_CMD_REGISTER_GLOBAL_EXPEDITED		0x04
+#define	LINUX_MEMBARRIER_CMD_PRIVATE_EXPEDITED			0x08
+#define	LINUX_MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED		0x10
+
 #endif /* !_LINUX_MISC_H */

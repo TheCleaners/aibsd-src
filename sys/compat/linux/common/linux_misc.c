@@ -96,6 +96,8 @@ __KERNEL_RCSID(0, "$NetBSD: linux_misc.c,v 1.268 2026/09/20 13:43:51 riastradh E
 #include <sys/sysctl.h>		/* for KERN_DOMAINNAME */
 #include <sys/kauth.h>
 #include <sys/futex.h>
+#include <sys/xcall.h>
+#include <sys/atomic.h>
 
 #include <sys/ptrace.h>
 #include <machine/ptrace.h>
@@ -122,6 +124,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_misc.c,v 1.268 2026/09/20 13:43:51 riastradh E
 #include <compat/linux/common/linux_reboot.h>
 #include <compat/linux/common/linux_emuldata.h>
 #include <compat/linux/common/linux_sched.h>
+#include <compat/linux/common/linux_prctl.h>
 
 #include <compat/linux/linux_syscallargs.h>
 
@@ -1558,6 +1561,40 @@ linux_sys_sysinfo(struct lwp *l, const struct linux_sys_sysinfo_args *uap, regis
 	return (copyout(&si, SCARG(uap, arg), sizeof si));
 }
 
+/*
+ * Limits that we don't have.  Tell what is so here, and let a program set
+ * what changes nothing.  Returns false for the limits that we do have.
+ */
+static bool
+linux_fixed_rlimit(int which, struct rlimit *rl)
+{
+
+	switch (which) {
+	case LINUX_RLIMIT_LOCKS:
+	case LINUX_RLIMIT_SIGPENDING:
+	case LINUX_RLIMIT_MSGQUEUE:
+	case LINUX_RLIMIT_RTTIME:
+		rl->rlim_cur = rl->rlim_max = RLIM_INFINITY;
+		return true;
+	case LINUX_RLIMIT_NICE:
+	case LINUX_RLIMIT_RTPRIO:
+		rl->rlim_cur = rl->rlim_max = 0;
+		return true;
+	default:
+		return false;
+	}
+}
+
+static int
+linux_set_fixed_rlimit(const struct rlimit *have, const struct rlimit *want)
+{
+
+	if (want->rlim_cur > want->rlim_max)
+		return EINVAL;
+	return want->rlim_cur == have->rlim_cur &&
+	    want->rlim_max == have->rlim_max ? 0 : EPERM;
+}
+
 int
 linux_sys_getrlimit(struct lwp *l, const struct linux_sys_getrlimit_args *uap, register_t *retval)
 {
@@ -1574,8 +1611,14 @@ linux_sys_getrlimit(struct lwp *l, const struct linux_sys_getrlimit_args *uap, r
 # else
 	struct orlimit orl;
 # endif
+	struct rlimit rl;
 	int which;
 
+	if (linux_fixed_rlimit(SCARG(uap, which), &rl)) {
+		memset(&orl, 0, sizeof(orl));
+		bsd_to_linux_rlimit(&orl, &rl);
+		return copyout(&orl, SCARG(uap, rlp), sizeof(orl));
+	}
 	which = linux_to_bsd_limit(SCARG(uap, which));
 	if (which < 0)
 		return -which;
@@ -1597,7 +1640,7 @@ linux_sys_setrlimit(struct lwp *l, const struct linux_sys_setrlimit_args *uap, r
 		syscallarg(struct orlimit *) rlp;
 # endif
 	} */
-	struct rlimit rl;
+	struct rlimit rl, frl;
 # ifdef LINUX_LARGEFILE64
 	struct rlimit orl;
 # else
@@ -1609,11 +1652,14 @@ linux_sys_setrlimit(struct lwp *l, const struct linux_sys_setrlimit_args *uap, r
 	if ((error = copyin(SCARG(uap, rlp), &orl, sizeof(orl))) != 0)
 		return error;
 
+	linux_to_bsd_rlimit(&rl, &orl);
+	if (linux_fixed_rlimit(SCARG(uap, which), &frl))
+		return linux_set_fixed_rlimit(&frl, &rl);
+
 	which = linux_to_bsd_limit(SCARG(uap, which));
 	if (which < 0)
 		return -which;
 
-	linux_to_bsd_rlimit(&rl, &orl);
 	return dosetrlimit(l, l->l_proc, which, &rl);
 }
 
@@ -1635,23 +1681,26 @@ linux_sys_prlimit64(struct lwp *l, const struct linux_sys_prlimit64_args *uap, r
 		syscallarg(struct rlimit *) new_rlp;
 		syscallarg(struct rlimit *) old_rlp;
 	}; */
-	struct rlimit rl, nrl, orl;
+	struct rlimit rl, frl, nrl, orl;
 	struct rlimit *p;
+	bool fixed;
 	int which;
 	int error;
 
 	/* XXX: Cannot operate any process other than its own */
-	if (SCARG(uap, pid) != 0)
+	if (SCARG(uap, pid) != 0 && SCARG(uap, pid) != l->l_proc->p_pid)
 		return EPERM;
 
-	which = linux_to_bsd_limit(SCARG(uap, which));
+	fixed = linux_fixed_rlimit(SCARG(uap, which), &frl);
+	which = fixed ? 0 : linux_to_bsd_limit(SCARG(uap, which));
 	if (which < 0)
 		return -which;
 
 	p = SCARG(uap, old_rlp);
 	if (p != NULL) {
 		memset(&orl, 0, sizeof(orl));
-		bsd_to_linux_rlimit64(&orl, &l->l_proc->p_rlimit[which]);
+		bsd_to_linux_rlimit64(&orl, fixed ? &frl :
+		    &l->l_proc->p_rlimit[which]);
 		if ((error = copyout(&orl, p, sizeof(orl))) != 0)
 			return error;
 	}
@@ -1662,6 +1711,8 @@ linux_sys_prlimit64(struct lwp *l, const struct linux_sys_prlimit64_args *uap, r
 			return error;
 
 		linux_to_bsd_rlimit(&rl, &nrl);
+		if (fixed)
+			return linux_set_fixed_rlimit(&frl, &rl);
 		return dosetrlimit(l, l->l_proc, which, &rl);
 	}
 
@@ -1936,6 +1987,9 @@ linux_sys_epoll_ctl(struct lwp *l, const struct linux_sys_epoll_ctl_args *uap,
 		 * the contents are the same.
 		 */
 		ee.events = lee.events;
+		/* It asks for fewer wakeups, and doesn't rely on that. */
+		if (SCARG(uap, op) == EPOLL_CTL_ADD)
+			ee.events &= ~LINUX_EPOLLEXCLUSIVE;
 		ee.data = lee.data;
 
 		eep = &ee;
@@ -2265,3 +2319,193 @@ linux_sys_getcpu(lwp_t *l, const struct linux_sys_getcpu_args *uap,
 
 	return 0;
 }
+
+#ifdef _LP64
+/*
+ * mlock2(2): wire memory; whether now or when it is used, a program can't
+ * tell but by the time it takes.
+ */
+int
+linux_sys_mlock2(struct lwp *l, const struct linux_sys_mlock2_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(const void *) addr;
+		syscallarg(size_t) len;
+		syscallarg(int) flags;
+	} */
+	struct sys_mlock_args ua;
+
+	if ((SCARG(uap, flags) & ~LINUX_MLOCK_ONFAULT) != 0)
+		return EINVAL;
+	memset(&ua, 0, sizeof(ua));
+	SCARG(&ua, addr) = SCARG(uap, addr);
+	SCARG(&ua, len) = SCARG(uap, len);
+	return sys_mlock(l, &ua, retval);
+}
+
+static void
+linux_membarrier_xc(void *a, void *b)
+{
+
+	membar_sync();
+}
+
+/*
+ * membarrier(2): every thread that runs now has a full barrier before we
+ * return.  The others had one when they left their CPU.
+ */
+int
+linux_sys_membarrier(struct lwp *l, const struct linux_sys_membarrier_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(int) cmd;
+		syscallarg(unsigned int) flags;
+		syscallarg(int) cpu_id;
+	} */
+
+	if (SCARG(uap, flags) != 0)
+		return EINVAL;
+
+	switch (SCARG(uap, cmd)) {
+	case LINUX_MEMBARRIER_CMD_QUERY:
+		*retval = LINUX_MEMBARRIER_CMD_GLOBAL |
+		    LINUX_MEMBARRIER_CMD_GLOBAL_EXPEDITED |
+		    LINUX_MEMBARRIER_CMD_REGISTER_GLOBAL_EXPEDITED |
+		    LINUX_MEMBARRIER_CMD_PRIVATE_EXPEDITED |
+		    LINUX_MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED;
+		return 0;
+	case LINUX_MEMBARRIER_CMD_REGISTER_GLOBAL_EXPEDITED:
+	case LINUX_MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED:
+		return 0;
+	case LINUX_MEMBARRIER_CMD_GLOBAL:
+	case LINUX_MEMBARRIER_CMD_GLOBAL_EXPEDITED:
+	case LINUX_MEMBARRIER_CMD_PRIVATE_EXPEDITED:
+		membar_sync();
+		xc_wait(xc_broadcast(XC_HIGHPRI, linux_membarrier_xc, NULL,
+		    NULL));
+		return 0;
+	default:
+		return EINVAL;
+	}
+}
+
+/*
+ * capget(2) and capset(2).  What decides here is the user, not a set of
+ * capabilities: root has them all, others none.  Setting works if it asks
+ * for what is so already.
+ */
+static void
+linux_capabilities(kauth_cred_t cred, uint32_t caps[2])
+{
+	const bool root = kauth_cred_geteuid(cred) == 0;
+
+	CTASSERT(LINUX_CAP_LAST_CAP >= 32 && LINUX_CAP_LAST_CAP < 63);
+	caps[0] = root ? UINT32_MAX : 0;
+	caps[1] = root ? (2U << (LINUX_CAP_LAST_CAP - 32)) - 1 : 0;
+}
+
+static int
+linux_cap_header(struct linux_cap_header *uhdr, struct linux_cap_header *hdr,
+    size_t *n)
+{
+	int error;
+
+	error = copyin(uhdr, hdr, sizeof(*hdr));
+	if (error)
+		return error;
+	switch (hdr->version) {
+	case LINUX_CAPABILITY_VERSION_1:
+		*n = 1;
+		return 0;
+	case LINUX_CAPABILITY_VERSION_2:
+	case LINUX_CAPABILITY_VERSION_3:
+		*n = 2;
+		return 0;
+	default:
+		hdr->version = LINUX_CAPABILITY_VERSION_3;
+		error = copyout(hdr, uhdr, sizeof(*hdr));
+		return error ? error : EINVAL;
+	}
+}
+
+int
+linux_sys_capget(struct lwp *l, const struct linux_sys_capget_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(struct linux_cap_header *) header;
+		syscallarg(struct linux_cap_data *) data;
+	} */
+	struct linux_cap_header hdr;
+	struct linux_cap_data data[2];
+	struct proc *p;
+	uint32_t caps[2];
+	size_t i, n;
+	int error;
+
+	error = linux_cap_header(SCARG(uap, header), &hdr, &n);
+	if (SCARG(uap, data) == NULL && error == EINVAL)
+		return 0;	/* it only asks for the version */
+	if (error)
+		return error;
+	if (hdr.pid < 0)
+		return EINVAL;
+
+	if (hdr.pid == 0 || hdr.pid == l->l_proc->p_pid)
+		linux_capabilities(l->l_cred, caps);
+	else {
+		mutex_enter(&proc_lock);
+		p = proc_find(hdr.pid);
+		if (p == NULL) {
+			mutex_exit(&proc_lock);
+			return ESRCH;
+		}
+		mutex_enter(p->p_lock);
+		linux_capabilities(p->p_cred, caps);
+		mutex_exit(p->p_lock);
+		mutex_exit(&proc_lock);
+	}
+
+	if (SCARG(uap, data) == NULL)
+		return 0;
+	memset(data, 0, sizeof(data));
+	for (i = 0; i < n; i++)
+		data[i].effective = data[i].permitted = caps[i];
+	return copyout(data, SCARG(uap, data), n * sizeof(data[0]));
+}
+
+int
+linux_sys_capset(struct lwp *l, const struct linux_sys_capset_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(struct linux_cap_header *) header;
+		syscallarg(const struct linux_cap_data *) data;
+	} */
+	struct linux_cap_header hdr;
+	struct linux_cap_data data[2];
+	uint32_t caps[2];
+	size_t i, n;
+	int error;
+
+	error = linux_cap_header(SCARG(uap, header), &hdr, &n);
+	if (error)
+		return error;
+	if (hdr.pid != 0 && hdr.pid != l->l_proc->p_pid)
+		return EPERM;
+	error = copyin(SCARG(uap, data), data, n * sizeof(data[0]));
+	if (error)
+		return error;
+	linux_capabilities(l->l_cred, caps);
+	for (i = 0; i < n; i++) {
+		/* Bits that no capability has don't count. */
+		data[i].effective &= i == 0 ? UINT32_MAX :
+		    (2U << (LINUX_CAP_LAST_CAP - 32)) - 1;
+		if (data[i].effective != caps[i])
+			return EPERM;
+	}
+	return 0;
+}
+#endif /* _LP64 */

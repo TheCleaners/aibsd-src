@@ -210,6 +210,7 @@ native_to_linux_siginfo(linux_siginfo_t *lsi, const struct _ksiginfo *ksi)
 		break;
 
 	case SI_USER:
+	case SI_LWP:
 		lsi->lsi_pid = ksi->_reason._rt._pid;
 		lsi->lsi_uid = ksi->_reason._rt._uid;
 		if (lsi->lsi_signo == LINUX_SIGALRM ||

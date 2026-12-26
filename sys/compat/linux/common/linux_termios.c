@@ -80,7 +80,7 @@ linux_ioctl_termios(struct lwp *l, const struct linux_sys_ioctl_args *uap, regis
 	struct linux_termios2 tmplts2;
 #endif
 	struct termios tmpbts;
-	int idat;
+	int idat, ticks;
 	struct sys_ioctl_args ia;
 	int error;
 	char tioclinux;
@@ -332,13 +332,18 @@ linux_ioctl_termios(struct lwp *l, const struct linux_sys_ioctl_args *uap, regis
 		SCARG(&ia, com) = TIOCNOTTY;
 		break;
 	case LINUX_TCSBRK:
+	case LINUX_TCSBRKP:
 		idat = (u_long)SCARG(uap, data);
-		if (idat != 0)
+		if (com == LINUX_TCSBRK && idat != 0)
 			SCARG(&ia, com) = TIOCDRAIN;
 		else {
+			/* The time is in tenths of a second, 0 for a break. */
+			ticks = idat == 0 ? hz / 4 :
+			    MIN((uint64_t)(u_int)idat * hz / 10, INT_MAX);
 			if ((error = (*bsdioctl)(fp, TIOCSBRK, NULL)) != 0)
 				goto out;
-			error = tsleep(&idat, PZERO | PCATCH, "linux_tcsbrk", hz / 4);
+			error = tsleep(&idat, PZERO | PCATCH, "linux_tcsbrk",
+			    MAX(ticks, 1));
 			if (error == EINTR || error == ERESTART) {
 				(void)(*bsdioctl)(fp, TIOCCBRK, NULL);
 				error = EINTR;

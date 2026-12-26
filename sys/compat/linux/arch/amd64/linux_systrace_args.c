@@ -351,6 +351,16 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 0;
 		break;
 	}
+	/* linux_sys_sendfile */
+	case 40: {
+		const struct linux_sys_sendfile_args *p = params;
+		iarg[0] = SCARG(p, out_fd); /* int */
+		iarg[1] = SCARG(p, in_fd); /* int */
+		uarg[2] = (intptr_t) SCARG(p, offset); /* off_t * */
+		uarg[3] = SCARG(p, count); /* size_t */
+		*n_args = 4;
+		break;
+	}
 	/* linux_sys_socket */
 	case 41: {
 		const struct linux_sys_socket_args *p = params;
@@ -1029,6 +1039,22 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		const struct sys_getsid_args *p = params;
 		iarg[0] = SCARG(p, pid); /* pid_t */
 		*n_args = 1;
+		break;
+	}
+	/* linux_sys_capget */
+	case 125: {
+		const struct linux_sys_capget_args *p = params;
+		uarg[0] = (intptr_t) SCARG(p, header); /* struct linux_cap_header * */
+		uarg[1] = (intptr_t) SCARG(p, data); /* struct linux_cap_data * */
+		*n_args = 2;
+		break;
+	}
+	/* linux_sys_capset */
+	case 126: {
+		const struct linux_sys_capset_args *p = params;
+		uarg[0] = (intptr_t) SCARG(p, header); /* struct linux_cap_header * */
+		uarg[1] = (intptr_t) SCARG(p, data); /* const struct linux_cap_data * */
+		*n_args = 2;
 		break;
 	}
 	/* linux_sys_rt_sigpending */
@@ -2137,6 +2163,24 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 2;
 		break;
 	}
+	/* linux_sys_membarrier */
+	case 324: {
+		const struct linux_sys_membarrier_args *p = params;
+		iarg[0] = SCARG(p, cmd); /* int */
+		uarg[1] = SCARG(p, flags); /* unsigned int */
+		iarg[2] = SCARG(p, cpu_id); /* int */
+		*n_args = 3;
+		break;
+	}
+	/* linux_sys_mlock2 */
+	case 325: {
+		const struct linux_sys_mlock2_args *p = params;
+		uarg[0] = (intptr_t) SCARG(p, addr); /* const void * */
+		uarg[1] = SCARG(p, len); /* size_t */
+		iarg[2] = SCARG(p, flags); /* int */
+		*n_args = 3;
+		break;
+	}
 	/* linux_sys_copy_file_range */
 	case 326: {
 		const struct linux_sys_copy_file_range_args *p = params;
@@ -2146,6 +2190,30 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		uarg[3] = (intptr_t) SCARG(p, off_out); /* off_t * */
 		uarg[4] = SCARG(p, len); /* size_t */
 		uarg[5] = SCARG(p, flags); /* unsigned int */
+		*n_args = 6;
+		break;
+	}
+	/* linux_sys_preadv2 */
+	case 327: {
+		const struct linux_sys_preadv2_args *p = params;
+		iarg[0] = SCARG(p, fd); /* int */
+		uarg[1] = (intptr_t) SCARG(p, iovp); /* const struct iovec * */
+		uarg[2] = SCARG(p, iovcnt); /* unsigned long */
+		uarg[3] = SCARG(p, offlo); /* unsigned long */
+		uarg[4] = SCARG(p, offhi); /* unsigned long */
+		iarg[5] = SCARG(p, flags); /* int */
+		*n_args = 6;
+		break;
+	}
+	/* linux_sys_pwritev2 */
+	case 328: {
+		const struct linux_sys_pwritev2_args *p = params;
+		iarg[0] = SCARG(p, fd); /* int */
+		uarg[1] = (intptr_t) SCARG(p, iovp); /* const struct iovec * */
+		uarg[2] = SCARG(p, iovcnt); /* unsigned long */
+		uarg[3] = SCARG(p, offlo); /* unsigned long */
+		uarg[4] = SCARG(p, offhi); /* unsigned long */
+		iarg[5] = SCARG(p, flags); /* int */
 		*n_args = 6;
 		break;
 	}
@@ -2779,6 +2847,25 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* sys_getpid */
 	case 39:
+		break;
+	/* linux_sys_sendfile */
+	case 40:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "int";
+			break;
+		case 2:
+			p = "off_t *";
+			break;
+		case 3:
+			p = "size_t";
+			break;
+		default:
+			break;
+		};
 		break;
 	/* linux_sys_socket */
 	case 41:
@@ -3875,6 +3962,32 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		switch(ndx) {
 		case 0:
 			p = "pid_t";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux_sys_capget */
+	case 125:
+		switch(ndx) {
+		case 0:
+			p = "struct linux_cap_header *";
+			break;
+		case 1:
+			p = "struct linux_cap_data *";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux_sys_capset */
+	case 126:
+		switch(ndx) {
+		case 0:
+			p = "struct linux_cap_header *";
+			break;
+		case 1:
+			p = "const struct linux_cap_data *";
 			break;
 		default:
 			break;
@@ -5791,6 +5904,38 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* linux_sys_membarrier */
+	case 324:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "unsigned int";
+			break;
+		case 2:
+			p = "int";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux_sys_mlock2 */
+	case 325:
+		switch(ndx) {
+		case 0:
+			p = "const void *";
+			break;
+		case 1:
+			p = "size_t";
+			break;
+		case 2:
+			p = "int";
+			break;
+		default:
+			break;
+		};
+		break;
 	/* linux_sys_copy_file_range */
 	case 326:
 		switch(ndx) {
@@ -5811,6 +5956,56 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		case 5:
 			p = "unsigned int";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux_sys_preadv2 */
+	case 327:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "const struct iovec *";
+			break;
+		case 2:
+			p = "unsigned long";
+			break;
+		case 3:
+			p = "unsigned long";
+			break;
+		case 4:
+			p = "unsigned long";
+			break;
+		case 5:
+			p = "int";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux_sys_pwritev2 */
+	case 328:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "const struct iovec *";
+			break;
+		case 2:
+			p = "unsigned long";
+			break;
+		case 3:
+			p = "unsigned long";
+			break;
+		case 4:
+			p = "unsigned long";
+			break;
+		case 5:
+			p = "int";
 			break;
 		default:
 			break;
@@ -6113,6 +6308,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* sys_getpid */
 	case 39:
+	/* linux_sys_sendfile */
+	case 40:
+		if (ndx == 0 || ndx == 1)
+			p = "ssize_t";
+		break;
 	/* linux_sys_socket */
 	case 41:
 		if (ndx == 0 || ndx == 1)
@@ -6509,6 +6709,16 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 	case 124:
 		if (ndx == 0 || ndx == 1)
 			p = "pid_t";
+		break;
+	/* linux_sys_capget */
+	case 125:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* linux_sys_capset */
+	case 126:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
 		break;
 	/* linux_sys_rt_sigpending */
 	case 127:
@@ -7136,8 +7346,28 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
+	/* linux_sys_membarrier */
+	case 324:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* linux_sys_mlock2 */
+	case 325:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
 	/* linux_sys_copy_file_range */
 	case 326:
+		if (ndx == 0 || ndx == 1)
+			p = "ssize_t";
+		break;
+	/* linux_sys_preadv2 */
+	case 327:
+		if (ndx == 0 || ndx == 1)
+			p = "ssize_t";
+		break;
+	/* linux_sys_pwritev2 */
+	case 328:
 		if (ndx == 0 || ndx == 1)
 			p = "ssize_t";
 		break;

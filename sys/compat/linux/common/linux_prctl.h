@@ -35,12 +35,42 @@
 #define _LINUX_PRCTL_H
 
 /* arch independent prctl(2) */
+#define LINUX_PR_GET_PDEATHSIG	2
+#define LINUX_PR_GET_DUMPABLE	3
+#define LINUX_PR_SET_DUMPABLE	4
+#define LINUX_PR_GET_KEEPCAPS	7
+#define LINUX_PR_SET_KEEPCAPS	8
 #define LINUX_PR_SET_NAME	15
 #define LINUX_PR_GET_NAME	16
+#define LINUX_PR_GET_SECCOMP	21
+#define LINUX_PR_CAPBSET_READ	23
+#define LINUX_PR_SET_TIMERSLACK	29
+#define LINUX_PR_GET_TIMERSLACK	30
+#define LINUX_PR_GET_CHILD_SUBREAPER 37
+#define LINUX_PR_GET_NO_NEW_PRIVS 39
+#define LINUX_PR_GET_THP_DISABLE 42
+
+#define LINUX_CAP_LAST_CAP	40
 
 /* arch specific arch_prctl(2): only on amd64 so far */
 #if defined(__amd64__)
 #include <compat/linux/arch/amd64/linux_prctl.h>
 #endif
+
+/* capget(2), capset(2) */
+#define LINUX_CAPABILITY_VERSION_1	0x19980330
+#define LINUX_CAPABILITY_VERSION_2	0x20071026
+#define LINUX_CAPABILITY_VERSION_3	0x20080522
+
+struct linux_cap_header {
+	uint32_t	version;
+	int		pid;
+};
+
+struct linux_cap_data {
+	uint32_t	effective;
+	uint32_t	permitted;
+	uint32_t	inheritable;
+};
 
 #endif /* !_LINUX_PRCTL_H */

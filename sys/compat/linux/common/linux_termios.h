@@ -52,6 +52,11 @@
 #error Undefined linux_termios.h machine type.
 #endif
 
+/* A break of a given length; a late addition that most ports share. */
+#ifndef LINUX_TCSBRKP
+#define	LINUX_TCSBRKP		0x5425
+#endif
+
 #ifndef LINUX_TIOCSBRK
 #define	LINUX_TIOCSBRK	0x5427
 #define	LINUX_TIOCCBRK	0x5428

@@ -108,12 +108,20 @@ bsd_to_linux_stat64(struct stat *bsp, struct linux_stat64 *lsp)
 #  endif
 }
 
+/* The parts of a device number as linux_fakedev() returns it. */
+#define	LINUX_DEV_MAJOR(d)	\
+	((unsigned)(((d) >> 8) & 0xfff) | (unsigned)(((d) >> 32) & ~0xfffU))
+#define	LINUX_DEV_MINOR(d)	\
+	((unsigned)((d) & 0xff) | (unsigned)(((d) >> 12) & ~0xffU))
+
 int
 bsd_to_linux_statx(struct stat *st, struct linux_statx *stx,
     unsigned int mask)
 {
 	if (mask & STATX__RESERVED)
 		return EINVAL;
+
+	uint64_t dev;
 
 	/* XXX: STATX_MNT_ID is not supported */
 	unsigned int rmask = STATX_TYPE | STATX_MODE | STATX_NLINK |
@@ -162,12 +170,14 @@ bsd_to_linux_statx(struct stat *st, struct linux_statx *stx,
 	stx->stx_mtime.tv_sec = st->st_mtime;
 	stx->stx_mtime.tv_nsec = st->st_mtimensec;
 
+	/* Programs compare these with what stat(2) says. */
+	dev = linux_fakedev(st->st_dev, 0);
+	stx->stx_dev_major = LINUX_DEV_MAJOR(dev);
+	stx->stx_dev_minor = LINUX_DEV_MINOR(dev);
 	if (S_ISCHR(st->st_mode) || S_ISBLK(st->st_mode)) {
-		stx->stx_rdev_major = major(st->st_rdev);
-		stx->stx_rdev_minor = minor(st->st_rdev);
-	} else {
-		stx->stx_dev_major = major(st->st_rdev);
-		stx->stx_dev_minor = minor(st->st_rdev);
+		dev = linux_fakedev(st->st_rdev, 1);
+		stx->stx_rdev_major = LINUX_DEV_MAJOR(dev);
+		stx->stx_rdev_minor = LINUX_DEV_MINOR(dev);
 	}
 
 	stx->stx_mask = rmask;

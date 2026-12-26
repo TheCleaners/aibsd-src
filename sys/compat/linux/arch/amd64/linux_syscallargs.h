@@ -196,6 +196,14 @@ check_syscall_args(linux_sys_alarm)
 
 struct compat_50_sys_setitimer_args;
 
+struct linux_sys_sendfile_args {
+	syscallarg(int) out_fd;
+	syscallarg(int) in_fd;
+	syscallarg(off_t *) offset;
+	syscallarg(size_t) count;
+};
+check_syscall_args(linux_sys_sendfile)
+
 struct linux_sys_socket_args {
 	syscallarg(int) domain;
 	syscallarg(int) type;
@@ -531,6 +539,18 @@ struct linux_sys_setfsgid_args {
 check_syscall_args(linux_sys_setfsgid)
 
 struct sys_getsid_args;
+
+struct linux_sys_capget_args {
+	syscallarg(struct linux_cap_header *) header;
+	syscallarg(struct linux_cap_data *) data;
+};
+check_syscall_args(linux_sys_capget)
+
+struct linux_sys_capset_args {
+	syscallarg(struct linux_cap_header *) header;
+	syscallarg(const struct linux_cap_data *) data;
+};
+check_syscall_args(linux_sys_capset)
 
 struct linux_sys_rt_sigpending_args {
 	syscallarg(linux_sigset_t *) set;
@@ -1299,6 +1319,20 @@ struct linux_sys_memfd_create_args {
 };
 check_syscall_args(linux_sys_memfd_create)
 
+struct linux_sys_membarrier_args {
+	syscallarg(int) cmd;
+	syscallarg(unsigned int) flags;
+	syscallarg(int) cpu_id;
+};
+check_syscall_args(linux_sys_membarrier)
+
+struct linux_sys_mlock2_args {
+	syscallarg(const void *) addr;
+	syscallarg(size_t) len;
+	syscallarg(int) flags;
+};
+check_syscall_args(linux_sys_mlock2)
+
 struct linux_sys_copy_file_range_args {
 	syscallarg(int) fd_in;
 	syscallarg(off_t *) off_in;
@@ -1308,6 +1342,26 @@ struct linux_sys_copy_file_range_args {
 	syscallarg(unsigned int) flags;
 };
 check_syscall_args(linux_sys_copy_file_range)
+
+struct linux_sys_preadv2_args {
+	syscallarg(int) fd;
+	syscallarg(const struct iovec *) iovp;
+	syscallarg(unsigned long) iovcnt;
+	syscallarg(unsigned long) offlo;
+	syscallarg(unsigned long) offhi;
+	syscallarg(int) flags;
+};
+check_syscall_args(linux_sys_preadv2)
+
+struct linux_sys_pwritev2_args {
+	syscallarg(int) fd;
+	syscallarg(const struct iovec *) iovp;
+	syscallarg(unsigned long) iovcnt;
+	syscallarg(unsigned long) offlo;
+	syscallarg(unsigned long) offhi;
+	syscallarg(int) flags;
+};
+check_syscall_args(linux_sys_pwritev2)
 
 struct linux_sys_statx_args {
 	syscallarg(int) fd;
@@ -1434,6 +1488,8 @@ int	linux_sys_alarm(struct lwp *, const struct linux_sys_alarm_args *, register_
 int	compat_50_sys_setitimer(struct lwp *, const struct compat_50_sys_setitimer_args *, register_t *);
 
 int	sys_getpid(struct lwp *, const void *, register_t *);
+
+int	linux_sys_sendfile(struct lwp *, const struct linux_sys_sendfile_args *, register_t *);
 
 int	linux_sys_socket(struct lwp *, const struct linux_sys_socket_args *, register_t *);
 
@@ -1609,6 +1665,10 @@ int	linux_sys_setfsuid(struct lwp *, const struct linux_sys_setfsuid_args *, reg
 int	linux_sys_setfsgid(struct lwp *, const struct linux_sys_setfsgid_args *, register_t *);
 
 int	sys_getsid(struct lwp *, const struct sys_getsid_args *, register_t *);
+
+int	linux_sys_capget(struct lwp *, const struct linux_sys_capget_args *, register_t *);
+
+int	linux_sys_capset(struct lwp *, const struct linux_sys_capset_args *, register_t *);
 
 int	linux_sys_rt_sigpending(struct lwp *, const struct linux_sys_rt_sigpending_args *, register_t *);
 
@@ -1867,7 +1927,15 @@ int	sys_getrandom(struct lwp *, const struct sys_getrandom_args *, register_t *)
 
 int	linux_sys_memfd_create(struct lwp *, const struct linux_sys_memfd_create_args *, register_t *);
 
+int	linux_sys_membarrier(struct lwp *, const struct linux_sys_membarrier_args *, register_t *);
+
+int	linux_sys_mlock2(struct lwp *, const struct linux_sys_mlock2_args *, register_t *);
+
 int	linux_sys_copy_file_range(struct lwp *, const struct linux_sys_copy_file_range_args *, register_t *);
+
+int	linux_sys_preadv2(struct lwp *, const struct linux_sys_preadv2_args *, register_t *);
+
+int	linux_sys_pwritev2(struct lwp *, const struct linux_sys_pwritev2_args *, register_t *);
 
 int	linux_sys_statx(struct lwp *, const struct linux_sys_statx_args *, register_t *);
 

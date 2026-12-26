@@ -205,6 +205,8 @@ linux_to_native_clockid(clockid_t *n, clockid_t l)
 	 */
 	case LINUX_CLOCK_REALTIME_COARSE:
 	case LINUX_CLOCK_REALTIME_ALARM:
+	/* On Linux too, unless somebody has told it the leap seconds. */
+	case LINUX_CLOCK_TAI:
 		*n = CLOCK_REALTIME;
 		break;
 

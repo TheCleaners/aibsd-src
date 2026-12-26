@@ -183,6 +183,9 @@
 /* syscall: "pwritev" ret: "int" args: "int" "const struct iovcnt *" "int" "unsigned long" "unsigned long" */
 #define	LINUX_SYS_pwritev	70
 
+/* syscall: "sendfile" ret: "ssize_t" args: "int" "int" "off_t *" "size_t" */
+#define	LINUX_SYS_sendfile	71
+
 /* syscall: "pselect6" ret: "int" args: "int" "fd_set *" "fd_set *" "fd_set *" "struct linux_timespec *" "linux_sized_sigset_t *" */
 #define	LINUX_SYS_pselect6	72
 
@@ -224,6 +227,12 @@
 
 /* syscall: "acct" ret: "int" args: "char *" */
 #define	LINUX_SYS_acct	89
+
+/* syscall: "capget" ret: "int" args: "struct linux_cap_header *" "struct linux_cap_data *" */
+#define	LINUX_SYS_capget	90
+
+/* syscall: "capset" ret: "int" args: "struct linux_cap_header *" "const struct linux_cap_data *" */
+#define	LINUX_SYS_capset	91
 
 /* syscall: "personality" ret: "int" args: "unsigned long" */
 #define	LINUX_SYS_personality	92
@@ -651,8 +660,20 @@
 /* syscall: "memfd_create" ret: "int" args: "const char *" "unsigned int" */
 #define	LINUX_SYS_memfd_create	279
 
+/* syscall: "membarrier" ret: "int" args: "int" "unsigned int" "int" */
+#define	LINUX_SYS_membarrier	283
+
+/* syscall: "mlock2" ret: "int" args: "const void *" "size_t" "int" */
+#define	LINUX_SYS_mlock2	284
+
 /* syscall: "copy_file_range" ret: "ssize_t" args: "int" "off_t *" "int" "off_t *" "size_t" "unsigned int" */
 #define	LINUX_SYS_copy_file_range	285
+
+/* syscall: "preadv2" ret: "ssize_t" args: "int" "const struct iovec *" "unsigned long" "unsigned long" "unsigned long" "int" */
+#define	LINUX_SYS_preadv2	286
+
+/* syscall: "pwritev2" ret: "ssize_t" args: "int" "const struct iovec *" "unsigned long" "unsigned long" "unsigned long" "int" */
+#define	LINUX_SYS_pwritev2	287
 
 /* syscall: "statx" ret: "int" args: "int" "const char *" "int" "unsigned int" "struct linux_statx *" */
 #define	LINUX_SYS_statx	291

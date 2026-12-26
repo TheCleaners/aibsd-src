@@ -113,7 +113,7 @@ const char *const linux_syscallnames[] = {
 	/*  68 */	"pwrite",
 	/*  69 */	"preadv",
 	/*  70 */	"pwritev",
-	/*  71 */	"#71 (unimplemented sendfile)",
+	/*  71 */	"sendfile",
 	/*  72 */	"pselect6",
 	/*  73 */	"ppoll",
 	/*  74 */	"#74 (unimplemented signalfd4)",
@@ -132,8 +132,8 @@ const char *const linux_syscallnames[] = {
 	/*  87 */	"timerfd_gettime",
 	/*  88 */	"utimensat",
 	/*  89 */	"acct",
-	/*  90 */	"#90 (unimplemented capget)",
-	/*  91 */	"#91 (unimplemented capset)",
+	/*  90 */	"capget",
+	/*  91 */	"capset",
 	/*  92 */	"personality",
 	/*  93 */	"exit",
 	/*  94 */	"exit_group",
@@ -346,11 +346,11 @@ const char *const linux_syscallnames[] = {
 	/* 280 */	"#280 (unimplemented bpf)",
 	/* 281 */	"#281 (unimplemented execveat)",
 	/* 282 */	"#282 (unimplemented userfaultfd)",
-	/* 283 */	"#283 (unimplemented membarrier)",
-	/* 284 */	"#284 (unimplemented mlock2)",
+	/* 283 */	"membarrier",
+	/* 284 */	"mlock2",
 	/* 285 */	"copy_file_range",
-	/* 286 */	"#286 (unimplemented preadv2)",
-	/* 287 */	"#287 (unimplemented pwritev2)",
+	/* 286 */	"preadv2",
+	/* 287 */	"pwritev2",
 	/* 288 */	"#288 (unimplemented pkey_mprotect)",
 	/* 289 */	"#289 (unimplemented pkey_alloc)",
 	/* 290 */	"#290 (unimplemented pkey_free)",
@@ -651,7 +651,7 @@ const char *const altlinux_syscallnames[] = {
 	/*  68 */	NULL, /* pwrite */
 	/*  69 */	NULL, /* preadv */
 	/*  70 */	NULL, /* pwritev */
-	/*  71 */	NULL, /* unimplemented sendfile */
+	/*  71 */	NULL, /* sendfile */
 	/*  72 */	NULL, /* pselect6 */
 	/*  73 */	NULL, /* ppoll */
 	/*  74 */	NULL, /* unimplemented signalfd4 */
@@ -670,8 +670,8 @@ const char *const altlinux_syscallnames[] = {
 	/*  87 */	NULL, /* timerfd_gettime */
 	/*  88 */	NULL, /* utimensat */
 	/*  89 */	NULL, /* acct */
-	/*  90 */	NULL, /* unimplemented capget */
-	/*  91 */	NULL, /* unimplemented capset */
+	/*  90 */	NULL, /* capget */
+	/*  91 */	NULL, /* capset */
 	/*  92 */	NULL, /* personality */
 	/*  93 */	NULL, /* exit */
 	/*  94 */	NULL, /* exit_group */
@@ -884,11 +884,11 @@ const char *const altlinux_syscallnames[] = {
 	/* 280 */	NULL, /* unimplemented bpf */
 	/* 281 */	NULL, /* unimplemented execveat */
 	/* 282 */	NULL, /* unimplemented userfaultfd */
-	/* 283 */	NULL, /* unimplemented membarrier */
-	/* 284 */	NULL, /* unimplemented mlock2 */
+	/* 283 */	NULL, /* membarrier */
+	/* 284 */	NULL, /* mlock2 */
 	/* 285 */	NULL, /* copy_file_range */
-	/* 286 */	NULL, /* unimplemented preadv2 */
-	/* 287 */	NULL, /* unimplemented pwritev2 */
+	/* 286 */	NULL, /* preadv2 */
+	/* 287 */	NULL, /* pwritev2 */
 	/* 288 */	NULL, /* unimplemented pkey_mprotect */
 	/* 289 */	NULL, /* unimplemented pkey_alloc */
 	/* 290 */	NULL, /* unimplemented pkey_free */

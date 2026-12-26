@@ -347,6 +347,8 @@ sched_linux2native(int linux_policy, struct linux_sched_param *linux_params,
 
 	switch (linux_policy) {
 	case LINUX_SCHED_OTHER:
+	case LINUX_SCHED_BATCH:		/* hints about what isn't urgent */
+	case LINUX_SCHED_IDLE:
 		if (native_policy != NULL) {
 			*native_policy = SCHED_OTHER;
 		}
@@ -373,7 +375,7 @@ sched_linux2native(int linux_policy, struct linux_sched_param *linux_params,
 
 		KASSERT(native_params != NULL);
 
-		if (linux_policy == LINUX_SCHED_OTHER) {
+		if (*native_policy == SCHED_OTHER) {
 			if (prio != 0) {
 				return EINVAL;
 			}
@@ -604,6 +606,9 @@ linux_sys_sched_get_priority_max(struct lwp *l, const struct linux_sys_sched_get
 
 	switch (SCARG(uap, policy)) {
 	case LINUX_SCHED_OTHER:
+	case LINUX_SCHED_BATCH:
+	case LINUX_SCHED_IDLE:
+	case LINUX_SCHED_DEADLINE:
 		*retval = 0;
 		break;
 	case LINUX_SCHED_FIFO:
@@ -626,6 +631,9 @@ linux_sys_sched_get_priority_min(struct lwp *l, const struct linux_sys_sched_get
 
 	switch (SCARG(uap, policy)) {
 	case LINUX_SCHED_OTHER:
+	case LINUX_SCHED_BATCH:
+	case LINUX_SCHED_IDLE:
+	case LINUX_SCHED_DEADLINE:
 		*retval = 0;
 		break;
 	case LINUX_SCHED_FIFO:
@@ -822,9 +830,38 @@ linux_sys___prctl(struct lwp *l, const struct linux_sys___prctl_args *uap,
 		SCARG(&slg, len) = MAXCOMLEN;
 		return sys__lwp_getname(l, &slg, retval);
 	}
+	case LINUX_PR_GET_PDEATHSIG:
+	case LINUX_PR_GET_CHILD_SUBREAPER: {
+		const int zero = 0;
+
+		return copyout(&zero, SCARG(uap, args[0]), sizeof(zero));
+	}
+	case LINUX_PR_GET_DUMPABLE:
+		*retval = 1;
+		return 0;
+	case LINUX_PR_SET_DUMPABLE:
+		/* That is how it is.  The other way we can't promise. */
+		return (uintptr_t)SCARG(uap, args[0]) == 1 ? 0 : EINVAL;
+	case LINUX_PR_GET_KEEPCAPS:
+	case LINUX_PR_GET_SECCOMP:
+	case LINUX_PR_GET_NO_NEW_PRIVS:
+	case LINUX_PR_GET_THP_DISABLE:
+		*retval = 0;
+		return 0;
+	case LINUX_PR_CAPBSET_READ:
+		if ((uintptr_t)SCARG(uap, args[0]) > LINUX_CAP_LAST_CAP)
+			return EINVAL;
+		*retval = 1;
+		return 0;
+	case LINUX_PR_SET_TIMERSLACK:
+		/* Permission to be late, which we don't use. */
+		return 0;
+	case LINUX_PR_GET_TIMERSLACK:
+		*retval = 50000;	/* ns, the usual on Linux */
+		return 0;
 	default:
-		printf("Unimplemented linux prctl code: (%d)", c);
-		return ENOSYS;
+		DPRINTF("%s: code %d\n", __func__, c);
+		return EINVAL;
 	}
 
 }

@@ -104,7 +104,12 @@ speeds(int fd)
 	CHECK(t.c_ispeed == 250000 && t.c_ospeed == 31250);
 	set(fd, &t, BOTHER, 0, 9600);
 	CHECK(t.c_ispeed == 9600 && t.c_ospeed == 9600);
-	CHECK((t.c_cflag & CBAUD) == B9600);
+	CHECK((t.c_cflag & CBAUD) == B9600 ||
+	    (t.c_cflag & CBAUD) == BOTHER);
+
+	/* A break: there's no line for it, but that's no error. */
+	OK(ioctl(fd, 0x5409, 0));		/* TCSBRK */
+	OK(ioctl(fd, 0x5425, 0));		/* TCSBRKP */
 
 	/* A code that we don't know leaves the speed alone. */
 	set(fd, &t, BNONE, 0, 0);

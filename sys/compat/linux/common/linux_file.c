@@ -47,6 +47,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_file.c,v 1.137 2026/09/20 13:43:51 riastradh E
 #include <sys/stat.h>
 #include <sys/vfs_syscalls.h>
 #include <sys/filedesc.h>
+#include <sys/pipe.h>
 #include <sys/ioctl.h>
 #include <sys/kernel.h>
 #include <sys/mount.h>
@@ -76,7 +77,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_file.c,v 1.137 2026/09/20 13:43:51 riastradh E
 #define DPRINTF(a, ...)
 #endif
 
-#define LINUX_COPY_FILE_RANGE_MAX_CHUNK 8192
+#define LINUX_COPY_CHUNK	(128 * 1024)
 
 static int bsd_to_linux_ioflags(int);
 #if !defined(__aarch64__) && !defined(__amd64__)
@@ -278,6 +279,61 @@ linux_sys_openat(struct lwp *l, const struct linux_sys_openat_args *uap,
 	return 0;
 }
 
+#ifdef _LP64
+/* Locks that belong to the open file, not to the process. */
+static int
+linux_ofd_lock(int fd, int cmd, void *arg)
+{
+	struct linux_flock lfl;
+	struct flock bfl;
+	int error;
+
+	error = copyin(arg, &lfl, sizeof(lfl));
+	if (error)
+		return error;
+	if (lfl.l_pid != 0)
+		return EINVAL;
+	linux_to_bsd_flock(&bfl, &lfl);
+	error = do_fcntl_lock(fd, cmd == LINUX_F_OFD_GETLK ? F_OFD_GETLK :
+	    cmd == LINUX_F_OFD_SETLK ? F_OFD_SETLK : F_OFD_SETLKW, &bfl);
+	if (error || cmd != LINUX_F_OFD_GETLK)
+		return error;
+	bsd_to_linux_flock(&lfl, &bfl);
+	return copyout(&lfl, arg, sizeof(lfl));
+}
+#endif
+
+/*
+ * The size of a pipe is ours to choose, so ask for no more than it has.
+ */
+static int
+linux_pipe_size(int fd, int cmd, size_t want, register_t *retval)
+{
+	struct pipe *pipe;
+	file_t *fp;
+	size_t size;
+
+	if ((fp = fd_getfile(fd)) == NULL)
+		return EBADF;
+	if (fp->f_type != DTYPE_PIPE) {
+		fd_putfile(fd);
+		return EBADF;
+	}
+	pipe = fp->f_pipe;
+	mutex_enter(pipe->pipe_lock);
+	/* The buffer is at the end that reads. */
+	if ((fp->f_flag & FREAD) == 0 && pipe->pipe_peer != NULL)
+		pipe = pipe->pipe_peer;
+	size = pipe->pipe_buffer.size;
+	mutex_exit(pipe->pipe_lock);
+	fd_putfile(fd);
+
+	if (cmd == LINUX_F_SETPIPE_SZ && want > size)
+		return EPERM;
+	*retval = size;
+	return 0;
+}
+
 /*
  * Most actions in the fcntl() call are straightforward; simply
  * pass control to the NetBSD system call. A few commands need
@@ -467,8 +523,23 @@ linux_sys_fcntl(struct lwp *l, const struct linux_sys_fcntl_args *uap,
 		cmd = F_GET_SEALS;
 		break;
 
+#ifdef _LP64
+	case LINUX_F_OFD_GETLK:
+	case LINUX_F_OFD_SETLK:
+	case LINUX_F_OFD_SETLKW:
+		return linux_ofd_lock(fd, cmd, arg);
+#endif
+
+	case LINUX_F_GETPIPE_SZ:
+	case LINUX_F_SETPIPE_SZ:
+		return linux_pipe_size(fd, cmd, (uintptr_t)arg, retval);
+
+	case LINUX_F_DUPFD_QUERY:
+		cmd = F_DUPFD_QUERY;
+		break;
+
 	default:
-		return EOPNOTSUPP;
+		return EINVAL;
 	}
 
 	SCARG(&fca, fd) = fd;
@@ -1002,12 +1073,18 @@ linux_sys_sync_file_range(lwp_t *l,
 	if (SCARG(uap, offset) < 0 || SCARG(uap, nbytes) < 0 ||
 	    ((SCARG(uap, flags) & ~LINUX_SYNC_FILE_RANGE_ALL) != 0))
 		return EINVAL;
+	if (SCARG(uap, flags) == 0)
+		return 0;
 
 	memset(&ua, 0, sizeof(ua));
 
 	/* Fill ua with uap */
 	SCARG(&ua, fd) = SCARG(uap, fd);
-	SCARG(&ua, flags) = SCARG(uap, flags);
+	/*
+	 * There's no promise about the file's size and blocks on Linux, but
+	 * ours has to be one of the kinds that fsync_range(2) knows.
+	 */
+	SCARG(&ua, flags) = FDATASYNC;
 
 	/* Round down offset to page boundary */
 	SCARG(&ua, start) = rounddown(SCARG(uap, offset), PAGE_SIZE);
@@ -1102,6 +1179,108 @@ linux_sys_renameat2(struct lwp *l, const struct linux_sys_renameat2_args *uap,
 	return error;
 }
 
+/*
+ * Copy up to len bytes from one file to another.  With a pointer to an
+ * offset, copy from or to there and leave the file's own offset alone.
+ * Counts what was written; an error after that isn't one.
+ */
+static int
+linux_copy_file(struct lwp *l, file_t *fp_in, off_t *off_in, file_t *fp_out,
+    off_t *off_out, size_t len, register_t *retval)
+{
+	struct uio auio;
+	struct iovec aiov;
+	size_t bufsize, nread, nwritten, total = 0;
+	off_t pos;
+	char *buf;
+	int error = 0;
+
+	if (len == 0) {
+		*retval = 0;
+		return 0;
+	}
+
+	bufsize = MIN(len, LINUX_COPY_CHUNK);
+	buf = kmem_alloc(bufsize, KM_SLEEP);
+
+	while (total < len) {
+		aiov.iov_base = buf;
+		aiov.iov_len = MIN(bufsize, len - total);
+		auio.uio_iov = &aiov;
+		auio.uio_iovcnt = 1;
+		auio.uio_resid = aiov.iov_len;
+		auio.uio_rw = UIO_READ;
+		UIO_SETUP_SYSSPACE(&auio);
+
+		/*
+		 * Read without moving the offset: less may be written than
+		 * is read.
+		 */
+		if (off_in != NULL)
+			pos = *off_in;
+		else {
+			mutex_enter(&fp_in->f_lock);
+			pos = fp_in->f_offset;
+			mutex_exit(&fp_in->f_lock);
+		}
+		nread = auio.uio_resid;
+		error = (*fp_in->f_ops->fo_read)(fp_in, &pos, &auio,
+		    fp_in->f_cred, 0);
+		nread -= auio.uio_resid;
+		if (nread == 0)
+			break;
+
+		aiov.iov_base = buf;
+		aiov.iov_len = nread;
+		auio.uio_iov = &aiov;
+		auio.uio_iovcnt = 1;
+		auio.uio_resid = nread;
+		auio.uio_rw = UIO_WRITE;
+		UIO_SETUP_SYSSPACE(&auio);
+
+		if (off_out != NULL)
+			error = (*fp_out->f_ops->fo_write)(fp_out, off_out,
+			    &auio, fp_out->f_cred, 0);
+		else
+			error = (*fp_out->f_ops->fo_write)(fp_out,
+			    &fp_out->f_offset, &auio, fp_out->f_cred,
+			    FOF_UPDATE_OFFSET);
+		nwritten = nread - auio.uio_resid;
+
+		if (off_out != NULL)
+			*off_out += nwritten;
+		if (off_in != NULL)
+			*off_in += nwritten;
+		else {
+			mutex_enter(&fp_in->f_lock);
+			fp_in->f_offset += nwritten;
+			mutex_exit(&fp_in->f_lock);
+		}
+		total += nwritten;
+		if (error != 0 || nwritten < nread)
+			break;
+
+		/* A long copy can be interrupted. */
+		if (preempt_needed())
+			preempt();
+		if (total < len && sigispending(l, 0)) {
+			error = EINTR;
+			break;
+		}
+	}
+	kmem_free(buf, bufsize);
+
+	if (error == EPIPE && fp_out->f_type == DTYPE_SOCKET) {
+		mutex_enter(&proc_lock);
+		psignal(l->l_proc, SIGPIPE);
+		mutex_exit(&proc_lock);
+	}
+	if (total != 0)
+		error = 0;
+	*retval = total;
+	return error;
+}
+
 int
 linux_sys_copy_file_range(lwp_t *l,
     const struct linux_sys_copy_file_range_args *uap, register_t *retval)
@@ -1115,209 +1294,227 @@ linux_sys_copy_file_range(lwp_t *l,
 		syscallarg(unsigned int) flags;
 	} */
 	const off_t OFF_MAX = __type_max(off_t);
-	int fd_in, fd_out;
+	const int fd_in = SCARG(uap, fd_in);
+	const int fd_out = SCARG(uap, fd_out);
+	const size_t len = SCARG(uap, len);
 	file_t *fp_in, *fp_out;
-	struct vnode *invp, *outvp;
-	off_t off_in = 0, off_out = 0;
-	struct vattr vattr_in, vattr_out;
-	ssize_t total_copied = 0;
-	size_t bytes_left, to_copy;
-	bool have_off_in = false, have_off_out = false;
-	int error = 0;
-	size_t len = SCARG(uap, len);
-	unsigned int flags = SCARG(uap, flags);
-	/* Structures for actual copy */
-	char *buffer = NULL;
-	struct uio auio;
-	struct iovec aiov;
+	off_t off_in, off_out;
+	int error;
 
-	if (len > SSIZE_MAX) {
-		DPRINTF("%s: len is greater than SSIZE_MAX\n",
-		    __func__);
-		return EOVERFLOW;
-	}
-
-	if (flags != 0) {
-		DPRINTF("%s: unsupported flags %#x\n", __func__, flags);
+	if (SCARG(uap, flags) != 0)
 		return EINVAL;
-	}
 
-	fd_in = SCARG(uap, fd_in);
-	fd_out = SCARG(uap, fd_out);
 	error = fd_getvnode(fd_in, &fp_in);
-	if (error) {
+	if (error)
 		return error;
-	}
-
 	error = fd_getvnode(fd_out, &fp_out);
 	if (error) {
 		fd_putfile(fd_in);
 		return error;
 	}
 
-	invp = fp_in->f_vnode;
-	outvp = fp_out->f_vnode;
-
-	/* Get attributes of input and output files */
-	VOP_GETATTR(invp, &vattr_in, l->l_cred);
-	VOP_GETATTR(outvp, &vattr_out, l->l_cred);
-
-	/* Check if input and output files are regular files */
-	if (vattr_in.va_type == VDIR || vattr_out.va_type == VDIR) {
+	if (fp_in->f_vnode->v_type == VDIR || fp_out->f_vnode->v_type == VDIR) {
 		error = EISDIR;
-		DPRINTF("%s: Input or output is a directory\n", __func__);
 		goto out;
 	}
-	if (vattr_in.va_type != VREG || vattr_out.va_type != VREG) {
+	if (fp_in->f_vnode->v_type != VREG || fp_out->f_vnode->v_type != VREG) {
 		error = EINVAL;
-		DPRINTF("%s: Invalid file type\n", __func__);
 		goto out;
 	}
-
 	if ((fp_in->f_flag & FREAD) == 0 ||
 	    (fp_out->f_flag & FWRITE) == 0 ||
 	    (fp_out->f_flag & FAPPEND) != 0) {
-		DPRINTF("%s: input file can't be read or output file "
-		    "can't be written\n", __func__);
 		error = EBADF;
 		goto out;
 	}
-	/* Retrieve and validate offsets if provided */
-	if (SCARG(uap, off_in) != NULL) {
+
+	if (SCARG(uap, off_in) != NULL)
 		error = copyin(SCARG(uap, off_in), &off_in, sizeof(off_in));
-		if (error) {
-			goto out;
-		}
-		have_off_in = true;
-	}
-
-	if (SCARG(uap, off_out) != NULL) {
+	else
+		off_in = fp_in->f_offset;
+	if (error)
+		goto out;
+	if (SCARG(uap, off_out) != NULL)
 		error = copyin(SCARG(uap, off_out), &off_out, sizeof(off_out));
-		if (error) {
-			goto out;
-		}
-		have_off_out = true;
-	}
+	else
+		off_out = fp_out->f_offset;
+	if (error)
+		goto out;
 
-	if (off_out < 0 || len > OFF_MAX - off_out ||
-	    off_in < 0 || len > OFF_MAX - off_in) {
-		DPRINTF("%s: New size is greater than OFF_MAX\n", __func__);
-		error = EFBIG;
+	if ((uint64_t)off_in + len < len || (uint64_t)off_out + len < len) {
+		error = EOVERFLOW;
+		goto out;
+	}
+	if (off_in < 0 || off_out < 0) {
+		error = EINVAL;
+		goto out;
+	}
+	if (len > OFF_MAX - off_out || len > OFF_MAX - off_in) {
+		error = EOVERFLOW;
 		goto out;
 	}
 
-	/* Identify overlapping ranges */
-	if ((invp == outvp) &&
-	    ((off_in <= off_out && off_in + (off_t)len > off_out) ||
-		(off_in > off_out && off_out + (off_t)len > off_in))) {
-		DPRINTF("%s: Ranges overlap\n", __func__);
+	/* The two ranges may not overlap. */
+	if (fp_in->f_vnode == fp_out->f_vnode && len > 0 &&
+	    off_in < off_out + (off_t)len && off_out < off_in + (off_t)len) {
 		error = EINVAL;
 		goto out;
 	}
 
-	buffer = kmem_alloc(LINUX_COPY_FILE_RANGE_MAX_CHUNK, KM_SLEEP);
+	error = linux_copy_file(l, fp_in,
+	    SCARG(uap, off_in) != NULL ? &off_in : NULL, fp_out,
+	    SCARG(uap, off_out) != NULL ? &off_out : NULL, len, retval);
+	if (error)
+		goto out;
 
-	bytes_left = len;
+	if (SCARG(uap, off_in) != NULL)
+		error = copyout(&off_in, SCARG(uap, off_in), sizeof(off_in));
+	if (error == 0 && SCARG(uap, off_out) != NULL)
+		error = copyout(&off_out, SCARG(uap, off_out), sizeof(off_out));
+out:
+	fd_putfile(fd_out);
+	fd_putfile(fd_in);
+	return error;
+}
 
-	while (bytes_left > 0) {
-		to_copy = MIN(bytes_left, LINUX_COPY_FILE_RANGE_MAX_CHUNK);
+#ifdef _LP64
+/*
+ * sendfile(2): from a file to anything that can be written.
+ */
+int
+linux_sys_sendfile(struct lwp *l, const struct linux_sys_sendfile_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(int) out_fd;
+		syscallarg(int) in_fd;
+		syscallarg(off_t *) offset;
+		syscallarg(size_t) count;
+	} */
+	const int fd_in = SCARG(uap, in_fd);
+	const int fd_out = SCARG(uap, out_fd);
+	/* As much as Linux does at a time. */
+	const size_t len = MIN(SCARG(uap, count), INT_MAX & ~PAGE_MASK);
+	file_t *fp_in, *fp_out;
+	off_t off;
+	int error;
 
-		/* Lock the input vnode for reading */
-		vn_lock(fp_in->f_vnode, LK_SHARED | LK_RETRY);
-		/* Set up iovec and uio for reading */
-		aiov.iov_base = buffer;
-		aiov.iov_len = to_copy;
-		auio.uio_iov = &aiov;
-		auio.uio_iovcnt = 1;
-		auio.uio_offset = have_off_in ? off_in : fp_in->f_offset;
-		auio.uio_resid = to_copy;
-		auio.uio_rw = UIO_READ;
-		auio.uio_vmspace = l->l_proc->p_vmspace;
-		UIO_SETUP_SYSSPACE(&auio);
-
-		/* Perform read using vn_read */
-		error = VOP_READ(fp_in->f_vnode, &auio, 0, l->l_cred);
-		VOP_UNLOCK(fp_in->f_vnode);
-		if (error) {
-			DPRINTF("%s: Read error %d\n", __func__, error);
-			break;
-		}
-
-		size_t read_bytes = to_copy - auio.uio_resid;
-		if (read_bytes == 0) {
-			/* EOF reached */
-			break;
-		}
-
-		/* Lock the output vnode for writing */
-		vn_lock(fp_out->f_vnode, LK_EXCLUSIVE | LK_RETRY);
-		/* Set up iovec and uio for writing */
-		aiov.iov_base = buffer;
-		aiov.iov_len = read_bytes;
-		auio.uio_iov = &aiov;
-		auio.uio_iovcnt = 1;
-		auio.uio_offset = have_off_out ? off_out : fp_out->f_offset;
-		auio.uio_resid = read_bytes;
-		auio.uio_rw = UIO_WRITE;
-		auio.uio_vmspace = l->l_proc->p_vmspace;
-		UIO_SETUP_SYSSPACE(&auio);
-
-		/* Perform the write */
-		error = VOP_WRITE(fp_out->f_vnode, &auio, 0, l->l_cred);
-		VOP_UNLOCK(fp_out->f_vnode);
-		if (error) {
-			DPRINTF("%s: Write error %d\n", __func__, error);
-			break;
-		}
-		size_t written_bytes = read_bytes - auio.uio_resid;
-		total_copied += written_bytes;
-		bytes_left -= written_bytes;
-
-		/* Update offsets if provided */
-		if (have_off_in) {
-			off_in += written_bytes;
-		} else {
-			fp_in->f_offset += written_bytes;
-		}
-		if (have_off_out) {
-			off_out += written_bytes;
-		} else {
-			fp_out->f_offset += written_bytes;
-		}
+	if ((fp_in = fd_getfile(fd_in)) == NULL)
+		return EBADF;
+	if ((fp_out = fd_getfile(fd_out)) == NULL) {
+		fd_putfile(fd_in);
+		return EBADF;
 	}
 
-	if (have_off_in) {
-		/* Adjust user space offset */
-		error = copyout(&off_in, SCARG(uap, off_in), sizeof(off_t));
-		if (error) {
-			DPRINTF("%s: Error adjusting user space offset\n",
-			    __func__);
-		}
+	if ((fp_in->f_flag & FREAD) == 0 || (fp_out->f_flag & FWRITE) == 0) {
+		error = EBADF;
+		goto out;
+	}
+	if (fp_in->f_type != DTYPE_VNODE ||
+	    (fp_in->f_vnode->v_type != VREG &&
+	     fp_in->f_vnode->v_type != VBLK) ||
+	    (fp_out->f_flag & FAPPEND) != 0) {
+		error = EINVAL;
 		goto out;
 	}
 
-	if (have_off_out) {
-		/* Adjust user space offset */
-		error = copyout(&off_out, SCARG(uap, off_out), sizeof(off_t));
-		if (error) {
-			DPRINTF("%s: Error adjusting user space offset\n",
-			    __func__);
+	if (SCARG(uap, offset) != NULL) {
+		error = copyin(SCARG(uap, offset), &off, sizeof(off));
+		if (error)
+			goto out;
+		if (off < 0) {
+			error = EINVAL;
+			goto out;
 		}
 	}
-
-	*retval = total_copied;
+	error = linux_copy_file(l, fp_in,
+	    SCARG(uap, offset) != NULL ? &off : NULL, fp_out, NULL, len,
+	    retval);
+	if (error == 0 && SCARG(uap, offset) != NULL)
+		error = copyout(&off, SCARG(uap, offset), sizeof(off));
 out:
-	if (buffer) {
-		kmem_free(buffer, LINUX_COPY_FILE_RANGE_MAX_CHUNK);
-	}
-	if (fp_out) {
-		fd_putfile(fd_out);
-	}
-	if (fp_in) {
-		fd_putfile(fd_in);
-	}
+	fd_putfile(fd_out);
+	fd_putfile(fd_in);
 	return error;
 }
+
+/*
+ * preadv2(2) and pwritev2(2): an offset of -1 is the file's own.  Of the
+ * flags, we know those that ask for more than we can only by being slower,
+ * and refuse those that a program must know about.
+ */
+static int
+linux_rwf_check(int flags, bool wr)
+{
+	int ok = LINUX_RWF_HIPRI | LINUX_RWF_DONTCACHE;
+
+	if (wr)
+		ok |= LINUX_RWF_DSYNC | LINUX_RWF_SYNC;
+	return (flags & ~ok) != 0 ? EOPNOTSUPP : 0;
+}
+
+int
+linux_sys_preadv2(struct lwp *l, const struct linux_sys_preadv2_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(int) fd;
+		syscallarg(const struct iovec *) iovp;
+		syscallarg(unsigned long) iovcnt;
+		syscallarg(unsigned long) offlo;
+		syscallarg(unsigned long) offhi;
+		syscallarg(int) flags;
+	} */
+	off_t off = SCARG(uap, offlo);
+	int error;
+
+	error = linux_rwf_check(SCARG(uap, flags), false);
+	if (error)
+		return error;
+	if (SCARG(uap, iovcnt) > IOV_MAX || off < -1)
+		return EINVAL;
+	return do_filereadv(SCARG(uap, fd), SCARG(uap, iovp),
+	    SCARG(uap, iovcnt), off == -1 ? NULL : &off,
+	    off == -1 ? FOF_UPDATE_OFFSET : 0, retval);
+}
+
+int
+linux_sys_pwritev2(struct lwp *l, const struct linux_sys_pwritev2_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(int) fd;
+		syscallarg(const struct iovec *) iovp;
+		syscallarg(unsigned long) iovcnt;
+		syscallarg(unsigned long) offlo;
+		syscallarg(unsigned long) offhi;
+		syscallarg(int) flags;
+	} */
+	const int fd = SCARG(uap, fd);
+	const int flags = SCARG(uap, flags);
+	off_t off = SCARG(uap, offlo);
+	struct sys_fsync_range_args fsa;
+	register_t dummy;
+	int error;
+
+	error = linux_rwf_check(flags, true);
+	if (error)
+		return error;
+	if (SCARG(uap, iovcnt) > IOV_MAX || off < -1)
+		return EINVAL;
+	error = do_filewritev(fd, SCARG(uap, iovp), SCARG(uap, iovcnt),
+	    off == -1 ? NULL : &off, off == -1 ? FOF_UPDATE_OFFSET : 0,
+	    retval);
+	if (error || (flags & (LINUX_RWF_DSYNC | LINUX_RWF_SYNC)) == 0)
+		return error;
+
+	memset(&fsa, 0, sizeof(fsa));
+	SCARG(&fsa, fd) = fd;
+	SCARG(&fsa, flags) = (flags & LINUX_RWF_SYNC) != 0 ?
+	    FFILESYNC : FDATASYNC;
+	return sys_fsync_range(l, &fsa, &dummy);
+}
+#endif /* _LP64 */
 
 #define LINUX_NOT_SUPPORTED(fun) \
 int \

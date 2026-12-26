@@ -100,6 +100,9 @@ struct linux_sched_param {
 #define LINUX_SCHED_OTHER	0
 #define LINUX_SCHED_FIFO	1
 #define LINUX_SCHED_RR		2
+#define LINUX_SCHED_BATCH	3
+#define LINUX_SCHED_IDLE	5
+#define LINUX_SCHED_DEADLINE	6
 
 struct linux_timespec {
 	linux_time_t	tv_sec;		/* seconds */
@@ -141,6 +144,7 @@ struct linux_user_clone3_args {
 #define	LINUX_CLOCK_BOOTTIME		7
 #define	LINUX_CLOCK_REALTIME_ALARM	8
 #define	LINUX_CLOCK_BOOTTIME_ALARM	9
+#define	LINUX_CLOCK_TAI			11
 
 #define LINUX_TIMER_ABSTIME		0x01
 

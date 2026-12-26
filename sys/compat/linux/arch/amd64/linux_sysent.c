@@ -242,8 +242,10 @@ struct sysent linux_sysent[] = {
 		.sy_call = (sy_call_t *)sys_getpid
 	},		/* 39 = getpid */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 40 = filler */
+		ns(struct linux_sys_sendfile_args),
+		.sy_flags = SYCALL_ARG_PTR | SYCALL_RET_WIDE,
+		.sy_call = (sy_call_t *)linux_sys_sendfile
+	},		/* 40 = sendfile */
 	{
 		ns(struct linux_sys_socket_args),
 		.sy_call = (sy_call_t *)linux_sys_socket
@@ -651,11 +653,15 @@ struct sysent linux_sysent[] = {
 		.sy_call = (sy_call_t *)sys_getsid
 	},		/* 124 = getsid */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 125 = filler */
+		ns(struct linux_sys_capget_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)linux_sys_capget
+	},		/* 125 = capget */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 126 = filler */
+		ns(struct linux_sys_capset_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)linux_sys_capset
+	},		/* 126 = capset */
 	{
 		ns(struct linux_sys_rt_sigpending_args),
 		.sy_flags = SYCALL_ARG_PTR,
@@ -1476,22 +1482,29 @@ struct sysent linux_sysent[] = {
 		.sy_call = linux_sys_nosys,
 	},		/* 323 = filler */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 324 = filler */
+		ns(struct linux_sys_membarrier_args),
+		.sy_call = (sy_call_t *)linux_sys_membarrier
+	},		/* 324 = membarrier */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 325 = filler */
+		ns(struct linux_sys_mlock2_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)linux_sys_mlock2
+	},		/* 325 = mlock2 */
 	{
 		ns(struct linux_sys_copy_file_range_args),
 		.sy_flags = SYCALL_ARG_PTR | SYCALL_RET_WIDE,
 		.sy_call = (sy_call_t *)linux_sys_copy_file_range
 	},		/* 326 = copy_file_range */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 327 = filler */
+		ns(struct linux_sys_preadv2_args),
+		.sy_flags = SYCALL_ARG_PTR | SYCALL_RET_WIDE,
+		.sy_call = (sy_call_t *)linux_sys_preadv2
+	},		/* 327 = preadv2 */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 328 = filler */
+		ns(struct linux_sys_pwritev2_args),
+		.sy_flags = SYCALL_ARG_PTR | SYCALL_RET_WIDE,
+		.sy_call = (sy_call_t *)linux_sys_pwritev2
+	},		/* 328 = pwritev2 */
 	{
 		.sy_call = linux_sys_nosys,
 	},		/* 329 = filler */

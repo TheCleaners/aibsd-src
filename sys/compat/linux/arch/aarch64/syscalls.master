@@ -182,7 +182,8 @@
 70	STD		{ int|linux_sys||pwritev(int fd, \
 			    const struct iovcnt *iovp, int iovcnt, \
 			    unsigned long off_lo, unsigned long off_hi); }
-71	UNIMPL		sendfile
+71	STD		{ ssize_t|linux_sys||sendfile(int out_fd, \
+			    int in_fd, off_t *offset, size_t count); }
 72	STD		{ int|linux_sys||pselect6(int nfds, fd_set *readfds, \
 			   fd_set *writefds, fd_set *exceptfds, \
 			   struct linux_timespec *timeout, \
@@ -215,8 +216,12 @@
 88	STD		{ int|linux_sys||utimensat(int fd, const char *path, \
 			    struct linux_timespec *times, int flag); }
 89	NOARGS		{ int|sys||acct(char *path); }
-90	UNIMPL		capget
-91	UNIMPL		capset
+90	STD		{ int|linux_sys||capget( \
+			    struct linux_cap_header *header, \
+			    struct linux_cap_data *data); }
+91	STD		{ int|linux_sys||capset( \
+			    struct linux_cap_header *header, \
+			    const struct linux_cap_data *data); }
 92	STD		{ int|linux_sys||personality(unsigned long per); }
 93	STD		{ int|linux_sys||exit(int rval); }
 94	STD		{ int|linux_sys||exit_group(int error_code); }
@@ -545,13 +550,21 @@
 280	UNIMPL		bpf
 281	UNIMPL		execveat
 282	UNIMPL		userfaultfd
-283	UNIMPL		membarrier
-284	UNIMPL		mlock2
+283	STD		{ int|linux_sys||membarrier(int cmd, \
+			    unsigned int flags, int cpu_id); }
+284	STD		{ int|linux_sys||mlock2(const void *addr, \
+			    size_t len, int flags); }
 285	STD		{ ssize_t|linux_sys||copy_file_range(int fd_in, \
 			off_t * off_in, int fd_out, off_t * off_out, \
 			size_t len, unsigned int flags); }
-286	UNIMPL		preadv2
-287	UNIMPL		pwritev2
+286	STD		{ ssize_t|linux_sys||preadv2(int fd, \
+			    const struct iovec *iovp, unsigned long iovcnt, \
+			    unsigned long offlo, unsigned long offhi, \
+			    int flags); }
+287	STD		{ ssize_t|linux_sys||pwritev2(int fd, \
+			    const struct iovec *iovp, unsigned long iovcnt, \
+			    unsigned long offlo, unsigned long offhi, \
+			    int flags); }
 288	UNIMPL		pkey_mprotect
 289	UNIMPL		pkey_alloc
 290	UNIMPL		pkey_free
