@@ -577,6 +577,10 @@ vfs/PathWalk.tla	sys/sys/vnode_impl.h		vnode_nc_change_begin		1b4836046a92746b9f
 vfs/PathWalk.tla	sys/sys/vnode_impl.h		vnode_nc_change_end		26337f5a17fda0073d242aab001a6d7d000afd7fbdd0a3879025b61e3c0cda09
 vfs/PathWalk.tla	sys/sys/vnode_impl.h		vnode_nc_seq		e32d195133ad9192e86c9064be86766566f6ba91c10c223253caaf49b2ebd2b2
 vfs/PathWalk.tla	sys/sys/vnode_impl.h		vnode_nc_same		f401461261811cbe77bb9c1aeb767d189dfb0759b29877d3c8b3a55cca75b450
+vfs/TmpfsCredit.tla	sys/fs/tmpfs/tmpfs_mem.c		tmpfs_mem_settle		43e832276d1c3afc9e6def53c78d59e62d05134662bc79adf0b41493a5755bd5
+vfs/TmpfsCredit.tla	sys/fs/tmpfs/tmpfs_mem.c		tmpfs_mem_unsettle		4885d6540767772ef5a4cc6e91d45c1463265171f35f700f1f5f8dcf23ee5654
+vfs/TmpfsCredit.tla	sys/fs/tmpfs/tmpfs_mem.c		tmpfs_mem_incr		6f6642b92e2564bbfc9269283f128103d3146c288e069d8ffedf87c6820954ed
+vfs/TmpfsCredit.tla	sys/fs/tmpfs/tmpfs_mem.c		tmpfs_mem_decr		859e5f6ab8e8d2cd5eba7f48f0460af62be1fa62fc12889b8bf01e7a38424ed5
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_open		cf0307e371e3660206e4635b9776cf72fb96e09433c9de83cb3d8d57e74369c6
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_open_enter		c795a12ef0925a1e137f02c9ce4d7a81a6003449b04b9289645c001d99c4aba3
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_open_leave		a8fe42eb808f6de523bc3cf0a73b1dfd27cd9b31c1503cb52b39935b4020c01b

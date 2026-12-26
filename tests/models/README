@@ -670,6 +670,15 @@ vfs/InotifyWatch.tla	The end of an inotify watch (vfs_inotify.c):
 			and a reader gives the record free before it
 			copies it out.
 
+vfs/TmpfsCredit.tla	How much of its limit a tmpfs has used, with
+			some bytes in the hands of each CPU
+			(tmpfs_mem.c): files never have more than the
+			limit, no byte is lost, and a request is refused
+			only if at some moment there was no room for it
+			-- if before that the credit of all CPUs goes
+			back with all their locks held; one after the
+			other isn't enough.
+
 vfs/PathWalk.tla	Path names looked up in the name cache without
 			locks (namei_unlocked): the walk reads the
 			sequence count of a directory, its permission
