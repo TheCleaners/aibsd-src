@@ -670,6 +670,21 @@ vfs/InotifyWatch.tla	The end of an inotify watch (vfs_inotify.c):
 			and a reader gives the record free before it
 			copies it out.
 
+vfs/PathWalk.tla	Path names looked up in the name cache without
+			locks (namei_unlocked): the walk reads the
+			sequence count of a directory, its permission
+			and a name, then the count of the next
+			directory, and then looks at the first count
+			again; at the end it takes a reference and looks
+			once more.  Against it names are added, removed
+			and changed, permission comes and goes, and
+			vnodes are freed and become others in the same
+			memory.  What is found was there, and could be
+			searched, with every step true at one moment
+			together with the next one -- if a vnode keeps
+			its count when it's used again, and a new name
+			changes the count as a removed one does.
+
 vfs/NfsRootPath.tla	A diskless root's network path
 			(nfs_bootroot.c): interfaces with the path's
 			link address detach and attach again, an
