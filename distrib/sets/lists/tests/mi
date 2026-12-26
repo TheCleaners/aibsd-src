@@ -4238,6 +4238,7 @@
 ./usr/tests/lib/libm/t_ilogb				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_infinity				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_ldexp				tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libm/t_lgamma				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_libm				tests-obsolete		obsolete
 ./usr/tests/lib/libm/t_log				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libm/t_lrint				tests-lib-tests		compattestfile,atf

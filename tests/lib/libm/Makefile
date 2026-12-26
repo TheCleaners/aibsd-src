@@ -43,6 +43,7 @@ TESTS_C+=	t_hypot
 TESTS_C+=	t_ilogb
 TESTS_C+=	t_infinity
 TESTS_C+=	t_ldexp
+TESTS_C+=	t_lgamma
 TESTS_C+=	t_log
 TESTS_C+=	t_lrint
 TESTS_C+=	t_modf
