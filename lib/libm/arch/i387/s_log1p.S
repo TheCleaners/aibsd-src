@@ -39,12 +39,15 @@ RCSID("$NetBSD: s_log1p.S,v 1.14 2024/07/16 14:52:49 riastradh Exp $")
  * the use of fyl2x is accurate enough.
  */
 
-WEAK_ALIAS(log1p, _log1p)
-WEAK_ALIAS(logp1, _log1p)
+/*
+ * No errno here: arch/x86_64/core_math_classic.c and s_log1p_x87.c have
+ * the public function.
+ */
+	.hidden	__log1p_x87
 
 .text
 	.align	4
-ENTRY(_log1p)
+ENTRY(__log1p_x87)
 	XMM_ONE_ARG_DOUBLE_PROLOGUE
 	fldl	ARG_DOUBLE_ONE
 	fabs
@@ -76,4 +79,4 @@ use_fyl2xp1:
 	fyl2xp1
 	XMM_DOUBLE_EPILOGUE
 	ret
-END(_log1p)
+END(__log1p_x87)

@@ -44,6 +44,14 @@
 #include <stdlib.h>
 
 #define	printf(...)	((void)0)
+#ifdef CM_NOEXIT_POW
+/*
+ * pow does the same, and has nothing after it: round the 256-bit value,
+ * whose sign is still missing.
+ */
+#define	exit(status)	return (qZ.sgn = s == -1.0, qint_tod(&qZ))
+#else
 #define	exit(status)	((void)(status))
+#endif
 
 #endif /* _LIBM_CORE_MATH_NOEXIT_H_ */

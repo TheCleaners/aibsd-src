@@ -195,7 +195,7 @@ SUBDIR=arch/i387
 # for SSE2 and with hardware fused multiply-add, and picked when the
 # library is loaded: arch/i387/libm_dispatch.c says why.  Here fma; the
 # CORE-MATH ones below.
-COMMON_SRCS+=	libm_dispatch.c s_fma_hw.c s_fma_sse2.c
+COMMON_SRCS+=	libm_dispatch.c s_fma_hw.c s_fma_sse2.c s_log1p_x87.c
 COPTS.s_fma.c+=	-Dfma=__fma_base -fvisibility=hidden
 COPTS.s_fma_sse2.c+= -Dfma=__fma_sse2 -fvisibility=hidden -msse2 \
 		-mfpmath=sse
@@ -614,6 +614,62 @@ cm64_${f}_sse2.c:
 	echo '#include "${CORE_MATH_DIST}/binary64/${f}/${f}.c"' > ${.TARGET}
 . endif
 .endfor
+
+# The double functions that C has always had, where CORE-MATH's are faster
+# than ours by 10% or more.  They need the fused multiply-add.
+.if ${MACHINE_ARCH} == "x86_64"
+# For x86-64-v3 only; without it our own are taken, x87 for the most part
+# (arch/x86_64/core_math_classic.c, which has the figures).
+CORE_MATH_C=	acos asin atan atan2 cosh exp expm1 log log10 log1p log2 \
+		pow sinh
+COPTS.s_expm1.c+= -Dexpm1=__cm_expm1_base -fvisibility=hidden
+.elif ${LIBC_MACHINE_CPU} == "aarch64" && ${MKSOFTFLOAT} == "no"
+# Measured on a Cortex-A72, ns per call, old -> new: asin 50 -> 46,
+# cosh 62 -> 43, exp 43 -> 28, expm1 42 -> 36, log 45 -> 30,
+# log10 62 -> 32, log1p 47 -> 34, log2 48 -> 31, pow 206 -> 116,
+# sinh 74 -> 44.  acos gains nothing, atan and atan2 lose.
+CORE_MATH_C=	asin cosh exp expm1 log log10 log1p log2 pow sinh
+.endif
+CORE_MATH_C_SRCS.log1p=	s_log1p
+CORE_MATH_C_SRCS.expm1=	s_expm1
+CORE_MATH_C_SRCS.atan=	s_atan
+.for f in ${CORE_MATH_C}
+SRCS+=		cm64_${f}.c
+CLEANFILES+=	cm64_${f}.c
+COPTS.cm64_${f}.c+= ${CORE_MATH_COPTS} -Wno-missing-prototypes \
+		-Wno-cast-qual \
+		-include ${.CURDIR}/src/core_math_noexit.h
+cm64_${f}.c:
+	${_MKTARGET_CREATE}
+	echo '#include "${CORE_MATH_DIST}/binary64/${f}/${f}.c"' > ${.TARGET}
+. if ${MACHINE_ARCH} == "x86_64"
+.  if ${f} != "log1p" && ${f} != "expm1"
+SRCS:=		${SRCS:N${CORE_MATH_C_SRCS.${f}:Uw_${f}}.[cS]}
+.  endif
+COPTS.cm64_${f}.c+= -Dcr_${f}=__cm_${f}_fma -fvisibility=hidden \
+		${CORE_MATH_V3}
+SRCS+=		cmc_${f}.c
+CLEANFILES+=	cmc_${f}.c
+CPPFLAGS.cmc_${f}.c+= -I${.CURDIR}/src
+cmc_${f}.c:
+	${_MKTARGET_CREATE}
+	( echo '#define CM_${f}'; \
+	  echo '#include "${.CURDIR}/arch/x86_64/core_math_classic.c"' \
+	) > ${.TARGET}
+. else
+SRCS:=		${SRCS:N${CORE_MATH_C_SRCS.${f}:Uw_${f}}.[cS]}
+.  if ${f} == "pow" || ${f} == "expm1"
+COPTS.cm64_${f}.c+= -Dcr_${f}=${f} -DCM_NAME=${f}
+.  else
+# The weak name is the public one: programs have their own log().
+COPTS.cm64_${f}.c+= -Dcr_${f}=_${f} -DCM_NAME=_${f} -DCM_ALIAS=${f}
+.  endif
+.  if ${f} == "log1p"
+COPTS.cm64_${f}.c+= -DCM_ALIAS2=logp1
+.  endif
+. endif
+.endfor
+COPTS.cm64_pow.c+= -DCM_NOEXIT_POW
 COPTS.cm64_atan2pi.c+= -include ${.CURDIR}/src/core_math_noexit.h
 COPTS.cm64_atan2pi_fma.c+= -include ${.CURDIR}/src/core_math_noexit.h
 COPTS.cm64_atan2pi_sse2.c+= -include ${.CURDIR}/src/core_math_noexit.h

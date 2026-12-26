@@ -153,7 +153,45 @@ struct fn {
 	double (*dn)(double, long long);
 	float (*fn)(float, long long);
 	long double (*ln)(long double, long long);
+	/* The claim is CORE-MATH's, where libm uses it: core_math() */
+	int cr_classic;
 };
+
+/*
+ * Does libm take CORE-MATH's double versions of the classic functions
+ * (CORE_MATH_C in lib/libm/Makefile)?  On x86-64 the processor decides.
+ */
+static int
+core_math(void)
+{
+#if defined(__x86_64__)
+	static int v3 = -1;
+
+	if (v3 < 0) {
+		__builtin_cpu_init();
+		v3 = __builtin_cpu_supports("x86-64-v3") != 0;
+	}
+	return v3;
+#elif defined(__aarch64__)
+	return 1;
+#else
+	return 0;
+#endif
+}
+
+static int
+claimed_bound(const struct fn *f)
+{
+
+	return f->cr_classic && !core_math() ? 1 : f->bound;
+}
+
+static int
+claimed_allmodes(const struct fn *f)
+{
+
+	return f->cr_classic && !core_math() ? 0 : f->allmodes;
+}
 
 /*
  * i386 processors without SSE2 run libm's 486 builds of the correctly
@@ -181,7 +219,7 @@ x87_slack(const struct fn *f)
 			x87_only = (r[3] & (1U << 26)) == 0;
 		}
 	}
-	if (x87_only && f->bound == 0 && f->l1 == NULL && f->l2 == NULL &&
+	if (x87_only && claimed_bound(f) == 0 && f->l1 == NULL && f->l2 == NULL &&
 	    strncmp(f->name, "sqrt", 4) != 0)
 		return 1;
 #else
@@ -200,7 +238,7 @@ report(const struct fn *f, const uint64_t worst[4], size_t n)
 		else
 			printf(" %s %" PRIu64, modename[m], worst[m]);
 	}
-	printf("  (claim %d %s%s)\n", f->bound, f->allmodes ? "all modes" :
+	printf("  (claim %d %s%s)\n", claimed_bound(f), claimed_allmodes(f) ? "all modes" :
 	    "RN", x87_slack(f) ? ", +1 on this x87-only processor" : "");
 }
 
@@ -295,8 +333,8 @@ check(const struct fn *f)
 			}
 			if (d > worst[m])
 				worst[m] = d;
-			uint64_t lim = (m == 0 || f->allmodes) ?
-			    (uint64_t)(f->bound + x87_slack(f)) :
+			uint64_t lim = (m == 0 || claimed_allmodes(f)) ?
+			    (uint64_t)(claimed_bound(f) + x87_slack(f)) :
 			    DIRECTED_GUARD;
 			/*
 			 * A known directed-mode loss excuses only what it
@@ -342,6 +380,19 @@ check(const struct fn *f)
 /* bound: 0 = correctly rounded in every mode, 1 = faithful in RN */
 #define	D1(f, b, all)	ULP_FN(f, d1, b, all)
 #define	D2(f, b, all)	ULP_FN(f, d2, b, all)
+/* Correctly rounded with CORE-MATH, faithful without */
+#define	D1C(f)		{ .name = #f, .bound = 0, .allmodes = 1,	\
+	.cr_classic = 1, .d1 = f, CASES(ulpc_##f) }
+#define	D2C(f)		{ .name = #f, .bound = 0, .allmodes = 1,	\
+	.cr_classic = 1, .d2 = f, CASES(ulpc_##f) }
+/* The same but on aarch64, where our own are as fast or faster */
+#ifdef __aarch64__
+#define	D1CX(f)		D1(f, 1, 0)
+#define	D2CX(f)		D2(f, 1, 0)
+#else
+#define	D1CX(f)		D1C(f)
+#define	D2CX(f)		D2C(f)
+#endif
 #define	F1(f, b, all)	ULP_FN(f, f1, b, all)
 #define	F2(f, b, all)	ULP_FN(f, f2, b, all)
 #define	L1(f, b, all)	ULP_FN(f, l1, b, all)
@@ -368,19 +419,19 @@ FAMILY(trig, D1(sin, 1, 0), D1(cos, 1, 0), D1(tan, 1, 0),
     F1(sinf, 0, 1), F1(cosf, 0, 1), F1(tanf, 0, 1))
 FAMILY(trigpi, D1(sinpi, 1, 0), D1(cospi, 1, 0), D1(tanpi, 1, 0),
     F1(sinpif, 0, 1), F1(cospif, 0, 1), F1(tanpif, 0, 1))
-FAMILY(invtrig, D1(asin, 1, 0), D1(acos, 1, 0), D1(atan, 1, 0),
-    D2(atan2, 1, 0), F1(asinf, 0, 1), F1(acosf, 0, 1), F1(atanf, 0, 1),
+FAMILY(invtrig, D1C(asin), D1CX(acos), D1CX(atan),
+    D2CX(atan2), F1(asinf, 0, 1), F1(acosf, 0, 1), F1(atanf, 0, 1),
     F2(atan2f, 0, 1))
-FAMILY(hyper, D1(sinh, 1, 0), D1(cosh, 1, 0), D1(tanh, 1, 0),
+FAMILY(hyper, D1C(sinh), D1C(cosh), D1(tanh, 1, 0),
     D1(asinh, 1, 0), D1(acosh, 1, 0), D1(atanh, 1, 0),
     F1(sinhf, 0, 1), F1(coshf, 0, 1), F1(tanhf, 0, 1),
     F1(asinhf, 0, 1), F1(acoshf, 0, 1), F1(atanhf, 0, 1))
-FAMILY(exp, D1(exp, 1, 0), D1(exp2, 1, 0), D1(expm1, 1, 0),
+FAMILY(exp, D1C(exp), D1(exp2, 1, 0), D1C(expm1),
     F1(expf, 0, 1), F1(exp2f, 0, 1), F1(expm1f, 0, 1))
-FAMILY(log, D1(log, 1, 0), D1(log2, 1, 0), D1(log10, 1, 0),
-    D1(log1p, 1, 0), F1(logf, 0, 1), F1(log2f, 0, 1), F1(log10f, 0, 1),
+FAMILY(log, D1C(log), D1C(log2), D1C(log10),
+    D1C(log1p), F1(logf, 0, 1), F1(log2f, 0, 1), F1(log10f, 0, 1),
     F1(log1pf, 0, 1))
-FAMILY(pow, D2(pow, 1, 0), D2(hypot, 1, 0), D1(cbrt, 1, 0),
+FAMILY(pow, D2C(pow), D2(hypot, 1, 0), D1(cbrt, 1, 0),
     F2(powf, 0, 1), F2(hypotf, 0, 1), F1(cbrtf, 0, 1))
 FAMILY(erf, D1(erf, 1, 0), D1(erfc, 1, 0), F1(erff, 0, 1),
     F1(erfcf, 0, 1))

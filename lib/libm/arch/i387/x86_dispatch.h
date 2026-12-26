@@ -128,7 +128,8 @@ cm_have_sse2(void)
 }
 #endif
 
-#if defined(__PIC__) && !defined(__PIE__)	/* the shared library */
+#if defined(__PIC__) && !defined(__PIE__) && !defined(CM_NO_RTLD_CHECK)
+/* The shared library. */
 /*
  * Programs may take these functions' addresses.  An ld.elf_so that
  * lacks __rtld_ifunc_symref hands them the resolvers instead, and the
