@@ -697,13 +697,13 @@ linux_sys_sched_getaffinity(struct lwp *l, const struct linux_sys_sched_getaffin
 	struct lwp *t;
 	kcpuset_t *kcset;
 	size_t size;
-	cpuid_t i;
 	int error;
 
 	size = LINUX_CPU_MASK_SIZE;
 	if (SCARG(uap, len) < size)
 		return EINVAL;
 
+	kcpuset_create(&kcset, true);
 	if (SCARG(uap, pid) == 0) {
 		p = curproc;
 		mutex_enter(p->p_lock);
@@ -711,6 +711,7 @@ linux_sys_sched_getaffinity(struct lwp *l, const struct linux_sys_sched_getaffin
 	} else {
 		t = lwp_find2(-1, SCARG(uap, pid));
 		if (__predict_false(t == NULL)) {
+			kcpuset_destroy(kcset);
 			return ESRCH;
 		}
 		p = t->l_proc;
@@ -721,22 +722,12 @@ linux_sys_sched_getaffinity(struct lwp *l, const struct linux_sys_sched_getaffin
 	if (kauth_authorize_process(l->l_cred,
 	    KAUTH_PROCESS_SCHEDULER_GETAFFINITY, p, NULL, NULL, NULL)) {
 		mutex_exit(p->p_lock);
+		kcpuset_destroy(kcset);
 		return EPERM;
 	}
 
-	kcpuset_create(&kcset, true);
 	lwp_lock(t);
-	if (t->l_affinity != NULL)
-		kcpuset_copy(kcset, t->l_affinity);
-	else {
-		/*
-		 * All available CPUs should be masked when affinity has not
-		 * been set.
-		 */
-		kcpuset_zero(kcset);
-		for (i = 0; i < ncpu; i++)
-			kcpuset_set(kcset, i);
-	}
+	lwp_getcpus(t, kcset);
 	lwp_unlock(t);
 	mutex_exit(p->p_lock);
 	error = kcpuset_copyout(kcset, (cpuset_t *)SCARG(uap, mask), size);
@@ -754,12 +745,26 @@ linux_sys_sched_setaffinity(struct lwp *l, const struct linux_sys_sched_setaffin
 		syscallarg(unsigned long *) mask;
 	} */
 	struct sys__sched_setaffinity_args ssa;
+	u_long mask[howmany(MAXCPUS, LONG_BIT)], any;
 	size_t size;
 	pid_t pid;
 	lwpid_t lid;
+	u_int i;
+	int error;
 
 	size = LINUX_CPU_MASK_SIZE;
 	if (SCARG(uap, len) < size)
+		return EINVAL;
+
+	/* Without a CPU that exists it is an error, not the end of it. */
+	KASSERT(size <= sizeof(mask));
+	memset(mask, 0, sizeof(mask));
+	error = copyin(SCARG(uap, mask), mask, size);
+	if (error)
+		return error;
+	for (any = 0, i = 0; i < __arraycount(mask); i++)
+		any |= mask[i];
+	if (any == 0)
 		return EINVAL;
 
 	lid = SCARG(uap, pid);

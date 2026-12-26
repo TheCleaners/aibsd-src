@@ -277,6 +277,8 @@ struct ctlname {
 #define	KERN_SOFIXEDBUF		85	/* bool: fixed socket buffer sizes */
 #define	KERN_ENTROPY		86	/* node: entropy(9) subsystem */
 #define	KERN_MSGBUFCLR		87	/* int: clear message buffer */
+/* Numbers of our own, below CREATE_BASE. */
+#define	KERN_LWP_CPUS		1001	/* struct: CPUs of a thread */
 
 /*
  *  KERN_CLOCKRATE structure

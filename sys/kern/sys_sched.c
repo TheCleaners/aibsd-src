@@ -53,6 +53,7 @@ __KERNEL_RCSID(0, "$NetBSD: sys_sched.c,v 1.50 2023/04/09 09:18:09 riastradh Exp
 #include <sys/proc.h>
 #include <sys/pset.h>
 #include <sys/sched.h>
+#include <sys/sdt.h>
 #include <sys/syscallargs.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
@@ -314,20 +315,79 @@ out:
 }
 
 /*
- * Allocate the CPU set, and get it from userspace.
+ * Copy in a set of CPUs of any size up to CPUSET_MOST bytes.  Programs that
+ * mean "all" fill theirs, so CPUs that there aren't don't matter, unless
+ * the set names no others: then it isn't empty, which would mean something
+ * else, but wrong.
  */
+#define	CPUSET_MOST	65536
+
 static int
 genkcpuset(kcpuset_t **dset, const cpuset_t *sset, size_t size)
 {
 	kcpuset_t *kset;
+	uint32_t buf[16];
+	size_t done, n;
+	bool some = false;
+	u_int i, bit;
 	int error;
 
+	if (size > CPUSET_MOST)
+		return SET_ERROR(EINVAL);
+
 	kcpuset_create(&kset, true);
-	error = kcpuset_copyin(sset, kset, size);
-	if (error) {
-		kcpuset_unuse(kset, NULL);
-	} else {
-		*dset = kset;
+	for (done = 0; done < size; done += n) {
+		n = MIN(size - done, sizeof(buf));
+		memset(buf, 0, sizeof(buf));
+		error = copyin((const char *)sset + done, buf, n);
+		if (error)
+			goto fail;
+		for (i = 0; i < __arraycount(buf); i++) {
+			for (; buf[i] != 0; buf[i] &= buf[i] - 1) {
+				bit = (done / sizeof(buf[0]) + i) * 32 +
+				    ffs(buf[i]) - 1;
+				if (bit < ncpu)
+					kcpuset_set(kset, bit);
+				some = true;
+			}
+		}
+	}
+	if (some && kcpuset_iszero(kset)) {
+		error = SET_ERROR(EINVAL);
+		goto fail;
+	}
+	*dset = kset;
+	return 0;
+fail:
+	kcpuset_unuse(kset, NULL);
+	return error;
+}
+
+/*
+ * Copy one out, to a set that may be larger.
+ */
+static int
+putkcpuset(const kcpuset_t *kset, cpuset_t *uset, size_t size)
+{
+	uint32_t buf[howmany(MAXCPUS, 32)];
+	size_t n;
+	u_int i;
+	int error;
+
+	if (size > CPUSET_MOST)
+		return SET_ERROR(EINVAL);
+	for (i = size * NBBY; i < ncpu; i++) {
+		if (kcpuset_isset(kset, i))
+			return SET_ERROR(EINVAL);
+	}
+	memset(buf, 0, sizeof(buf));
+	kcpuset_export_u32(kset, buf, sizeof(buf));
+	n = MIN(size, sizeof(buf));
+	error = copyout(buf, uset, n);
+	memset(buf, 0, sizeof(buf));
+	for (; error == 0 && n < size; n += i) {
+		i = MIN(size - n, sizeof(buf));
+		error = copyout(buf, (char *)uset + n, i);
 	}
 	return error;
 }
@@ -529,9 +589,14 @@ sys__sched_setaffinity(struct lwp *l,
 	}
 
 	if (SCARG(uap, pid) != 0) {
-		/* Find the process */
+		/* Find the process, or for -1 that of the LWP */
 		mutex_enter(&proc_lock);
-		p = proc_find(SCARG(uap, pid));
+		if (SCARG(uap, pid) != -1)
+			p = proc_find(SCARG(uap, pid));
+		else if (SCARG(uap, lid) > 0)
+			p = proc_find_lwpid(SCARG(uap, lid));
+		else
+			p = NULL;
 		if (p == NULL) {
 			mutex_exit(&proc_lock);
 			error = ESRCH;
@@ -608,14 +673,12 @@ sys__sched_getaffinity(struct lwp *l,
 	kcpuset_t *kcset;
 	int error;
 
-	if (SCARG(uap, pid) < 0 || SCARG(uap, lid) < 0)
+	if (SCARG(uap, pid) < -1 || SCARG(uap, lid) < 0)
 		return EINVAL;
 
-	error = genkcpuset(&kcset, SCARG(uap, cpuset), SCARG(uap, size));
-	if (error)
-		return error;
+	kcpuset_create(&kcset, true);
 
-	/* Locks the LWP */
+	/* Locks the process */
 	t = lwp_find2(SCARG(uap, pid), SCARG(uap, lid));
 	if (t == NULL) {
 		error = ESRCH;
@@ -637,10 +700,91 @@ sys__sched_getaffinity(struct lwp *l,
 	lwp_unlock(t);
 	mutex_exit(t->l_proc->p_lock);
 
-	error = kcpuset_copyout(kcset, SCARG(uap, cpuset), SCARG(uap, size));
+	error = putkcpuset(kcset, SCARG(uap, cpuset), SCARG(uap, size));
 out:
 	kcpuset_unuse(kcset, NULL);
 	return error;
+}
+
+/*
+ * lwp_getcpus:
+ *
+ *	The CPUs that an LWP may run on at present: those of its affinity,
+ *	or else those of its processor set, that are online.  It is
+ *	locked, and so is no CPU: this may be old when it is used.
+ */
+void
+lwp_getcpus(struct lwp *l, kcpuset_t *set)
+{
+	const struct schedstate_percpu *spc;
+	struct cpu_info *ci;
+	CPU_INFO_ITERATOR cii;
+
+	KASSERT(lwp_locked(l, NULL));
+
+	kcpuset_zero(set);
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		spc = &ci->ci_schedstate;
+		if ((spc->spc_flags & SPCF_OFFLINE) != 0)
+			continue;
+		if (l->l_affinity != NULL ?
+		    kcpuset_isset(l->l_affinity, cpu_index(ci)) :
+		    spc->spc_psid == l->l_psid)
+			kcpuset_set(set, cpu_index(ci));
+	}
+}
+
+/*
+ * kern.lwp_cpus.LID: the same for programs, as in a cpuset_t; 0 is the
+ * caller.
+ */
+static int
+sysctl_lwp_cpus(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	uint32_t buf[howmany(MAXCPUS, 32)];
+	kcpuset_t *set;
+	struct lwp *t;
+	int error;
+
+	if (namelen == 1 && name[0] == CTL_QUERY)
+		return sysctl_query(SYSCTLFN_CALL(rnode));
+	if (namelen != 1 || newp != NULL || name[0] < 0)
+		return SET_ERROR(EINVAL);
+
+	kcpuset_create(&set, true);
+	t = lwp_find2(-1, name[0] != 0 ? name[0] : l->l_lid);
+	if (t == NULL) {
+		kcpuset_destroy(set);
+		return SET_ERROR(ESRCH);
+	}
+	error = kauth_authorize_process(l->l_cred,
+	    KAUTH_PROCESS_SCHEDULER_GETAFFINITY, t->l_proc, NULL, NULL, NULL);
+	if (error == 0) {
+		lwp_lock(t);
+		lwp_getcpus(t, set);
+		lwp_unlock(t);
+	}
+	mutex_exit(t->l_proc->p_lock);
+	memset(buf, 0, sizeof(buf));
+	kcpuset_export_u32(set, buf, sizeof(buf));
+	kcpuset_destroy(set);
+	if (error)
+		return error;
+
+	node.sysctl_data = buf;
+	node.sysctl_size = sizeof(buf);
+	return sysctl_lookup(oname, 0, oldp, oldlenp, NULL, 0, oname, l, &node);
+}
+
+SYSCTL_SETUP(sysctl_lwp_cpus_setup, "CPUs of threads")
+{
+
+	sysctl_createv(clog, 0, NULL, NULL,
+	    CTLFLAG_PERMANENT, CTLTYPE_STRUCT, "lwp_cpus",
+	    SYSCTL_DESCR("CPUs that a thread may run on"),
+	    sysctl_lwp_cpus, 0, NULL, 0,
+	    CTL_KERN, KERN_LWP_CPUS, CTL_EOL);
 }
 
 /*

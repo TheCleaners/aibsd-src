@@ -238,7 +238,7 @@ secmodel_extensions_init(void)
 {
 
 	curtain = 0;
-	user_set_cpu_affinity = 0;
+	user_set_cpu_affinity = 1;
 #ifdef PT_SETDBREGS
 	user_set_dbregs = 0;
 #endif
