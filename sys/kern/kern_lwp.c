@@ -1785,8 +1785,12 @@ lwp_userret(struct lwp *l)
 			 * to wake as this LWP was not yet LSSUSPENDED.
 			 * Suspending now would be for good (NotLost in
 			 * tests/models/kern/LwpContinue.tla).
+			 *
+			 * Or a signal has come: it goes first, as above.
 			 */
-			if ((l->l_flag & LW_WSUSPEND) == 0) {
+			if ((l->l_flag & LW_WSUSPEND) == 0 ||
+			    (l->l_flag & (LW_PENDSIG | LW_WCORE | LW_WEXIT)) ==
+			    LW_PENDSIG) {
 				lwp_unlock(l);
 				mutex_exit(p->p_lock);
 				continue;

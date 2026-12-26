@@ -257,6 +257,10 @@ netbsd32_posix_spawn(struct lwp *l,
 			posix_spawn_fa_free(fa, fa->len);
 	}
 
+	/* A signal came first, see execve_loadvm(): do all of it again. */
+	if (error == ERESTART)
+		return error;
+
 	*retval = error;
 	return 0;
 }

@@ -178,9 +178,12 @@ sys_exit(struct lwp *l, const struct sys_exit_args *uap, register_t *retval)
 	} */
 	struct proc *p = l->l_proc;
 
-	/* Don't call exit1() multiple times in the same process. */
+	/*
+	 * Don't call exit1() multiple times in the same process, nor from
+	 * an LWP that has been told to exit.  See exit_lwps().
+	 */
 	mutex_enter(p->p_lock);
-	if (p->p_sflag & PS_WEXIT) {
+	if ((p->p_sflag & PS_WEXIT) != 0 || (l->l_flag & LW_WEXIT) != 0) {
 		mutex_exit(p->p_lock);
 		lwp_exit(l);
 	}
@@ -651,12 +654,20 @@ exit1(struct lwp *l, int exitcode, int signo)
 	panic("exit1");
 }
 
+/*
+ * Have all other LWPs exit, and wait for that, for exit1() or execve(2).
+ *
+ * Only one LWP of a process may do so.  LW_WEXIT decides, under p_lock: one
+ * that has it set has been told to exit by another, and must go itself
+ * instead of coming here.
+ */
 void
 exit_lwps(struct lwp *l)
 {
 	proc_t *p = l->l_proc;
 	lwp_t *l2;
 
+	KASSERT((l->l_flag & LW_WEXIT) == 0);
 retry:
 	KASSERT(mutex_owned(p->p_lock));
 

@@ -1191,7 +1191,8 @@ sigpost(struct lwp *l, sig_t action, int prop, int sig)
 		break;
 
 	case LSSUSPENDED:
-		if ((prop & SA_KILL) != 0 && (l->l_flag & LW_WCORE) != 0) {
+		/* One that is kept for a core dump is let go after that. */
+		if ((prop & SA_KILL) != 0 && (l->l_flag & LW_WCORE) == 0) {
 			/* lwp_continue() will release the lock. */
 			lwp_continue(l);
 			return 1;
@@ -2405,6 +2406,26 @@ sigexit(struct lwp *l, int signo)
 		mutex_exit(p->p_lock);
 		lwp_exit(l);
 		panic("sigexit 2");
+		/* NOTREACHED */
+	}
+
+	/*
+	 * If only this LWP has been told to exit, another one is in
+	 * execve(2) and goes on with the process.  Leave it the signal,
+	 * except one that this LWP brought about itself.
+	 */
+	if ((l->l_flag & LW_WEXIT) != 0) {
+		if ((sigprop[signo] & SA_CORE) == 0) {
+			sigaddset(&p->p_sigpend.sp_set, signo);
+			LIST_FOREACH(t, &p->p_lwps, l_sibling) {
+				lwp_lock(t);
+				signotify(t);
+				lwp_unlock(t);
+			}
+		}
+		mutex_exit(p->p_lock);
+		lwp_exit(l);
+		panic("sigexit 3");
 		/* NOTREACHED */
 	}
 

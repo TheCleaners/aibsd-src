@@ -889,7 +889,15 @@ execve_loadvm(struct lwp *l, bool has_path, const char *path, int fd,
 	 * to avoid race conditions - e.g. in ptrace() - that might allow
 	 * a local user to illicitly obtain elevated privileges.
 	 */
-	rw_enter(&p->p_reflock, RW_WRITER);
+	while (!rw_tryenter(&p->p_reflock, RW_WRITER)) {
+		/*
+		 * Not a sleep for the lock itself, so that signals and
+		 * a request to exit are seen.
+		 */
+		error = kpause("execref", true, 1, NULL);
+		if (error != 0 && error != EWOULDBLOCK)
+			return SET_ERROR(ERESTART);
+	}
 
 	if (has_path) {
 		size_t	offs;
@@ -1328,6 +1336,19 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 	/* Get rid of other LWPs. */
 	if (p->p_nlwps > 1) {
 		mutex_enter(p->p_lock);
+		if ((l->l_flag & LW_WEXIT) != 0) {
+			/*
+			 * Another LWP was first, with exit or a core dump.
+			 * Back out; lwp_userret() does the rest.
+			 */
+			mutex_exit(p->p_lock);
+			KASSERT(!no_local_exec_lock);
+			exec_free_emul_arg(epp);
+			execve_free_data(data);
+			rw_exit(&exec_lock);
+			rw_exit(&p->p_reflock);
+			return SET_ERROR(ERESTART);
+		}
 		exit_lwps(l);
 		mutex_exit(p->p_lock);
 	}
@@ -3125,6 +3146,10 @@ sys_posix_spawn(struct lwp *l1, const struct sys_posix_spawn_args *uap,
 		if (fa)
 			posix_spawn_fa_free(fa, fa->len);
 	}
+
+	/* A signal came first, see execve_loadvm(): do all of it again. */
+	if (error == ERESTART)
+		return error;
 
 	*retval = error;
 	return 0;
