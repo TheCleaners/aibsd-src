@@ -851,10 +851,27 @@ amap_copy(struct vm_map *map, struct vm_map_entry *entry, int flags,
 		 */
 
 		if (canchunk && atop(len) >= UVM_AMAP_LARGE) {
+			const struct vm_map_entry *prev;
 			vsize_t chunksize;
 
 			/* Convert slots to bytes. */
 			chunksize = UVM_AMAP_CHUNK << PAGE_SHIFT;
+
+			/*
+			 * If this goes on where the last chunk ends, take
+			 * as much as there is before it: each chunk is a
+			 * map entry, and costs a turn with the map locked
+			 * for writing, which all threads wait for.
+			 */
+			prev = entry->prev;
+			if (prev != &map->header &&
+			    prev->end == entry->start &&
+			    prev->aref.ar_amap != NULL &&
+			    startva - entry->start < chunksize) {
+				while (chunksize <= prev->end - prev->start &&
+				    chunksize < UVM_AMAP_MOST << PAGE_SHIFT)
+					chunksize *= 2;
+			}
 			startva = (startva / chunksize) * chunksize;
 			endva = roundup(endva, chunksize);
 			UVMHIST_LOG(maphist,

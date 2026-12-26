@@ -233,6 +233,7 @@ struct vm_amap {
 
 #define UVM_AMAP_LARGE	256	/* # of slots in "large" amap */
 #define UVM_AMAP_CHUNK	16	/* # of slots to chunk large amaps in */
+#define UVM_AMAP_MOST	512	/* the same, if used from start to end */
 
 #ifdef _KERNEL
 
