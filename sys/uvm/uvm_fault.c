@@ -1301,8 +1301,7 @@ uvm_fault_upper_lookup(
 	struct vm_anon **anons, struct vm_page **pages)
 {
 	struct vm_amap *amap = ufi->entry->aref.ar_amap;
-	int lcv;
-	vaddr_t currva;
+	int lcv, step;
 	bool shadowed __unused;
 	bool entered;
 	UVMHIST_FUNC(__func__); UVMHIST_CALLED(maphist);
@@ -1312,45 +1311,49 @@ uvm_fault_upper_lookup(
 	    rw_lock_op(amap->am_lock) == flt->upper_lock_type);
 
 	/*
-	 * map in the backpages and frontpages we found in the amap in hopes
-	 * of preventing future faults.    we also init the pages[] array as
-	 * we go.
+	 * init the pages[] array: which are unmapped, and which have an anon
+	 * at this level.
 	 */
 
-	currva = flt->startva;
-	shadowed = false;
+	for (lcv = 0; lcv < flt->npages; lcv++) {
+		pages[lcv] = amap == NULL || anons[lcv] == NULL ?
+		    NULL : PGO_DONTCARE;
+	}
+	shadowed = pages[flt->centeridx] != NULL;
+
+	/*
+	 * map in the backpages and frontpages we found in the amap in hopes
+	 * of preventing future faults.  the center page is saved for later.
+	 *
+	 * go outwards from there and stop at the first that is mapped: the
+	 * fault that mapped it did the same for those next to it, as far as
+	 * they were there.  what this misses costs a fault later, but each
+	 * question takes the lock of the pmap, which all threads share, and
+	 * while memory is filled in order all pages behind are mapped.
+	 */
+
 	entered = false;
-	for (lcv = 0; lcv < flt->npages; lcv++, currva += PAGE_SIZE) {
-		/*
-		 * unmapped or center page.   check if any anon at this level.
-		 */
-		if (amap == NULL || anons[lcv] == NULL) {
-			pages[lcv] = NULL;
-			continue;
-		}
+	for (step = -1; step <= 1 && amap != NULL; step += 2) {
+		for (lcv = flt->centeridx + step;
+		     lcv >= 0 && lcv < flt->npages; lcv += step) {
+			const vaddr_t currva = flt->startva + ptoa(lcv);
+			struct vm_anon *anon = anons[lcv];
+			struct vm_page *pg;
 
-		/*
-		 * check for present page and map if possible.
-		 */
+			if (anon == NULL)
+				continue;
+			KASSERT(anon->an_lock == amap->am_lock);
 
-		pages[lcv] = PGO_DONTCARE;
-		if (lcv == flt->centeridx) {	/* save center for later! */
-			shadowed = true;
-			continue;
-		}
+			/*
+			 * ignore loaned and busy pages.
+			 */
 
-		struct vm_anon *anon = anons[lcv];
-		struct vm_page *pg = anon->an_page;
-
-		KASSERT(anon->an_lock == amap->am_lock);
-
-		/*
-		 * ignore loaned and busy pages.
-		 * don't play with VAs that are already mapped.
-		 */
-
-		if (pg && pg->loan_count == 0 && (pg->flags & PG_BUSY) == 0 &&
-		    !pmap_extract(ufi->orig_map->pmap, currva, NULL)) {
+			pg = anon->an_page;
+			if (pg == NULL || pg->loan_count != 0 ||
+			    (pg->flags & PG_BUSY) != 0)
+				continue;
+			if (pmap_extract(ufi->orig_map->pmap, currva, NULL))
+				break;
 			uvm_fault_upper_neighbor(ufi, flt, currva,
 			    pg, anon->an_ref > 1);
 			entered = true;
