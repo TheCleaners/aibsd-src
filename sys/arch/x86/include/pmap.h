@@ -148,6 +148,7 @@ u_int		pmap_enter_run(struct pmap *, vaddr_t, struct vm_page **,
 /* Enter a block of fresh, contiguous pages with one large mapping. */
 #define	__HAVE_PMAP_ENTER_BLOCK	1
 #define	PMAP_BLOCK_SHIFT	21
+void		pmap_zero_block(paddr_t, u_int);
 bool		pmap_enter_block(struct pmap *, vaddr_t, struct vm_page **,
 		    vm_prot_t);
 #endif

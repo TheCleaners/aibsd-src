@@ -2583,10 +2583,11 @@ uvm_fault_block_free(struct uvm_fault_block *block)
  *
  *	=> nothing should be locked: this takes as long as it takes to zero
  *	   the pages.
+ *	=> first is the page that was touched.
  *	=> the pages are freed if there is no memory for the rest.
  */
 static struct uvm_fault_block *
-uvm_fault_block_make(struct pglist *list)
+uvm_fault_block_make(struct pglist *list, u_int first)
 {
 	struct uvm_fault_block *block;
 	struct vm_page *pg;
@@ -2608,8 +2609,8 @@ uvm_fault_block_make(struct pglist *list)
 	for (i = 0; i < FAULT_BLOCK_NPAGES; i++) {
 		block->pgs[i] = pg = TAILQ_FIRST(list);
 		TAILQ_REMOVE(list, pg, pageq.queue);
-		pmap_zero_page(VM_PAGE_TO_PHYS(pg));
 	}
+	pmap_zero_block(VM_PAGE_TO_PHYS(block->pgs[0]), first);
 	return block;
 
 out:	uvm_fault_block_ev[2].ev_count++;
@@ -2694,7 +2695,8 @@ uvm_fault_zero_block(struct uvm_faultinfo *ufi, struct uvm_faultctx *flt,
 			return false;
 		}
 		uvmfault_unlockall(ufi, amap, uobj);
-		flt->block = uvm_fault_block_make(&list);
+		flt->block = uvm_fault_block_make(&list,
+		    atop(ufi->orig_rvaddr - va));
 		flt->noblock = flt->block == NULL;
 		*errorp = ERESTART;
 		return true;

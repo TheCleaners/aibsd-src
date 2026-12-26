@@ -5548,6 +5548,42 @@ pmap_enter_run(struct pmap *pmap, vaddr_t va, struct vm_page **pgs, u_int n,
 
 #ifdef __HAVE_PMAP_ENTER_BLOCK
 /*
+ * pmap_zero_block: zero the pages of a block that is to be entered
+ *
+ *	=> first is the page that will be used first.
+ *
+ * That page and some after it are zeroed last, through the cache.  The rest
+ * is written past the cache, which it would not fit into together with the
+ * blocks of other CPUs: memory takes that about twice as fast.
+ */
+void
+pmap_zero_block(paddr_t pa, u_int first)
+{
+	const u_int n = NBPD_L2 / PAGE_SIZE;
+	const u_int near = 16;
+	const u_int lo = MIN(first, n - near), hi = lo + near;
+	char * const base = (char *)PMAP_DIRECT_MAP(pa);
+	uint64_t *p;
+	u_int i;
+
+	for (i = 0; i < n; i++) {
+		if (i >= lo && i < hi)
+			continue;
+		for (p = (uint64_t *)(base + ptoa(i));
+		    p < (uint64_t *)(base + ptoa(i + 1)); p += 8) {
+			__asm volatile(
+			    "movnti %1, 0(%0); movnti %1, 8(%0);"
+			    "movnti %1, 16(%0); movnti %1, 24(%0);"
+			    "movnti %1, 32(%0); movnti %1, 40(%0);"
+			    "movnti %1, 48(%0); movnti %1, 56(%0)"
+			    : : "r" (p), "r" (0UL) : "memory");
+		}
+	}
+	x86_sfence();
+	memset(base + ptoa(lo), 0, ptoa(near));
+}
+
+/*
  * pmap_enter_block: map a whole L2 slot of fresh, contiguous pages at once
  *
  * => the pages belong to the caller, nobody else knows them yet
