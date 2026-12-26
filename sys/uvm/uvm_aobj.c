@@ -105,6 +105,9 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_aobj.c,v 1.158 2026/08/23 22:08:41 riastradh Exp
 #define	UAO_SWHASH_BUCKETS(aobj) \
     (MIN((aobj)->u_pages >> UAO_SWHASH_CLUSTER_SHIFT, UAO_SWHASH_MAXBUCKETS))
 
+/* So many entries are fine in one bucket. */
+#define	UAO_SWHASH_FEW			4
+
 /*
  * uao_swhash_elt: when a hash table is being used, this structure defines
  * the format of an entry in the bucket list.
@@ -135,6 +138,8 @@ static struct pool	uao_swhash_elt_pool	__cacheline_aligned;
  * => the uvm_object is at the top of the structure, this allows
  *   (struct uvm_aobj *) == (struct uvm_object *)
  * => only one of u_swslots and u_swhash is used in any given aobj
+ * => few objects ever have a page in swap.  So the hash table has one bucket,
+ *    in the object itself, until there are more than a few entries
  */
 
 struct uvm_aobj {
@@ -148,6 +153,8 @@ struct uvm_aobj {
 				  */
 	struct uao_swhash *u_swhash;
 	u_long u_swhashmask;		/* mask for hashtable */
+	struct uao_swhash u_swhash1;	/* the only bucket at first */
+	int u_swhashelts;		/* number of entries */
 	LIST_ENTRY(uvm_aobj) u_list;	/* global list of aobjs */
 	int u_freelist;		  /* freelist to allocate pages from */
 	voff_t u_bound;		  /* UAO_FLAG_BOUNDED: no pages from here */
@@ -195,6 +202,31 @@ static kmutex_t		uao_list_lock		__cacheline_aligned;
 #if defined(VMSWAP)
 
 /*
+ * uao_swhash_grow: give the object a hash table of its full size.
+ *
+ * => the object must be write-locked, or not used by others.
+ * => can be called by the page daemon: does not wait for memory.  Without
+ *    any the one bucket goes on, and the next new entry tries again.
+ */
+static void
+uao_swhash_grow(struct uvm_aobj *aobj)
+{
+	struct uao_swhash *new;
+	struct uao_swhash_elt *elt;
+	u_long mask;
+
+	new = hashinit(UAO_SWHASH_BUCKETS(aobj), HASH_LIST, false, &mask);
+	if (new == NULL)
+		return;
+	while ((elt = LIST_FIRST(&aobj->u_swhash1)) != NULL) {
+		LIST_REMOVE(elt, list);
+		LIST_INSERT_HEAD(&new[elt->tag & mask], elt, list);
+	}
+	aobj->u_swhash = new;
+	aobj->u_swhashmask = mask;
+}
+
+/*
  * uao_find_swhash_elt: find (or create) a hash table entry for a page
  * offset.
  *
@@ -207,6 +239,10 @@ uao_find_swhash_elt(struct uvm_aobj *aobj, int pageidx, bool create)
 	struct uao_swhash *swhash;
 	struct uao_swhash_elt *elt;
 	voff_t page_tag;
+
+	if (create && aobj->u_swhash == &aobj->u_swhash1 &&
+	    aobj->u_swhashelts >= UAO_SWHASH_FEW)
+		uao_swhash_grow(aobj);
 
 	swhash = UAO_SWHASH_HASH(aobj, pageidx);
 	page_tag = UAO_SWHASH_ELT_TAG(pageidx);
@@ -233,6 +269,7 @@ uao_find_swhash_elt(struct uvm_aobj *aobj, int pageidx, bool create)
 		return NULL;
 	}
 	LIST_INSERT_HEAD(swhash, elt, list);
+	aobj->u_swhashelts++;
 	elt->tag = page_tag;
 	elt->count = 0;
 	memset(elt->slots, 0, sizeof(elt->slots));
@@ -341,6 +378,7 @@ uao_set_swslot(struct uvm_object *uobj, int pageidx, int slot)
 
 			if (elt->count == 0) {
 				LIST_REMOVE(elt, list);
+				aobj->u_swhashelts--;
 				pool_put(&uao_swhash_elt_pool, elt);
 			}
 		}
@@ -381,7 +419,10 @@ uao_free(struct uvm_aobj *aobj)
 		 * free the hash table itself.
 		 */
 
-		hashdone(aobj->u_swhash, HASH_LIST, aobj->u_swhashmask);
+		KASSERT(aobj->u_swhashelts == 0);
+		if (aobj->u_swhash != &aobj->u_swhash1)
+			hashdone(aobj->u_swhash, HASH_LIST,
+			    aobj->u_swhashmask);
 	} else {
 
 		/*
@@ -465,8 +506,10 @@ uao_create(voff_t size, int flags)
 
 		/* allocate hash table or array depending on object size */
 		if (UAO_USES_SWHASH(aobj)) {
-			aobj->u_swhash = hashinit(UAO_SWHASH_BUCKETS(aobj),
-			    HASH_LIST, true, &aobj->u_swhashmask);
+			LIST_INIT(&aobj->u_swhash1);
+			aobj->u_swhash = &aobj->u_swhash1;
+			aobj->u_swhashmask = 0;
+			aobj->u_swhashelts = 0;
 		} else {
 			aobj->u_swslots = kmem_zalloc(pages * sizeof(int),
 			    KM_SLEEP);
@@ -1410,6 +1453,9 @@ uao_dropswap_range(struct uvm_object *uobj, voff_t start, voff_t end)
 		voff_t taghi;
 		voff_t taglo;
 
+		if (__predict_true(aobj->u_swhashelts == 0))
+			return;
+
 		taglo = UAO_SWHASH_ELT_TAG(start);
 		taghi = UAO_SWHASH_ELT_TAG(end);
 
@@ -1459,6 +1505,7 @@ uao_dropswap_range(struct uvm_object *uobj, voff_t start, voff_t end)
 
 				if (elt->count == 0) {
 					LIST_REMOVE(elt, list);
+					aobj->u_swhashelts--;
 					pool_put(&uao_swhash_elt_pool, elt);
 				}
 			}
