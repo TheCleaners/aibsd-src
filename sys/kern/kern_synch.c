@@ -970,6 +970,7 @@ setrunnable(struct lwp *l)
 	struct proc *p = l->l_proc;
 	struct cpu_info *ci;
 	kmutex_t *oldlock;
+	bool resumed = false;
 
 	KASSERT((l->l_flag & LW_IDLE) == 0);
 	KASSERT((l->l_flag & LW_DBGSUSPEND) == 0);
@@ -991,7 +992,13 @@ setrunnable(struct lwp *l)
 		KASSERT(lwp_locked(l, l->l_cpu->ci_schedstate.spc_lwplock));
 		l->l_flag &= ~LW_WSUSPEND;
 		p->p_nrlwps++;
-		cv_broadcast(&p->p_lwpcv);
+		/*
+		 * Waiters on p_lwpcv are woken below, once the LWP
+		 * lock is released: a sleep queue lock is taken before
+		 * an LWP lock (sleepq_enter()), never after.  p_lock,
+		 * the condition variable's interlock, stays held.
+		 */
+		resumed = true;
 		break;
 	case LSSLEEP:
 		KASSERT(l->l_wchan != NULL);
@@ -1010,7 +1017,7 @@ setrunnable(struct lwp *l)
 		l->l_stat = LSSLEEP;
 		/* lwp_unsleep() will release the lock. */
 		lwp_unsleep(l, true);
-		return;
+		goto out;
 	}
 
 	/*
@@ -1021,7 +1028,7 @@ setrunnable(struct lwp *l)
 		l->l_stat = LSONPROC;
 		l->l_slptime = 0;
 		lwp_unlock(l);
-		return;
+		goto out;
 	}
 
 	/*
@@ -1039,6 +1046,9 @@ setrunnable(struct lwp *l)
 	sched_resched_woken(l);
 	/* SPC & LWP now unlocked. */
 	mutex_spin_exit(oldlock);
+out:
+	if (resumed)
+		cv_broadcast(&p->p_lwpcv);
 }
 
 /*
