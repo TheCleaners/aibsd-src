@@ -12,5 +12,12 @@ SRCS=	krpc_subr.c nfs_bio.c nfs_boot.c nfs_bootroot.c nfs_kq.c nfs_node.c		\
 
 CPPFLAGS+=	-DNFS_BOOT_DHCP -DNFS_BOOT_BOOTPARAM
 
+# These files boot a machine from the network, which a rump kernel doesn't
+# do: without their part for IPv6 the library needs no nfs_boot6.c, and
+# nothing that this needs of the IPv6 stack.
+.for f in krpc_subr.c nfs_boot.c nfs_bootroot.c
+CPPFLAGS.${f}+=	-imacros ${.CURDIR}/noinet6.h
+.endfor
+
 .include <bsd.lib.mk>
 .include <bsd.klinks.mk>
