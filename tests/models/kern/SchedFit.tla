@@ -16,9 +16,9 @@
  * after, with noise, and settles on it only for a clear gain.  If the gain
  * is not clear the team may be left where it seemed better, to be tried
  * the other way round from there: a guess, like the place it began.  Between
- * trials the kernel may send a team elsewhere for how much it waits for
- * memory (home_guess()), which can be plain wrong, but happens only once and
- * is no evidence for the trials after it.  Meanwhile
+ * trials a team may begin elsewhere, where the same program did well before
+ * (sched_home_exec()), which can be plain wrong, and is no evidence for the
+ * trials after it.  Meanwhile
  * programs change phase, sleep and exit, and CPUs are taken away from them.
  *
  * What holds:

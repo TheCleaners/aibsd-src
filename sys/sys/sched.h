@@ -231,6 +231,7 @@ extern u_int sched_pstats_ticks;
 
 struct proc;
 struct cpu_info;
+struct vattr;
 
 /*
  * Common Scheduler Interface.
@@ -272,7 +273,7 @@ void		sched_fetch(struct lwp *, const struct cpu_llc *, u_int *);
 /* Homes of programs */
 bool		sched_home_active(void);
 void		sched_home_restricted(void);
-void		sched_home_exec(struct proc *);
+void		sched_home_exec(struct lwp *, const struct vattr *, const char *);
 
 /* Priority adjustment */
 void		sched_nice(struct proc *, int);

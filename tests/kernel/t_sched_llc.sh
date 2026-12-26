@@ -130,18 +130,23 @@ home_on() {
 }
 
 home_off() {
-	[ ! -s pids ] || kill -9 $(cat pids) 2>/dev/null || :
 	[ ! -s home.old ] || sysctl -w "kern.sched.home=$(cat home.old)"
 	[ ! -s progress.old ] || sysctl -w "kern.progress=$(cat progress.old)"
-	[ ! -s pid ] || kill "$(cat pid)" 2>/dev/null || :
+	[ ! -s pid ] || kill -9 "$(cat pid)" 2>/dev/null || :
 }
 
+# How often a program was sent elsewhere to see how it does there
 home_trials() {
-	vmstat -e | awk '/sched home trials/ { n = $4 } END { print n + 0 }'
+	vmstat -e | awk '/sched home (trials|guess)/ { n += $(NF - 2) }
+	    END { print n + 0 }'
 }
 
+# A program that waits for memory much of the time, unless the cache is
+# large: where the CPUs count that, others may well be left where they are.
 spin() {
-	"$@" sh -c 'while :; do :; done' &
+	[ -x prog ] || cp /usr/bin/awk prog
+	"$@" ./prog 'BEGIN { x = 1
+		while (1) { x = (x * 16807) % 2147483647; c[x % 700000]++ } }' &
 	echo $! >pid
 }
 
@@ -212,10 +217,9 @@ home_changes_body() {
 	before=$(home_trials)
 	i=0
 	while [ $i -lt 60 ]; do
-		sh -c 'while :; do :; done' &
-		p=$!
-		echo $p >pids
-		sleep 0.3
+		spin env
+		p=$(cat pid)
+		sleep $((i % 5 == 0 ? 2 : 0)).3
 		case $((i % 6)) in
 		0)	kill -STOP $p; sleep 0.1; kill -CONT $p ;;
 		1)	schedctl -p $p -A 0 >/dev/null ;;
@@ -228,13 +232,89 @@ home_changes_body() {
 		esac
 		kill -9 $p
 		wait $p || :
-		: >pids
+		: >pid
 		i=$((i + 1))
 	done
 	[ "$(home_trials)" -gt "$before" ] ||
 	    atf_skip "no trial: other CPUs are busy"
 }
 home_changes_cleanup() {
+	home_off
+}
+
+# The program of spin() waited, the CPUs count that, the caches differ and
+# nothing else is running: then it must have been sent to the larger one.
+home_must() {
+	local n
+
+	n=$(sysctl -nr "kern.proc_progress.$(cat pid)" |
+	    od -An -v -tu8 -j24 -N8 | tr -d ' ')
+	[ "${n:-0}" -gt 0 ] || return 1
+	n=$(sysctl kern.sched.llc | awk '/size/ && $NF > 0 { s[$NF] = 1 }
+	    END { for (i in s) n++; print n + 0 }')
+	[ "$n" -gt 1 ] || return 1
+	sysctl -n vm.loadavg | awk '{ exit $1 > 1.5 }'
+}
+
+home_known() {
+	vmstat -e | awk '/sched home known/ { n = $4 } END { print n + 0 }'
+}
+
+atf_test_case home_file cleanup
+home_file_head() {
+	atf_set "descr" "What was found is kept for the file of a program"
+	atf_set "require.user" "root"
+}
+home_file_body() {
+	local before found i n p
+
+	home_on
+	cp /usr/bin/awk prog
+	found() {
+		vmstat -e | awk '/sched home (better|guessed)/ { n += $(NF - 2) }
+		    END { print n + 0 }'
+	}
+	before=$(found)
+	spin nice -n 0
+	n=0
+	while [ "$(found)" -le "$before" ]; do
+		n=$((n + 1))
+		if [ $n -ge 100 ]; then
+			! home_must || atf_fail "it was left where it waits"
+			atf_skip "found no home for it"
+		fi
+		sleep 0.2
+	done
+	# Once is not enough to be remembered.
+	sleep 12
+	kill -9 "$(cat pid)"
+	wait "$(cat pid)" || :
+
+	# The larger cache is only for one alone: others may be busy there.
+	before=$(home_known)
+	i=0
+	while [ "$(home_known)" -le "$before" ]; do
+		i=$((i + 1))
+		[ $i -lt 7 ] || atf_fail "the next one did not begin there"
+		# Whoever starts it.
+		env ./prog 'BEGIN { }'
+		sleep 0.1
+	done
+
+	# A file that was written to is another program.
+	sleep 1
+	cp /bin/ls prog
+	cat /usr/bin/awk >prog
+	before=$(home_known)
+	i=0
+	while [ $i -lt 5 ]; do
+		./prog 'BEGIN { }'
+		i=$((i + 1))
+	done
+	[ "$(home_known)" -le $((before + 1)) ] ||
+	    atf_fail "a new file has the home of the old one"
+}
+home_file_cleanup() {
 	home_off
 }
 
@@ -245,4 +325,5 @@ atf_init_test_cases() {
 	atf_add_test_case home_trial
 	atf_add_test_case home_affinity
 	atf_add_test_case home_changes
+	atf_add_test_case home_file
 }

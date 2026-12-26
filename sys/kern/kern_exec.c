@@ -1083,24 +1083,30 @@ execve_free_data(struct execve_data *data)
 	exec_path_free(data);
 }
 
+/* The command name of the new program. */
+static const char *
+execname(const struct exec_package *epp)
+{
+
+	if (epp->ep_resolvedname == NULL)
+		return "*fexecve*";
+	if (epp->ep_comm[0] != '\0')
+		return epp->ep_comm;
+	return strrchr(epp->ep_resolvedname, '/') + 1;
+}
+
 static void
-pathexec(struct proc *p, const char *resolvedname, const char *comm)
+pathexec(struct proc *p, const struct exec_package *epp)
 {
 	/* set command name & other accounting info */
-	const char *cmdname;
+	const char *resolvedname = epp->ep_resolvedname;
 
-	if (resolvedname == NULL) {
-		cmdname = "*fexecve*";
+	if (resolvedname == NULL)
 		resolvedname = "/";
-	} else if (comm[0] != '\0') {
-		cmdname = comm;
-	} else {
-		cmdname = strrchr(resolvedname, '/') + 1;
-	}
 	KASSERTMSG(resolvedname[0] == '/', "bad resolvedname `%s'",
 	    resolvedname);
 
-	strlcpy(p->p_comm, cmdname, sizeof(p->p_comm));
+	strlcpy(p->p_comm, execname(epp), sizeof(p->p_comm));
 
 	kmem_strfree(p->p_path);
 	p->p_path = kmem_strdupsize(resolvedname, NULL, KM_SLEEP);
@@ -1339,7 +1345,7 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 	mutex_enter(p->p_lock);
 	l->l_ctxlink = NULL;	/* reset ucontext link */
 	p->p_acflag &= ~AFORK;
-	sched_home_exec(p);
+	sched_home_exec(l, epp->ep_vap, execname(epp));
 	p->p_flag |= PK_EXEC;
 	/*
 	 * Programs built before the kernel enforced POSIX rules it used
@@ -1413,7 +1419,7 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 	if (error != 0)
 		goto exec_abort;
 
-	pathexec(p, epp->ep_resolvedname, epp->ep_comm);
+	pathexec(p, epp);
 
 	char * const newstack = STACK_GROW(vm->vm_minsaddr, epp->ep_ssize);
 

@@ -747,6 +747,12 @@ sched_spreadcpu(const struct lwp *l)
 	    (tci = sched_idlecore(l, ci, false)) != NULL)
 		return tci;
 
+	/* It executes a program whose home is known. */
+	if (l == curlwp &&
+	    (llc = atomic_load_consume(&l->l_proc->p_home)) != NULL &&
+	    (tci = sched_llc_idlecpu(l, llc, ci, true)) != NULL)
+		return tci;
+
 	/* If in doubt the group we are in. */
 	llc = ci->ci_llc;
 	do {

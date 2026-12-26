@@ -417,6 +417,21 @@ kern/SchedFit.tla	Finding the last level cache a program runs best
 			it is sent, and how several trials with more noise
 			are put together, is left out.  The variants named
 			in the file each fail.
+kern/SchedGuess.tla	The same where CPUs count how long programs wait
+			for memory, which shows only with the smaller
+			cache what the larger one is good for.  A program
+			that gains there is there again and again, one
+			that loses is not from some time on, though
+			programs change, looks are wrong now and then, and
+			how fast the CPUs are has to be found out as well.
+			Fails if a guess doesn't expire, also for a
+			program that isn't busy any more; if it is
+			remembered as if it was shown to be right; if a
+			short measurement of the clock is believed, or the
+			firmware's ranks are; if what was seen with the
+			larger cache counts for ever; and if nobody looks
+			whether that is free, or somebody on the way.
+			What a look is made of is left out.
 kern/SchedPri.tla	The priority a CPU is said to run at while that of
 			the thread on it changes: it is the thread's, not
 			that of a soft interrupt that has borrowed the
