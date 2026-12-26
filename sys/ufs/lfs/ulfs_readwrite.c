@@ -86,8 +86,10 @@ READ(void *v)
 	/* XXX Eliminate me by using ufs_bufio in lfs.  */
 	if (vp->v_type == VREG && ip->i_number == LFS_IFILE_INUM)
 		return BUFRD(vp, uio, ioflag, ap->a_cred);
+	if (uio->uio_offset < 0)
+		return EINVAL;
 	if ((u_int64_t)uio->uio_offset > fs->um_maxfilesize)
-		return (EFBIG);
+		return 0;		/* past the end of any file */
 	if (uio->uio_resid == 0)
 		return (0);
 
@@ -144,8 +146,10 @@ BUFRD(struct vnode *vp, struct uio *uio, int ioflag, kauth_cred_t cred)
 	KASSERT(vp->v_type != VREG || vp == fs->lfs_ivnode);
 	KASSERT(vp->v_type != VREG || ip->i_number == LFS_IFILE_INUM);
 
+	if (uio->uio_offset < 0)
+		return EINVAL;
 	if (uio->uio_offset > fs->um_maxfilesize)
-		return EFBIG;
+		return 0;		/* past the end of any file */
 	if (uio->uio_resid == 0)
 		return 0;
 

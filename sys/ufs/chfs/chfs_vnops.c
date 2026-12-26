@@ -653,8 +653,10 @@ chfs_read(void *v)
 		panic("%s: type %d", READ_S, vp->v_type);
 #endif
 	chmp = ip->chmp;
+	if (uio->uio_offset < 0)
+		return EINVAL;
 	if ((u_int64_t)uio->uio_offset > ump->um_maxfilesize)
-		return (EFBIG);
+		return 0;		/* past the end of any file */
 	if (uio->uio_resid == 0)
 		return (0);
 

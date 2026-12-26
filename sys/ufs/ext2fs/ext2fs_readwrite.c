@@ -120,8 +120,10 @@ ext2fs_read(void *v)
 	if (vp->v_type == VDIR)
 		return ext2fs_bufrd(vp, uio, ap->a_ioflag, ap->a_cred);
 
+	if (uio->uio_offset < 0)
+		return EINVAL;
 	if ((uint64_t)uio->uio_offset > ump->um_maxfilesize)
-		return EFBIG;
+		return 0;		/* past the end of any file */
 	if (uio->uio_resid == 0)
 		return 0;
 	if (uio->uio_offset >= ext2fs_size(ip))
@@ -175,8 +177,10 @@ ext2fs_bufrd(struct vnode *vp, struct uio *uio, int ioflag, kauth_cred_t cred)
 	KASSERT(vp->v_type != VLNK || ump->um_maxsymlinklen != 0 ||
 	    ext2fs_nblock(ip) != 0);
 
+	if (uio->uio_offset < 0)
+		return EINVAL;
 	if (uio->uio_offset > ump->um_maxfilesize)
-		return EFBIG;
+		return 0;		/* past the end of any file */
 	if (uio->uio_resid == 0)
 		return 0;
 	if (uio->uio_offset >= ext2fs_size(ip))

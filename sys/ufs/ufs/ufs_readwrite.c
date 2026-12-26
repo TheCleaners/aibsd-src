@@ -88,8 +88,10 @@ READ(void *v)
 	/* XXX Eliminate me by refusing directory reads from userland.  */
 	if (vp->v_type == VDIR)
 		return BUFRD(vp, uio, ioflag, ap->a_cred);
+	if (uio->uio_offset < 0)
+		return SET_ERROR(EINVAL);
 	if ((u_int64_t)uio->uio_offset > ump->um_maxfilesize)
-		return SET_ERROR(EFBIG);
+		return 0;		/* past the end of any file */
 	if (uio->uio_resid == 0)
 		return 0;
 
@@ -151,8 +153,10 @@ BUFRD(struct vnode *vp, struct uio *uio, int ioflag, kauth_cred_t cred)
 	KASSERT(vp->v_type != VLNK || ump->um_maxsymlinklen != 0 ||
 	    DIP(ip, blocks) != 0);
 
+	if (uio->uio_offset < 0)
+		return SET_ERROR(EINVAL);
 	if (uio->uio_offset > ump->um_maxfilesize)
-		return SET_ERROR(EFBIG);
+		return 0;		/* past the end of any file */
 	if (uio->uio_resid == 0)
 		return 0;
 

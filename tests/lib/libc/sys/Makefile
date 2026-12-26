@@ -72,6 +72,7 @@ TESTS_C+=		t_poll
 TESTS_C+=		t_pollts
 TESTS_C+=		t_posix_close
 TESTS_C+=		t_posix_fallocate
+TESTS_C+=		t_pread
 TESTS_C+=		t_ppoll
 TESTS_C+=		t_ptrace
 TESTS_C+=		t_ptrace_kill
