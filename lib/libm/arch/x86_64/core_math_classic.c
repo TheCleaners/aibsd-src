@@ -17,7 +17,7 @@
  * Measured on a Zen 4 processor, ns per call, old -> v3: acos 61 -> 5.6,
  * asin 61 -> 5.6, atan 50 -> 10, atan2 56 -> 13, cosh 17 -> 5.8,
  * exp 13 -> 3.2, expm1 5.1 -> 4.0, log 36 -> 4.1, log10 35 -> 4.4,
- * log1p 22 -> 4.9, log2 35 -> 4.6, pow 39 -> 17, sinh 9.6 -> 5.7.
+ * log1p 22 -> 4.9, log2 35 -> 4.6, pow 39 -> 12, sinh 9.6 -> 5.7.
  * CORE-MATH's cbrt, cos, exp2, hypot, sin, tan and tanh are slower than
  * ours, which are off by less than an ulp, and are not used.
  *

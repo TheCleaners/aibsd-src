@@ -35,12 +35,12 @@
  * public name is an indirect function whose resolver picks the v3 build
  * where the processor and the system support it.  Without FMA the
  * compiler turns CORE-MATH's fused multiply-adds into calls to fma(3),
- * which costs powf a factor of five; both builds give the same,
+ * which costs a full powf a factor of five; both builds give the same,
  * correctly rounded results.
  *
  * The functions here are those whose v3 build was at least 15% faster
  * (ns per call, baseline -> v3, on a Zen 4 class processor; a call
- * costs at least about 3.9 ns in the loop measured): powf 63.2 -> 11.6,
+ * costs at least about 3.9 ns in the loop measured): powf 9.3 -> 6.4,
  * asinpif 20.9 -> 3.9, exp10f 9.3 -> 3.9, coshf 7.5 -> 3.9,
  * tanpif 7.0 -> 3.9, lgammaf 10.8 -> 7.5, tgammaf 12.3 -> 8.8,
  * log2p1f 5.3 -> 3.9, atan2f 6.1 -> 4.7, erfcf 6.2 -> 4.8,

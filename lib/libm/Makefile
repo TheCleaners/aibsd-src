@@ -521,10 +521,12 @@ CORE_MATH_V3=	-march=x86-64-v3 -mfpmath=sse
 .endif
 CORE_MATH_COPTS= -DCORE_MATH_SUPPORT_ERRNO \
 		-include ${.CURDIR}/src/core_math_glue.h
+# Faster ways for most arguments, in front of CORE-MATH's.
+CORE_MATH_FAST.pow= -include ${.CURDIR}/src/core_math_powf_fast.h
 
 .for f in ${CORE_MATH_F}
 SRCS+=	${f}f.c
-COPTS.${f}f.c+=	${CORE_MATH_COPTS}
+COPTS.${f}f.c+=	${CORE_MATH_COPTS} ${CORE_MATH_FAST.${f}}
 . if empty(CORE_MATH_FMA:M${f}) && empty(CORE_MATH_F_SSE2:M${f})
 COPTS.${f}f.c+=	-Dcr_${f}f=${f}f -DCM_NAME=${f}f
 .  if !empty(CORE_MATH_ALIASED:M${f})
@@ -540,7 +542,8 @@ COPTS.${f}f.c+=	-Dcr_${f}f=__cm_${f}f_base -fvisibility=hidden \
 		-Wno-missing-prototypes
 .  if !empty(CORE_MATH_FMA:M${f})
 SRCS+=	${f}f_fma.c
-COPTS.${f}f_fma.c+= ${CORE_MATH_COPTS} -Dcr_${f}f=__cm_${f}f_fma \
+COPTS.${f}f_fma.c+= ${CORE_MATH_COPTS} ${CORE_MATH_FAST.${f}} \
+		-Dcr_${f}f=__cm_${f}f_fma \
 		-fvisibility=hidden -Wno-missing-prototypes ${CORE_MATH_V3}
 CLEANFILES+=	${f}f_fma.c
 ${f}f_fma.c:
@@ -549,7 +552,8 @@ ${f}f_fma.c:
 .  endif
 .  if !empty(CORE_MATH_F_SSE2:M${f})
 SRCS+=	${f}f_sse2.c
-COPTS.${f}f_sse2.c+= ${CORE_MATH_COPTS} -Dcr_${f}f=__cm_${f}f_sse2 \
+COPTS.${f}f_sse2.c+= ${CORE_MATH_COPTS} ${CORE_MATH_FAST.${f}} \
+		-Dcr_${f}f=__cm_${f}f_sse2 \
 		-fvisibility=hidden -Wno-missing-prototypes -msse2 -mfpmath=sse
 CLEANFILES+=	${f}f_sse2.c
 ${f}f_sse2.c:
@@ -669,6 +673,8 @@ COPTS.cm64_${f}.c+= -DCM_ALIAS2=logp1
 . endif
 .endfor
 COPTS.cm64_pow.c+= -DCM_NOEXIT_POW
+# A faster way for most arguments, in front of CORE-MATH's.
+COPTS.cm64_pow.c+= -include ${.CURDIR}/src/core_math_pow_fast.h
 COPTS.cm64_atan2pi.c+= -include ${.CURDIR}/src/core_math_noexit.h
 COPTS.cm64_atan2pi_fma.c+= -include ${.CURDIR}/src/core_math_noexit.h
 COPTS.cm64_atan2pi_sse2.c+= -include ${.CURDIR}/src/core_math_noexit.h
