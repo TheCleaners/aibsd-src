@@ -42,5 +42,7 @@ ENTRY(_scalbln)
 	fldl 4(%esp)
 	fscale
 	fstp %st(1)		/* clean up stack */
+	fstpl 4(%esp)		/* round, overflow or underflow as a double */
+	fldl 4(%esp)
 #endif
 	ret

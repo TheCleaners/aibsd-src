@@ -65,8 +65,17 @@
 #define XMM_ONE_ARG_FLOAT_PROLOGUE
 #define XMM_TWO_ARG_FLOAT_PROLOGUE
 
-#define XMM_DOUBLE_EPILOGUE
-#define XMM_FLOAT_EPILOGUE
+/*
+ * The result comes back in an x87 register, which holds more than its type:
+ * round it here, in the slot of the first argument.
+ */
+#define XMM_DOUBLE_EPILOGUE \
+	fstpl ARG_DOUBLE_ONE ; \
+	fldl ARG_DOUBLE_ONE
+
+#define XMM_FLOAT_EPILOGUE \
+	fstps ARG_FLOAT_ONE ; \
+	flds ARG_FLOAT_ONE
 
 #ifdef __PIC__
 #define FLDL_VAR(x) \
