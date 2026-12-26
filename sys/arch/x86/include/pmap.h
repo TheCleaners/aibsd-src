@@ -257,6 +257,21 @@ extern vaddr_t pmap_direct_end;
 #define PMAP_MAP_POOLPAGE(pa)	PMAP_DIRECT_MAP((pa))
 #define PMAP_UNMAP_POOLPAGE(va)	PMAP_DIRECT_UNMAP((va))
 
+/*
+ * uvm(9) copies to and from pages through the direct map: this has to
+ * be where uvm sees it.
+ */
+#define PMAP_DIRECT
+
+static __inline int
+pmap_direct_process(paddr_t pa, voff_t pgoff, size_t len,
+    int (*process)(void *, size_t, void *), void *arg)
+{
+	vaddr_t va = PMAP_DIRECT_MAP(pa);
+
+	return process((void *)(va + pgoff), len, arg);
+}
+
 #endif /* __HAVE_DIRECT_MAP */
 
 #define	__HAVE_VM_PAGE_MD

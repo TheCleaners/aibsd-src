@@ -288,20 +288,6 @@ pmap_pte_flush(void)
 
 #endif
 
-#ifdef __HAVE_DIRECT_MAP
-#define PMAP_DIRECT
-
-static __inline int
-pmap_direct_process(paddr_t pa, voff_t pgoff, size_t len,
-    int (*process)(void *, size_t, void *), void *arg)
-{
-	vaddr_t va = PMAP_DIRECT_MAP(pa);
-
-	return process((void *)(va + pgoff), len, arg);
-}
-
-#endif /* __HAVE_DIRECT_MAP */
-
 void pmap_changeprot_local(vaddr_t, vm_prot_t);
 
 #else	/*	!__x86_64__	*/
