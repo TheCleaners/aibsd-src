@@ -355,24 +355,70 @@ EVCNT_ATTACH_STATIC(exec_realname_miss);
  * programs that find their files next to their binary, then see
  * where the binary is however it was reached, as on Linux and
  * FreeBSD.  The command name stays the name the program was run by.
- * Emulated processes keep the name as given, inside their emulation
- * root.  If the name cache cannot give the path, the path as given
- * stays; such misses are counted.
+ * If there is no way to tell the path, the path as given stays; such
+ * misses are counted.
+ *
+ * The name cache knows a name of the file, which is the one we want if
+ * it's the only one.  Otherwise look the program up once more, for the
+ * directory: programs with many names see from the path which one they
+ * are.
  */
+static int
+exec_linkname(struct lwp *l, struct exec_package *epp, struct vnode *vp,
+    char *buf)
+{
+	struct nameidata nd;
+	struct pathbuf *pb;
+	int error;
+
+	pb = pathbuf_create(epp->ep_resolvedname);
+	NDINIT(&nd, LOOKUP, FOLLOW | LOCKPARENT | TRYEMULROOT, pb);
+	error = namei(&nd);
+	if (error) {
+		pathbuf_destroy(pb);
+		return error;
+	}
+	if (nd.ni_dvp == NULL) {
+		error = SET_ERROR(ENOENT);
+	} else {
+		/* It isn't locked if both are the same. */
+		if (nd.ni_dvp != nd.ni_vp)
+			VOP_UNLOCK(nd.ni_dvp);
+		if (nd.ni_vp != vp)
+			error = SET_ERROR(ENOENT);
+		else
+			error = dirent_to_path(buf, MAXPATHLEN, nd.ni_dvp,
+			    nd.ni_cnd.cn_nameptr, nd.ni_cnd.cn_namelen, l,
+			    l->l_proc);
+		vrele(nd.ni_dvp);
+	}
+	vrele(nd.ni_vp);
+	pathbuf_destroy(pb);
+	return error;
+}
+
 static void
 exec_realname(struct lwp *l, struct exec_package *epp, struct vnode *vp)
 {
 	const char *p;
+	struct vattr va;
 	char *buf;
+	int error;
 
 	p = strrchr(epp->ep_resolvedname, '/');
 	KASSERT(p != NULL);
 	strlcpy(epp->ep_comm, p + 1, sizeof(epp->ep_comm));
 
-	if (l->l_proc->p_emul->e_path != NULL)
-		return;
+	vn_lock(vp, LK_SHARED | LK_RETRY);
+	error = VOP_GETATTR(vp, &va, l->l_cred);
+	VOP_UNLOCK(vp);
+
 	buf = PNBUF_GET();
-	if (vnode_to_path(buf, MAXPATHLEN, vp, l, l->l_proc) == 0)
+	if (error == 0 && va.va_nlink == 1)
+		error = vnode_to_path(buf, MAXPATHLEN, vp, l, l->l_proc);
+	else
+		error = exec_linkname(l, epp, vp, buf);
+	if (error == 0)
 		strlcpy(epp->ep_resolvedname, buf, MAXPATHLEN);
 	else
 		exec_realname_miss.ev_count++;

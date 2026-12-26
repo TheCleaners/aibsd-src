@@ -1799,8 +1799,11 @@ namei_oneroot(struct namei_state *state,
 		foundobj = NULL;
 	}
 
+	/* A shared lock will do for a directory that nobody will change. */
 	KASSERT((cnp->cn_flags & LOCKPARENT) == 0 || searchdir == NULL ||
-	    VOP_ISLOCKED(searchdir) == LK_EXCLUSIVE);
+	    VOP_ISLOCKED(searchdir) == LK_EXCLUSIVE ||
+	    (cnp->cn_nameiop == LOOKUP &&
+	     VOP_ISLOCKED(searchdir) == LK_SHARED));
 
 skiploop:
 	if (foundobj != NULL) {

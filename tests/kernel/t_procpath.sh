@@ -136,6 +136,31 @@ symlink_comm_body()
 		./other-name -c
 }
 
+# A file with several names: the path has the name that was used, also
+# when others were looked up since.
+atf_test_case hardlink_proc
+hardlink_proc_head()
+{
+	atf_set "descr" "Test a program that has several names"
+}
+hardlink_proc_body()
+{
+	here=$(/bin/pwd)
+	mkdir a b
+	cp ${HELPER} a/one
+	ln a/one a/two
+	ln a/one b/one
+	ln -s ../a/two b/link
+	for i in 1 2; do
+		for f in a/one a/two b/one; do
+			atf_check -s exit:0 -o "inline:${here}/$f\n" $f -1
+			atf_check -s exit:0 -o "inline:${here}/$f\n" $f -x
+		done
+		atf_check -s exit:0 -o "inline:${here}/a/two\n" b/link -1
+		atf_check -s exit:0 -o "inline:link\n" b/link -c
+	done
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case absolute_proc
@@ -146,4 +171,5 @@ atf_init_test_cases()
 	atf_add_test_case symlink_dir_proc
 	atf_add_test_case symlink_execname
 	atf_add_test_case symlink_comm
+	atf_add_test_case hardlink_proc
 }

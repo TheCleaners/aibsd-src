@@ -247,6 +247,8 @@ int	getcwd_common(struct vnode *, struct vnode *, char **, char *, int,
     int, struct lwp *);
 int	vnode_to_path(char *, size_t, struct vnode *, struct lwp *,
     struct proc *);
+int	dirent_to_path(char *, size_t, struct vnode *, const char *, size_t,
+    struct lwp *, struct proc *);
 
 int	closef(file_t *);
 file_t *fgetdummy(void);

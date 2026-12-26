@@ -521,38 +521,20 @@ out:
 }
 
 /*
- * Try to find a pathname for a vnode.
- *
- * Note: This is inherently unreliable.
- * Since there is no mapping vnode -> parent directory, this needs
- * the namecache to succeed. This function returns ENOENT when the
- * vnode was not found in the namecache. It's the caller's
- * responsibility to deal with the case.
- *
- * Caller holds a reference to the vnode.
+ * Put the path of a directory in front of the name at the end of a buffer,
+ * and move the result to its start.
  */
-int
-vnode_to_path(char *path, size_t len, struct vnode *vp, struct lwp *curl,
-    struct proc *p)
+static int
+finish_path(char *path, size_t len, char *bp, struct vnode *dvp,
+    struct lwp *curl, struct proc *p)
 {
 	struct proc *curp = curl->l_proc;
+	char *bend = &path[len];
 	int error, lenused, elen;
-	char *bp, *bend;
-	struct vnode *dvp;
-
-	KASSERT(vrefcnt(vp) > 0);
-
-	bp = bend = &path[len];
-	*(--bp) = '\0';
-
-	error = cache_revlookup(vp, &dvp, &bp, path, false, 0);
-	if (error != 0)
-		return (error == -1 ? SET_ERROR(ENOENT) : error);
 
 	*(--bp) = '/';
 	error = getcwd_common(dvp, NULL, &bp, path, len / 2,
 	    GETCWD_CHECK_ACCESS, curl);
-	vrele(dvp);
 	if (error != 0)
 		return error;
 
@@ -569,8 +551,64 @@ vnode_to_path(char *path, size_t len, struct vnode *vp, struct lwp *curl,
 
 	lenused = bend - bp;
 
-	memcpy(path, bp, lenused);
-	path[lenused] = '\0';
-
+	memmove(path, bp, lenused);
 	return 0;
+}
+
+/*
+ * Try to find a pathname for a vnode.
+ *
+ * Note: This is inherently unreliable.
+ * Since there is no mapping vnode -> parent directory, this needs
+ * the namecache to succeed. This function returns ENOENT when the
+ * vnode was not found in the namecache. It's the caller's
+ * responsibility to deal with the case.
+ *
+ * Caller holds a reference to the vnode.
+ */
+int
+vnode_to_path(char *path, size_t len, struct vnode *vp, struct lwp *curl,
+    struct proc *p)
+{
+	int error;
+	char *bp;
+	struct vnode *dvp;
+
+	KASSERT(vrefcnt(vp) > 0);
+
+	bp = &path[len];
+	*(--bp) = '\0';
+
+	error = cache_revlookup(vp, &dvp, &bp, path, false, 0);
+	if (error != 0)
+		return (error == -1 ? SET_ERROR(ENOENT) : error);
+
+	error = finish_path(path, len, bp, dvp, curl, p);
+	vrele(dvp);
+	return error;
+}
+
+/*
+ * The pathname of an entry of a directory.  This one is reliable, also
+ * for a file with more than one name.
+ *
+ * Caller holds a reference to the directory.
+ */
+int
+dirent_to_path(char *path, size_t len, struct vnode *dvp, const char *name,
+    size_t namelen, struct lwp *curl, struct proc *p)
+{
+	char *bp;
+
+	KASSERT(vrefcnt(dvp) > 0);
+
+	if (namelen >= len / 2)
+		return SET_ERROR(ENAMETOOLONG);
+
+	bp = &path[len];
+	*(--bp) = '\0';
+	bp -= namelen;
+	memcpy(bp, name, namelen);
+
+	return finish_path(path, len, bp, dvp, curl, p);
 }
