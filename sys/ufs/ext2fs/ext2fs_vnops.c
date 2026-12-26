@@ -795,7 +795,7 @@ ext2fs_rmdir(void *v)
 	if (dp->i_e2fs_nlink != EXT2FS_LINK_INF)
 		dp->i_e2fs_nlink--;
 	dp->i_flag |= IN_CHANGE;
-	cache_purge(dvp);
+	cache_purge(vp);
 	/*
 	 * Truncate inode.  The only stuff left
 	 * in the directory is "." and "..".  The
@@ -809,7 +809,6 @@ ext2fs_rmdir(void *v)
 	 */
 	ip->i_e2fs_nlink -= 2;
 	error = ext2fs_truncate(vp, (off_t)0, IO_SYNC, cnp->cn_cred);
-	cache_purge(ITOV(ip));
 out:
 	vput(vp);
 	return error;

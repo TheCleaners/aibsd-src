@@ -2847,7 +2847,7 @@ nfs_sillyrename(struct vnode *dvp, struct vnode *vp, struct componentname *cnp, 
 	int error;
 	pid_t pid;
 
-	cache_purge(dvp);
+	cache_purge1(dvp, cnp->cn_nameptr, cnp->cn_namelen, 0);
 	np = VTONFS(vp);
 #ifndef DIAGNOSTIC
 	if (vp->v_type == VDIR)

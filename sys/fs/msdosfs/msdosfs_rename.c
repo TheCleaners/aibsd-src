@@ -528,7 +528,15 @@ out:;
 	if (tvp != NULL)
 		*tvp_nlinkp = (error ? 1 : 0);
 
-	genfs_rename_cache_purge(fdvp, fvp, tdvp, tvp);
+	genfs_rename_cache_purge(fdvp, fcnp, fvp, tdvp, tcnp, tvp);
+
+	/*
+	 * A file here has more than one spelling of its name, and the
+	 * cache may have any of them.
+	 */
+	cache_purge1(fvp, NULL, 0, PURGE_PARENTS);
+	if (tvp != NULL)
+		cache_purge1(tvp, NULL, 0, PURGE_PARENTS);
 
 	if (directory_p)
 		VTODE(fvp)->de_flag &=~ DE_RENAME;

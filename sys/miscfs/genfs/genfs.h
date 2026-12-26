@@ -87,7 +87,8 @@ int	genfs_sane_rename(const struct genfs_rename_ops *,
 
 void	genfs_rename_knote(struct vnode *, struct vnode *, struct vnode *,
 	    struct vnode *, nlink_t);
-void	genfs_rename_cache_purge(struct vnode *, struct vnode *, struct vnode *,
+void	genfs_rename_cache_purge(struct vnode *, struct componentname *,
+	    struct vnode *, struct vnode *, struct componentname *,
 	    struct vnode *);
 
 int	genfs_ufslike_rename_check_possible(unsigned long, unsigned long,

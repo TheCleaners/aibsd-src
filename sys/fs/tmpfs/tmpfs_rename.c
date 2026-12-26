@@ -371,7 +371,7 @@ tmpfs_gro_rename(struct mount *mp, kauth_cred_t cred,
 	tmpfs_update(tdvp, TMPFS_UPDATE_MTIME | TMPFS_UPDATE_CTIME);
 	tmpfs_update(fvp, TMPFS_UPDATE_CTIME);
 
-	genfs_rename_cache_purge(fdvp, fvp, tdvp, tvp);
+	genfs_rename_cache_purge(fdvp, fcnp, fvp, tdvp, tcnp, tvp);
 
 	return 0;
 }

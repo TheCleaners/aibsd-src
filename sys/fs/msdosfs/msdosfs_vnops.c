@@ -930,14 +930,13 @@ msdosfs_rmdir(void *v)
 	/*
 	 * This is where we decrement the link count in the parent
 	 * directory.  Since dos filesystems don't do this we just purge
-	 * the name cache and let go of the parent directory denode.
+	 * the names of the directory from the name cache.
 	 */
-	cache_purge(dvp);
+	cache_purge(vp);
 	/*
 	 * Truncate the directory that is being deleted.
 	 */
 	error = msdosfs_detrunc(ip, (u_long)0, IO_SYNC, cnp->cn_cred);
-	cache_purge(vp);
 out:
 	vput(vp);
 	return (error);

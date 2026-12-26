@@ -157,9 +157,9 @@ chfs_lookup(void *v)
 		}
 	}
 	/* Store the result of this lookup in the cache.  Avoid this if the
-	 * request was for creation, as it does not improve timings on
-	 * empirical tests. */
-	if (cnp->cn_nameiop != CREATE && (cnp->cn_flags & ISDOTDOT) == 0) {
+	 * name is about to be created. */
+	if ((*vpp != NULL || cnp->cn_nameiop != CREATE) &&
+	    (cnp->cn_flags & ISDOTDOT) == 0) {
 		cache_enter(dvp, *vpp, cnp->cn_nameptr, cnp->cn_namelen,
 			    cnp->cn_flags);
 	}

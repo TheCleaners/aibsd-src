@@ -435,18 +435,26 @@ genfs_rename_knote(struct vnode *fdvp, struct vnode *fvp,
 }
 
 /*
- * genfs_rename_cache_purge: Purge the name cache.  To be called by
- * gro_rename on success.  The only pair of vnodes that may be
- * identical is {fdvp, tdvp}.
+ * genfs_rename_cache_purge: Purge the names that a rename changes from
+ * the name cache.  To be called by gro_rename on success.  The only
+ * pair of vnodes that may be identical is {fdvp, tdvp}.
+ *
+ * The other names of the two directories stay: they are as true as
+ * before, and the directories may have many of them.  A file system
+ * that finds one file under several spellings of a name has to purge
+ * the other spellings itself.
  */
 void
-genfs_rename_cache_purge(struct vnode *fdvp, struct vnode *fvp,
-    struct vnode *tdvp, struct vnode *tvp)
+genfs_rename_cache_purge(struct vnode *fdvp, struct componentname *fcnp,
+    struct vnode *fvp, struct vnode *tdvp, struct componentname *tcnp,
+    struct vnode *tvp)
 {
 
 	KASSERT(fdvp != NULL);
+	KASSERT(fcnp != NULL);
 	KASSERT(fvp != NULL);
 	KASSERT(tdvp != NULL);
+	KASSERT(tcnp != NULL);
 	KASSERT(fdvp != fvp);
 	KASSERT(fdvp != tvp);
 	KASSERT(tdvp != fvp);
@@ -455,18 +463,15 @@ genfs_rename_cache_purge(struct vnode *fdvp, struct vnode *fvp,
 	KASSERT(fdvp->v_type == VDIR);
 	KASSERT(tdvp->v_type == VDIR);
 
-	/*
-	 * XXX What actually needs to be purged?
-	 */
+	/* The old name, and what the new one meant (maybe: nothing). */
+	cache_purge1(fdvp, fcnp->cn_nameptr, fcnp->cn_namelen, 0);
+	cache_purge1(tdvp, tcnp->cn_nameptr, tcnp->cn_namelen, 0);
 
-	cache_purge(fdvp);
+	/* A directory that moved has another parent. */
+	if (fvp->v_type == VDIR && fdvp != tdvp)
+		cache_purge1(fvp, "..", 2, 0);
 
-	if (fvp->v_type == VDIR)
-		cache_purge(fvp);
-
-	if (tdvp != fdvp)
-		cache_purge(tdvp);
-
+	/* A directory that is gone has no names in it. */
 	if ((tvp != NULL) && (tvp->v_type == VDIR))
 		cache_purge(tvp);
 }
@@ -1001,7 +1006,7 @@ genfs_rename_exit(const struct genfs_rename_ops *ops,
 /*
  * genfs_rename_remove: Remove the entry for the non-directory vp with
  * componentname cnp from the directory dvp, using the lookup results
- * de.  It is the responsibility of gro_remove to purge the name cache.
+ * de, and from the name cache.
  *
  * Everything must be locked and referenced.
  */
@@ -1039,6 +1044,8 @@ genfs_rename_remove(const struct genfs_rename_ops *ops,
 	error = ops->gro_remove(mp, cred, dvp, cnp, de, vp, tvp_nlinkp);
 	if (error)
 		return error;
+
+	cache_purge1(dvp, cnp->cn_nameptr, cnp->cn_namelen, 0);
 
 	return 0;
 }

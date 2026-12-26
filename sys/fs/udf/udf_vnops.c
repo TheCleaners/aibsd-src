@@ -863,11 +863,10 @@ udf_lookup(void *v)
 
 done:
 	/*
-	 * Store result in the cache if requested. If we are creating a file,
-	 * the file might not be found and thus putting it into the namecache
-	 * might be seen as negative caching.
+	 * Store result in the cache if requested, unless the name was not
+	 * found and is about to be created.
 	 */
-	if (nameiop != CREATE)
+	if (*vpp != NULL || nameiop != CREATE)
 		cache_enter(dvp, *vpp, cnp->cn_nameptr, cnp->cn_namelen,
 			    cnp->cn_flags);
 

@@ -286,10 +286,9 @@ tmpfs_lookup(void *v)
 	error = vcache_get(dvp->v_mount, &tnode, sizeof(tnode), vpp);
 done:
 	/*
-	 * Cache the result, unless request was for creation (as it does
-	 * not improve the performance).
+	 * Cache the result, unless the name is about to be created.
 	 */
-	if (cnp->cn_nameiop != CREATE) {
+	if (*vpp != NULL || cnp->cn_nameiop != CREATE) {
 		cache_enter(dvp, *vpp, cnp->cn_nameptr, cnp->cn_namelen,
 			    cnp->cn_flags);
 	}
@@ -948,8 +947,8 @@ tmpfs_rmdir(void *v)
 	/* Detach the directory entry from the directory. */
 	tmpfs_dir_detach(dnode, de);
 
-	/* Purge the cache for parent. */
-	cache_purge(dvp);
+	/* Purge the directory's names, and "..", from the cache. */
+	cache_purge(vp);
 
 	/*
 	 * Destroy the directory entry or replace it with a whiteout.

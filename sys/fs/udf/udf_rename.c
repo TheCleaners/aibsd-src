@@ -390,7 +390,7 @@ udf_gro_rename(struct mount *mp, kauth_cred_t cred,
 			goto rollback;
 	}
 
-	genfs_rename_cache_purge(fdvp, fvp, tdvp, tvp);
+	genfs_rename_cache_purge(fdvp, fcnp, fvp, tdvp, tcnp, tvp);
 	return 0;
 
 rollback:

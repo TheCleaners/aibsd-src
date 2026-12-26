@@ -1469,7 +1469,7 @@ ufs_rmdir(void *v)
 		UFS_WAPBL_END(dvp->v_mount);
 		goto out;
 	}
-	cache_purge(dvp);
+	cache_purge(vp);
 	/*
 	 * Truncate inode.  The only stuff left in the directory is "." and
 	 * "..".  The "." reference is inconsequential since we're quashing
@@ -1483,7 +1483,6 @@ ufs_rmdir(void *v)
 	DIP_ASSIGN(ip, nlink, ip->i_nlink);
 	ip->i_flag |= IN_CHANGE;
 	(void) UFS_TRUNCATE(vp, (off_t)0, IO_SYNC, cnp->cn_cred);
-	cache_purge(vp);
 	/*
 	 * Unlock the log while we still have reference to unlinked
 	 * directory vp so that it will not get locked for recycling

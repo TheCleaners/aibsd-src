@@ -391,8 +391,8 @@ ext2fs_gro_rename(struct mount *mp, kauth_cred_t cred,
 		}
 	} else {
 		if (directory_p)
-			/* XXX WTF?  Why purge here?  Why not purge others?  */
-			cache_purge(tdvp);
+			/* The directory at tcnp goes, with "." and "..". */
+			cache_purge(tvp);
 
 		/*
 		 * Make the target directory's entry for tcnp point at
@@ -463,8 +463,8 @@ ext2fs_gro_rename(struct mount *mp, kauth_cred_t cred,
 		if (error)
 			goto whymustithurtsomuch;
 
-		/* XXX WTF?  Why purge here?  Why not purge others?  */
-		cache_purge(fdvp);
+		/* Its ".." names another directory now. */
+		cache_purge1(fvp, "..", 2, 0);
 	}
 
 	/*
@@ -491,7 +491,7 @@ ext2fs_gro_rename(struct mount *mp, kauth_cred_t cred,
 		goto whymustithurtsomuch;
 
 #if 0				/* XXX */
-	genfs_rename_cache_purge(fdvp, fvp, tdvp, tvp);
+	genfs_rename_cache_purge(fdvp, fcnp, fvp, tdvp, tcnp, tvp);
 #endif
 
 whymustithurtsomuch:

@@ -735,7 +735,7 @@ ulfs_rmdir(void *v)
 	if (error) {
 		goto out;
 	}
-	cache_purge(dvp);
+	cache_purge(vp);
 	/*
 	 * Truncate inode.  The only stuff left in the directory is "." and
 	 * "..".  The "." reference is inconsequential since we're quashing
@@ -748,7 +748,6 @@ ulfs_rmdir(void *v)
 	DIP_ASSIGN(ip, nlink, ip->i_nlink);
 	ip->i_state |= IN_CHANGE;
 	error = lfs_truncate(vp, (off_t)0, IO_SYNC, cnp->cn_cred);
-	cache_purge(vp);
 #ifdef LFS_DIRHASH
 	if (ip->i_dirhash != NULL)
 		ulfsdirhash_free(ip);
