@@ -33,6 +33,7 @@ __RCSID("$NetBSD: t_cloexec.c,v 1.2 2026/06/01 20:34:18 andvar Exp $");
 
 #include <sys/bitops.h>
 #include <sys/event.h>
+#include <sys/inotify.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -118,6 +119,16 @@ open_via_fcntldupfd(void)
 	int fd;
 
 	RL(fd = fcntl(STDIN_FILENO, F_DUPFD_CLOEXEC, 0));
+
+	return fd;
+}
+
+static int
+open_via_inotify(void)
+{
+	int fd;
+
+	RL(fd = inotify_init1(IN_CLOEXEC));
 
 	return fd;
 }
@@ -256,7 +267,6 @@ open_via_socketpair1(void)
 /*
  * XXX Close-on-exec paths still missing:
  * XXX
- * XXX compat_linux inotify
  * XXX compat_linux close_range
  * XXX drm i915_perf_open_ioctl
  * XXX drm dma_buf
@@ -408,6 +418,8 @@ CLOEXEC_TEST(dup3_posixspawn, open_via_dup3, exec_via_posixspawn,
     "dup3(..., O_CLOEXEC) is closed in child on posix_spawn");
 CLOEXEC_TEST(fcntldupfd_posixspawn, open_via_fcntldupfd, exec_via_posixspawn,
     "fcntl(STDIN_FILENO, F_DUPFD_CLOEXEC) is closed in child on posix_spawn");
+CLOEXEC_TEST(inotify_posixspawn, open_via_inotify, exec_via_posixspawn,
+    "inotify_init1(IN_CLOEXEC) is closed in child on posix_spawn");
 CLOEXEC_TEST(kqueue_posixspawn, open_via_kqueue, exec_via_posixspawn,
     "kqueue1(O_CLOEXEC) is closed in child on posix_spawn");
 CLOEXEC_TEST(opencloexec_posixspawn, open_via_opencloexec, exec_via_posixspawn,
@@ -440,6 +452,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, clonedev_posixspawn);
 	ATF_TP_ADD_TC(tp, dup3_posixspawn);
 	ATF_TP_ADD_TC(tp, fcntldupfd_posixspawn);
+	ATF_TP_ADD_TC(tp, inotify_posixspawn);
 	ATF_TP_ADD_TC(tp, kqueue_posixspawn);
 	ATF_TP_ADD_TC(tp, opencloexec_posixspawn);
 	ATF_TP_ADD_TC(tp, openfcntlcloexec_posixspawn);

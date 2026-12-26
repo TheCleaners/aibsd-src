@@ -37,6 +37,7 @@ TESTS_C+=		t_getsid
 TESTS_C+=		t_getsockname
 TESTS_C+=		t_getsockopt
 TESTS_C+=		t_gettimeofday
+TESTS_C+=		t_inotify
 TESTS_C+=		t_issetugid
 TESTS_C+=		t_kevent
 TESTS_C+=		t_kill
@@ -128,6 +129,8 @@ LDADD.t_eventfd+=	-lpthread
 LDADD.t_shm_open+=	-lpthread
 LDADD.t_getpid+=	-lpthread
 LDADD.t_getrusage+=	-lpthread
+LDADD.t_inotify+=	-lpthread
+TEST_METADATA.t_inotify+=	is_exclusive=true	# limits and number of all watches
 LDADD.t_kuserpage+=	-lpthread
 LDADD.t_mmap+=		-lpthread
 LDADD.t_poll+=		-lpthread
