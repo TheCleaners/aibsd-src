@@ -143,7 +143,7 @@ ATF_TC_BODY(get, tc)
 		    sched_getaffinity(0, 1, (void *)&one) == -1);
 	else {
 		RL(sched_getaffinity(0, 1, (void *)&one));
-		ATF_CHECK_EQ(popcount(one), online());
+		ATF_CHECK_EQ((int)popcount(one), online());
 	}
 }
 
