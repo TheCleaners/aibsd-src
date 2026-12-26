@@ -1059,7 +1059,21 @@ futex_wake(struct futex *f, unsigned nwake, struct futex *f2,
 		}
 	}
 
-	if (f2) {
+	if (f2 == f) {
+		/* They are where they should go: only count them. */
+		TAILQ_FOREACH(fw, &f->fx_queue, fw_entry) {
+			if (nrequeue == 0)
+				break;
+			if ((fw->fw_bitset & bitset) == 0)
+				continue;
+			mutex_enter(&fw->fw_lock);
+			if (__predict_true(!fw->fw_aborting)) {
+				nrequeue--;
+				nwoken_or_requeued++;
+			}
+			mutex_exit(&fw->fw_lock);
+		}
+	} else if (f2) {
 		/* Move up to nrequeue waiters from f's queue to f2's queue. */
 		TAILQ_FOREACH_SAFE(fw, &f->fx_queue, fw_entry, fw_next) {
 			if ((fw->fw_bitset & bitset) == 0)
