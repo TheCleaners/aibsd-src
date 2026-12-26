@@ -286,6 +286,7 @@ void		uvm_map_deallocate(struct vm_map *);
 
 int		uvm_map_willneed(struct vm_map *, vaddr_t, vaddr_t);
 int		uvm_map_clean(struct vm_map *, vaddr_t, vaddr_t, int);
+int		uvm_map_discard(struct vm_map *, vaddr_t, vaddr_t);
 void		uvm_map_clip_start(struct vm_map *, struct vm_map_entry *,
 		    vaddr_t);
 void		uvm_map_clip_end(struct vm_map *, struct vm_map_entry *,

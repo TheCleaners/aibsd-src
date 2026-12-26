@@ -3964,6 +3964,99 @@ uvm_map_pageable_all(struct vm_map *map, int flags, vsize_t limit)
 }
 
 /*
+ * uvm_map_discard: forget what private mappings hold of their own
+ *
+ *	=> afterwards anonymous memory is zero, and a private mapping of a
+ *	   file shows the file, as if they had just been mapped.
+ *	=> what is shared stays as it is.
+ *	=> the caller must not have the map locked.
+ *	=> returns EINVAL, and does nothing, if any of it is wired; ENOMEM if
+ *	   some of the range is not mapped, after the rest is done.
+ *
+ * Most often nobody else has a reference to the amap, and it is enough to
+ * empty it.  That takes the map's read lock only: the amap's lock keeps
+ * faults in it away.  An amap that is shared with a child, say, or with
+ * another part of the map, has to be let go of, which changes the entry.
+ */
+int
+uvm_map_discard(struct vm_map *map, vaddr_t start, vaddr_t end)
+{
+	struct vm_map_entry *entry, *first;
+	struct vm_amap *amap;
+	vaddr_t at, s, e;
+	bool excl = false;
+	int error;
+
+	KASSERT(start <= end);
+	KASSERT((start & PAGE_MASK) == 0 && (end & PAGE_MASK) == 0);
+
+	vm_map_lock_read(map);
+ again:
+	VM_MAP_RANGE_CHECK(map, start, end);
+	if (!uvm_map_lookup_entry(map, start, &first))
+		first = first->next;
+	for (entry = first; entry != &map->header && entry->start < end;
+	    entry = entry->next) {
+		if (UVM_ET_ISSUBMAP(entry) || VM_MAPENT_ISWIRED(entry)) {
+			error = EINVAL;
+			goto out;
+		}
+		amap = entry->aref.ar_amap;
+		if (!excl && amap != NULL && UVM_ET_ISCOPYONWRITE(entry) &&
+		    (UVM_ET_ISNEEDSCOPY(entry) || amap_refs(amap) != 1)) {
+			vm_map_unlock_read(map);
+			vm_map_lock(map);
+			excl = true;
+			goto again;
+		}
+	}
+
+	error = 0;
+	at = start;
+	for (entry = first; entry != &map->header && entry->start < end;
+	    entry = entry->next) {
+		if (entry->start > at)
+			error = ENOMEM;
+		at = entry->end;
+		amap = entry->aref.ar_amap;
+		if (amap == NULL || !UVM_ET_ISCOPYONWRITE(entry))
+			continue;
+		if (!UVM_ET_ISNEEDSCOPY(entry) && amap_refs(amap) == 1) {
+			s = MAX(start, entry->start);
+			e = MIN(end, entry->end);
+			uvm_map_lock_entry(entry, RW_WRITER);
+			pmap_remove(map->pmap, s, e);
+			pmap_update(map->pmap);
+			amap_wiperange(amap, entry->aref.ar_pageoff +
+			    atop(s - entry->start), atop(e - s));
+			uvm_map_unlock_entry(entry);
+			continue;
+		}
+
+		KASSERT(excl);
+		UVM_MAP_CLIP_START(map, entry, start);
+		UVM_MAP_CLIP_END(map, entry, end);
+		at = entry->end;
+		uvm_map_lock_entry(entry, RW_WRITER);
+		pmap_remove(map->pmap, entry->start, entry->end);
+		pmap_update(map->pmap);
+		uvm_map_unlock_entry(entry);
+		uvm_map_unreference_amap(entry, 0);
+		entry->aref.ar_amap = NULL;
+		entry->aref.ar_pageoff = 0;
+		entry->etype |= UVM_ET_NEEDSCOPY;
+	}
+	if (at < end)
+		error = ENOMEM;
+ out:
+	if (excl)
+		vm_map_unlock(map);
+	else
+		vm_map_unlock_read(map);
+	return error;
+}
+
+/*
  * uvm_map_clean: clean out a map range
  *
  * => valid flags:
