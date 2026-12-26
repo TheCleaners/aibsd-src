@@ -274,29 +274,18 @@ IDTVEC_END(resume_preempt)
 
 /*
  * void spllower(int s);
+ *
+ * The level is stored first and ci_ipending looked at then: what comes
+ * in after the store is let through by the new level, and what came in
+ * before has left its bit.  See TEST_IPENDING() for how it is read.
+ * Model: tests/models/x86/SplLower.tla.
  */
 ENTRY(spllower)
 	movzbl	CPUVAR(ILEVEL),%edx
 	cmpl	%edx,%edi			/* new level is lower? */
 	jae	1f
-	xorq	%rcx,%rcx			/* rcx: ci_ipending mask */
-	notq	%rcx
-	shrq	$8,%rcx
-	movq	%rdi,%r9			/* r9: shifted new level */
-	shlq	$56,%r9
-0:
-	movq	CPUVAR(IPENDING),%rax
-	testq	%rax,CPUVAR(IUNMASK)(,%rdi,8)	/* deferred interrupts? */
-	/*
-	 * On the P4 this jump is cheaper than patching in junk
-	 * using cmov.  Is cmpxchg expensive if it fails?
-	 */
-	jnz	2f
-	movq	%rax,%r8
-	andq	%rcx,%r8
-	orq	%r9,%r8
-	cmpxchgq %r8,CPUVAR(ISTATE)		/* swap in new ilevel */
-	jnz	0b
+	movb	%dil,CPUVAR(ILEVEL)
+	TEST_IPENDING(%rdi, %eax, 2f)		/* deferred interrupts? */
 1:
 	ret
 2:

@@ -384,4 +384,21 @@
 	orl	$MDL_FPU_IN_CPU,L_MD_FLAGS(%r14)	; \
 1:
 
+/*
+ * Jump to "label" if an interrupt that the level in "level" (64 bits)
+ * lets through is pending.  "tmp" is a 32-bit scratch register.
+ *
+ * ci_ipending has 56 bits and ci_ilevel is the byte above them.  A load
+ * of all 64 bits soon after a store to that byte waits until the store
+ * has reached the cache, and every splraise() makes such a store.  So
+ * read bytes 0 to 3 and 3 to 6, which leaves the level out.
+ */
+#define TEST_IPENDING(level, tmp, label) \
+	movl	CPUVAR(IPENDING),tmp				; \
+	testl	tmp,CPUVAR(IUNMASK)(,level,8)			; \
+	jnz	label						; \
+	movl	%gs:CPU_INFO_IPENDING+3,tmp				; \
+	testl	tmp,%gs:CPU_INFO_IUNMASK+3(,level,8)			; \
+	jnz	label
+
 #endif /* _AMD64_MACHINE_FRAMEASM_H */

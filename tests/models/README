@@ -395,6 +395,14 @@ x86/BlockSplit.tla	Taking a large mapping of user memory apart
 			translation of one address, and the kernel
 			never takes the data of the block for PTEs.
 			The variants named in the file each fail.
+x86/SplLower.tla	Lowering the interrupt level on amd64
+			(spllower, mutex_spin_exit, Xspllower; assembly,
+			so that check-sync does not compare it): the
+			level is stored, then the pending bits are read
+			in two parts, interrupts coming at any point.
+			Nothing that the level lets through is left
+			pending, no handler runs that it masks.  The
+			variants named in the file each fail.
 linux/WorkFlush.tla	Waiting for all the work on a queue
 			(flush_workqueue): the worker runs its two
 			lists in batches and counts them; a flush

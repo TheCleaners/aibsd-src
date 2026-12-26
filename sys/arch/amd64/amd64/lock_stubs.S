@@ -116,59 +116,24 @@ END(mutex_spin_enter)
  */
 ENTRY(mutex_spin_exit)
 #ifdef DIAGNOSTIC
-
 	movl	$0x0001, %eax			/* new + expected value */
-	movq	CPUVAR(SELF), %r8
 	cmpxchgb %ah, MTX_LOCK(%rdi)		/* unlock */
 	jnz	_C_LABEL(mutex_vector_exit)	/* hard case if problems */
-	movl	CPU_INFO_MTX_OLDSPL(%r8), %edi
-	incl	CPU_INFO_MTX_COUNT(%r8)
-	jnz	1f
-	cmpb	CPU_INFO_ILEVEL(%r8), %dil
-	jae	1f
-	movq	CPU_INFO_IUNMASK(%r8,%rdi,8), %rsi
-	CLI(ax)
-	testq	CPU_INFO_IPENDING(%r8), %rsi
-	jnz	_C_LABEL(Xspllower)
-	movb	%dil, CPU_INFO_ILEVEL(%r8)
-	STI(ax)
-1:	rep					/* double byte ret as branch */
-	ret					/* target: see AMD docs */
-
-#else	/* DIAGNOSTIC */
-
-	movq	CPUVAR(SELF), %rsi
+#else
 	movb	$0x00, MTX_LOCK(%rdi)
-	movl	CPU_INFO_MTX_OLDSPL(%rsi), %ecx
-	incl	CPU_INFO_MTX_COUNT(%rsi)
-	movzbl	CPU_INFO_ILEVEL(%rsi),%edx
-	cmovnzl	%edx,%ecx
-	cmpl	%edx,%ecx			/* new level is lower? */
-	jae	2f
-	xorq	%rdi,%rdi			/* rdi: ci_ipending mask */
-	notq	%rdi
-	shrq	$8,%rdi
-	movq	%rcx,%r9			/* r9: shifted new level */
-	shlq	$56,%r9
+#endif
+	movl	CPUVAR(MTX_OLDSPL), %edi
+	incl	CPUVAR(MTX_COUNT)
+	jnz	1f
+	cmpb	CPUVAR(ILEVEL), %dil		/* new level is lower? */
+	jae	1f
+	/* As spllower().  From the store on this may be another CPU. */
+	movb	%dil, CPUVAR(ILEVEL)
+	TEST_IPENDING(%rdi, %eax, 2f)		/* deferred interrupts? */
 1:
-	movq	CPU_INFO_IPENDING(%rsi),%rax
-	testq	%rax,CPU_INFO_IUNMASK(%rsi,%rcx,8)/* deferred interrupts? */
-	jnz	3f
-	movq	%rax,%r8
-	andq	%rdi,%r8
-	orq	%r9,%r8
-	cmpxchgq %r8,CPU_INFO_ISTATE(%rsi)	/* swap in new ilevel */
-	jnz	4f
-2:
 	ret
-3:
-	movl	%ecx, %edi
+2:
 	jmp	_C_LABEL(Xspllower)
-4:
-	jmp	1b
-
-#endif	/* DIAGNOSTIC */
-
 END(mutex_spin_exit)
 
 /*
