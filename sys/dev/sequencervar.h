@@ -61,12 +61,13 @@ struct sequencer_softc;
 
 #define MAXCHAN 16
 struct midi_dev {
-	const char *name;
+	char	name[30];	/* as in struct synth_info */
 	int	subtype;
 	int	capabilities;
 	int	nr_voices;
 	int	instr_bank_size;
 	int	unit;
+	uint64_t id;		/* of our open, see midi_seq_open */
 	struct	sequencer_softc *seq;
 	char	doingsysex;	/* doing a SEQ_SYSEX */
 	vnode_t *vp;

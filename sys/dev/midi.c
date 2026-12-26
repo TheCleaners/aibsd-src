@@ -87,6 +87,18 @@ int	mididebug = 0;
 static	struct midi_softc *hwif_softc = NULL;
 static	kmutex_t hwif_softc_lock;
 
+/*
+ * What sequencer(4) uses is not covered by an open file, so that it can't
+ * look a device up and rely on it.  It gives the unit and the number it got
+ * from midi_seq_open instead.  A device stays in this list until nothing
+ * can have it open, and midi_seq_lock is held as long as it is used.  Order:
+ * the lock of the sequencer, midi_seq_lock, the lock of the midi device.
+ */
+static	kmutex_t midi_seq_lock;
+static	LIST_HEAD(, midi_softc) midi_seq_list =
+    LIST_HEAD_INITIALIZER(midi_seq_list);
+static	uint64_t midi_seq_lastid;
+
 static void	midi_in(void *, int);
 static void	midi_out(void *);
 static int	midi_poll_out(struct midi_softc *);
@@ -245,6 +257,11 @@ mididetach(device_t self, int flags)
 	mn = device_unit(self);
 	vdevgone(maj, mn, mn, VCHR);
 
+	/* Nor does the sequencer find it any more. */
+	mutex_enter(&midi_seq_lock);
+	LIST_REMOVE(sc, seq_link);
+	mutex_exit(&midi_seq_lock);
+
 	if (!(sc->props & MIDI_PROP_NO_OUTPUT)) {
 		evcnt_detach(&sc->xmt.bytesDiscarded);
 		evcnt_detach(&sc->xmt.incompleteMessages);
@@ -283,6 +300,7 @@ midi_attach(struct midi_softc *sc)
 
 	if (first) {
 		mutex_init(&hwif_softc_lock, MUTEX_DEFAULT, IPL_NONE);
+		mutex_init(&midi_seq_lock, MUTEX_DEFAULT, IPL_NONE);
 		first = 0;
 	}
 
@@ -338,6 +356,10 @@ midi_attach(struct midi_softc *sc)
 
 	if (!pmf_device_register(sc->dev, NULL, NULL))
 		aprint_error_dev(sc->dev, "couldn't establish power handler\n");
+
+	mutex_enter(&midi_seq_lock);
+	LIST_INSERT_HEAD(&midi_seq_list, sc, seq_link);
+	mutex_exit(&midi_seq_lock);
 }
 
 void
@@ -937,7 +959,8 @@ midiclose(dev_t dev, int flags, int ifmt, struct lwp *l)
 	callout_halt(&sc->rcv_asense_co, sc->lock);
 	hw->close(sc->hw_hdl);
 	sc->seqopen = 0;
-	sc->seq_md = 0;
+	sc->seq_md = NULL;
+	sc->seq_id = 0;
 	mutex_exit(sc->lock);
 
 	return 0;
@@ -1614,28 +1637,111 @@ out:
 }
 
 /*
+ * Find the device that the sequencer has open as id, and lock it.
+ */
+static struct midi_softc *
+midi_seq_enter(int unit, uint64_t id)
+{
+	struct midi_softc *sc;
+
+	mutex_enter(&midi_seq_lock);
+	LIST_FOREACH(sc, &midi_seq_list, seq_link) {
+		if (device_unit(sc->dev) != unit)
+			continue;
+		mutex_enter(sc->lock);
+		if (sc->seq_id == id)
+			return sc;
+		mutex_exit(sc->lock);
+		break;
+	}
+	mutex_exit(&midi_seq_lock);
+	return NULL;
+}
+
+static void
+midi_seq_exit(struct midi_softc *sc)
+{
+
+	mutex_exit(sc->lock);
+	mutex_exit(&midi_seq_lock);
+}
+
+/*
+ * The sequencer has opened the device, and md stands for it.  Returns a
+ * number that is good until the device is closed, also by a revoke.
+ */
+int
+midi_seq_open(int unit, struct midi_dev *md, uint64_t *idp, int *propsp,
+    char *name, size_t namelen)
+{
+	struct midi_softc *sc;
+	struct midi_info mi;
+
+	/* Nobody has it open as 0, which is what an unused one has. */
+	if ((sc = midi_seq_enter(unit, 0)) == NULL)
+		return ENXIO;
+	if (!sc->isopen || sc->dying) {
+		midi_seq_exit(sc);
+		return ENXIO;
+	}
+	sc->hw_if->getinfo(sc->hw_hdl, &mi);
+	*propsp = mi.props;
+	strlcpy(name, mi.name, namelen);
+	sc->seq_md = md;
+	sc->seq_id = *idp = ++midi_seq_lastid;
+	midi_seq_exit(sc);
+	return 0;
+}
+
+/*
+ * From now on, give the input to the sequencer.
+ */
+void
+midi_seq_start(int unit, uint64_t id)
+{
+	struct midi_softc *sc;
+
+	if ((sc = midi_seq_enter(unit, id)) == NULL)
+		return;
+	sc->seqopen = 1;
+	midi_seq_exit(sc);
+}
+
+/*
+ * The sequencer is about to close the device.  After this, md is not used
+ * any more.
+ */
+void
+midi_seq_close(int unit, uint64_t id)
+{
+	struct midi_softc *sc;
+
+	if ((sc = midi_seq_enter(unit, id)) == NULL)
+		return;
+	sc->seqopen = 0;
+	sc->seq_md = NULL;
+	sc->seq_id = 0;
+	midi_seq_exit(sc);
+}
+
+/*
  * This write routine is only called from sequencer code and expects
  * a write that is smaller than the MIDI buffer.
  */
 int
-midi_writebytes(int unit, u_char *bf, int cc)
+midi_writebytes(int unit, uint64_t id, u_char *bf, int cc)
 {
-	struct midi_softc *sc =
-	    device_lookup_private(&midi_cd, unit);
+	struct midi_softc *sc;
 	int error;
 
-	if (!sc)
+	if ((sc = midi_seq_enter(unit, id)) == NULL)
 		return EIO;
 
 	DPRINTFN(7, ("midi_writebytes: %p, unit=%d, cc=%d %#02x %#02x %#02x\n",
                     sc, unit, cc, bf[0], bf[1], bf[2]));
 
-	mutex_enter(sc->lock);
-	if (sc->dying)
-		error = EIO;
-	else
-		error = real_writebytes(sc, bf, cc);
-	mutex_exit(sc->lock);
+	error = real_writebytes(sc, bf, cc);
+	midi_seq_exit(sc);
 
 	return error;
 }
@@ -1898,19 +2004,6 @@ midikqfilter(dev_t dev, struct knote *kn)
 	mutex_exit(sc->lock);
 
 	return (error);
-}
-
-void
-midi_getinfo(dev_t dev, struct midi_info *mi)
-{
-	struct midi_softc *sc;
-
-	sc = device_lookup_private(&midi_cd, MIDIUNIT(dev));
-	if (sc == NULL)
-		return;
-	mutex_enter(sc->lock);
-	sc->hw_if->getinfo(sc->hw_hdl, mi);
-	mutex_exit(sc->lock);
 }
 
 #elif NMIDIBUS > 0 /* but NMIDI == 0 */

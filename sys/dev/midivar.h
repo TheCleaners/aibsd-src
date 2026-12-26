@@ -244,6 +244,8 @@ struct midi_softc {
 	/* Synthesizer emulation stuff */
 	int	seqopen;
 	struct	midi_dev *seq_md; /* structure that links us with the seq. */
+	uint64_t seq_id;	/* number of the sequencer's open, or 0 */
+	LIST_ENTRY(midi_softc) seq_link;
 };
 
 #define MIDIUNIT(d) ((d) & 0xff)

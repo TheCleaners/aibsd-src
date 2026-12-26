@@ -107,8 +107,12 @@ int	mididetach(device_t, int);
 device_t midi_attach_mi(const struct midi_hw_if *, void *, device_t);
 
 int	midi_unit_count(void);
-void	midi_getinfo(dev_t, struct midi_info *);
-int	midi_writebytes(int, u_char *, int);
+struct midi_dev;
+int	midi_seq_open(int, struct midi_dev *, uint64_t *, int *, char *,
+	    size_t);
+void	midi_seq_start(int, uint64_t);
+void	midi_seq_close(int, uint64_t);
+int	midi_writebytes(int, uint64_t, u_char *, int);
 
 #if !defined(IPL_AUDIO)
 #define splaudio splbio		/* XXX */

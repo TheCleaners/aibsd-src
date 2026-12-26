@@ -91,20 +91,6 @@ __KERNEL_RCSID(0, "$NetBSD: sequencer.c,v 1.84 2023/10/17 09:59:46 riastradh Exp
 
 #include "ioconf.h"
 
-/*
- * XXX Kludge.  This module uses midi_cd, and depends on the `midi'
- * module, but there's no obvious way to get midi_cd declared in
- * ioconf.h without actually pulling MIDI into the module in
- * sys/modules/sequencer/sequencer.ioconf.  Please fix me!
- *
- * XXX XXX XXX Apparently sequencer.ioconf doesn't actually make the
- * sequencer cdev!  Did this ever work?
- *
- * XXX XXX XXX Apparently there are even some kernels that include a
- * sequencer pseudo-device but exclude any midi device.  How do they
- * even link??
- */
-extern struct cfdriver midi_cd;
 #ifdef _MODULE
 extern struct cfdriver sequencer_cd;
 #endif
@@ -159,7 +145,7 @@ static int seq_to_new(seq_event_t *, struct uio *);
 static void seq_softintr(void *);
 
 static int midiseq_out(struct midi_dev *, u_char *, u_int, int);
-static struct midi_dev *midiseq_open(int, int);
+static struct midi_dev *midiseq_open(struct sequencer_softc *, int, int);
 static void midiseq_close(struct midi_dev *);
 static void midiseq_reset(struct midi_dev *);
 static int midiseq_noteon(struct midi_dev *, int, int, seq_event_t *);
@@ -341,7 +327,6 @@ sequenceropen(dev_t dev, int flags, int ifmt, struct lwp *l)
 {
 	struct sequencer_softc *sc;
 	struct midi_dev *md;
-	struct midi_softc *msc;
 	int error, unit, mdno;
 
 	DPRINTF(("sequenceropen\n"));
@@ -381,11 +366,9 @@ sequenceropen(dev_t dev, int flags, int ifmt, struct lwp *l)
 		sc->devs = kmem_alloc(sc->ndevs * sizeof(struct midi_dev *),
 		    KM_SLEEP);
 		for (unit = 0; unit < sc->ndevs; unit++) {
-			md = midiseq_open(unit, flags);
+			md = midiseq_open(sc, unit, flags);
 			if (md) {
 				sc->devs[sc->nmidi++] = md;
-				md->seq = sc;
-				md->doingsysex = 0;
 				DPRINTF(("%s: midi unit %d opened as seq %p\n",
 				    __func__, unit, md));
 			} else {
@@ -400,12 +383,8 @@ sequenceropen(dev_t dev, int flags, int ifmt, struct lwp *l)
 
 	/* Only now redirect input from MIDI devices. */
 	for (mdno = 0; mdno < sc->nmidi; mdno++) {
-		msc = device_lookup_private(&midi_cd, sc->devs[mdno]->unit);
-		if (msc) {
-			mutex_enter(msc->lock);
-			msc->seqopen = 1;
-			mutex_exit(msc->lock);
-		}
+		md = sc->devs[mdno];
+		midi_seq_start(md->unit, md->id);
 	}
 
 	seq_reset(sc);
@@ -504,7 +483,7 @@ static int
 sequencerclose(dev_t dev, int flags, int ifmt, struct lwp *l)
 {
 	struct sequencer_softc *sc;
-	struct midi_softc *msc;
+	struct midi_dev *md;
 	int unit, error;
 
 	DPRINTF(("%s: %"PRIx64"\n", __func__, dev));
@@ -535,12 +514,8 @@ sequencerclose(dev_t dev, int flags, int ifmt, struct lwp *l)
 		seq_reset(sc);
 	/* Bin input from MIDI devices. */
 	for (unit = 0; unit < sc->nmidi; unit++) {
-		msc = device_lookup_private(&midi_cd, unit);
-		if (msc) {
-			mutex_enter(msc->lock);
-			msc->seqopen = 0;
-			mutex_exit(msc->lock);
-		}
+		md = sc->devs[unit];
+		midi_seq_close(md->unit, md->id);
 	}
 	mutex_exit(&sc->lock);
 
@@ -838,7 +813,7 @@ sequencerioctl(dev_t dev, u_long cmd, void *addr, int flag, struct lwp *l)
 			break;
 		}
 		md = sc->devs[devno];
-		strncpy(si->name, md->name, sizeof si->name);
+		strlcpy(si->name, md->name, sizeof(si->name));
 		si->synth_type = SYNTH_TYPE_MIDI;
 		si->synth_subtype = md->subtype;
 		si->nr_voices = md->nr_voices;
@@ -1493,16 +1468,14 @@ midiseq_in(struct midi_dev *md, u_char *msg, int len)
 }
 
 static struct midi_dev *
-midiseq_open(int unit, int flags)
+midiseq_open(struct sequencer_softc *sc, int unit, int flags)
 {
 	int error;
 	struct midi_dev *md;
-	struct midi_softc *sc;
-	struct midi_info mi;
-	int major;
+	int major, props;
 	dev_t dev;
 	vnode_t *vp;
-	int oflags;
+	bool gone;
 
 	major = devsw_name2chr("midi", NULL, 0);
 	dev = makedev(major, unit);
@@ -1520,31 +1493,38 @@ midiseq_open(int unit, int flags)
 		return NULL;
 	}
 
-	/* Only after we have acquired reference via VOP_OPEN(). */
-	midi_getinfo(dev, &mi);
-	oflags = flags;
-	if ((mi.props & MIDI_PROP_CAN_INPUT) == 0)
-	        flags &= ~FREAD;
-	if ((flags & (FREAD|FWRITE)) == 0) {
-		vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
-		VOP_CLOSE(vp, oflags, kauth_cred_get());
-		VOP_UNLOCK(vp);
-		vrele(vp);
-	        return NULL;
-	}
-
-	sc = device_lookup_private(&midi_cd, unit);
 	md = kmem_zalloc(sizeof(*md), KM_SLEEP);
 	md->unit = unit;
-	md->name = mi.name;
+	md->seq = sc;
 	md->subtype = 0;
 	md->nr_voices = 128;	/* XXX */
 	md->instr_bank_size = 128; /* XXX */
 	md->vp = vp;
-	if (mi.props & MIDI_PROP_CAN_INPUT)
+	error = midi_seq_open(unit, md, &md->id, &props, md->name,
+	    sizeof(md->name));
+	if (error)
+		goto bad;
+
+	/*
+	 * If it was revoked before that, another may have opened it, and
+	 * that open is what we have got hold of.  While our vnode is alive,
+	 * the open is ours, since there is one at a time.
+	 */
+	mutex_enter(vp->v_interlock);
+	gone = vdead_check(vp, VDEAD_NOWAIT) != 0;
+	mutex_exit(vp->v_interlock);
+	if (gone)
+		goto bad;
+
+	if (props & MIDI_PROP_CAN_INPUT)
 		md->capabilities |= SYNTH_CAP_INPUT;
-	sc->seq_md = md;
+	else if ((flags & FWRITE) == 0)
+		goto bad;
 	return md;
+
+bad:
+	midiseq_close(md);
+	return NULL;
 }
 
 static void
@@ -1552,6 +1532,7 @@ midiseq_close(struct midi_dev *md)
 {
 
 	DPRINTFN(2, ("midiseq_close: %d\n", md->unit));
+	midi_seq_close(md->unit, md->id);
 	(void)vn_close(md->vp, 0, kauth_cred_get());
 	kmem_free(md, sizeof(*md));
 }
@@ -1570,7 +1551,7 @@ midiseq_out(struct midi_dev *md, u_char *bf, u_int cc, int chk)
 		     md, md->unit, bf[0], cc));
 
 	/* midi(4) does running status compression where appropriate. */
-	return midi_writebytes(md->unit, bf, cc);
+	return midi_writebytes(md->unit, md->id, bf, cc);
 }
 
 /*
@@ -1733,11 +1714,21 @@ midiopen(dev_t dev, int flags, int ifmt, struct lwp *l)
 	return ENXIO;
 }
 
-void
-midi_getinfo(dev_t dev, struct midi_info *mi)
+int
+midi_seq_open(int unit, struct midi_dev *md, uint64_t *idp, int *propsp,
+    char *name, size_t namelen)
 {
-        mi->name = "Dummy MIDI device";
-	mi->props = 0;
+	return ENXIO;
+}
+
+void
+midi_seq_start(int unit, uint64_t id)
+{
+}
+
+void
+midi_seq_close(int unit, uint64_t id)
+{
 }
 
 static int
@@ -1747,7 +1738,7 @@ midiclose(dev_t dev, int flags, int ifmt, struct lwp *l)
 }
 
 int
-midi_writebytes(int unit, u_char *bf, int cc)
+midi_writebytes(int unit, uint64_t id, u_char *bf, int cc)
 {
 	return ENXIO;
 }
