@@ -308,16 +308,14 @@ again:
  * kind copy nothing.
  *
  * How often the callers have to take their other way is counted:
- * vmstat -e, group "copy nofault".
+ * vmstat -e, group "copy nofault".  Copies that succeed are not: all
+ * CPUs would write the same counter for each.
  */
 #ifdef __HAVE_COPY_NOFAULT
-static struct evcnt copy_nofault_ev_calls =
-    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "copy nofault", "calls");
 static struct evcnt copy_nofault_ev_fault =
     EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "copy nofault", "failed");
 static struct evcnt copy_nofault_ev_notready =
     EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "copy nofault", "not ready");
-EVCNT_ATTACH_STATIC(copy_nofault_ev_calls);
 EVCNT_ATTACH_STATIC(copy_nofault_ev_fault);
 EVCNT_ATTACH_STATIC(copy_nofault_ev_notready);
 
@@ -335,7 +333,6 @@ copy_nofault(const void *from, void *to, size_t len, bool in)
 		return 0;
 
 	kpreempt_disable();
-	copy_nofault_ev_calls.ev_count++;
 	if (!cpu_copy_nofault_ready()) {
 		copy_nofault_ev_notready.ev_count++;
 		kpreempt_enable();
