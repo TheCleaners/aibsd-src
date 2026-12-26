@@ -1200,35 +1200,28 @@ linux_sys_syncfs(lwp_t *l, const struct linux_sys_syncfs_args *uap,
 		syscallarg(int) fd;
 	} */
 
+	const int fd = SCARG(uap, fd);
 	struct mount *mp;
-	struct vnode *vp;
 	file_t *fp;
-	int error, fd;
-	fd = SCARG(uap, fd);
+	int asyncflag, error;
 
-	/* Get file pointer */
+	/* This holds the file, and the file holds the vnode. */
 	if ((error = fd_getvnode(fd, &fp)) != 0)
 		return error;
+	mp = fp->f_vnode->v_mount;
 
-	/* Get vnode and mount point */
-	vp = fp->f_vnode;
-	mp = vp->v_mount;
-
+	/* Unlike sync(2), this waits, and tells about errors. */
 	mutex_enter(mp->mnt_updating);
 	if ((mp->mnt_flag & MNT_RDONLY) == 0) {
-		int asyncflag = mp->mnt_flag & MNT_ASYNC;
+		asyncflag = mp->mnt_flag & MNT_ASYNC;
 		mp->mnt_flag &= ~MNT_ASYNC;
-		VFS_SYNC(mp, MNT_NOWAIT, l->l_cred);
-		if (asyncflag)
-			mp->mnt_flag |= MNT_ASYNC;
+		error = VFS_SYNC(mp, MNT_WAIT, l->l_cred);
+		mp->mnt_flag |= asyncflag;
 	}
 	mutex_exit(mp->mnt_updating);
 
-	/* Cleanup vnode and file pointer */
-	vrele(vp);
 	fd_putfile(fd);
-	return 0;
-
+	return error;
 }
 
 int
