@@ -61,25 +61,28 @@ __KERNEL_RCSID(0, "$NetBSD: tmpfs_vfsops.c,v 1.78 2022/11/10 10:54:14 hannken Ex
 
 MODULE(MODULE_CLASS_VFS, tmpfs, NULL);
 
-struct pool	tmpfs_dirent_pool;
-struct pool	tmpfs_node_pool;
+pool_cache_t	tmpfs_dirent_cache;
+pool_cache_t	tmpfs_node_cache;
 
 void
 tmpfs_init(void)
 {
 
-	pool_init(&tmpfs_dirent_pool, sizeof(tmpfs_dirent_t), 0, 0, 0,
-	    "tmpfs_dirent", &pool_allocator_nointr, IPL_NONE);
-	pool_init(&tmpfs_node_pool, sizeof(tmpfs_node_t), 0, 0, 0,
-	    "tmpfs_node", &pool_allocator_nointr, IPL_NONE);
+	tmpfs_dirent_cache = pool_cache_init(sizeof(tmpfs_dirent_t), 0, 0, 0,
+	    "tmpfs_dirent", &pool_allocator_nointr, IPL_NONE, NULL, NULL,
+	    NULL);
+	/* Nodes are written to by different CPUs: no shared cache lines. */
+	tmpfs_node_cache = pool_cache_init(sizeof(tmpfs_node_t),
+	    coherency_unit, 0, 0, "tmpfs_node", &pool_allocator_nointr,
+	    IPL_NONE, NULL, NULL, NULL);
 }
 
 void
 tmpfs_done(void)
 {
 
-	pool_destroy(&tmpfs_dirent_pool);
-	pool_destroy(&tmpfs_node_pool);
+	pool_cache_destroy(tmpfs_dirent_cache);
+	pool_cache_destroy(tmpfs_node_cache);
 }
 
 int

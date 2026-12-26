@@ -46,8 +46,8 @@ __KERNEL_RCSID(0, "$NetBSD: tmpfs_mem.c,v 1.15 2026/10/07 04:25:08 kre Exp $");
 
 #include <fs/tmpfs/tmpfs.h>
 
-extern struct pool	tmpfs_dirent_pool;
-extern struct pool	tmpfs_node_pool;
+extern pool_cache_t	tmpfs_dirent_cache;
+extern pool_cache_t	tmpfs_node_cache;
 
 /*
  * Every file, name and directory entry counts against the limit of the
@@ -276,7 +276,7 @@ tmpfs_dirent_get(struct tmpfs_mount *mp)
 	if (!tmpfs_mem_incr(mp, sizeof(struct tmpfs_dirent))) {
 		return NULL;
 	}
-	return pool_get(&tmpfs_dirent_pool, PR_WAITOK);
+	return pool_cache_get(tmpfs_dirent_cache, PR_WAITOK);
 }
 
 void
@@ -284,7 +284,7 @@ tmpfs_dirent_put(struct tmpfs_mount *mp, struct tmpfs_dirent *de)
 {
 
 	tmpfs_mem_decr(mp, sizeof(struct tmpfs_dirent));
-	pool_put(&tmpfs_dirent_pool, de);
+	pool_cache_put(tmpfs_dirent_cache, de);
 }
 
 struct tmpfs_node *
@@ -299,7 +299,7 @@ tmpfs_node_get(struct tmpfs_mount *mp)
 		atomic_dec_uint(&mp->tm_nodes_cnt);
 		return NULL;
 	}
-	return pool_get(&tmpfs_node_pool, PR_WAITOK);
+	return pool_cache_get(tmpfs_node_cache, PR_WAITOK);
 }
 
 void
@@ -308,7 +308,7 @@ tmpfs_node_put(struct tmpfs_mount *mp, struct tmpfs_node *tn)
 
 	atomic_dec_uint(&mp->tm_nodes_cnt);
 	tmpfs_mem_decr(mp, sizeof(struct tmpfs_node));
-	pool_put(&tmpfs_node_pool, tn);
+	pool_cache_put(tmpfs_node_cache, tn);
 }
 
 /*
