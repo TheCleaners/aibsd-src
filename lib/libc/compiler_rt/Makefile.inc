@@ -245,7 +245,8 @@ GENERIC_SRCS+= \
 .if ${LIBC_MACHINE_CPU} == "aarch64"
 GENERIC_SRCS+= \
 	clear_cache.c \
-	fixdfti.c
+	fixdfti.c \
+	fixsfti.c
 LINTFLAGS.fixdfti.c += -X 132,309
 . if ${LIBC_SOFTFLOAT3:Uno} == "no"
 GENERIC_SRCS+= \
