@@ -1363,7 +1363,7 @@ ugenintr(struct usbd_xfer *xfer, void *addr, usbd_status status)
 
 	mutex_enter(&sc->sc_lock);
 	(void)b_to_q(ibuf, count, &sce->q);
-	cv_signal(&sce->cv);
+	cv_broadcast(&sce->cv);
 	mutex_exit(&sc->sc_lock);
 	selnotify(&sce->rsel, 0, 0);
 }
@@ -1425,7 +1425,7 @@ ugen_isoc_rintr(struct usbd_xfer *xfer, void *addr,
 	    ugen_isoc_rintr);
 	(void)usbd_transfer(xfer);
 
-	cv_signal(&sce->cv);
+	cv_broadcast(&sce->cv);
 	mutex_exit(&sc->sc_lock);
 	selnotify(&sce->rsel, 0, 0);
 }
@@ -1494,7 +1494,7 @@ ugen_bulkra_intr(struct usbd_xfer *xfer, void *addr,
 	else
 		sce->state |= UGEN_RA_WB_STOP;
 
-	cv_signal(&sce->cv);
+	cv_broadcast(&sce->cv);
 	mutex_exit(&sc->sc_lock);
 	selnotify(&sce->rsel, 0, 0);
 }
@@ -1562,7 +1562,7 @@ ugen_bulkwb_intr(struct usbd_xfer *xfer, void *addr,
 	else
 		sce->state |= UGEN_RA_WB_STOP;
 
-	cv_signal(&sce->cv);
+	cv_broadcast(&sce->cv);
 	mutex_exit(&sc->sc_lock);
 	selnotify(&sce->rsel, 0, 0);
 }

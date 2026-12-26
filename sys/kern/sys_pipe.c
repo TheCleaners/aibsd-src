@@ -349,6 +349,9 @@ pipelock(struct pipe *pipe, bool catch_p)
 		if (catch_p) {
 			error = cv_wait_sig(&pipe->pipe_lkcv, pipe->pipe_lock);
 			if (error != 0) {
+				/* We may have been the one that was woken. */
+				if ((pipe->pipe_state & PIPE_LOCKFL) == 0)
+					cv_signal(&pipe->pipe_lkcv);
 				return error;
 			}
 		} else

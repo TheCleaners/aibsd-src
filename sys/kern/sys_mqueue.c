@@ -679,6 +679,9 @@ mq_recv1(mqd_t mqdes, void *msg_ptr, size_t msg_len, u_int *msg_prio,
 			error = cv_wait_sig(&mq->mq_send_cv, &mq->mq_mtx);
 		mqattr->mq_flags &= ~MQ_RECEIVE;
 		if (error || (mqattr->mq_flags & MQ_UNLINKED)) {
+			/* We may have been the one that was woken. */
+			if (mqattr->mq_curmsgs != 0)
+				cv_signal(&mq->mq_send_cv);
 			error = (error == EWOULDBLOCK) ? ETIMEDOUT : EINTR;
 			goto error;
 		}
@@ -863,6 +866,9 @@ mq_send1(mqd_t mqdes, const char *msg_ptr, size_t msg_len, u_int msg_prio,
 		else
 			error = cv_wait_sig(&mq->mq_recv_cv, &mq->mq_mtx);
 		if (error || (mqattr->mq_flags & MQ_UNLINKED)) {
+			/* We may have been the one that was woken. */
+			if (mqattr->mq_curmsgs < mqattr->mq_maxmsg)
+				cv_signal(&mq->mq_recv_cv);
 			error = (error == EWOULDBLOCK) ? ETIMEDOUT : error;
 			goto error;
 		}

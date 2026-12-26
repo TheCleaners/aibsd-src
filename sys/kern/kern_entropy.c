@@ -2046,7 +2046,7 @@ rnd_unlock_sources(void)
 	    curlwp, E->sourcelock);
 	E->sourcelock = NULL;
 	if (__predict_true(entropy_percpu != NULL))
-		cv_signal(&E->sourcelock_cv);
+		cv_broadcast(&E->sourcelock_cv);
 }
 
 /*

@@ -620,7 +620,7 @@ fstrans_done(struct mount *mp)
 
 	mutex_enter(&fstrans_lock);
 	fli->fli_trans_cnt = 0;
-	cv_signal(&fstrans_count_cv);
+	cv_broadcast(&fstrans_count_cv);
 	mutex_exit(&fstrans_lock);
 }
 
@@ -1012,7 +1012,7 @@ fscow_run(struct buf *bp, bool data_valid)
 			pserialize_read_exit(s);
 			mutex_enter(&fstrans_lock);
 			fli->fli_cow_cnt = 0;
-			cv_signal(&fstrans_count_cv);
+			cv_broadcast(&fstrans_count_cv);
 			mutex_exit(&fstrans_lock);
 		} else {
 			fli->fli_cow_cnt = 0;

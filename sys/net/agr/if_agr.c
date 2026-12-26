@@ -950,7 +950,8 @@ agr_enter(struct agr_softc *sc)
 	sc->sc_paused++;
 	while ((error = sc->sc_noentry) == EBUSY)
 		cv_wait(&sc->sc_insc_cv, &sc->sc_entry_mtx);
-	sc->sc_paused--;
+	if (--sc->sc_paused == 0)
+		cv_broadcast(&sc->sc_insc_cv);
 	if (error == 0)
 		sc->sc_insc++;
 	mutex_exit(&sc->sc_entry_mtx);
@@ -963,7 +964,7 @@ agr_exit(struct agr_softc *sc)
 {
 	mutex_enter(&sc->sc_entry_mtx);
 	if (--sc->sc_insc == 0)
-		cv_signal(&sc->sc_insc_cv);
+		cv_broadcast(&sc->sc_insc_cv);
 	mutex_exit(&sc->sc_entry_mtx);
 }
 

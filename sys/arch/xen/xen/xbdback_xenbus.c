@@ -680,7 +680,8 @@ xbdback_disconnect(struct xbdback_instance *xbdi)
 
 	/* signal thread that we want to disconnect, then wait for it */
 	xbdi->xbdi_status = DISCONNECTING;
-	cv_signal(&xbdi->xbdi_cv);
+	/* The thread and xbdback_disconnect() wait for different things. */
+	cv_broadcast(&xbdi->xbdi_cv);
 
 	while (xbdi->xbdi_status != DISCONNECTED)
 		cv_wait(&xbdi->xbdi_cv, &xbdi->xbdi_lock);
@@ -1626,7 +1627,8 @@ xbdback_wakeup_thread(struct xbdback_instance *xbdi)
 	/* only set RUN state when we are WAITING for work */
 	if (xbdi->xbdi_status == WAITING)
 	       xbdi->xbdi_status = RUN;
-	cv_signal(&xbdi->xbdi_cv);
+	/* The thread and xbdback_disconnect() wait for different things. */
+	cv_broadcast(&xbdi->xbdi_cv);
 }
 
 /*

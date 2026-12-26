@@ -1018,6 +1018,9 @@ nfs_sndlock(struct nfsmount *nmp, struct nfsreq *rep)
 	}
 	nmp->nm_iflag |= NFSMNT_SNDLOCK;
 quit:
+	/* We may have been the one that was woken. */
+	if (error != 0 && (nmp->nm_iflag & NFSMNT_SNDLOCK) == 0)
+		cv_signal(&nmp->nm_sndcv);
 	mutex_exit(&nmp->nm_lock);
 	return error;
 }
