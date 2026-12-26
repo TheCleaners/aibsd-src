@@ -684,6 +684,9 @@
 /* syscall: "close_range" ret: "int" args: "unsigned int" "unsigned int" "unsigned int" */
 #define	LINUX_SYS_close_range	436
 
+/* syscall: "openat2" ret: "int" args: "int" "const char *" "struct linux_open_how *" "size_t" */
+#define	LINUX_SYS_openat2	437
+
 /* syscall: "faccessat2" ret: "int" args: "int" "const char *" "int" "int" */
 #define	LINUX_SYS_faccessat2	439
 

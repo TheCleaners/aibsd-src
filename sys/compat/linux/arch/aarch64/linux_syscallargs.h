@@ -1219,6 +1219,14 @@ struct linux_sys_close_range_args {
 };
 check_syscall_args(linux_sys_close_range)
 
+struct linux_sys_openat2_args {
+	syscallarg(int) fd;
+	syscallarg(const char *) path;
+	syscallarg(struct linux_open_how *) how;
+	syscallarg(size_t) size;
+};
+check_syscall_args(linux_sys_openat2)
+
 struct linux_sys_faccessat2_args {
 	syscallarg(int) fd;
 	syscallarg(const char *) path;
@@ -1690,6 +1698,8 @@ int	linux_sys_statx(struct lwp *, const struct linux_sys_statx_args *, register_
 int	linux_sys_clone3(struct lwp *, const struct linux_sys_clone3_args *, register_t *);
 
 int	linux_sys_close_range(struct lwp *, const struct linux_sys_close_range_args *, register_t *);
+
+int	linux_sys_openat2(struct lwp *, const struct linux_sys_openat2_args *, register_t *);
 
 int	linux_sys_faccessat2(struct lwp *, const struct linux_sys_faccessat2_args *, register_t *);
 

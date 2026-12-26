@@ -280,6 +280,100 @@ linux_sys_openat(struct lwp *l, const struct linux_sys_openat_args *uap,
 }
 
 #ifdef _LP64
+/* open(2) with limits on where the path may lead. */
+int
+linux_sys_openat2(struct lwp *l, const struct linux_sys_openat2_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(int) fd;
+		syscallarg(const char *) path;
+		syscallarg(struct linux_open_how *) how;
+		syscallarg(size_t) size;
+	} */
+	static const struct {
+		uint64_t	lflag;
+		int		nflag;
+	} limits[] = {
+		{ LINUX_RESOLVE_NO_XDEV,	RNOXDEV },
+		{ LINUX_RESOLVE_NO_MAGICLINKS,	RNOMAGICLINKS },
+		{ LINUX_RESOLVE_NO_SYMLINKS,	RNOSYMLINKS },
+		{ LINUX_RESOLVE_BENEATH,	RBENEATH },
+		{ LINUX_RESOLVE_IN_ROOT,	RINROOT },
+	};
+	const uint64_t valid = LINUX_O_ACCMODE |
+	    LINUX_O_CREAT | LINUX_O_EXCL | LINUX_O_NOCTTY | LINUX_O_TRUNC |
+	    LINUX_O_APPEND | LINUX_O_NONBLOCK | LINUX_O_SYNC |
+	    LINUX___O_SYNC | LINUX_FASYNC | LINUX_O_DIRECT |
+	    LINUX_O_LARGEFILE | LINUX_O_DIRECTORY | LINUX_O_NOFOLLOW |
+	    LINUX_O_NOATIME | LINUX_O_CLOEXEC | LINUX_O_PATH |
+	    LINUX___O_TMPFILE;
+	const size_t size = SCARG(uap, size);
+	struct linux_open_how how;
+	uint64_t resolve, more[8];
+	size_t off, n, i;
+	int error, fl, nmode, fd;
+
+	/* A later version may be longer: all right if that's all zero. */
+	if (size < sizeof(how))
+		return EINVAL;
+	if (size > PAGE_SIZE)
+		return E2BIG;
+	error = copyin(SCARG(uap, how), &how, sizeof(how));
+	if (error)
+		return error;
+	for (off = sizeof(how); off < size; off += n) {
+		n = MIN(size - off, sizeof(more));
+		memset(more, 0, sizeof(more));
+		error = copyin((const char *)SCARG(uap, how) + off, more, n);
+		if (error)
+			return error;
+		for (i = 0; i < __arraycount(more); i++) {
+			if (more[i] != 0)
+				return E2BIG;
+		}
+	}
+
+	/* Unlike open(2), this refuses what it doesn't know. */
+	if ((how.flags & ~valid) != 0)
+		return EINVAL;
+	if ((how.flags & (LINUX_O_CREAT | LINUX___O_TMPFILE)) != 0) {
+		if ((how.mode & ~(uint64_t)ALLPERMS) != 0)
+			return EINVAL;
+	} else if (how.mode != 0)
+		return EINVAL;
+	if ((how.flags & LINUX_O_PATH) != 0 &&
+	    (how.flags & ~(uint64_t)(LINUX_O_PATH | LINUX_O_DIRECTORY |
+	    LINUX_O_NOFOLLOW | LINUX_O_CLOEXEC)) != 0)
+		return EINVAL;
+
+	resolve = how.resolve;
+	nmode = 0;
+	for (i = 0; i < __arraycount(limits); i++) {
+		if ((resolve & limits[i].lflag) != 0)
+			nmode |= limits[i].nflag;
+		resolve &= ~limits[i].lflag;
+	}
+	if ((resolve & ~(uint64_t)LINUX_RESOLVE_CACHED) != 0 ||
+	    (nmode & (RBENEATH | RINROOT)) == (RBENEATH | RINROOT))
+		return EINVAL;
+
+	/* Only without I/O, which we can't tell.  They try again. */
+	if ((resolve & LINUX_RESOLVE_CACHED) != 0)
+		return EAGAIN;
+	if ((how.flags & LINUX___O_TMPFILE) != 0)
+		return EOPNOTSUPP;
+
+	fl = linux_to_bsd_ioflags(how.flags);
+	error = do_sys_openat(l, SCARG(uap, fd), SCARG(uap, path), fl,
+	    how.mode, nmode, &fd);
+	if (error)
+		return error;
+	linux_open_ctty(l, fl, fd);
+	*retval = fd;
+	return 0;
+}
+
 /* Locks that belong to the open file, not to the process. */
 static int
 linux_ofd_lock(int fd, int cmd, void *arg)

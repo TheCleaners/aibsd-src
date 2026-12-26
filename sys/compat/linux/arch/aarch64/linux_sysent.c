@@ -1765,8 +1765,10 @@ struct sysent linux_sysent[] = {
 		.sy_call = (sy_call_t *)linux_sys_close_range
 	},		/* 436 = close_range */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 437 = filler */
+		ns(struct linux_sys_openat2_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)linux_sys_openat2
+	},		/* 437 = openat2 */
 	{
 		.sy_call = linux_sys_nosys,
 	},		/* 438 = filler */

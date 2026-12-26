@@ -2245,6 +2245,16 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 3;
 		break;
 	}
+	/* linux_sys_openat2 */
+	case 437: {
+		const struct linux_sys_openat2_args *p = params;
+		iarg[0] = SCARG(p, fd); /* int */
+		uarg[1] = (intptr_t) SCARG(p, path); /* const char * */
+		uarg[2] = (intptr_t) SCARG(p, how); /* struct linux_open_how * */
+		uarg[3] = SCARG(p, size); /* size_t */
+		*n_args = 4;
+		break;
+	}
 	/* linux_sys_faccessat2 */
 	case 439: {
 		const struct linux_sys_faccessat2_args *p = params;
@@ -6062,6 +6072,25 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* linux_sys_openat2 */
+	case 437:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "const char *";
+			break;
+		case 2:
+			p = "struct linux_open_how *";
+			break;
+		case 3:
+			p = "size_t";
+			break;
+		default:
+			break;
+		};
+		break;
 	/* linux_sys_faccessat2 */
 	case 439:
 		switch(ndx) {
@@ -7383,6 +7412,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* linux_sys_close_range */
 	case 436:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* linux_sys_openat2 */
+	case 437:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;

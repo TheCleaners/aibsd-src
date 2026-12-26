@@ -217,4 +217,25 @@ LINUX##_to_bsd_##FLOCK(struct flock *bfp, const struct LINUX##_##FLOCK *lfp) \
     } while (0)
 #endif /* _KERNEL */
 
+/* The same on all that have openat2(2), as far as they're not above. */
+#ifndef LINUX_O_LARGEFILE
+#define	LINUX_O_LARGEFILE	0x020000
+#endif
+#define	LINUX___O_SYNC		0x100000
+#define	LINUX_O_PATH		0x200000
+#define	LINUX___O_TMPFILE	0x400000
+
+/* openat2(2) */
+struct linux_open_how {
+	uint64_t	flags;
+	uint64_t	mode;
+	uint64_t	resolve;
+};
+#define	LINUX_RESOLVE_NO_XDEV		0x01
+#define	LINUX_RESOLVE_NO_MAGICLINKS	0x02
+#define	LINUX_RESOLVE_NO_SYMLINKS	0x04
+#define	LINUX_RESOLVE_BENEATH		0x08
+#define	LINUX_RESOLVE_IN_ROOT		0x10
+#define	LINUX_RESOLVE_CACHED		0x20
+
 #endif /* !_LINUX_FCNTL_H */

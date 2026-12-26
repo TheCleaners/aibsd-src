@@ -744,7 +744,8 @@
 			    size_t size); }
 436	STD		{ int|linux_sys||close_range(unsigned int first, \
 			    unsigned int last, unsigned int flags); }
-437	UNIMPL		openat2
+437	STD		{ int|linux_sys||openat2(int fd, const char *path, \
+			    struct linux_open_how *how, size_t size); }
 438	UNIMPL		pidfd_getfd
 439	STD		{ int|linux_sys||faccessat2(int fd, const char *path, \
 			    int amode, int flags); }
