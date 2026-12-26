@@ -18,8 +18,11 @@
 ./usr/tests/modules/kmem_load/kmem_load.kmod	tests-sys-tests		atf,rump
 ./usr/tests/modules/kmem_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/kmem_tester/kmem_tester.kmod	tests-sys-tests	atf,rump
+./usr/tests/modules/pmap_tester		tests-sys-tests		atf,rump
+./usr/tests/modules/pmap_tester/pmap_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/t_kmem			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_kmem_load			tests-sys-tests		atf,rump
+./usr/tests/modules/t_pmap			tests-sys-tests		atf,rump
 ./usr/tests/modules/uncached_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/uncached_tester/uncached_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/modmap_tester		tests-sys-tests		atf,rump

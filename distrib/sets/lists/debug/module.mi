@@ -463,7 +463,10 @@
 ./usr/libdata/debug/usr/tests/modules/kmem_load/kmem_load.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/kmem_tester			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/kmem_tester/kmem_tester.kmod.debug	tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/pmap_tester			tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/pmap_tester/pmap_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/t_kmem.debug			tests-sys-debug	debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/t_pmap.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/uncached_tester			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/uncached_tester/uncached_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/modmap_tester			tests-sys-debug	atf,debug,rump
