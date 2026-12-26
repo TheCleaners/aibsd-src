@@ -359,7 +359,7 @@ static int
 elf_load_psection(struct exec_vmcmd_set *vcset, struct vnode *vp,
     const Elf_Phdr *ph, Elf_Addr *addr, u_long *size, int flags)
 {
-	u_long msize, psize, rm, rf;
+	u_long msize, psize, rm, rf, fsize, foff;
 	long diff, offset;
 	int vmprot = 0;
 
@@ -393,6 +393,29 @@ elf_load_psection(struct exec_vmcmd_set *vcset, struct vnode *vp,
 	vmprot |= (ph->p_flags & PF_R) ? VM_PROT_READ : 0;
 	vmprot |= (ph->p_flags & PF_W) ? VM_PROT_WRITE : 0;
 	vmprot |= (ph->p_flags & PF_X) ? VM_PROT_EXECUTE : 0;
+
+	/*
+	 * Refuse a header whose sizes, address and file offset do not
+	 * describe a segment, also after they are rounded to pages
+	 * below: there can't be more in the file than in memory.
+	 */
+	fsize = ph->p_filesz;
+	msize = ph->p_memsz;
+	foff = ph->p_offset;
+	if (fsize > msize ||
+	    msize > ULONG_MAX - 8 * PAGE_SIZE ||
+	    *addr < (u_long)diff ||
+	    *addr - diff > ULONG_MAX - 4 * PAGE_SIZE - (msize + diff) ||
+	    foff < (u_long)diff ||
+	    foff - diff < ((*addr - diff) & PAGE_MASK) ||
+	    foff > (u_long)LONG_MAX - 2 * PAGE_SIZE ||
+	    fsize > (u_long)LONG_MAX - 2 * PAGE_SIZE - foff) {
+		DPRINTF("bad segment: vaddr %#jx offset %#jx filesz %#jx "
+		    "memsz %#jx", (uintmax_t)ph->p_vaddr,
+		    (uintmax_t)ph->p_offset, (uintmax_t)ph->p_filesz,
+		    (uintmax_t)ph->p_memsz);
+		return SET_ERROR(ENOEXEC);
+	}
 
 	/*
 	 * Adjust everything so it all starts on a page boundary.
