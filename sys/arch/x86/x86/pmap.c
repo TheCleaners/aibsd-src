@@ -400,9 +400,9 @@ static int  pmap_ctor(void *, void *, int);
 static void pmap_dtor(void *, void *);
 
 /*
- * pv_page cache
+ * pv_block cache
  */
-static struct pool_cache pmap_pvp_cache;
+static struct pool_cache pmap_pvb_cache;
 
 #ifdef __HAVE_DIRECT_MAP
 vaddr_t pmap_direct_base __read_mostly;
@@ -459,18 +459,23 @@ struct pmap_ptparray {
 };
 
 /*
- * PV entries are allocated in page-sized chunks and cached per-pmap to
- * avoid intense pressure on memory allocators.
+ * Dynamic PV entries come in blocks, each for a run of virtual pages, and
+ * the PV trees are trees of blocks.  Neighbours are mostly mapped together,
+ * so there are few blocks to look through, and the entry of a page is found
+ * by its number.  An entry is in use when it has a page.  A block is in a
+ * tree when, and only when, one of its entries is in use.
  */
+#define	PVE_PER_PVB	16
+#define	PVB_SIZE	((vaddr_t)PVE_PER_PVB * PAGE_SIZE)
+#define	pvb_base(va)	((va) & ~(PVB_SIZE - 1))
 
-struct pv_page {
-	LIST_HEAD(, pv_entry)	pvp_pves;
-	LIST_ENTRY(pv_page)	pvp_list;
-	long			pvp_nfree;
-	struct pmap		*pvp_pmap;
+struct pv_block {
+	rb_node_t		pvb_rb;		/* red-black tree node */
+	vaddr_t			pvb_va;		/* address of the first */
+	u_int			pvb_nused;	/* entries in use */
+	SLIST_ENTRY(pv_block)	pvb_free;	/* on pmap::pm_pvb_free */
+	struct pv_entry		pvb_pve[PVE_PER_PVB];
 };
-
-#define	PVE_PER_PVP	((PAGE_SIZE / sizeof(struct pv_entry)) - 1)
 
 /*
  * PV tree prototypes
@@ -483,7 +488,7 @@ static int	pmap_compare_nodes(void *, const void *, const void *);
 static const rb_tree_ops_t pmap_rbtree_ops = {
 	.rbto_compare_nodes = pmap_compare_nodes,
 	.rbto_compare_key = pmap_compare_key,
-	.rbto_node_offset = offsetof(struct pv_entry, pve_rb),
+	.rbto_node_offset = offsetof(struct pv_block, pvb_rb),
 	.rbto_context = NULL
 };
 
@@ -520,10 +525,7 @@ static bool pmap_remove_pte(struct pmap *, struct vm_page *, pt_entry_t *,
     vaddr_t);
 static void pmap_remove_ptes(struct pmap *, struct vm_page *, vaddr_t, vaddr_t,
     vaddr_t);
-static int pmap_pvp_ctor(void *, void *, int);
-static void pmap_pvp_dtor(void *, void *);
-static struct pv_entry *pmap_alloc_pv(struct pmap *);
-static void pmap_free_pv(struct pmap *, struct pv_entry *);
+static int pmap_pvb_ctor(void *, void *, int);
 static void pmap_drain_pv(struct pmap *);
 
 static void pmap_alloc_level(struct pmap *, vaddr_t, long *);
@@ -692,15 +694,13 @@ pmap_reference(struct pmap *pmap)
 static int
 pmap_compare_nodes(void *context, const void *n1, const void *n2)
 {
-	const struct pv_entry *pve1 = n1;
-	const struct pv_entry *pve2 = n2;
+	const struct pv_block *pvb1 = n1;
+	const struct pv_block *pvb2 = n2;
 
-	KASSERT(pve1->pve_pte.pte_ptp == pve2->pve_pte.pte_ptp);
-
-	if (pve1->pve_pte.pte_va < pve2->pve_pte.pte_va) {
+	if (pvb1->pvb_va < pvb2->pvb_va) {
 		return -1;
 	}
-	if (pve1->pve_pte.pte_va > pve2->pve_pte.pte_va) {
+	if (pvb1->pvb_va > pvb2->pvb_va) {
 		return 1;
 	}
 	return 0;
@@ -712,13 +712,13 @@ pmap_compare_nodes(void *context, const void *n1, const void *n2)
 static int
 pmap_compare_key(void *context, const void *n, const void *k)
 {
-	const struct pv_entry *pve = n;
+	const struct pv_block *pvb = n;
 	const vaddr_t key = (vaddr_t)k;
 
-	if (pve->pve_pte.pte_va < key) {
+	if (pvb->pvb_va < key) {
 		return -1;
 	}
-	if (pve->pve_pte.pte_va > key) {
+	if (pvb->pvb_va > key) {
 		return 1;
 	}
 	return 0;
@@ -2041,9 +2041,9 @@ pmap_init(void)
 	pool_init(&pmap_pdp_pool, PAGE_SIZE, 0, 0, flags,
 	    "pdppl", NULL, IPL_NONE);
 #endif
-	pool_cache_bootstrap(&pmap_pvp_cache, PAGE_SIZE, PAGE_SIZE,
-	     0, 0, "pvpage", &pool_allocator_kmem,
-	    IPL_NONE, pmap_pvp_ctor, pmap_pvp_dtor, NULL);
+	pool_cache_bootstrap(&pmap_pvb_cache, sizeof(struct pv_block),
+	    COHERENCY_UNIT, 0, 0, "pvblock", &pool_allocator_kmem,
+	    IPL_NONE, pmap_pvb_ctor, NULL, NULL);
 
 	pmap_tlb_init();
 
@@ -2146,127 +2146,59 @@ pmap_vpage_cpu_init(struct cpu_info *ci)
  */
 
 /*
- * pmap_pvp_dtor: pool_cache constructor for PV pages.
+ * pmap_pvb_ctor: pool_cache constructor for PV blocks: no entry in use.
  */
 static int
-pmap_pvp_ctor(void *arg, void *obj, int flags)
+pmap_pvb_ctor(void *arg, void *obj, int flags)
 {
-	struct pv_page *pvp = (struct pv_page *)obj;
-	struct pv_entry *pve = (struct pv_entry *)obj + 1;
-	struct pv_entry *maxpve = pve + PVE_PER_PVP;
 
-	KASSERT(sizeof(struct pv_page) <= sizeof(struct pv_entry));
-	KASSERT(trunc_page((vaddr_t)obj) == (vaddr_t)obj);
-
-	LIST_INIT(&pvp->pvp_pves);
-	pvp->pvp_nfree = PVE_PER_PVP;
-	pvp->pvp_pmap = NULL;
-
-	for (; pve < maxpve; pve++) {
-		LIST_INSERT_HEAD(&pvp->pvp_pves, pve, pve_list);
-	}
-
+	memset(obj, 0, sizeof(struct pv_block));
 	return 0;
 }
 
-/*
- * pmap_pvp_dtor: pool_cache destructor for PV pages.
- */
-static void
-pmap_pvp_dtor(void *arg, void *obj)
+static inline struct pv_entry *
+pmap_pvb_entry(struct pv_block *pvb, vaddr_t va)
 {
-	struct pv_page *pvp __diagused = obj;
 
-	KASSERT(pvp->pvp_pmap == NULL);
-	KASSERT(pvp->pvp_nfree == PVE_PER_PVP);
+	KASSERT(pvb->pvb_va == pvb_base(va));
+	return &pvb->pvb_pve[(va >> PAGE_SHIFT) & (PVE_PER_PVB - 1)];
+}
+
+static inline struct pv_block *
+pmap_pve_to_pvb(struct pv_entry *pve)
+{
+
+	pve -= (pve->pve_pte.pte_va >> PAGE_SHIFT) & (PVE_PER_PVB - 1);
+	return (struct pv_block *)
+	    ((uintptr_t)pve - offsetof(struct pv_block, pvb_pve));
 }
 
 /*
- * pmap_alloc_pv: allocate a PV entry (likely cached with pmap).
+ * pmap_free_pvb: delayed free of a PV block that is in no tree any more.
  */
-static struct pv_entry *
-pmap_alloc_pv(struct pmap *pmap)
+static inline void
+pmap_free_pvb(struct pmap *pmap, struct pv_block *pvb)
 {
-	struct pv_entry *pve;
-	struct pv_page *pvp;
 
 	KASSERT(mutex_owned(&pmap->pm_lock));
-
-	if (__predict_false((pvp = LIST_FIRST(&pmap->pm_pvp_part)) == NULL)) {
-		if ((pvp = LIST_FIRST(&pmap->pm_pvp_full)) != NULL) {
-			LIST_REMOVE(pvp, pvp_list);
-		} else {
-			pvp = pool_cache_get(&pmap_pvp_cache, PR_NOWAIT);
-		}
-		if (__predict_false(pvp == NULL)) {
-			return NULL;
-		}
-		/* full -> part */
-		LIST_INSERT_HEAD(&pmap->pm_pvp_part, pvp, pvp_list);
-		pvp->pvp_pmap = pmap;
-	}
-
-	KASSERT(pvp->pvp_pmap == pmap);
-	KASSERT(pvp->pvp_nfree > 0);
-
-	pve = LIST_FIRST(&pvp->pvp_pves);
-	LIST_REMOVE(pve, pve_list);
-	pvp->pvp_nfree--;
-
-	if (__predict_false(pvp->pvp_nfree == 0)) {
-		/* part -> empty */
-		KASSERT(LIST_EMPTY(&pvp->pvp_pves));
-		LIST_REMOVE(pvp, pvp_list);
-		LIST_INSERT_HEAD(&pmap->pm_pvp_empty, pvp, pvp_list);
-	} else {
-		KASSERT(!LIST_EMPTY(&pvp->pvp_pves));
-	}
-
-	return pve;
+	KASSERT(pvb->pvb_nused == 0);
+	SLIST_INSERT_HEAD(&pmap->pm_pvb_free, pvb, pvb_free);
 }
 
 /*
- * pmap_free_pv: delayed free of a PV entry.
+ * pmap_drain_pv: free unused PV blocks.
  */
-static void
-pmap_free_pv(struct pmap *pmap, struct pv_entry *pve)
-{
-	struct pv_page *pvp = (struct pv_page *)trunc_page((vaddr_t)pve);
-
-	KASSERT(mutex_owned(&pmap->pm_lock));
-	KASSERT(pvp->pvp_pmap == pmap);
-	KASSERT(pvp->pvp_nfree >= 0);
-
-	LIST_INSERT_HEAD(&pvp->pvp_pves, pve, pve_list);
-	pvp->pvp_nfree++;
-
-	if (__predict_false(pvp->pvp_nfree == 1)) {
-		/* empty -> part */
-		LIST_REMOVE(pvp, pvp_list);
-		LIST_INSERT_HEAD(&pmap->pm_pvp_part, pvp, pvp_list);
-	} else if (__predict_false(pvp->pvp_nfree == PVE_PER_PVP)) {
-		/* part -> full */
-		LIST_REMOVE(pvp, pvp_list);
-		LIST_INSERT_HEAD(&pmap->pm_pvp_full, pvp, pvp_list);
-	}
-}
-
-/*
- * pmap_drain_pv: free full PV pages.
- */
-static void
+static inline void
 pmap_drain_pv(struct pmap *pmap)
 {
-	struct pv_page *pvp;
+	struct pv_block *pvb;
 
 	KASSERT(mutex_owned(&pmap->pm_lock));
 
-	while ((pvp = LIST_FIRST(&pmap->pm_pvp_full)) != NULL) {
-		LIST_REMOVE(pvp, pvp_list);
-		KASSERT(pvp->pvp_pmap == pmap);
-		KASSERT(pvp->pvp_nfree == PVE_PER_PVP);
-		pvp->pvp_pmap = NULL;
-		pool_cache_put(&pmap_pvp_cache, pvp);
+	while ((pvb = SLIST_FIRST(&pmap->pm_pvb_free)) != NULL) {
+		SLIST_REMOVE_HEAD(&pmap->pm_pvb_free, pvb_free);
+		KASSERT(pvb->pvb_nused == 0);
+		pool_cache_put(&pmap_pvb_cache, pvb);
 	}
 }
 
@@ -2299,6 +2231,35 @@ pmap_check_pv(struct pmap *pmap, struct vm_page *ptp, struct pmap_page *pp,
 }
 
 /*
+ * pmap_treelookup_pvb: search the PV tree for the block of an address
+ *
+ * => pmap must be locked
+ */
+static inline struct pv_block *
+pmap_treelookup_pvb(const rb_tree_t *tree, vaddr_t va)
+{
+	struct pv_block *pvb;
+	rb_node_t *node;
+
+	/*
+	 * Inlined lookup tailored for exactly what's needed here that is
+	 * quite a bit faster than using rb_tree_find_node().
+	 */
+	va = pvb_base(va);
+	for (node = tree->rbt_root;;) {
+		if (__predict_false(RB_SENTINEL_P(node))) {
+			return NULL;
+		}
+		pvb = (struct pv_block *)
+		    ((uintptr_t)node - offsetof(struct pv_block, pvb_rb));
+		if (pvb->pvb_va == va) {
+			return pvb;
+		}
+		node = node->rb_nodes[pvb->pvb_va < va];
+	}
+}
+
+/*
  * pmap_treelookup_pv: search the PV tree for a dynamic entry
  *
  * => pmap must be locked
@@ -2307,25 +2268,20 @@ static struct pv_entry *
 pmap_treelookup_pv(const struct pmap *pmap, const struct vm_page *ptp,
     const rb_tree_t *tree, const vaddr_t va)
 {
+	struct pv_block *pvb;
 	struct pv_entry *pve;
-	rb_node_t *node;
 
-	/*
-	 * Inlined lookup tailored for exactly what's needed here that is
-	 * quite a bit faster than using rb_tree_find_node().
-	 */
-	for (node = tree->rbt_root;;) {
-		if (__predict_false(RB_SENTINEL_P(node))) {
-			return NULL;
-		}
-		pve = (struct pv_entry *)
-		    ((uintptr_t)node - offsetof(struct pv_entry, pve_rb));
-		if (pve->pve_pte.pte_va == va) {
-			KASSERT(pve->pve_pte.pte_ptp == ptp);
-			return pve;
-		}
-		node = node->rb_nodes[pve->pve_pte.pte_va < va];
+	pvb = pmap_treelookup_pvb(tree, va);
+	if (pvb == NULL) {
+		return NULL;
 	}
+	pve = pmap_pvb_entry(pvb, va);
+	if (pve->pve_pp == NULL) {
+		return NULL;
+	}
+	KASSERT(pve->pve_pte.pte_va == va);
+	KASSERT(pve->pve_pte.pte_ptp == ptp);
+	return pve;
 }
 
 /*
@@ -2338,6 +2294,7 @@ static struct pv_entry *
 pmap_lookup_pv(const struct pmap *pmap, const struct vm_page *ptp,
     const struct pmap_page * const old_pp, const vaddr_t va)
 {
+	struct pv_block *pvb;
 	struct pv_entry *pve;
 	const rb_tree_t *tree;
 
@@ -2364,17 +2321,20 @@ pmap_lookup_pv(const struct pmap *pmap, const struct vm_page *ptp,
 	 * and executables.]
 	 *
 	 * Optimise for pmap_remove_ptes() which works by ascending scan:
-	 * look at the lowest numbered node in the tree first.  The tree is
+	 * look at the lowest numbered block in the tree first.  The tree is
 	 * known non-empty because of the check above.  For short lived
 	 * processes where pmap_remove() isn't used much this gets close to
 	 * a 100% hit rate.
 	 */
 	tree = (ptp != NULL ? &VM_PAGE_TO_PP(ptp)->pp_rb : &pmap_kernel_rb);
 	KASSERT(!RB_SENTINEL_P(tree->rbt_root));
-	pve = (struct pv_entry *)
+	pvb = (struct pv_block *)
 	    ((uintptr_t)tree->rbt_minmax[RB_DIR_LEFT] -
-	    offsetof(struct pv_entry, pve_rb));
-	if (__predict_true(pve->pve_pte.pte_va == va)) {
+	    offsetof(struct pv_block, pvb_rb));
+	if (__predict_true(pvb->pvb_va == pvb_base(va))) {
+		pve = pmap_pvb_entry(pvb, va);
+		KASSERT(pve->pve_pp == old_pp);
+		KASSERT(pve->pve_pte.pte_va == va);
 		KASSERT(pve->pve_pte.pte_ptp == ptp);
 		return pve;
 	}
@@ -2384,10 +2344,71 @@ pmap_lookup_pv(const struct pmap *pmap, const struct vm_page *ptp,
 }
 
 /*
+ * pmap_alloc_pv: get the dynamic entry for an address, with its block in the
+ * tree.  The caller has to put it to use.
+ *
+ * => pmap must be locked
+ * => returns NULL if there is no memory
+ */
+static struct pv_entry *
+pmap_alloc_pv(struct pmap *pmap, rb_tree_t *tree, vaddr_t va)
+{
+	struct pv_block *pvb, *same __diagused;
+
+	KASSERT(mutex_owned(&pmap->pm_lock));
+
+	pvb = pmap_treelookup_pvb(tree, va);
+	if (pvb == NULL) {
+		if ((pvb = SLIST_FIRST(&pmap->pm_pvb_free)) != NULL) {
+			SLIST_REMOVE_HEAD(&pmap->pm_pvb_free, pvb_free);
+		} else {
+			pvb = pool_cache_get(&pmap_pvb_cache, PR_NOWAIT);
+			if (__predict_false(pvb == NULL)) {
+				return NULL;
+			}
+		}
+		KASSERT(pvb->pvb_nused == 0);
+		pvb->pvb_va = pvb_base(va);
+		same = rb_tree_insert_node(tree, pvb);
+		KASSERT(same == pvb);
+	}
+	pvb->pvb_nused++;
+	KASSERT(pvb->pvb_nused <= PVE_PER_PVB);
+	return pmap_pvb_entry(pvb, va);
+}
+
+/*
+ * pmap_release_pv: a dynamic entry is on no list any more.  Give it back,
+ * and its block too if it was the last one in it.
+ *
+ * => pmap must be locked
+ */
+static void
+pmap_release_pv(struct pmap *pmap, rb_tree_t *tree, struct pv_entry *pve)
+{
+	struct pv_block *pvb;
+
+	KASSERT(mutex_owned(&pmap->pm_lock));
+	KASSERT(pve->pve_pp != NULL);
+
+	pve->pve_pp = NULL;
+	if (__predict_false(pve == &pmap->pm_pvspare)) {
+		return;
+	}
+	pvb = pmap_pve_to_pvb(pve);
+	KASSERT(pvb->pvb_nused > 0);
+	if (--pvb->pvb_nused == 0) {
+		rb_tree_remove_node(tree, pvb);
+		pmap_free_pvb(pmap, pvb);
+	}
+}
+
+/*
  * pmap_enter_pv: enter a mapping onto a pmap_page lst
  *
  * => pmap must be locked
- * => does NOT insert dynamic entries to tree (pmap_enter() does later)
+ * => if there was a dynamic entry for the address already, the new one is the
+ *    spare one of the pmap, until pmap_settle_pv()
  */
 static int
 pmap_enter_pv(struct pmap *pmap, struct pmap_page *pp, struct vm_page *ptp,
@@ -2395,7 +2416,6 @@ pmap_enter_pv(struct pmap *pmap, struct pmap_page *pp, struct vm_page *ptp,
     bool *samepage, bool *new_embedded, rb_tree_t *tree)
 {
 	struct pv_entry *pve;
-	int error;
 
 	KASSERT(mutex_owned(&pmap->pm_lock));
 	KASSERT(ptp_to_pmap(ptp) == pmap);
@@ -2429,46 +2449,80 @@ pmap_enter_pv(struct pmap *pmap, struct pmap_page *pp, struct vm_page *ptp,
 	}
 
 	/*
-	 * Need to put a new mapping in place.  Grab a spare pv_entry in
-	 * case it's needed; won't know for sure until the lock is taken.
+	 * Need to put a new mapping in place.  If the page has none, it can
+	 * be tracked in the page itself.
 	 */
-	if (pmap->pm_pve == NULL) {
-		pmap->pm_pve = pmap_alloc_pv(pmap);
-	}
-
-	error = 0;
 	pmap_check_pv(pmap, ptp, pp, va, false);
-	mutex_spin_enter(&pp->pp_lock);
-	if (!pv_pte_embedded(pp)) {
-		/*
-		 * Embedded PV tracking available - easy.
-		 */
-		pp->pp_pte.pte_ptp = ptp;
-		pp->pp_pte.pte_va = va;
-		*new_embedded = true;
-	} else if (__predict_false(pmap->pm_pve == NULL)) {
-		/*
-		 * No memory.
-		 */
-		error = ENOMEM;
-	} else {
-		/*
-		 * Install new pv_entry on the page.
-		 */
-		pve = pmap->pm_pve;
-		pmap->pm_pve = NULL;
-		*new_pve = pve;
-		pve->pve_pte.pte_ptp = ptp;
-		pve->pve_pte.pte_va = va;
-		pve->pve_pp = pp;
-		LIST_INSERT_HEAD(&pp->pp_pvlist, pve, pve_list);
-	}
-	mutex_spin_exit(&pp->pp_lock);
-	if (error == 0) {
-		pmap_check_pv(pmap, ptp, pp, va, true);
+	if (atomic_load_relaxed(&pp->pp_pte.pte_ptp) == NULL &&
+	    atomic_load_relaxed(&pp->pp_pte.pte_va) == 0) {
+		mutex_spin_enter(&pp->pp_lock);
+		if (__predict_true(!pv_pte_embedded(pp))) {
+			pp->pp_pte.pte_ptp = ptp;
+			pp->pp_pte.pte_va = va;
+			mutex_spin_exit(&pp->pp_lock);
+			*new_embedded = true;
+			pmap_check_pv(pmap, ptp, pp, va, true);
+			return 0;
+		}
+		mutex_spin_exit(&pp->pp_lock);
 	}
 
-	return error;
+	/*
+	 * Otherwise it takes a dynamic entry.  The one that belongs to the
+	 * address may still be needed for the page that was there.
+	 */
+	if (__predict_false(*old_pve != NULL)) {
+		pve = &pmap->pm_pvspare;
+	} else {
+		pve = pmap_alloc_pv(pmap, tree, va);
+		if (__predict_false(pve == NULL)) {
+			return ENOMEM;
+		}
+	}
+	KASSERT(pve->pve_pp == NULL);
+	pve->pve_pte.pte_ptp = ptp;
+	pve->pve_pte.pte_va = va;
+	pve->pve_pp = pp;
+	mutex_spin_enter(&pp->pp_lock);
+	LIST_INSERT_HEAD(&pp->pp_pvlist, pve, pve_list);
+	mutex_spin_exit(&pp->pp_lock);
+	*new_pve = pve;
+	pmap_check_pv(pmap, ptp, pp, va, true);
+
+	return 0;
+}
+
+/*
+ * pmap_settle_pv: the mapping that was there before is gone: move the new
+ * one from the spare entry to where it belongs.
+ *
+ * => pmap must be locked
+ */
+static void
+pmap_settle_pv(struct pmap *pmap, rb_tree_t *tree, vaddr_t va)
+{
+	struct pv_entry * const spare = &pmap->pm_pvspare;
+	struct pmap_page * const pp = spare->pve_pp;
+	struct pv_entry *pve;
+
+	KASSERT(mutex_owned(&pmap->pm_lock));
+	KASSERT(pp != NULL);
+	KASSERT(spare->pve_pte.pte_va == va);
+
+	/*
+	 * This does not need memory: the block is still in the tree or, if
+	 * the old entry was the last in it, waits for pmap_drain_pv().
+	 */
+	pve = pmap_alloc_pv(pmap, tree, va);
+	KASSERT(pve != NULL);
+	KASSERT(pve->pve_pp == NULL);
+	pve->pve_pte = spare->pve_pte;
+	pve->pve_pp = pp;
+	mutex_spin_enter(&pp->pp_lock);
+	LIST_REMOVE(spare, pve_list);
+	LIST_INSERT_HEAD(&pp->pp_pvlist, pve, pve_list);
+	mutex_spin_exit(&pp->pp_lock);
+	spare->pve_pp = NULL;
 }
 
 /*
@@ -2513,14 +2567,10 @@ pmap_remove_pv(struct pmap *pmap, struct pmap_page *pp, struct vm_page *ptp,
 		mutex_spin_exit(&pp->pp_lock);
 
 		KASSERT(pmap_treelookup_pv(pmap, ptp, tree, va) == pve);
-		rb_tree_remove_node(tree, pve);
-#ifdef DIAGNOSTIC
-		memset(pve, 0, sizeof(*pve));
-#endif
-		pmap_free_pv(pmap, pve);
+		pmap_release_pv(pmap, tree, pve);
+		KASSERT(pmap_treelookup_pv(pmap, ptp, tree, va) == NULL);
 	}
 
-	KASSERT(pmap_treelookup_pv(pmap, ptp, tree, va) == NULL);
 	pmap_check_pv(pmap, ptp, pp, va, false);
 }
 
@@ -3042,10 +3092,8 @@ pmap_ctor(void *arg, void *obj, int flags)
 	kcpuset_create(&pmap->pm_xen_ptp_cpus, true);
 #endif
 	LIST_INIT(&pmap->pm_gc_ptp);
-	pmap->pm_pve = NULL;
-	LIST_INIT(&pmap->pm_pvp_full);
-	LIST_INIT(&pmap->pm_pvp_part);
-	LIST_INIT(&pmap->pm_pvp_empty);
+	memset(&pmap->pm_pvspare, 0, sizeof(pmap->pm_pvspare));
+	SLIST_INIT(&pmap->pm_pvb_free);
 
 	/* allocate and init PDP */
 	pmap->pm_pdir = pool_get(&pmap_pdp_pool, PR_WAITOK);
@@ -3207,10 +3255,6 @@ pmap_destroy(struct pmap *pmap)
 	 */
 
 	mutex_enter(&pmap->pm_lock);
-	if (pmap->pm_pve != NULL) {
-		pmap_free_pv(pmap, pmap->pm_pve);
-		pmap->pm_pve = NULL;
-	}
 	pmap_drain_pv(pmap);
 	mutex_exit(&pmap->pm_lock);
 	pmap_update(pmap);
@@ -3249,9 +3293,8 @@ pmap_destroy(struct pmap *pmap)
 	kcpuset_zero(pmap->pm_xen_ptp_cpus);
 #endif
 
-	KASSERT(LIST_EMPTY(&pmap->pm_pvp_full));
-	KASSERT(LIST_EMPTY(&pmap->pm_pvp_part));
-	KASSERT(LIST_EMPTY(&pmap->pm_pvp_empty));
+	KASSERT(SLIST_EMPTY(&pmap->pm_pvb_free));
+	KASSERT(pmap->pm_pvspare.pve_pp == NULL);
 
 	pmap_check_ptps(pmap);
 	if (__predict_false(pmap->pm_enter != NULL)) {
@@ -3275,6 +3318,7 @@ pmap_zap_ptp(struct pmap *pmap, struct vm_page *ptp, pt_entry_t *pte,
     vaddr_t startva, vaddr_t blkendva)
 {
 #ifndef XENPV
+	struct pv_block *pvb, *next;
 	struct pv_entry *pve;
 	struct vm_page *pg;
 	struct pmap_page *pp;
@@ -3296,7 +3340,7 @@ pmap_zap_ptp(struct pmap *pmap, struct vm_page *ptp, pt_entry_t *pte,
 	 * PTEs in the PTPs.
 	 */
 	tree = &VM_PAGE_TO_PP(ptp)->pp_rb;
-	pve = RB_TREE_MIN(tree);
+	pvb = RB_TREE_MIN(tree);
 	wired = 0;
 	va = (vaddr_t)ptp->uanon & ~PTP_BLOCK;
 	pte += ((va - startva) >> PAGE_SHIFT);
@@ -3335,16 +3379,25 @@ pmap_zap_ptp(struct pmap *pmap, struct vm_page *ptp, pt_entry_t *pte,
 		}
 
 		/*
-		 * "pve" now points to the lowest (by VA) dynamic PV entry
-		 * in the PTP.  If it's for this VA, take advantage of it to
-		 * avoid calling PHYS_TO_VM_PAGE().  Avoid modifying the RB
-		 * tree by skipping to the next VA in the tree whenever
-		 * there is a match here.  The tree will be cleared out in
-		 * one pass before return to pmap_remove_all().
+		 * "pvb" is the lowest (by VA) block of dynamic PV entries
+		 * in the PTP that may still have some in use.  If one is
+		 * for this VA, take advantage of it to avoid calling
+		 * PHYS_TO_VM_PAGE().  Avoid modifying the RB tree by
+		 * skipping to the next block in it.  The tree will be
+		 * cleared out in one pass before return to
+		 * pmap_remove_all().
 		 */
 		oattrs = pmap_pte_to_pp_attrs(opte);
-		if (pve != NULL && pve->pve_pte.pte_va == va) {
+		while (pvb != NULL && pvb->pvb_va < pvb_base(va)) {
+			/* It won't be touched until pmap_drain_pv(). */
+			next = RB_TREE_NEXT(tree, pvb);
+			pmap_free_pvb(pmap, pvb);
+			pvb = next;
+		}
+		if (pvb != NULL && pvb->pvb_va == pvb_base(va) &&
+		    (pve = pmap_pvb_entry(pvb, va))->pve_pp != NULL) {
 			pp = pve->pve_pp;
+			KASSERT(pve->pve_pte.pte_va == va);
 			KASSERT(pve->pve_pte.pte_ptp == ptp);
 			KASSERT(pp->pp_pte.pte_ptp != ptp ||
 			    pp->pp_pte.pte_va != va);
@@ -3352,13 +3405,8 @@ pmap_zap_ptp(struct pmap *pmap, struct vm_page *ptp, pt_entry_t *pte,
 			pp->pp_attrs |= oattrs;
 			LIST_REMOVE(pve, pve_list);
 			mutex_spin_exit(&pp->pp_lock);
-
-			/*
-			 * pve won't be touched again until pmap_drain_pv(),
-			 * so it's still safe to traverse the tree.
-			 */
-			pmap_free_pv(pmap, pve);
-			pve = RB_TREE_NEXT(tree, pve);
+			pve->pve_pp = NULL;
+			pvb->pvb_nused--;
 			continue;
 		}
 
@@ -3384,11 +3432,14 @@ pmap_zap_ptp(struct pmap *pmap, struct vm_page *ptp, pt_entry_t *pte,
 	}
 
 	/* PTP now empty - adjust the tree & stats to match. */
+	if (pvb != NULL) {
+		next = RB_TREE_NEXT(tree, pvb);
+		KASSERT(next == NULL);
+		pmap_free_pvb(pmap, pvb);
+	}
+	rb_tree_init(tree, &pmap_rbtree_ops);
 	pmap_stats_update(pmap, -(ptp->wire_count - 1), wired / PTE_WIRED);
 	ptp->wire_count = 1;
-#ifdef DIAGNOSTIC
-	rb_tree_init(tree, &pmap_rbtree_ops);
-#endif
 #else	/* !XENPV */
 	/*
 	 * XXXAD For XEN, it's not clear to me that we can do this, because
@@ -5372,13 +5423,15 @@ pmap_enter_ma(struct pmap *pmap, vaddr_t va, paddr_t ma, paddr_t pa,
 					mutex_spin_enter(&new_pp->pp_lock);
 					if (new_pve != NULL) {
 						LIST_REMOVE(new_pve, pve_list);
-						KASSERT(pmap->pm_pve == NULL);
-						pmap->pm_pve = new_pve;
 					} else if (new_embedded) {
 						new_pp->pp_pte.pte_ptp = NULL;
 						new_pp->pp_pte.pte_va = 0;
 					}
 					mutex_spin_exit(&new_pp->pp_lock);
+					if (new_pve != NULL) {
+						pmap_release_pv(pmap, tree,
+						    new_pve);
+					}
 				}
 				pmap_unmap_ptes(pmap, pmap2);
 				/* Free new PTP. */
@@ -5443,16 +5496,15 @@ pmap_enter_ma(struct pmap *pmap, vaddr_t va, paddr_t ma, paddr_t pa,
 		    pmap_pte_to_pp_attrs(opte));
 	} else {
 		KASSERT(old_pve == NULL);
-		KASSERT(pmap_treelookup_pv(pmap, ptp, tree, va) == NULL);
+		KASSERT(pmap_treelookup_pv(pmap, ptp, tree, va) == new_pve);
 	}
 
 	/*
-	 * If new page is dynamically PV tracked, insert to tree.
+	 * If the new page had to wait for the entry of the old one, it can
+	 * have it now.
 	 */
-	if (new_pve != NULL) {
-		KASSERT(pmap_treelookup_pv(pmap, ptp, tree, va) == NULL);
-		old_pve = rb_tree_insert_node(tree, new_pve);
-		KASSERT(old_pve == new_pve);
+	if (__predict_false(new_pve == &pmap->pm_pvspare)) {
+		pmap_settle_pv(pmap, tree, va);
 		pmap_check_pv(pmap, ptp, new_pp, va, true);
 	}
 
@@ -6875,16 +6927,15 @@ pmap_ept_enter(struct pmap *pmap, vaddr_t va, paddr_t pa, vm_prot_t prot,
 		    pmap_ept_to_pp_attrs(opte));
 	} else {
 		KASSERT(old_pve == NULL);
-		KASSERT(pmap_treelookup_pv(pmap, ptp, tree, va) == NULL);
+		KASSERT(pmap_treelookup_pv(pmap, ptp, tree, va) == new_pve);
 	}
 
 	/*
-	 * If new page is dynamically PV tracked, insert to tree.
+	 * If the new page had to wait for the entry of the old one, it can
+	 * have it now.
 	 */
-	if (new_pve != NULL) {
-		KASSERT(pmap_treelookup_pv(pmap, ptp, tree, va) == NULL);
-		old_pve = rb_tree_insert_node(tree, new_pve);
-		KASSERT(old_pve == new_pve);
+	if (__predict_false(new_pve == &pmap->pm_pvspare)) {
+		pmap_settle_pv(pmap, tree, va);
 		pmap_check_pv(pmap, ptp, new_pp, va, true);
 	}
 

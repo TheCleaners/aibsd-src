@@ -169,7 +169,7 @@ extern struct pool_cache pmap_cache;
  * (the other object locks are only used when uvm_pagealloc is called)
  */
 
-struct pv_page;
+struct pv_block;
 
 struct pmap {
 	struct uvm_object pm_obj[PTP_LEVELS-1];/* objects for lvl >= 1) */
@@ -179,10 +179,8 @@ struct pmap {
 	struct vm_page *pm_ptphint[PTP_LEVELS-1];
 					/* pointer to a PTP in our pmap */
 	struct pmap_statistics pm_stats;  /* pmap stats */
-	struct pv_entry *pm_pve;	/* spare pv_entry */
-	LIST_HEAD(, pv_page) pm_pvp_part;
-	LIST_HEAD(, pv_page) pm_pvp_empty;
-	LIST_HEAD(, pv_page) pm_pvp_full;
+	struct pv_entry pm_pvspare;	/* while a mapping is replaced */
+	SLIST_HEAD(, pv_block) pm_pvb_free;	/* PV blocks queued for free */
 
 #if !defined(__x86_64__)
 	vaddr_t pm_hiexec;		/* highest executable mapping */

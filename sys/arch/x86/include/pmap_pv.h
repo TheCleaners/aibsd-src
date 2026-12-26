@@ -52,14 +52,13 @@ struct pv_pte {
 };
 
 /*
- * pv_entry: plug pv_pte into lists.  32 bytes on i386, 64 on amd64.
+ * pv_entry: plug pv_pte into lists.  They come in blocks, see pmap.c.
  */
 
 struct pv_entry {
 	struct pv_pte pve_pte;		/* should be the first member */
 	LIST_ENTRY(pv_entry) pve_list;	/* on pmap_page::pp_pvlist */
-	rb_node_t pve_rb;		/* red-black tree node */
-	struct pmap_page *pve_pp;	/* backpointer to mapped page */
+	struct pmap_page *pve_pp;	/* mapped page; NULL if not in use */
 };
 #define	pve_next	pve_list.le_next
 
