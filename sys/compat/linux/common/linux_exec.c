@@ -118,6 +118,31 @@ struct emul emul_linux = {
 	.e_startlwp =		NULL
 };
 
+/*
+ * Copy out the path that execve was given, for AT_EXECFN, and move *stackp
+ * behind it.  Linux names a script here, not its interpreter, and for
+ * fexecve the descriptor.
+ */
+int
+linux_copyout_execfn(const struct exec_package *pack, char **stackp)
+{
+	char buf[sizeof("/dev/fd/-2147483648")];
+	const char *path = pack->ep_userpath;
+	size_t len;
+	int error;
+
+	if (path == NULL) {
+		snprintf(buf, sizeof(buf), "/dev/fd/%d", pack->ep_xfd);
+		path = buf;
+	}
+	len = strlen(path) + 1;
+	KASSERT(len <= LINUX_EXECFN_BYTES);
+	if ((error = copyout(path, *stackp, len)) != 0)
+		return error;
+	*stackp += ALIGN(len);
+	return 0;
+}
+
 void
 linux_e_proc_exec(struct proc *p, struct exec_package *epp)
 {

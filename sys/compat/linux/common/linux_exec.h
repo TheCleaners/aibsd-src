@@ -85,7 +85,7 @@
 
 #ifndef LINUX_MACHDEP_ELF_COPYARGS
 /* Counted from linux_exec_elf32.c */
-#define LINUX_ELF_AUX_ENTRIES	14
+#define LINUX_ELF_AUX_ENTRIES	15
 #endif
 
 /*
@@ -100,10 +100,12 @@
 #define LINUX_AT_CLKTCK		17	/* frequency times() increments */
 #define LINUX_AT_SECURE		23	/* secure mode boolean */
 #define LINUX_AT_RANDOM		25	/* address of 16 random bytes */
+#define LINUX_AT_EXECFN		31	/* path as given to execve */
 #define LINUX_AT_SYSINFO	32	/* pointer to __kernel_vsyscall */
 #define LINUX_AT_SYSINFO_EHDR	33	/* pointer to ELF header */
 
 #define LINUX_RANDOM_BYTES	16	/* 16 bytes for AT_RANDOM */
+#define LINUX_EXECFN_BYTES	ALIGN(MAXPATHLEN)	/* for AT_EXECFN */
 
 /*
  * Emulation specific sysctls.
@@ -121,6 +123,7 @@ extern struct emul emul_linux;
 int linux_sysctl(int *, u_int, void *, size_t *, void *, size_t,
     struct lwp *);
 void linux_setregs(struct lwp *, struct exec_package *, vaddr_t);
+int linux_copyout_execfn(const struct exec_package *, char **);
 #ifdef EXEC_AOUT
 int exec_linux_aout_makecmds(struct lwp *, struct exec_package *);
 int linux_aout_copyargs(struct lwp *, struct exec_package *,

@@ -484,7 +484,7 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
     struct ps_strings *arginfo, char **stackp, void *argp)
 {
 	size_t len;
-	AuxInfo ai[LINUX_ELF_AUX_ENTRIES], *a;
+	AuxInfo ai[LINUX_ELF_AUX_ENTRIES], *a, *random;
 	struct elf_args *ap;
 	int error;
 	struct vattr *vap;
@@ -563,13 +563,25 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 		a->a_v = kauth_cred_getegid(l->l_cred);
 	a++;
 
+	/* The table follows the environment, and what it points to the table. */
+	random = a;
 	a->a_type = LINUX_AT_RANDOM;
-	a->a_v = (Elf_Addr)(uintptr_t)*stackp;
+	a++;
+
+	a->a_type = LINUX_AT_EXECFN;
 	a++;
 
 	a->a_type = AT_NULL;
 	a->a_v = 0;
 	a++;
+
+	len = (a - ai) * sizeof(AuxInfo);
+	KASSERT(len <= LINUX_ELF_AUX_ENTRIES * sizeof(AuxInfo));
+	random[0].a_v = (Elf_Addr)(uintptr_t)(*stackp + len);
+	random[1].a_v = random[0].a_v + sizeof(randbytes);
+	if ((error = copyout(ai, *stackp, len)) != 0)
+		return error;
+	*stackp += len;
 
 	randbytes[0] = cprng_strong32();
 	randbytes[1] = cprng_strong32();
@@ -581,12 +593,6 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 		return error;
 	*stackp += len;
 
-	len = (a - ai) * sizeof(AuxInfo);
-	KASSERT(len <= LINUX_ELF_AUX_ENTRIES * sizeof(AuxInfo));
-	if ((error = copyout(ai, *stackp, len)) != 0)
-		return error;
-	*stackp += len;
-
-	return 0;
+	return linux_copyout_execfn(pack, stackp);
 }
 #endif /* !LINUX_MACHDEP_ELF_COPYARGS */

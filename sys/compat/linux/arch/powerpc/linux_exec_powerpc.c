@@ -67,7 +67,7 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 			 void *argp)
 {
 	size_t len;
-	AuxInfo ai[LINUX_ELF_AUX_ENTRIES], *a;
+	AuxInfo ai[LINUX_ELF_AUX_ENTRIES], *a, *execfn;
 	struct elf_args *ap;
 	int error;
 
@@ -165,14 +165,19 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 		exec_free_emul_arg(pack);
 	}
 
+	execfn = a;
+	a->a_type = LINUX_AT_EXECFN;
+	a++;
+
 	a->a_type = AT_NULL;
 	a->a_v = 0;
 	a++;
 
 	len = (a - ai) * sizeof(AuxInfo);
+	execfn->a_v = (Elf_Addr)(uintptr_t)(*stackp + len);
 
 	if ((error = copyout(ai, *stackp, len)) != 0)
 		return error;
 	*stackp += len;
-	return 0;
+	return linux_copyout_execfn(pack, stackp);
 }

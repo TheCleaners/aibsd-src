@@ -196,6 +196,7 @@ struct exec_fakearg {
 
 struct exec_package {
 	const char *ep_kname;		/* kernel-side copy of file's name */
+	const char *ep_userpath;	/* path as given to execve, or NULL */
 	char	*ep_resolvedname;	/* fully resolved path from namei */
 	int	ep_xfd;			/* fexecve file descriptor */
 	void	*ep_hdr;		/* file's exec header */

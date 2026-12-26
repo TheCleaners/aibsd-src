@@ -72,7 +72,7 @@ static struct execsw linux32_execsw[] = {
 		},
 		.es_emul = &emul_linux32,
 		.es_prio = EXECSW_PRIO_ANY, 
-		.es_arglen = LINUX32_ELF_AUX_ARGSIZ,
+		.es_arglen = LINUX32_ELF_AUX_ARGSIZ + LINUX_EXECFN_BYTES,
 		.es_copyargs = linux32_elf32_copyargs,
 		.es_setregs = NULL,
 		.es_coredump = coredump_elf32,

@@ -859,6 +859,7 @@ execve_loadvm(struct lwp *l, bool has_path, const char *path, int fd,
 			goto clrflg;
 		data->ed_pathstring = pathbuf_stringcopy_get(data->ed_pathbuf);
 		epp->ep_kname = data->ed_pathstring + offs;
+		epp->ep_userpath = epp->ep_kname;
 		data->ed_resolvedname = PNBUF_GET();
 		epp->ep_resolvedname = data->ed_resolvedname;
 		epp->ep_comm[0] = '\0';
@@ -867,6 +868,7 @@ execve_loadvm(struct lwp *l, bool has_path, const char *path, int fd,
 		data->ed_pathbuf = pathbuf_assimilate(strcpy(PNBUF_GET(), "/"));
 		data->ed_pathstring = pathbuf_stringcopy_get(data->ed_pathbuf);
 		epp->ep_kname = "*fexecve*";
+		epp->ep_userpath = NULL;
 		data->ed_resolvedname = NULL;
 		epp->ep_resolvedname = NULL;
 		epp->ep_comm[0] = '\0';

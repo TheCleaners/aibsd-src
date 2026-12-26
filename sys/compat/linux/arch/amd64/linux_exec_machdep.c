@@ -52,6 +52,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_exec_machdep.c,v 1.25 2024/10/01 16:35:42 rias
 #include <sys/cprng.h>
 
 #include <sys/cpu.h>
+#include <machine/cpuvar.h>
 #include <machine/vmparam.h>
 #include <sys/syscallargs.h>
 
@@ -176,7 +177,7 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 
 	i = 0;
 	esd.ai[i].a_type = LINUX_AT_HWCAP;
-	esd.ai[i++].a_v = rcr4();
+	esd.ai[i++].a_v = cpu_feature[0];
 
 	esd.ai[i].a_type = AT_PAGESZ;
 	esd.ai[i++].a_v = PAGE_SIZE;
@@ -229,6 +230,9 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 	esd.randbytes[2] = cprng_strong32();
 	esd.randbytes[3] = cprng_strong32();
 
+	esd.ai[i].a_type = LINUX_AT_EXECFN;
+	esd.ai[i++].a_v = (Elf_Addr)&esdp[1];
+
 	esd.ai[i].a_type = AT_NULL;
 	esd.ai[i++].a_v = 0;
 
@@ -245,5 +249,5 @@ ELFNAME2(linux,copyargs)(struct lwp *l, struct exec_package *pack,
 		return error;
 	*stackp += sizeof(esd);
 
-	return 0;
+	return linux_copyout_execfn(pack, stackp);
 }

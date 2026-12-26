@@ -47,7 +47,7 @@
 #define LINUX_USRSTACK32	0xc0000000
 
 /* Counted from linux_exec_machdep.c */
-#define LINUX_ELF_AUX_ENTRIES 17
+#define LINUX_ELF_AUX_ENTRIES 18
 
 /* Hardware platform identifier string */
 #define LINUX_PLATFORM "x86_64"

@@ -201,6 +201,10 @@ linux32_elf32_copyargs(struct lwp *l, struct exec_package *pack,
 	esd.randbytes[2] = cprng_strong32();
 	esd.randbytes[3] = cprng_strong32();
 
+	a->a_type = LINUX_AT_EXECFN;
+	a->a_v = NETBSD32PTR32I(&esdp[1]);
+	a++;
+
 #if 0 /* defined(__amd64__) */
 	/* XXX: broken. vsyscall must be placed in the executable page */
 	a->a_type = LINUX_AT_SYSINFO;
@@ -244,5 +248,5 @@ linux32_elf32_copyargs(struct lwp *l, struct exec_package *pack,
 		return error;
 	*stackp += sizeof(esd);
 
-	return 0;
+	return linux_copyout_execfn(pack, stackp);
 }
