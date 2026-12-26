@@ -117,6 +117,7 @@ static int vn_read(file_t *fp, off_t *offset, struct uio *uio,
 static int vn_write(file_t *fp, off_t *offset, struct uio *uio,
     kauth_cred_t cred, int flags);
 static int vn_closefile(file_t *fp);
+static void vn_lock_openclose(struct vnode *);
 static int vn_poll(file_t *fp, int events);
 static int vn_fcntl(file_t *fp, u_int com, void *data);
 static int vn_statfile(file_t *fp, struct stat *sb);
@@ -155,6 +156,27 @@ const struct fileops vnops = {
 };
 
 /*
+ * Lock vp to open or close it for reading, shared if its file system can
+ * do that.  Only for files and directories: for the others an open or a
+ * close is an event of the device, FIFO or socket behind the vnode.
+ *
+ * What the mount can do is looked at with the lock held, which keeps the
+ * vnode from being revoked and the mount from going away.
+ */
+static void
+vn_lock_openclose(struct vnode *vp)
+{
+
+	if (vp->v_type == VREG || vp->v_type == VDIR) {
+		vn_lock(vp, LK_SHARED | LK_RETRY);
+		if ((vp->v_mount->mnt_iflag & IMNT_SHROPEN) != 0)
+			return;
+		VOP_UNLOCK(vp);
+	}
+	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
+}
+
+/*
  * Common code for vnode open operations.
  * Check permissions, and call the VOP_OPEN or VOP_CREATE routine.
  *
@@ -189,9 +211,10 @@ vn_open(struct vnode *at_dvp, struct pathbuf *pb,
 	struct vattr va;
 	int error;
 	const char *pathstring;
+	bool shared = false;
 
-	KASSERT((nmode & (TRYEMULROOT | NOCHROOT | ATSEARCH | RESOLVEMASK)) ==
-	    nmode);
+	KASSERT((nmode & (TRYEMULROOT | NOCHROOT | ATSEARCH | LOCKSHARED |
+	    RESOLVEMASK)) == nmode);
 	KASSERT((nmode & ATSEARCH) == 0 || at_dvp != NULL);
 
 	KASSERT(ret_vp != NULL);
@@ -215,8 +238,15 @@ vn_open(struct vnode *at_dvp, struct pathbuf *pb,
 		if ((fmode & O_EXCL) == 0)
 			nd.ni_cnd.cn_flags |= NONEXCLHACK;
 	} else {
+		/*
+		 * An open that changes nothing, by a caller that asks for
+		 * it, gets by with a shared lock: see vn_lock_openclose().
+		 */
+		shared = (nmode & LOCKSHARED) != 0 &&
+		    (fmode & (FWRITE | O_TRUNC)) == 0;
 		nd.ni_cnd.cn_nameiop = LOOKUP;
-		nd.ni_cnd.cn_flags |= LOCKLEAF;
+		if (!shared)
+			nd.ni_cnd.cn_flags |= LOCKLEAF;
 		if ((fmode & O_NOFOLLOW) == 0)
 			nd.ni_cnd.cn_flags |= FOLLOW;
 	}
@@ -239,6 +269,8 @@ vn_open(struct vnode *at_dvp, struct pathbuf *pb,
 		goto out;
 
 	vp = nd.ni_vp;
+	if (shared)
+		vn_lock_openclose(vp);
 
 #if NVERIEXEC > 0
 	error = veriexec_openchk(l, nd.ni_vp, pathstring, fmode);
@@ -384,7 +416,7 @@ out:
 		error = 0;
 		break;
 	case 0:
-		KASSERT(VOP_ISLOCKED(vp) == LK_EXCLUSIVE);
+		KASSERT(shared || VOP_ISLOCKED(vp) == LK_EXCLUSIVE);
 		*ret_vp = vp;
 		break;
 	}
@@ -527,12 +559,14 @@ vn_close(struct vnode *vp, int flags, kauth_cred_t cred)
 {
 	int error;
 
-	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 	if (flags & FWRITE) {
+		vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 		mutex_enter(vp->v_interlock);
 		KASSERT(vp->v_writecount > 0);
 		vp->v_writecount--;
 		mutex_exit(vp->v_interlock);
+	} else {
+		vn_lock_openclose(vp);
 	}
 	error = VOP_CLOSE(vp, flags, cred);
 	vput(vp);

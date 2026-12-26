@@ -1806,7 +1806,7 @@ do_open(lwp_t *l, struct vnode *dvp, int nmode, struct pathbuf *pb,
 	KASSERT((nmode & ~(ATSEARCH | RESOLVEMASK)) == 0);
 	if ((open_flags & O_RESOLVE_BENEATH) != 0)
 		nmode |= RBENEATH;
-	error = vn_open(dvp, pb, TRYEMULROOT | nmode, flags, cmode,
+	error = vn_open(dvp, pb, TRYEMULROOT | LOCKSHARED | nmode, flags, cmode,
 	    &vp, &dupfd_move, &dupfd);
 	if (error != 0) {
 		fd_abort(p, fp, indx);

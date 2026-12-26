@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 18, 2026
+.Dd December 26, 2026
 .Dt VNSUBR 9
 .Os
 .Sh NAME
@@ -194,12 +194,16 @@ form)
 and the access mode (permissions) for creation, respectively.
 The
 .Fa nmode
-argument is restricted to one or perhaps both of the flags
-.Dv TRYEMULROOT
-and
-.Dv NOCHROOT .
+argument is restricted to the flags
+.Dv TRYEMULROOT ,
+.Dv NOCHROOT ,
+.Dv ATSEARCH ,
+those that limit the lookup, and
+.Dv LOCKSHARED :
+with it an open that neither writes, creates nor truncates may return
+the vnode with a shared lock instead of an exclusive one.
 Other
-.Xr name 9
+.Xr namei 9
 modes should be selected via
 .Fn fmode .
 The

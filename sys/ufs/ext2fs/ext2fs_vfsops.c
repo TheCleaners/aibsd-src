@@ -797,7 +797,7 @@ ext2fs_mountfs(struct vnode *devvp, struct mount *mp)
 	mp->mnt_flag |= MNT_LOCAL;
 	mp->mnt_dev_bshift = DEV_BSHIFT;	/* XXX */
 	mp->mnt_fs_bshift = m_fs->e2fs_bshift;
-	mp->mnt_iflag |= IMNT_DTYPE | IMNT_SHRLOOKUP;
+	mp->mnt_iflag |= IMNT_DTYPE | IMNT_SHRLOOKUP | IMNT_SHROPEN;
 	ump->um_flags = 0;
 	ump->um_mountp = mp;
 	ump->um_dev = dev;

@@ -233,6 +233,7 @@ typedef struct fhandle	fhandle_t;
 #define	IMNT_NCLOOKUP	0x00000020	/* can do lookop direct in namecache */
 #define	IMNT_DTYPE	0x00000040	/* returns d_type fields */
 #define	IMNT_SHRLOOKUP	0x00000080	/* can do LK_SHARED lookups */
+#define	IMNT_SHROPEN	0x00000010	/* open/close to read: LK_SHARED */
 #define	IMNT_MPSAFE	0x00000100	/* file system code MP safe */
 #define	IMNT_CAN_RWTORO	0x00000200	/* can downgrade fs to from rw to r/o */
 #define	IMNT_ONWORKLIST	0x00000400	/* on syncer worklist */
@@ -286,6 +287,7 @@ typedef struct fhandle	fhandle_t;
 	"\10IMNT_SHRLOOKUP" \
 	"\07IMNT_DTYPE" \
 	"\06IMNT_NCLOOKUP" \
+	"\05IMNT_SHROPEN" \
 	"\04IMNT_WANTRDONLY" \
 	"\03IMNT_WANTRDWR" \
 	"\02IMNT_UNMOUNT" \
