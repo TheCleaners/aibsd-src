@@ -851,7 +851,7 @@ restart:
 		error = ts2timo(CLOCK_MONOTONIC, TIMER_RELTIME, timeout,
 		    &timo, NULL);
 		if (error)
-			return error;
+			goto out;
 	}
 
 	semaptr = &sema[semid];
