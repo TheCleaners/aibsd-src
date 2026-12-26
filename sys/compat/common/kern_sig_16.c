@@ -93,15 +93,14 @@ __KERNEL_RCSID(0, "$NetBSD: kern_sig_16.c,v 1.10 2024/12/10 10:52:05 mlelstv Exp
 
 #include <compat/common/compat_mod.h>
 
-#ifdef COMPAT_NETBSD32
-# ifndef __aarch64__
-#  define COMPAT_SIGCONTEXT
-# endif
-#else /* COMPAT_NETBSD32 */
-# if !defined(__amd64__) && !defined(__aarch64__)
-#  define COMPAT_SIGCONTEXT
-# endif
-#endif /* COMPAT_NETBSD32 */
+/*
+ * Ports that came after NetBSD 1.6 have no such binaries, and no code for
+ * their signals: with a reference to that this module never loads.
+ */
+#if !defined(__aarch64__) && !defined(__ia64__) && !defined(__or1k__) && \
+    !defined(__riscv) && (defined(COMPAT_NETBSD32) || !defined(__amd64__))
+#define	COMPAT_SIGCONTEXT
+#endif
 
 #ifdef COMPAT_SIGCONTEXT
 extern char sigcode[], esigcode[];
