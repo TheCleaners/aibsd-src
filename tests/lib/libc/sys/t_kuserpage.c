@@ -85,7 +85,7 @@ ATF_TC_HEAD(page, tc)
 ATF_TC_BODY(page, tc)
 {
 	const volatile struct kuserpage *kup = kuserpage();
-	void *va = __UNCONST(__UNVOLATILE(kup));
+	void *va = (void *)(uintptr_t)kup;
 	int status;
 	pid_t pid;
 
