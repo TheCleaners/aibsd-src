@@ -13,6 +13,8 @@ TESTS_C+=	t_posixstrict
 TESTS_C+=	t_progress
 TEST_METADATA.t_progress+=	is_exclusive=true	# switches the counting
 LDADD.t_progress+=	-lpthread
+TESTS_C+=	t_cached_io
+LDADD.t_cached_io+=	-lpthread
 TESTS_C+=	t_cloexec
 TESTS_C+=	t_clofork
 TESTS_C+=	t_coredump
