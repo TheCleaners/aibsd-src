@@ -488,6 +488,8 @@ struct namei_state {
 	unsigned attempt_retry:1;	/* true if error allows emul retry */
 	unsigned root_referenced:1;	/* true if ndp->ni_rootdir and
 					    ndp->ni_erootdir were referenced */
+	struct vnode *topdir;		/* RBENEATH, RINROOT: the directory
+					    not to leave (referenced) */
 };
 
 
@@ -506,6 +508,7 @@ namei_init(struct namei_state *state, struct nameidata *ndp)
 	state->slashes = 0;
 
 	state->root_referenced = 0;
+	state->topdir = NULL;
 
 	KASSERTMSG((state->cnp->cn_cred != NULL), "namei: bad cred/proc");
 	KASSERTMSG(((state->cnp->cn_nameiop & (~OPMASK)) == 0),
@@ -538,6 +541,8 @@ namei_cleanup(struct namei_state *state)
 		if (state->ndp->ni_erootdir != NULL)
 			vrele(state->ndp->ni_erootdir);
 	}
+	if (state->topdir != NULL)
+		vrele(state->topdir);
 }
 
 //////////////////////////////
@@ -562,6 +567,10 @@ namei_getstartdir(struct namei_state *state)
 		if (state->ndp->ni_erootdir != NULL)
 			vrele(state->ndp->ni_erootdir);
 		state->root_referenced = 0;
+	}
+	if (state->topdir != NULL) {
+		vrele(state->topdir);
+		state->topdir = NULL;
 	}
 
 	cwdi = self->l_proc->p_cwdi;
@@ -592,13 +601,19 @@ namei_getstartdir(struct namei_state *state)
 	/* current dir */
 	curdir = cwdi->cwdi_cdir;
 
-	if (ndp->ni_pnbuf[0] != '/') {
+	if (ndp->ni_pnbuf[0] != '/' || (cnp->cn_flags & RINROOT) != 0) {
 		if (ndp->ni_atdir != NULL) {
 			startdir = ndp->ni_atdir;
 		} else {
 			startdir = curdir;
 		}
 		erootdir = NULL;
+		if ((cnp->cn_flags & RINROOT) != 0)
+			rootdir = startdir;
+		if ((cnp->cn_flags & (RBENEATH | RINROOT)) != 0) {
+			vref(startdir);
+			state->topdir = startdir;
+		}
 	} else if (cnp->cn_flags & TRYEMULROOT && erootdir != NULL) {
 		startdir = erootdir;
 	} else {
@@ -710,6 +725,13 @@ namei_start(struct namei_state *state, int isnfsd,
 
 	ndp->ni_loopcnt = 0;
 
+	/* An absolute path doesn't start in the directory. */
+	if (ndp->ni_pnbuf[0] == '/' &&
+	    (state->cnp->cn_flags & RBENEATH) != 0) {
+		ndp->ni_erootdir = NULL;
+		return SET_ERROR(EXDEV);
+	}
+
 	/* Get starting directory, set up root, and ktrace. */
 	if (isnfsd) {
 		startdir = namei_getstartdir_for_nfsd(state);
@@ -745,6 +767,29 @@ namei_atsymlink(struct namei_state *state, struct vnode *foundobj)
 }
 
 /*
+ * May the lookup go on at the root, as an absolute symbolic link says?
+ */
+static int
+namei_abslink(struct namei_state *state, struct vnode *linkvp)
+{
+	const uint32_t flags = state->cnp->cn_flags;
+
+	/*
+	 * Those of procfs name a file of a process.  They have nothing to
+	 * do with the directory that they are in, or its root.
+	 */
+	if (linkvp->v_tag == VT_PROCFS) {
+		if ((flags & RNOMAGICLINKS) != 0)
+			return SET_ERROR(ELOOP);
+		if ((flags & (RBENEATH | RINROOT)) != 0)
+			return SET_ERROR(EXDEV);
+	}
+	if ((flags & RBENEATH) != 0)
+		return SET_ERROR(EXDEV);
+	return 0;
+}
+
+/*
  * Follow a symlink.
  *
  * Updates searchdir. inhibitmagic causes magic symlinks to not be
@@ -763,6 +808,7 @@ namei_follow(struct namei_state *state, int inhibitmagic,
 	struct lwp *self = curlwp;	/* thread doing namei() */
 	struct iovec aiov;		/* uio for reading symbolic links */
 	struct uio auio;
+	struct mount *oldmp;
 	char *cp;			/* pointer into pathname argument */
 	size_t linklen;
 	int error;
@@ -832,6 +878,10 @@ namei_follow(struct namei_state *state, int inhibitmagic,
 	 * Check if root directory should replace current directory.
 	 */
 	if (ndp->ni_pnbuf[0] == '/') {
+		error = namei_abslink(state, foundobj);
+		if (error)
+			return error;
+		oldmp = searchdir->v_mount;
 		vrele(searchdir);
 		/* Keep absolute symbolic links inside emulation root */
 		searchdir = ndp->ni_erootdir;
@@ -846,6 +896,11 @@ namei_follow(struct namei_state *state, int inhibitmagic,
 		while (cnp->cn_nameptr[0] == '/') {
 			cnp->cn_nameptr++;
 			ndp->ni_pathlen--;
+		}
+		if ((cnp->cn_flags & RNOXDEV) != 0 &&
+		    searchdir->v_mount != oldmp) {
+			*newsearchdir_ret = searchdir;
+			return SET_ERROR(EXDEV);
 		}
 	}
 
@@ -1132,6 +1187,11 @@ lookup_once(struct namei_state *state,
 		struct proc *p = l->l_proc;
 
 		for (;;) {
+			if (searchdir == state->topdir &&
+			    (cnp->cn_flags & RBENEATH) != 0) {
+				error = SET_ERROR(EXDEV);
+				goto done;
+			}
 			if (searchdir == ndp->ni_rootdir ||
 			    searchdir == rootvnode) {
 				foundobj = searchdir;
@@ -1145,7 +1205,9 @@ lookup_once(struct namei_state *state,
 				error = 0;
 				goto done;
 			}
-			if (ndp->ni_rootdir != rootvnode) {
+			/* RINROOT looks at what it finds instead, below. */
+			if (ndp->ni_rootdir != rootvnode &&
+			    (cnp->cn_flags & RINROOT) == 0) {
 				int retval;
 
 				retval = vn_isunder(searchdir, ndp->ni_rootdir,
@@ -1173,6 +1235,10 @@ lookup_once(struct namei_state *state,
 			if ((searchdir->v_vflag & VV_ROOT) == 0 ||
 			    (cnp->cn_flags & NOCROSSMOUNT))
 				break;
+			if ((cnp->cn_flags & RNOXDEV) != 0) {
+				error = SET_ERROR(EXDEV);
+				goto done;
+			}
 			tmpvn = searchdir;
 			searchdir = searchdir->v_mount->mnt_vnodecovered;
 			vref(searchdir);
@@ -1271,6 +1337,28 @@ unionlookup:
 	printf("found\n");
 #endif /* NAMEI_DIAGNOSTIC */
 
+	/*
+	 * Somebody may have moved searchdir out of the directory that we
+	 * aren't to leave, and then ".." is a way out.  So see where that
+	 * has led to.  To look before is no use, as it can move after that.
+	 */
+	if ((cnp->cn_flags & ISDOTDOT) != 0 && state->topdir != NULL &&
+	    foundobj != state->topdir) {
+		KASSERT(searchdir_locked);
+		VOP_UNLOCK(searchdir);
+		error = getcwd_common(foundobj, state->topdir, NULL, NULL,
+		    INT_MAX, 0, l);
+		if (error != 0) {
+			vrele(foundobj);
+			searchdir_locked = false;
+			/* It may well be right the next time. */
+			if (error == ENOENT)
+				error = SET_ERROR(EAGAIN);
+			goto done;
+		}
+		vn_lock(searchdir, lktype | LK_RETRY);
+	}
+
 	/* Unlock, unless the caller needs the parent locked. */
 	if (searchdir != NULL) {
 		KASSERT(searchdir_locked);
@@ -1339,9 +1427,13 @@ lookup_fastforward(struct namei_state *state, struct vnode **searchdir_ret,
 
 		/*
 		 * Can't deal with DOTDOT lookups if NOCROSSMOUNT or the
-		 * lookup is chrooted.
+		 * lookup is chrooted or limited to a directory.
 		 */
 		if ((cnp->cn_flags & ISDOTDOT) != 0) {
+			if ((cnp->cn_flags & RESOLVEMASK) != 0) {
+				error = SET_ERROR(EOPNOTSUPP);
+				break;
+			}
 			if ((searchdir->v_vflag & VV_ROOT) != 0 &&
 			    (cnp->cn_flags & NOCROSSMOUNT)) {
 				error = SET_ERROR(EOPNOTSUPP);
@@ -1431,7 +1523,7 @@ lookup_fastforward(struct namei_state *state, struct vnode **searchdir_ret,
 		 */
 		if (foundobj->v_mountedhere != NULL) {
 			while (foundobj->v_mountedhere != NULL &&
-			    (cnp->cn_flags & NOCROSSMOUNT) == 0 &&
+			    (cnp->cn_flags & (NOCROSSMOUNT | RNOXDEV)) == 0 &&
 			    cache_cross_mount(&foundobj, &plock)) {
 				KASSERT(foundobj != NULL);
 				KASSERT(foundobj->v_type == VDIR);
@@ -1564,7 +1656,8 @@ namei_oneroot(struct namei_state *state,
 	 * NOEXECCHECK for it, and the loop below clears it right after.
 	 */
 	cnp->cn_flags &= ~NOEXECCHECK;
-	if ((cnp->cn_flags & ATSEARCH) != 0 && ndp->ni_pnbuf[0] != '/' &&
+	if ((cnp->cn_flags & ATSEARCH) != 0 &&
+	    (ndp->ni_pnbuf[0] != '/' || (cnp->cn_flags & RINROOT) != 0) &&
 	    searchdir == ndp->ni_atdir)
 		cnp->cn_flags |= NOEXECCHECK;
 
@@ -1628,8 +1721,13 @@ namei_oneroot(struct namei_state *state,
 		    foundobj->v_type == VDIR &&
 		    foundobj->v_mountedhere != NULL &&
 		    (cnp->cn_flags & NOCROSSMOUNT) == 0) {
-			error = lookup_crossmount(state, &searchdir,
-			    &foundobj, &searchdir_locked);
+			if ((cnp->cn_flags & RNOXDEV) != 0) {
+				vrele(foundobj);
+				foundobj = NULL;
+				error = SET_ERROR(EXDEV);
+			} else
+				error = lookup_crossmount(state, &searchdir,
+				    &foundobj, &searchdir_locked);
 		}
 
 		if (error) {
@@ -1686,6 +1784,8 @@ namei_oneroot(struct namei_state *state,
 			ndp->ni_next -= state->slashes;
 			if (neverfollow) {
 				error = SET_ERROR(EINVAL);
+			} else if ((cnp->cn_flags & RNOSYMLINKS) != 0) {
+				error = SET_ERROR(ELOOP);
 			} else if (searchdir == NULL) {
 				/*
 				 * dholland 20160410: lookup_once only

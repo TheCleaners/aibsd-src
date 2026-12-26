@@ -127,6 +127,8 @@
 #if defined(_NETBSD_SOURCE)
 #define	O_NOSIGPIPE	0x01000000	/* don't deliver sigpipe */
 #define	O_REGULAR	0x02000000	/* fail if not a regular file */
+#define	O_RESOLVE_BENEATH 0x20000000	/* openat: fail if the path leaves */
+					/* the directory */
 #endif
 #if (_POSIX_C_SOURCE - 0) >= 200809L || (_XOPEN_SOURCE - 0 >= 700) || \
     defined(_NETBSD_SOURCE)
@@ -158,7 +160,7 @@
 			 O_ASYNC|O_SYNC|O_CREAT|O_TRUNC|O_EXCL|O_DSYNC|\
 			 O_RSYNC|O_NOCTTY|O_ALT_IO|O_NOFOLLOW|O_DIRECT|\
 			 O_DIRECTORY|O_CLOEXEC|O_CLOFORK|O_NOSIGPIPE|\
-			 O_REGULAR|O_EXEC|O_SEARCH)
+			 O_REGULAR|O_EXEC|O_SEARCH|O_RESOLVE_BENEATH)
 
 #define	FEXEC		O_EXEC
 #define	FSEARCH		O_SEARCH

@@ -412,6 +412,10 @@ getcwd_common(struct vnode *lvp, struct vnode *rvp, char **bpp, char *bufp,
 		limit--;
 	} while ((lvp != rvp) && (limit > 0));
 
+	/* Out of patience: we don't know. */
+	if (lvp != rvp)
+		error = SET_ERROR(ENOENT);
+
 out:
 	if (bpp)
 		*bpp = bp;
@@ -435,7 +439,7 @@ vn_isunder(struct vnode *lvp, struct vnode *rvp, struct lwp *l)
 {
 	int error;
 
-	error = getcwd_common(lvp, rvp, NULL, NULL, MAXPATHLEN / 2, 0, l);
+	error = getcwd_common(lvp, rvp, NULL, NULL, INT_MAX, 0, l);
 
 	if (!error)
 		return 1;

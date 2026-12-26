@@ -60,7 +60,7 @@ struct mq_attr {
 /* Message queue is unlinked */
 #define	MQ_UNLINKED		0x10000000
 /* There are receive-waiters */
-#define	MQ_RECEIVE		0x20000000
+#define	MQ_RECEIVE		0x00002000
 
 /* Maximal length of mqueue name */
 #define	MQ_NAMELEN		(KERNEL_NAME_MAX + 1)

@@ -165,7 +165,19 @@ struct nameidata {
 					   descriptor: no search check on it */
 #define	NOCHROOT	0x01000000	/* no chroot on abs path lookups */
 #define	NONEXCLHACK	0x02000000	/* open wwith O_CREAT but not O_EXCL */
-#define	MODMASK		0x030003fc	/* mask of operational modifiers */
+/*
+ * Limits on where the path may lead, however it's written and whatever
+ * the directories have in them.  RBENEATH and RINROOT are about the
+ * directory where the lookup starts: ni_atdir, or else the current one.
+ */
+#define	RBENEATH	0x04000000	/* EXDEV if it leaves that directory */
+#define	RINROOT		0x08000000	/* that directory is the root */
+#define	RNOXDEV		0x10000000	/* EXDEV if it crosses a mount point */
+#define	RNOSYMLINKS	0x20000000	/* ELOOP if there's a symbolic link */
+#define	RNOMAGICLINKS	0x40000000	/* ELOOP if it's one of procfs that
+					   tells about a file of a process */
+#define	RESOLVEMASK	0x7c000000	/* mask of these */
+#define	MODMASK		0x7f0003fc	/* mask of operational modifiers */
 /*
  * Namei parameter descriptors.
  */
@@ -388,7 +400,13 @@ struct	nchstats _NAMEI_CACHE_STATS(uint64_t);
 #define NAMEI_ATSEARCH	0x00000200
 #define NAMEI_NOCHROOT	0x01000000
 #define NAMEI_NONEXCLHACK	0x02000000
-#define NAMEI_MODMASK	0x030003fc
+#define NAMEI_RBENEATH	0x04000000
+#define NAMEI_RINROOT	0x08000000
+#define NAMEI_RNOXDEV	0x10000000
+#define NAMEI_RNOSYMLINKS	0x20000000
+#define NAMEI_RNOMAGICLINKS	0x40000000
+#define NAMEI_RESOLVEMASK	0x7c000000
+#define NAMEI_MODMASK	0x7f0003fc
 #define NAMEI_NOCROSSMOUNT	0x0000800
 #define NAMEI_RDONLY	0x0001000
 #define NAMEI_ISDOTDOT	0x0002000

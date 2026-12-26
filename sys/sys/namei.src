@@ -157,7 +157,19 @@ NAMEIFL	ATSEARCH	0x00000200	/* ni_atdir is from an O_SEARCH
 					   descriptor: no search check on it */
 NAMEIFL	NOCHROOT	0x01000000	/* no chroot on abs path lookups */
 NAMEIFL	NONEXCLHACK	0x02000000	/* open wwith O_CREAT but not O_EXCL */
-NAMEIFL	MODMASK		0x030003fc	/* mask of operational modifiers */
+/*
+ * Limits on where the path may lead, however it's written and whatever
+ * the directories have in them.  RBENEATH and RINROOT are about the
+ * directory where the lookup starts: ni_atdir, or else the current one.
+ */
+NAMEIFL	RBENEATH	0x04000000	/* EXDEV if it leaves that directory */
+NAMEIFL	RINROOT		0x08000000	/* that directory is the root */
+NAMEIFL	RNOXDEV		0x10000000	/* EXDEV if it crosses a mount point */
+NAMEIFL	RNOSYMLINKS	0x20000000	/* ELOOP if there's a symbolic link */
+NAMEIFL	RNOMAGICLINKS	0x40000000	/* ELOOP if it's one of procfs that
+					   tells about a file of a process */
+NAMEIFL	RESOLVEMASK	0x7c000000	/* mask of these */
+NAMEIFL	MODMASK		0x7f0003fc	/* mask of operational modifiers */
 /*
  * Namei parameter descriptors.
  */

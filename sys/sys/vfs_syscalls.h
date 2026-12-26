@@ -66,6 +66,7 @@ int do_sys_utimensat(struct lwp *, int, struct vnode *, const char *, int,
     const struct timespec *, enum uio_seg);
 
 struct pathbuf;
+int do_sys_openat(struct lwp *, int, const char *, int, int, int, int *);
 int do_open(struct lwp *, struct vnode *, int, struct pathbuf *, int, int,
     int *);
 

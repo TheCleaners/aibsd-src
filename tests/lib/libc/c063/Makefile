@@ -22,4 +22,7 @@ TESTS_C+=	t_symlinkat
 TESTS_C+=	t_unlinkat
 TESTS_C+=	t_utimensat
 
+LDADD.t_openat+=	-lpthread
+DPADD.t_openat+=	${LIBPTHREAD}
+
 .include <bsd.test.mk>

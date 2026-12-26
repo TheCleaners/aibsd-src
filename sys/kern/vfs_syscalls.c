@@ -127,7 +127,6 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_syscalls.c,v 1.572 2026/01/03 23:08:53 riastradh
 #endif
 
 static int change_flags(struct vnode *, u_long, struct lwp *);
-static int do_sys_openat(lwp_t *, int, const char *, int, int, int *);
 static int do_sys_mkdirat(struct lwp *l, int, const char *, mode_t,
     enum uio_seg);
 static int do_sys_mkfifoat(struct lwp *, int, const char *, mode_t);
@@ -1804,7 +1803,9 @@ do_open(lwp_t *l, struct vnode *dvp, int nmode, struct pathbuf *pb,
 	/* We're going to read cwdi->cwdi_cmask unlocked here. */
 	cmode = ((open_mode &~ cwdi->cwdi_cmask) & ALLPERMS) &~ S_ISTXT;
 
-	KASSERT((nmode & ~ATSEARCH) == 0);
+	KASSERT((nmode & ~(ATSEARCH | RESOLVEMASK)) == 0);
+	if ((open_flags & O_RESOLVE_BENEATH) != 0)
+		nmode |= RBENEATH;
 	error = vn_open(dvp, pb, TRYEMULROOT | nmode, flags, cmode,
 	    &vp, &dupfd_move, &dupfd);
 	if (error != 0) {
@@ -1850,15 +1851,18 @@ fd_open(const char *path, int open_flags, int open_mode, int *fd)
 	return error;
 }
 
-static int
+/*
+ * nmode: limits on where the path may lead (RESOLVEMASK).
+ */
+int
 do_sys_openat(lwp_t *l, int fdat, const char *path, int flags,
-    int mode, int *fd)
+    int mode, int nmode, int *fd)
 {
 	file_t *dfp = NULL;
 	struct vnode *dvp = NULL;
 	struct pathbuf *pb;
 	const char *pathstring = NULL;
-	int error, nmode = 0;
+	int error;
 
 	if (path == NULL) {
 		MODULE_HOOK_CALL(vfs_openat_10_hook, (&pb), enosys(), error);
@@ -1878,16 +1882,18 @@ no_compat:
 	/*
 	 * fdat is ignored if:
 	 * 1) if fdat is AT_FDCWD, which means use current directory as base.
-	 * 2) if path is absolute, then fdat is useless.
+	 * 2) if path is absolute, then fdat is useless, unless it's the
+	 *    root for this lookup.
 	 */
-	if (fdat != AT_FDCWD && pathstring[0] != '/') {
+	if (fdat != AT_FDCWD &&
+	    (pathstring[0] != '/' || (nmode & RINROOT) != 0)) {
 		/* fd_getvnode() will use the descriptor for us */
 		if ((error = fd_getvnode(fdat, &dfp)) != 0)
 			goto out;
 
 		dvp = dfp->f_vnode;
 		if ((dfp->f_flag & FSEARCH) != 0)
-			nmode = ATSEARCH;
+			nmode |= ATSEARCH;
 	}
 
 	error = do_open(l, dvp, nmode, pb, flags, mode, fd);
@@ -1912,7 +1918,7 @@ sys_open(struct lwp *l, const struct sys_open_args *uap, register_t *retval)
 	int fd;
 
 	error = do_sys_openat(l, AT_FDCWD, SCARG(uap, path),
-			      SCARG(uap, flags), SCARG(uap, mode), &fd);
+			      SCARG(uap, flags), SCARG(uap, mode), 0, &fd);
 
 	if (error == 0)
 		*retval = fd;
@@ -1934,7 +1940,7 @@ sys_openat(struct lwp *l, const struct sys_openat_args *uap,
 	int fd;
 
 	error = do_sys_openat(l, SCARG(uap, fd), SCARG(uap, path),
-	    SCARG(uap, oflags), SCARG(uap, mode), &fd);
+	    SCARG(uap, oflags), SCARG(uap, mode), 0, &fd);
 
 	if (error == 0)
 		*retval = fd;

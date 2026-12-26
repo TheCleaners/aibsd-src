@@ -190,7 +190,8 @@ vn_open(struct vnode *at_dvp, struct pathbuf *pb,
 	int error;
 	const char *pathstring;
 
-	KASSERT((nmode & (TRYEMULROOT | NOCHROOT | ATSEARCH)) == nmode);
+	KASSERT((nmode & (TRYEMULROOT | NOCHROOT | ATSEARCH | RESOLVEMASK)) ==
+	    nmode);
 	KASSERT((nmode & ATSEARCH) == 0 || at_dvp != NULL);
 
 	KASSERT(ret_vp != NULL);
@@ -203,7 +204,7 @@ vn_open(struct vnode *at_dvp, struct pathbuf *pb,
 	if (at_dvp != NULL)
 		NDAT(&nd, at_dvp);
 
-	nd.ni_cnd.cn_flags &= TRYEMULROOT | NOCHROOT | ATSEARCH;
+	nd.ni_cnd.cn_flags &= TRYEMULROOT | NOCHROOT | ATSEARCH | RESOLVEMASK;
 
 	if (fmode & O_CREAT) {
 		nd.ni_cnd.cn_nameiop = CREATE;

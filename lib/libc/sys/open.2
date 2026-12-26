@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)open.2	8.2 (Berkeley) 11/16/93
 .\"
-.Dd December 18, 2026
+.Dd December 25, 2026
 .Dt OPEN 2
 .Os
 .Sh NAME
@@ -243,6 +243,19 @@ element of the request must meet the above alignment constraints.
 Fail if the file is not a directory.
 .It Dv O_REGULAR
 Fail if the path does not refer to a regular file.
+.It Dv O_RESOLVE_BENEATH
+Fail if
+.Fa path
+leads out of the directory where it starts, which is that of
+.Fa fd ,
+or the current one if
+.Fa path
+has none.
+Absolute paths and absolute symbolic links always do, and
+.Dq ..\&
+does if it is above that directory, even if the rest of the path comes
+back to it.
+This holds even if others move directories about at the same time.
 .It Dv O_ASYNC
 Enable the
 .Dv SIGIO
@@ -371,6 +384,11 @@ is specified,
 the file does not exist,
 and the user's quota of inodes on the file system on
 which the file is being created has been exhausted.
+.It Bq Er EAGAIN
+.Dv O_RESOLVE_BENEATH
+is specified, and somebody moved a directory of
+.Fa path
+during the lookup.
 .It Bq Er EEXIST
 .Dv O_CREAT
 and
@@ -469,6 +487,11 @@ The file is a pure procedure (shared text) file that is being
 executed and the
 .Fn open
 call requests write access.
+.It Bq Er EXDEV
+.Dv O_RESOLVE_BENEATH
+is specified and
+.Fa path
+leads out of the directory.
 .El
 .Pp
 In addition,
