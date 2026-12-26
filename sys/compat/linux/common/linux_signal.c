@@ -835,12 +835,14 @@ linux_do_tkill(struct lwp *l, int tgid, int tid, int signum)
 		return ESRCH;
 	}
 	mutex_enter(p->p_lock);
-	error = kauth_authorize_process(l->l_cred,
-	    KAUTH_PROCESS_SIGNAL, p, KAUTH_ARG(signum), NULL, NULL);
 	if ((t = lwp_find(p, ksi.ksi_lid)) == NULL)
 		error = ESRCH;
-	else if (signum != 0)
-		kpsignal2(p, &ksi);
+	else if ((p->p_flag & PK_SYSTEM) != 0)
+		error = EPERM;
+	else if ((error = kauth_authorize_process(l->l_cred,
+	    KAUTH_PROCESS_SIGNAL, p, KAUTH_ARG(signum), NULL, NULL)) == 0 &&
+	    signum != 0)
+		error = kpsignal2(p, &ksi);
 	mutex_exit(p->p_lock);
 	mutex_exit(&proc_lock);
 
