@@ -31,6 +31,14 @@ Recent changes:
 	of that) removed; otherwise it stops with "tre/tre.h: No such file
 	or directory".
 
+	clang's NetBSD driver is now compiled from another file of the same
+	name.  An update build needs .depend and NetBSD.* removed from the
+	object directories of external/apache2/llvm/target/libclangDriver
+	and target/libclang-cpp (and of host/libclangDriver, for the
+	tools); otherwise the old driver stays, and programs that use
+	__builtin_cpu_supports() do not link: "undefined symbol:
+	__cpu_model".
+
 20261008:
 	A series of changes to the way USE_SSP and USE_FORT work in
 	makefiles requires a clean build; otherwise the kernel may fail
