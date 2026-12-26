@@ -128,6 +128,7 @@ static u_int	nbigpipe = 0;
  * Amount of KVA consumed by pipe buffers.
  */
 static u_int	amountpipekva = 0;
+static u_int	pipe_lastino;
 
 static void	pipeclose(struct file *, struct pipe *);
 static void	pipefree(struct pipe *);
@@ -320,6 +321,7 @@ pipe_create(struct pipe **pipep, pool_cache_t cache, struct timespec *nt)
 	error = 0;
 	pipe->pipe_atime = pipe->pipe_mtime = pipe->pipe_btime = *nt;
 	pipe->pipe_lock = NULL;
+	pipe->pipe_ino = 0;
 	if (cache == pipe_rd_cache) {
 		error = pipespace(pipe, PIPE_SIZE);
 	} else {
@@ -928,9 +930,17 @@ pipe_stat(file_t *fp, struct stat *ub)
 	ub->st_gid = kauth_cred_getegid(fp->f_cred);
 
 	/*
-	 * Left as 0: st_dev, st_ino, st_nlink, st_rdev, st_flags, st_gen.
-	 * XXX (st_dev, st_ino) should be unique.
+	 * Number a pipe when somebody asks: programs compare files by
+	 * st_dev and st_ino.  Both ends are the same file.
 	 */
+	while (pipe->pipe_ino == 0) {
+		pipe->pipe_ino = atomic_inc_uint_nv(&pipe_lastino);
+		if (pipe->pipe_peer != NULL)
+			pipe->pipe_peer->pipe_ino = pipe->pipe_ino;
+	}
+	ub->st_ino = pipe->pipe_ino;
+
+	/* Left as 0: st_dev, st_nlink, st_rdev, st_flags, st_gen. */
 	mutex_exit(pipe->pipe_lock);
 	return 0;
 }
@@ -1123,6 +1133,7 @@ pipefree(struct pipe *pipe)
 	if (pipe->pipe_lock)
 		mutex_obj_free(pipe->pipe_lock);
 	pipe->pipe_lock = NULL;
+	pipe->pipe_ino = 0;
 	pipe_free_kmem(pipe);
 	if (pipe->pipe_kmem != 0) {
 		pool_cache_put(pipe_rd_cache, pipe);

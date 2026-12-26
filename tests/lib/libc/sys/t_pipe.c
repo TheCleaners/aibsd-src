@@ -32,6 +32,7 @@ __COPYRIGHT("@(#) Copyright (c) 2008\
 __RCSID("$NetBSD: t_pipe.c,v 1.7 2020/06/26 07:50:11 jruoho Exp $");
 
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 
 #include <errno.h>
@@ -156,9 +157,43 @@ ATF_TC_BODY(pipe_restart, tc)
 	free(f);
 }
 
+ATF_TC(pipe_ino);
+ATF_TC_HEAD(pipe_ino, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Checks that fstat(2) tells one pipe "
+	    "from another, and that both ends are the same file");
+}
+
+ATF_TC_BODY(pipe_ino, tc)
+{
+	struct stat st[3][2];
+	int fd[3][2], i, j;
+
+	for (i = 0; i < 3; i++)
+		RL(pipe(fd[i]));
+	for (i = 2; i >= 0; i--)
+		for (j = 0; j < 2; j++)
+			RL(fstat(fd[i][(i + j) % 2], &st[i][(i + j) % 2]));
+	for (i = 0; i < 3; i++) {
+		ATF_CHECK(st[i][0].st_ino != 0);
+		ATF_CHECK_EQ(st[i][0].st_ino, st[i][1].st_ino);
+		ATF_CHECK_EQ(st[i][0].st_dev, st[i][1].st_dev);
+		for (j = 0; j < i; j++)
+			ATF_CHECK(st[i][0].st_ino != st[j][0].st_ino);
+	}
+
+	/* It doesn't change, also when the other end is gone. */
+	for (i = 0; i < 3; i++) {
+		RL(close(fd[i][i % 2]));
+		RL(fstat(fd[i][1 - i % 2], &st[i][1 - i % 2]));
+		ATF_CHECK_EQ(st[i][0].st_ino, st[i][1].st_ino);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, pipe_restart);
+	ATF_TP_ADD_TC(tp, pipe_ino);
 
 	return atf_no_error();
 }

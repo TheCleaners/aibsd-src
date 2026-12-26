@@ -103,6 +103,7 @@ struct pipe {
 	u_int	pipe_state;		/* pipe status info */
 	int	pipe_busy;		/* busy flag, to handle rundown */
 	vaddr_t	pipe_kmem;		/* preallocated PIPE_SIZE buffer */
+	u_int	pipe_ino;		/* number for fstat(2), or 0 */
 };
 
 /*
