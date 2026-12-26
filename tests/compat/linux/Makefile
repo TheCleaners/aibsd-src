@@ -5,6 +5,7 @@
 TESTSDIR=	${TESTSBASE}/compat/linux
 TESTS_SH=	t_inotify
 TESTS_SH+=	t_auxv
+TESTS_SH+=	t_ioctl
 TESTS_SH+=	t_madvise
 
 TC_PROGS=	h_inotify_init
@@ -12,6 +13,7 @@ TC_PROGS+=	h_inotify_directory
 TC_PROGS+=	h_inotify_single_file
 TC_PROGS+=	h_inotify_watch_change
 TC_PROGS+=	h_auxv
+TC_PROGS+=	h_ioctl
 TC_PROGS+=	h_madvise
 
 .PATH: ${.CURDIR}/arch/${MACHINE_ARCH}

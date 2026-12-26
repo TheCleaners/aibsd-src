@@ -160,12 +160,16 @@ linux32_sys_ioctl(struct lwp *l, const struct linux32_sys_ioctl_args *uap, regis
 #ifdef DEBUG_LINUX
 		printf("Not yet implemented ioctl group \'%c\'\n", group);
 #endif
-		error = EINVAL;
+		if (fd_getfile(SCARG(uap, fd)) == NULL)
+			return EBADF;
+		fd_putfile(SCARG(uap, fd));
+		error = ENOTTY;
 		break;
 	}
 
+	/* What Linux returns for a request that nobody knows. */
 	if (error == EPASSTHROUGH)
-		error = EINVAL;
+		error = ENOTTY;
 
 	return error;
 }

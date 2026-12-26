@@ -383,7 +383,7 @@ linux32_ioctl_termios(struct lwp *l, const struct linux32_sys_ioctl_args *uap, r
 		}
 		break;
 	default:
-		error = EINVAL;
+		error = ENOTTY;
 		goto out;
 	}
 

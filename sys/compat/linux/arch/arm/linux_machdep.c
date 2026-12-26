@@ -284,8 +284,7 @@ linux_machdepioctl(struct lwp *l, const struct linux_sys_ioctl_args *uap, regist
 
 	switch (com) {
 	default:
-		printf("linux_machdepioctl: invalid ioctl %08lx\n", com);
-		return EINVAL;
+		return ENOTTY;
 	}
 	SCARG(&bia, com) = com;
 

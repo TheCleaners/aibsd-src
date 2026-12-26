@@ -256,5 +256,5 @@ linux_machdepioctl(struct lwp *l, const struct linux_sys_ioctl_args *uap,
     register_t *retval)
 {
 	/* TODO if needed */
-	return EINVAL;
+	return ENOTTY;
 }

@@ -205,14 +205,15 @@ linux_sys_ioctl(struct lwp *l, const struct linux_sys_ioctl_args *uap, register_
 		error = linux_ioctl_blkio(l, uap, retval);
 		break;
 	default:
+		if (fd_getfile(SCARG(uap, fd)) == NULL)
+			return EBADF;
+		fd_putfile(SCARG(uap, fd));
 		error = linux_machdepioctl(l, uap, retval);
 		break;
 	}
 	if (error == EPASSTHROUGH) {
-		/*
-		 * linux returns EINVAL or ENOTTY for not supported ioctls.
-		 */
-		error = EINVAL;
+		/* What Linux returns for a request that nobody knows. */
+		error = ENOTTY;
 	}
 
 	return error;

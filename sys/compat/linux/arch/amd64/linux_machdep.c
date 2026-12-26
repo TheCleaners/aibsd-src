@@ -307,7 +307,7 @@ linux_fakedev(dev_t dev, int raw)
 int
 linux_machdepioctl(struct lwp *l, const struct linux_sys_ioctl_args *v, register_t *retval)
 {
-	return 0;
+	return ENOTTY;
 }
 
 int
