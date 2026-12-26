@@ -467,7 +467,9 @@
 /* #undef JEMALLOC_HAVE_SCHED_GETCPU */
 
 /* GNU specific sched_setaffinity support */
-/* #undef JEMALLOC_HAVE_SCHED_SETAFFINITY */
+#define JEMALLOC_HAVE_SCHED_SETAFFINITY 
+/* That of libc, not one that the program has; before <sched.h>. */
+#define sched_getaffinity __libc_getaffinity
 
 /* pthread_setaffinity_np support */
 #define JEMALLOC_HAVE_PTHREAD_SETAFFINITY_NP 

@@ -154,7 +154,7 @@ sched_getaffinity_np(pid_t pid, size_t size, cpuset_t *cpuset)
 }
 
 int
-sched_setaffinity_np(pid_t pid, size_t size, cpuset_t *cpuset)
+sched_setaffinity_np(pid_t pid, size_t size, const cpuset_t *cpuset)
 {
 
 	return _sched_setaffinity(pid, P_ALL_LWPS, size, cpuset);

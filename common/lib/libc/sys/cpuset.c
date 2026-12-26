@@ -55,18 +55,11 @@ __RCSID("$NetBSD: cpuset.c,v 1.21 2019/05/11 11:53:55 maxv Exp $");
 #define	CPUSET_SHIFT	5
 #define	CPUSET_MASK	31
 #define	CPUSET_NENTRIES(nc)	(((nc) >> CPUSET_SHIFT) + 1)
-#ifndef __lint__
-#define CPUSET_SIZE(n)	(sizeof( \
-	struct {  \
-		uint32_t bits[0]; \
-	}) + sizeof(uint32_t) * (n))
-#else
-#define CPUSET_SIZE(n)	0
-#endif
+#define	CPUSET_SIZE(n)	(sizeof(uint32_t) * (n))
 
-struct _cpuset {
-	uint32_t	bits[0];
-};
+/* Not the array itself, as a set may be larger or smaller. */
+#define	CPUSET_BITS(c)	((uint32_t *)(void *)(c))
+#define	CPUSET_CBITS(c)	((const uint32_t *)(const void *)(c))
 
 #ifndef _KERNEL
 
@@ -85,7 +78,7 @@ void
 _cpuset_zero(cpuset_t *c)
 {
 
-	memset(c->bits, 0, cpuset_nentries * sizeof(c->bits[0]));
+	memset(c, 0, cpuset_size);
 }
 
 int
@@ -97,7 +90,7 @@ _cpuset_isset(cpuid_t i, const cpuset_t *c)
 		errno = EINVAL;
 		return -1;
 	}
-	return ((1U << (unsigned int)(i & CPUSET_MASK)) & c->bits[j]) != 0;
+	return ((1U << (unsigned int)(i & CPUSET_MASK)) & CPUSET_CBITS(c)[j]) != 0;
 }
 
 int
@@ -109,7 +102,7 @@ _cpuset_set(cpuid_t i, cpuset_t *c)
 		errno = EINVAL;
 		return -1;
 	}
-	c->bits[j] |= 1U << (unsigned int)(i & CPUSET_MASK);
+	CPUSET_BITS(c)[j] |= 1U << (unsigned int)(i & CPUSET_MASK);
 	return 0;
 }
 
@@ -122,7 +115,7 @@ _cpuset_clr(cpuid_t i, cpuset_t *c)
 		errno = EINVAL;
 		return -1;
 	}
-	c->bits[j] &= ~(1U << (unsigned int)(i & CPUSET_MASK));
+	CPUSET_BITS(c)[j] &= ~(1U << (unsigned int)(i & CPUSET_MASK));
 	return 0;
 }
 

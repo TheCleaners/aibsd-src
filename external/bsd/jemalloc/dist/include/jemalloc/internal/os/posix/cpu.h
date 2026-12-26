@@ -25,11 +25,16 @@ os_cpu_ncpus(void) {
 		cpu_set_t set;
 #	endif
 #	if defined(JEMALLOC_HAVE_SCHED_SETAFFINITY)
-		sched_getaffinity(0, sizeof(set), &set);
+		if (sched_getaffinity(0, sizeof(set), &set) != 0)
+			CPU_ZERO(&set);
 #	else
-		pthread_getaffinity_np(pthread_self(), sizeof(set), &set);
+		if (pthread_getaffinity_np(pthread_self(), sizeof(set), &set)
+		    != 0)
+			CPU_ZERO(&set);
 #	endif
 		result = CPU_COUNT(&set);
+		if (result == 0)
+			result = sysconf(_SC_NPROCESSORS_ONLN);
 	}
 #else
 	result = sysconf(_SC_NPROCESSORS_ONLN);
@@ -58,9 +63,11 @@ os_cpu_count_is_deterministic(void) {
 	cpu_set_t set;
 #		endif /* __FreeBSD__ */
 #		if defined(JEMALLOC_HAVE_SCHED_SETAFFINITY)
-	sched_getaffinity(0, sizeof(set), &set);
+	if (sched_getaffinity(0, sizeof(set), &set) != 0)
+		return false;
 #		else  /* !JEMALLOC_HAVE_SCHED_SETAFFINITY */
-	pthread_getaffinity_np(pthread_self(), sizeof(set), &set);
+	if (pthread_getaffinity_np(pthread_self(), sizeof(set), &set) != 0)
+		return false;
 #		endif /* JEMALLOC_HAVE_SCHED_SETAFFINITY */
 	long cpu_affinity = CPU_COUNT(&set);
 	if (cpu_affinity != cpu_conf) {
@@ -98,7 +105,7 @@ os_cpu_set_affinity(int cpu) {
 #		endif
 #	endif
 
-#	ifndef __NetBSD__
+#	if !defined(__NetBSD__) || defined(JEMALLOC_HAVE_SCHED_SETAFFINITY)
 	CPU_ZERO(&cpuset);
 	CPU_SET(cpu, &cpuset);
 #	else

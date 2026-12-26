@@ -100,6 +100,16 @@ typedef struct _cpuset cpuset_t;
 
 #ifndef _KERNEL
 
+/*
+ * The size of one that is declared.  Those of cpuset_create() are as large
+ * as the machine needs.
+ */
+#define	CPU_SETSIZE	1024
+
+struct _cpuset {
+	__uint32_t	__bits[CPU_SETSIZE / 32];
+};
+
 #define	cpuset_create()		_cpuset_create()
 #define	cpuset_destroy(c)	_cpuset_destroy(c)
 #define	cpuset_size(c)		_cpuset_size(c)

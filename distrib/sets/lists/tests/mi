@@ -3150,6 +3150,7 @@
 ./usr/tests/lib/libc/gen/t_randomid			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_rbstress			tests-obsolete		obsolete
 ./usr/tests/lib/libc/gen/t_realpath			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/gen/t_sched_affinity		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_setdomainname		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_sethostname			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/gen/t_sig2str			tests-lib-tests		compattestfile,atf
@@ -6932,6 +6933,10 @@
 ./usr/tests/usr.bin/netpgpverify/data/message.v2.sig.expected	tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/netpgpverify/data/pubring.gpg		tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/netpgpverify/t_netpgpverify		tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/nproc				tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/nproc/Atffile			tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/nproc/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua
+./usr/tests/usr.bin/nproc/t_nproc			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/patch				tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/patch/Atffile			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/patch/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua

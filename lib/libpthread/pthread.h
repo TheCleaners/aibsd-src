@@ -243,7 +243,7 @@ int 	*pthread__errno(void);
 
 #if defined(_NETBSD_SOURCE)
 int	pthread_getaffinity_np(pthread_t, size_t, cpuset_t *);
-int	pthread_setaffinity_np(pthread_t, size_t, cpuset_t *);
+int	pthread_setaffinity_np(pthread_t, size_t, const cpuset_t *);
 int	pthread_getattr_np(pthread_t, pthread_attr_t *);
 
 int	pthread_mutex_held_np(pthread_mutex_t *);

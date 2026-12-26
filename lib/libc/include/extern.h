@@ -71,6 +71,7 @@ void	_malloc_prefork(void);
 void	_malloc_postfork(void);
 void	_malloc_postfork_child(void);
 void	__libc_fork_child_stdio(void (*)(void));
+void	__libc_fork_child_getcpu(void (*)(void));
 
 int	_sys_setcontext(const ucontext_t *);
 

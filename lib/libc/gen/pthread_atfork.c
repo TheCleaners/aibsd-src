@@ -88,6 +88,16 @@ __libc_fork_child_stdio(void (*fn)(void))
 	fork_child_stdio = fn;
 }
 
+/* Set by sched_getcpu(), once it was used; the same. */
+static void (*fork_child_getcpu)(void);
+
+void
+__libc_fork_child_getcpu(void (*fn)(void))
+{
+
+	fork_child_getcpu = fn;
+}
+
 static void
 fork_child(void)
 {
@@ -96,6 +106,8 @@ fork_child(void)
 		(*fork_child_reset)();
 	if (fork_child_stdio != NULL)
 		(*fork_child_stdio)();
+	if (fork_child_getcpu != NULL)
+		(*fork_child_getcpu)();
 }
 
 /*

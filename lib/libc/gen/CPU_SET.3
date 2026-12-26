@@ -1,0 +1,178 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 25, 2026
+.Dt CPU_SET 3
+.Os
+.Sh NAME
+.Nm CPU_SET ,
+.Nm CPU_CLR ,
+.Nm CPU_ZERO ,
+.Nm CPU_ISSET ,
+.Nm CPU_COUNT ,
+.Nm CPU_AND ,
+.Nm CPU_OR ,
+.Nm CPU_XOR ,
+.Nm CPU_EQUAL ,
+.Nm CPU_ALLOC ,
+.Nm CPU_ALLOC_SIZE ,
+.Nm CPU_FREE ,
+.Nm sched_getaffinity ,
+.Nm sched_setaffinity ,
+.Nm sched_getcpu
+.Nd CPUs that a thread runs on
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.In sched.h
+.Ft int
+.Fn sched_getaffinity "pid_t id" "size_t size" "cpu_set_t *set"
+.Ft int
+.Fn sched_setaffinity "pid_t id" "size_t size" "const cpu_set_t *set"
+.Ft int
+.Fn sched_getcpu "void"
+.Pp
+.Ft void
+.Fn CPU_ZERO "cpu_set_t *set"
+.Ft void
+.Fn CPU_SET "int cpu" "cpu_set_t *set"
+.Ft void
+.Fn CPU_CLR "int cpu" "cpu_set_t *set"
+.Ft int
+.Fn CPU_ISSET "int cpu" "const cpu_set_t *set"
+.Ft int
+.Fn CPU_COUNT "const cpu_set_t *set"
+.Ft void
+.Fn CPU_AND "cpu_set_t *to" "const cpu_set_t *a" "const cpu_set_t *b"
+.Ft void
+.Fn CPU_OR "cpu_set_t *to" "const cpu_set_t *a" "const cpu_set_t *b"
+.Ft void
+.Fn CPU_XOR "cpu_set_t *to" "const cpu_set_t *a" "const cpu_set_t *b"
+.Ft int
+.Fn CPU_EQUAL "const cpu_set_t *a" "const cpu_set_t *b"
+.Ft cpu_set_t *
+.Fn CPU_ALLOC "int count"
+.Ft void
+.Fn CPU_FREE "cpu_set_t *set"
+.Ft size_t
+.Fn CPU_ALLOC_SIZE "int count"
+.Sh DESCRIPTION
+.Fn sched_setaffinity
+lets a thread run only on the CPUs in
+.Fa set ,
+which has
+.Fa size
+bytes.
+.Fa id
+is a thread, see
+.Xr _lwp_self 2 ,
+or 0 for the calling one.
+The first thread of a process has the number of the process.
+CPUs that the machine doesn't have are ignored if there are others in
+.Fa set .
+.Pp
+.Fn sched_getaffinity
+returns the CPUs on which a thread may run at present: those that
+it was given, or else those of its processor set, as far as they are online.
+.Pp
+.Fn sched_getcpu
+returns the CPU that the calling thread is running on.
+It may be on another one before the caller has looked at the result.
+.Pp
+Threads and processes inherit the CPUs of the thread that created them.
+.Ss Sets
+CPUs are counted from 0.
+A
+.Vt cpu_set_t
+has room for the first
+.Dv CPU_SETSIZE
+(1024).
+For more,
+.Fn CPU_ALLOC
+allocates an empty set with room for
+.Fa count
+CPUs,
+.Fn CPU_ALLOC_SIZE
+is its size in bytes, and
+.Fn CPU_FREE
+frees it.
+The other macros have variants for these, with
+.Dq _S
+at the end of the name and the size in bytes as an additional argument before
+the sets, as in
+.Fn CPU_SET_S "cpu" "size" "set" .
+.Pp
+.Fn CPU_ZERO
+makes a set empty, which one that was declared is not.
+.Fn CPU_SET
+adds a CPU and
+.Fn CPU_CLR
+takes it out; those that there is no room for are ignored.
+.Fn CPU_ISSET
+tells if it is in the set, and
+.Fn CPU_COUNT
+how many are.
+.Fn CPU_AND ,
+.Fn CPU_OR
+and
+.Fn CPU_XOR
+combine two sets to a third one, which may be one of them.
+.Fn CPU_EQUAL
+tells if two are the same.
+.Sh RETURN VALUES
+.Fn sched_setaffinity
+and
+.Fn sched_getaffinity
+return 0, or \-1 with an error in
+.Va errno .
+.Fn sched_getcpu
+returns \-1 for an error.
+.Sh EXAMPLES
+Count the CPUs that a program can use, then stay on the current one:
+.Bd -literal -offset indent
+cpu_set_t set;
+
+if (sched_getaffinity(0, sizeof(set), &set) == -1)
+	err(EXIT_FAILURE, "sched_getaffinity");
+printf("%d\en", CPU_COUNT(&set));
+
+CPU_ZERO(&set);
+CPU_SET(sched_getcpu(), &set);
+if (sched_setaffinity(0, sizeof(set), &set) == -1)
+	err(EXIT_FAILURE, "sched_setaffinity");
+.Ed
+.Sh ERRORS
+.Bl -tag -width Er
+.It Bq Er EFAULT
+.Fa set
+points outside the address space of the process.
+.It Bq Er EINVAL
+.Fa set
+has no CPU of the machine, or is too small for one that the thread may run
+on, or
+.Fa id
+is negative.
+.It Bq Er EPERM
+The caller may not do this to the thread, see
+.Xr secmodel_extensions 9 ;
+or a CPU in
+.Fa set
+belongs to a processor set, or none is online.
+.It Bq Er ESRCH
+There is no such thread.
+.El
+.Sh SEE ALSO
+.Xr nproc 1 ,
+.Xr affinity 3 ,
+.Xr cpuset 3 ,
+.Xr pset 3 ,
+.Xr sched 3 ,
+.Xr schedctl 8
+.Sh STANDARDS
+These are extensions that many systems have.
+On some of them a program must define
+.Dv _GNU_SOURCE
+first.

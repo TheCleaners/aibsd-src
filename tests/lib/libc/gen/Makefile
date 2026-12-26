@@ -17,6 +17,7 @@ TESTS_C+=	t_basedirname
 TESTS_C+=	t_clock
 TESTS_C+=	t_closefrom
 TESTS_C+=	t_cpuset
+TESTS_C+=	t_sched_affinity
 TESTS_C+=	t_ctype
 TESTS_C+=	t_dir
 TESTS_C+=	t_dirfd

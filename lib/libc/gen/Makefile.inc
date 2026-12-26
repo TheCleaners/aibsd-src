@@ -25,6 +25,7 @@ SRCS+=	alarm.c alphasort.c arc4random.c assert.c asysctl.c \
 	isascii.c isatty.c isctype.c lockf.c nftw.c \
 	nice.c nlist.c nlist_aout.c nlist_coff.c nlist_ecoff.c nlist_elf32.c \
 	nlist_elf64.c opendir.c pause.c popen.c posix_spawn_sched.c \
+	sched_affinity.c sched_getcpu.c \
 	posix_spawn_fileactions.c posix_spawnp.c psignal.c pthread_atfork.c \
 	ptree.c pwcache.c pw_scan.c raise.c randomid.c rbtree.c readdir.c \
 	rewinddir.c scandir.c seekdir.c setdomainname.c \
@@ -60,7 +61,7 @@ COPTS.syslog.c = -Wno-format-nonliteral
 
 MAN+=	alarm.3 arc4random.3 basename.3 bsd_signal.3 bswap.3 \
 	clock.3 closefrom.3 confstr.3 \
-	cpuset.3 ctermid.3 ctype.3 daemon.3 devname.3 directory.3 dirname.3 elf_aux_info.3 \
+	CPU_SET.3 cpuset.3 ctermid.3 ctype.3 daemon.3 devname.3 directory.3 dirname.3 elf_aux_info.3 \
 	endutent.3 endutxent.3 err.3 exec.3 extattr_copy_file.3 \
 	fmtcheck.3 fmtmsg.3 fnmatch.3 fpclassify.3 fpgetmask.3 \
 	ftok.3 fts.3 ftw.3 \
@@ -95,6 +96,14 @@ MAN+=	alarm.3 arc4random.3 basename.3 bsd_signal.3 bswap.3 \
 MLINKS+=arc4random.3 arc4random_addrandom.3 arc4random.3 arc4random_buf.3 \
 	arc4random.3 arc4random_stir.3 arc4random.3 arc4random_uniform.3
 MLINKS+=bswap.3 bswap16.3 bswap.3 bswap32.3 bswap.3 bswap64.3
+MLINKS+=CPU_SET.3 CPU_ALLOC.3 CPU_SET.3 CPU_ALLOC_SIZE.3 \
+	 CPU_SET.3 CPU_AND.3 CPU_SET.3 CPU_CLR.3 \
+	 CPU_SET.3 CPU_COUNT.3 CPU_SET.3 CPU_EQUAL.3 \
+	 CPU_SET.3 CPU_FREE.3 CPU_SET.3 CPU_ISSET.3 \
+	 CPU_SET.3 CPU_OR.3 CPU_SET.3 CPU_XOR.3 \
+	 CPU_SET.3 CPU_ZERO.3 CPU_SET.3 sched_getaffinity.3 \
+	 CPU_SET.3 sched_getcpu.3 CPU_SET.3 sched_setaffinity.3 \
+	
 MLINKS+=cpuset.3 cpuset_create.3 cpuset.3 cpuset_destroy.3 \
 	cpuset.3 cpuset_zero.3 cpuset.3 cpuset_set.3 cpuset.3 cpuset_clr.3 \
 	cpuset.3 cpuset_isset.3 cpuset.3 cpuset_size.3

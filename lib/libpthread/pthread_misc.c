@@ -112,7 +112,8 @@ pthread_getaffinity_np(pthread_t thread, size_t size, cpuset_t *cpuset)
 }
 
 int
-pthread_setaffinity_np(pthread_t thread, size_t size, cpuset_t *cpuset)
+pthread_setaffinity_np(pthread_t thread, size_t size,
+    const cpuset_t *cpuset)
 {
 
 	pthread__error(EINVAL, "Invalid thread",
