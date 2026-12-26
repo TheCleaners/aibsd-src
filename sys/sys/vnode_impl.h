@@ -60,7 +60,7 @@ struct vcache_key {
  * lock.  Field markings and the corresponding locks:
  *
  *	-	stable throughout the life of the vnode
- *	c	vcache_lock
+ *	c	the vnode cache's lock for the chain of the key
  *	d	vdrain_lock
  *	i	v_interlock
  *	l	vi_nc_listlock

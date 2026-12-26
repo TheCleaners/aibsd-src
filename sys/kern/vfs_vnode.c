@@ -132,9 +132,20 @@
  *	and it is possible to wait for state change.
  *
  *	State is protected with v_interlock with one exception:
- *	to change from LOADING both v_interlock and vcache_lock must be held
- *	so it is possible to check "state == LOADING" without holding
- *	v_interlock.  See vcache_get() for details.
+ *	to change from LOADING both v_interlock and the lock of the vnode's
+ *	chain in the vnode cache must be held so it is possible to check
+ *	"state == LOADING" without holding v_interlock.  See vcache_get()
+ *	for details.
+ *
+ * Vnode cache
+ *
+ *	The vnode cache finds the vnode for a mount point and the key of
+ *	a file.  It is a hash table.  Each of VCACHE_LOCKS locks protects
+ *	the chains whose number, modulo VCACHE_LOCKS, is that of the lock,
+ *	with the keys of the vnodes in them.  Who needs more than one of
+ *	the locks takes them in ascending order: for two keys use
+ *	vcache_lock2().  The table itself changes with all of them held.
+ *	They come before v_interlock.
  *
  * Reference counting
  *
@@ -213,9 +224,12 @@ static struct threadpool_job vdrain_job;
 static struct threadpool_job vrele_job;
 static kmutex_t		vdrain_lock		__cacheline_aligned;
 SLIST_HEAD(hashhead, vnode_impl);
-static kmutex_t		vcache_lock		__cacheline_aligned;
-static kcondvar_t	vcache_cv;
-static u_int		vcache_hashsize;
+#define	VCACHE_LOCKS	256	/* a power of two */
+static struct vcache_lock {
+	kmutex_t	vl_lock;
+	kcondvar_t	vl_cv;		/* a vnode isn't LOADING any more */
+} __aligned(COHERENCY_UNIT) vcache_locks[VCACHE_LOCKS];
+static u_int		vcache_hashsize;	/* wanted */
 static u_long		vcache_hashmask;
 static struct hashhead	*vcache_hashtab;
 static pool_cache_t	vcache_pool;
@@ -344,8 +358,6 @@ vstate_assert_change(vnode_t *vp, enum vnode_state from, enum vnode_state to,
 	vnode_impl_t *vip = VNODE_TO_VIMPL(vp);
 
 	KASSERTMSG(mutex_owned(vp->v_interlock), "at %s:%d", func, line);
-	if (from == VS_LOADING)
-		KASSERTMSG(mutex_owned(&vcache_lock), "at %s:%d", func, line);
 
 	if (! VSTATE_VALID(from))
 		vnpanic(vp, "from is %s at %s:%d",
@@ -369,8 +381,6 @@ vstate_assert_change(vnode_t *vp, enum vnode_state from, enum vnode_state to,
 	}
 
 	atomic_store_relaxed(&vip->vi_state, to);
-	if (from == VS_LOADING)
-		cv_broadcast(&vcache_cv);
 	if (to == VS_LOADED || to == VS_RECLAIMED)
 		cv_broadcast(&vp->v_cv);
 }
@@ -413,8 +423,6 @@ vstate_change(vnode_t *vp, enum vnode_state from, enum vnode_state to)
 	}
 
 	atomic_store_relaxed(&vip->vi_state, to);
-	if (from == VS_LOADING)
-		cv_broadcast(&vcache_cv);
 	if (to == VS_LOADED || to == VS_RECLAIMED)
 		cv_broadcast(&vp->v_cv);
 }
@@ -1357,6 +1365,50 @@ vcache_hash(const struct vcache_key *key)
 	return hash;
 }
 
+static inline struct vcache_lock *
+vcache_hash_lock(uint32_t hash)
+{
+
+	return &vcache_locks[hash & (VCACHE_LOCKS - 1)];
+}
+
+/*
+ * Lock the chains of two keys.
+ */
+static void
+vcache_lock2(uint32_t hash1, uint32_t hash2)
+{
+	struct vcache_lock *vl1 = vcache_hash_lock(hash1);
+	struct vcache_lock *vl2 = vcache_hash_lock(hash2);
+
+	mutex_enter(vl1 < vl2 ? &vl1->vl_lock : &vl2->vl_lock);
+	if (vl1 != vl2)
+		mutex_enter(vl1 < vl2 ? &vl2->vl_lock : &vl1->vl_lock);
+}
+
+static void
+vcache_unlock2(uint32_t hash1, uint32_t hash2)
+{
+	struct vcache_lock *vl1 = vcache_hash_lock(hash1);
+	struct vcache_lock *vl2 = vcache_hash_lock(hash2);
+
+	mutex_exit(&vl1->vl_lock);
+	if (vl1 != vl2)
+		mutex_exit(&vl2->vl_lock);
+}
+
+static struct hashhead *
+vcache_hashinit(u_long *mask)
+{
+	struct hashhead *tab;
+
+	/* No chain has two locks. */
+	tab = hashinit(MAX(desiredvnodes, VCACHE_LOCKS), HASH_SLIST, true,
+	    mask);
+	KASSERT(*mask >= VCACHE_LOCKS - 1);
+	return tab;
+}
+
 static int
 vcache_stats(struct hashstat_sysctl *hs, bool fill)
 {
@@ -1368,15 +1420,21 @@ vcache_stats(struct hashstat_sysctl *hs, bool fill)
 	if (!fill)
 		return 0;
 
-	hs->hash_size = vcache_hashmask + 1;
+	for (size_t i = 0;; i++) {
+		struct vcache_lock *vl = vcache_hash_lock(i);
 
-	for (size_t i = 0; i < hs->hash_size; i++) {
 		chain = 0;
-		mutex_enter(&vcache_lock);
+		mutex_enter(&vl->vl_lock);
+		/* The table may change its size meanwhile. */
+		hs->hash_size = vcache_hashmask + 1;
+		if (i >= hs->hash_size) {
+			mutex_exit(&vl->vl_lock);
+			break;
+		}
 		SLIST_FOREACH(vip, &vcache_hashtab[i], vi_hash) {
 			chain++;
 		}
-		mutex_exit(&vcache_lock);
+		mutex_exit(&vl->vl_lock);
 		if (chain > 0) {
 			hs->hash_used++;
 			hs->hash_items += chain;
@@ -1397,25 +1455,26 @@ vcache_init(void)
 		alignof(vnode_impl_t)),
 	    0, PR_PSERIALIZE, "vcachepl", NULL, IPL_NONE, NULL, NULL, NULL);
 	KASSERT(vcache_pool != NULL);
-	mutex_init(&vcache_lock, MUTEX_DEFAULT, IPL_NONE);
-	cv_init(&vcache_cv, "vcache");
+	for (u_int i = 0; i < VCACHE_LOCKS; i++) {
+		mutex_init(&vcache_locks[i].vl_lock, MUTEX_DEFAULT, IPL_NONE);
+		cv_init(&vcache_locks[i].vl_cv, "vcache");
+	}
 	vcache_hashsize = desiredvnodes;
-	vcache_hashtab = hashinit(desiredvnodes, HASH_SLIST, true,
-	    &vcache_hashmask);
+	vcache_hashtab = vcache_hashinit(&vcache_hashmask);
 	hashstat_register("vcache", vcache_stats);
 }
 
 static void
 vcache_reinit(void)
 {
-	int i;
+	u_long i, oldmask, newmask;
 	uint32_t hash;
-	u_long oldmask, newmask;
 	struct hashhead *oldtab, *newtab;
 	vnode_impl_t *vip;
 
-	newtab = hashinit(desiredvnodes, HASH_SLIST, true, &newmask);
-	mutex_enter(&vcache_lock);
+	newtab = vcache_hashinit(&newmask);
+	for (i = 0; i < VCACHE_LOCKS; i++)
+		mutex_enter(&vcache_locks[i].vl_lock);
 	oldtab = vcache_hashtab;
 	oldmask = vcache_hashmask;
 	vcache_hashsize = desiredvnodes;
@@ -1429,7 +1488,8 @@ vcache_reinit(void)
 			    vip, vi_hash);
 		}
 	}
-	mutex_exit(&vcache_lock);
+	for (i = 0; i < VCACHE_LOCKS; i++)
+		mutex_exit(&vcache_locks[i].vl_lock);
 	hashdone(oldtab, HASH_SLIST, oldmask);
 }
 
@@ -1439,7 +1499,7 @@ vcache_hash_lookup(const struct vcache_key *key, uint32_t hash)
 	struct hashhead *hashp;
 	vnode_impl_t *vip;
 
-	KASSERT(mutex_owned(&vcache_lock));
+	KASSERT(mutex_owned(&vcache_hash_lock(hash)->vl_lock));
 
 	hashp = &vcache_hashtab[hash & vcache_hashmask];
 	SLIST_FOREACH(vip, hashp, vi_hash) {
@@ -1488,16 +1548,32 @@ vcache_alloc(void)
 }
 
 /*
- * Deallocate a vcache node in state VS_LOADING.
- *
- * vcache_lock held on entry and released on return.
+ * A node is ready to use.  The lock of the chain the node is in must be
+ * held, for those who found it there and wait.  NULL if it is in none.
+ */
+static void
+vcache_loaded(vnode_impl_t *vip, struct vcache_lock *vl)
+{
+	vnode_t *vp = VIMPL_TO_VNODE(vip);
+
+	KASSERT((vl == NULL) == (vip->vi_key.vk_key_len == 0));
+	KASSERT(vl == NULL || mutex_owned(&vl->vl_lock));
+
+	mutex_enter(vp->v_interlock);
+	VSTATE_CHANGE(vp, VS_LOADING, VS_LOADED);
+	mutex_exit(vp->v_interlock);
+	if (vl != NULL)
+		cv_broadcast(&vl->vl_cv);
+}
+
+/*
+ * Deallocate a vcache node in state VS_LOADING.  It is in no chain, or
+ * not any more: who takes it out has to wake up those who wait for it.
  */
 static void
 vcache_dealloc(vnode_impl_t *vip)
 {
 	vnode_t *vp;
-
-	KASSERT(mutex_owned(&vcache_lock));
 
 	vp = VIMPL_TO_VNODE(vip);
 	vfs_ref(dead_rootmount);
@@ -1505,7 +1581,6 @@ vcache_dealloc(vnode_impl_t *vip)
 	mutex_enter(vp->v_interlock);
 	vp->v_op = dead_vnodeop_p;
 	VSTATE_CHANGE(vp, VS_LOADING, VS_RECLAIMED);
-	mutex_exit(&vcache_lock);
 	vrelel(vp, 0, LK_NONE);
 }
 
@@ -1614,6 +1689,7 @@ vcache_get(struct mount *mp, const void *key, size_t key_len,
 	struct vnode *vp;
 	struct vcache_key vcache_key;
 	vnode_impl_t *vip, *new_vip;
+	struct vcache_lock *vl;
 
 	new_key = NULL;
 	*vpp = NULL;
@@ -1622,9 +1698,10 @@ vcache_get(struct mount *mp, const void *key, size_t key_len,
 	vcache_key.vk_key = key;
 	vcache_key.vk_key_len = key_len;
 	hash = vcache_hash(&vcache_key);
+	vl = vcache_hash_lock(hash);
 
 again:
-	mutex_enter(&vcache_lock);
+	mutex_enter(&vl->vl_lock);
 	vip = vcache_hash_lookup(&vcache_key, hash);
 
 	/* If found, take a reference or retry. */
@@ -1632,19 +1709,20 @@ again:
 		/*
 		 * If the vnode is loading we cannot take the v_interlock
 		 * here as it might change during load (see uvm_obj_setlock()).
-		 * As changing state from VS_LOADING requires both vcache_lock
-		 * and v_interlock it is safe to test with vcache_lock held.
+		 * As changing state from VS_LOADING requires both the lock of
+		 * the chain and v_interlock it is safe to test with the
+		 * former held.
 		 *
 		 * Wait for vnodes changing state from VS_LOADING and retry.
 		 */
 		if (__predict_false(vip->vi_state == VS_LOADING)) {
-			cv_wait(&vcache_cv, &vcache_lock);
-			mutex_exit(&vcache_lock);
+			cv_wait(&vl->vl_cv, &vl->vl_lock);
+			mutex_exit(&vl->vl_lock);
 			goto again;
 		}
 		vp = VIMPL_TO_VNODE(vip);
 		mutex_enter(vp->v_interlock);
-		mutex_exit(&vcache_lock);
+		mutex_exit(&vl->vl_lock);
 		error = vcache_vget(vp);
 		if (error == ENOENT)
 			goto again;
@@ -1653,7 +1731,7 @@ again:
 		KASSERT((error != 0) == (*vpp == NULL));
 		return error;
 	}
-	mutex_exit(&vcache_lock);
+	mutex_exit(&vl->vl_lock);
 
 	/* Allocate and initialize a new vcache / vnode pair. */
 	error = vfs_busy(mp);
@@ -1662,7 +1740,7 @@ again:
 	new_vip = vcache_alloc();
 	new_vip->vi_key = vcache_key;
 	vp = VIMPL_TO_VNODE(new_vip);
-	mutex_enter(&vcache_lock);
+	mutex_enter(&vl->vl_lock);
 	vip = vcache_hash_lookup(&vcache_key, hash);
 	if (vip == NULL) {
 		SLIST_INSERT_HEAD(&vcache_hashtab[hash & vcache_hashmask],
@@ -1672,18 +1750,21 @@ again:
 
 	/* If another thread beat us inserting this node, retry. */
 	if (vip != new_vip) {
+		mutex_exit(&vl->vl_lock);
 		vcache_dealloc(new_vip);
 		vfs_unbusy(mp);
 		goto again;
 	}
-	mutex_exit(&vcache_lock);
+	mutex_exit(&vl->vl_lock);
 
 	/* Load the fs node.  Exclusive as new_node is VS_LOADING. */
 	error = VFS_LOADVNODE(mp, vp, key, key_len, &new_key);
 	if (error) {
-		mutex_enter(&vcache_lock);
+		mutex_enter(&vl->vl_lock);
 		SLIST_REMOVE(&vcache_hashtab[hash & vcache_hashmask],
 		    new_vip, vnode_impl, vi_hash);
+		cv_broadcast(&vl->vl_cv);
+		mutex_exit(&vl->vl_lock);
 		vcache_dealloc(new_vip);
 		vfs_unbusy(mp);
 		KASSERT(*vpp == NULL);
@@ -1699,12 +1780,10 @@ again:
 	vfs_unbusy(mp);
 
 	/* Finished loading, finalize node. */
-	mutex_enter(&vcache_lock);
+	mutex_enter(&vl->vl_lock);
 	new_vip->vi_key.vk_key = new_key;
-	mutex_enter(vp->v_interlock);
-	VSTATE_CHANGE(vp, VS_LOADING, VS_LOADED);
-	mutex_exit(vp->v_interlock);
-	mutex_exit(&vcache_lock);
+	vcache_loaded(new_vip, vl);
+	mutex_exit(&vl->vl_lock);
 	*vpp = vp;
 	return 0;
 }
@@ -1720,6 +1799,7 @@ vcache_new(struct mount *mp, struct vnode *dvp, struct vattr *vap,
 	uint32_t hash;
 	struct vnode *vp, *ovp;
 	vnode_impl_t *vip, *ovip;
+	struct vcache_lock *vl;
 
 	*vpp = NULL;
 
@@ -1735,7 +1815,6 @@ vcache_new(struct mount *mp, struct vnode *dvp, struct vattr *vap,
 	error = VFS_NEWVNODE(mp, dvp, vp, vap, cred, extra,
 	    &vip->vi_key.vk_key_len, &vip->vi_key.vk_key);
 	if (error) {
-		mutex_enter(&vcache_lock);
 		vcache_dealloc(vip);
 		vfs_unbusy(mp);
 		KASSERT(*vpp == NULL);
@@ -1743,26 +1822,28 @@ vcache_new(struct mount *mp, struct vnode *dvp, struct vattr *vap,
 	}
 	KASSERT(vp->v_op != NULL);
 	KASSERT((vip->vi_key.vk_key_len == 0) == (mp == dead_rootmount));
+	vl = NULL;
 	if (vip->vi_key.vk_key_len > 0) {
 		KASSERT(vip->vi_key.vk_key != NULL);
 		hash = vcache_hash(&vip->vi_key);
+		vl = vcache_hash_lock(hash);
 
 		/*
 		 * Wait for previous instance to be reclaimed,
 		 * then insert new node.
 		 */
-		mutex_enter(&vcache_lock);
+		mutex_enter(&vl->vl_lock);
 		while ((ovip = vcache_hash_lookup(&vip->vi_key, hash))) {
 			ovp = VIMPL_TO_VNODE(ovip);
 			mutex_enter(ovp->v_interlock);
-			mutex_exit(&vcache_lock);
+			mutex_exit(&vl->vl_lock);
 			error = vcache_vget(ovp);
 			KASSERT(error == ENOENT);
-			mutex_enter(&vcache_lock);
+			mutex_enter(&vl->vl_lock);
 		}
 		SLIST_INSERT_HEAD(&vcache_hashtab[hash & vcache_hashmask],
 		    vip, vi_hash);
-		mutex_exit(&vcache_lock);
+		mutex_exit(&vl->vl_lock);
 	}
 	vfs_insmntque(vp, mp);
 	if ((mp->mnt_iflag & IMNT_MPSAFE) != 0)
@@ -1771,11 +1852,11 @@ vcache_new(struct mount *mp, struct vnode *dvp, struct vattr *vap,
 	vfs_unbusy(mp);
 
 	/* Finished loading, finalize node. */
-	mutex_enter(&vcache_lock);
-	mutex_enter(vp->v_interlock);
-	VSTATE_CHANGE(vp, VS_LOADING, VS_LOADED);
-	mutex_exit(&vcache_lock);
-	mutex_exit(vp->v_interlock);
+	if (vl != NULL)
+		mutex_enter(&vl->vl_lock);
+	vcache_loaded(vip, vl);
+	if (vl != NULL)
+		mutex_exit(&vl->vl_lock);
 	*vpp = vp;
 	return 0;
 }
@@ -1807,9 +1888,10 @@ vcache_rekey_enter(struct mount *mp, struct vnode *vp,
 	new_vip->vi_key = new_vcache_key;
 
 	/* Insert locked new node used as placeholder. */
-	mutex_enter(&vcache_lock);
+	vcache_lock2(old_hash, new_hash);
 	vip = vcache_hash_lookup(&new_vcache_key, new_hash);
 	if (vip != NULL) {
+		vcache_unlock2(old_hash, new_hash);
 		vcache_dealloc(new_vip);
 		return SET_ERROR(EEXIST);
 	}
@@ -1822,7 +1904,7 @@ vcache_rekey_enter(struct mount *mp, struct vnode *vp,
 	KASSERT(VIMPL_TO_VNODE(vip) == vp);
 	KASSERT(vip->vi_key.vk_key != old_vcache_key.vk_key);
 	vip->vi_key = old_vcache_key;
-	mutex_exit(&vcache_lock);
+	vcache_unlock2(old_hash, new_hash);
 	return 0;
 }
 
@@ -1849,7 +1931,7 @@ vcache_rekey_exit(struct mount *mp, struct vnode *vp,
 	new_vcache_key.vk_key_len = new_key_len;
 	new_hash = vcache_hash(&new_vcache_key);
 
-	mutex_enter(&vcache_lock);
+	vcache_lock2(old_hash, new_hash);
 
 	/* Lookup old and new node. */
 	vip = vcache_hash_lookup(&old_vcache_key, old_hash);
@@ -1876,6 +1958,8 @@ vcache_rekey_exit(struct mount *mp, struct vnode *vp,
 	/* Remove new node used as placeholder. */
 	SLIST_REMOVE(&vcache_hashtab[new_hash & vcache_hashmask],
 	    new_vip, vnode_impl, vi_hash);
+	cv_broadcast(&vcache_hash_lock(new_hash)->vl_cv);
+	vcache_unlock2(old_hash, new_hash);
 	vcache_dealloc(new_vip);
 }
 
@@ -1892,7 +1976,8 @@ vcache_reclaim(vnode_t *vp)
 	vnode_impl_t *vip = VNODE_TO_VIMPL(vp);
 	struct mount *mp = vp->v_mount;
 	struct inotify_watch *watches;
-	uint32_t hash;
+	struct vcache_lock *vl = NULL;
+	uint32_t hash = 0;
 	uint8_t temp_buf[64], *temp_key;
 	size_t temp_key_len;
 	bool recycle;
@@ -1951,10 +2036,13 @@ vcache_reclaim(vnode_t *vp)
 		temp_key = temp_buf;
 	}
 	if (vip->vi_key.vk_key_len > 0) {
-		mutex_enter(&vcache_lock);
+		/* The key changes only with a reference to the vnode. */
+		hash = vcache_hash(&vip->vi_key);
+		vl = vcache_hash_lock(hash);
+		mutex_enter(&vl->vl_lock);
 		memcpy(temp_key, vip->vi_key.vk_key, temp_key_len);
 		vip->vi_key.vk_key = temp_key;
-		mutex_exit(&vcache_lock);
+		mutex_exit(&vl->vl_lock);
 	}
 
 	fstrans_start(mp);
@@ -2001,14 +2089,13 @@ vcache_reclaim(vnode_t *vp)
 		vp->v_ractx = NULL;
 	}
 
-	if (vip->vi_key.vk_key_len > 0) {
+	if (vl != NULL) {
 		/* Remove from vnode cache. */
-		hash = vcache_hash(&vip->vi_key);
-		mutex_enter(&vcache_lock);
+		mutex_enter(&vl->vl_lock);
 		KASSERT(vip == vcache_hash_lookup(&vip->vi_key, hash));
 		SLIST_REMOVE(&vcache_hashtab[hash & vcache_hashmask],
 		    vip, vnode_impl, vi_hash);
-		mutex_exit(&vcache_lock);
+		mutex_exit(&vl->vl_lock);
 	}
 	if (temp_key != temp_buf)
 		kmem_free(temp_key, temp_key_len);
@@ -2049,6 +2136,7 @@ vcache_make_anon(vnode_t *vp)
 {
 	vnode_impl_t *vip = VNODE_TO_VIMPL(vp);
 	struct inotify_watch *watches;
+	struct vcache_lock *vl;
 	uint32_t hash;
 	bool recycle;
 
@@ -2059,14 +2147,15 @@ vcache_make_anon(vnode_t *vp)
 
 	/* Remove from vnode cache. */
 	hash = vcache_hash(&vip->vi_key);
-	mutex_enter(&vcache_lock);
+	vl = vcache_hash_lock(hash);
+	mutex_enter(&vl->vl_lock);
 	KASSERT(vip == vcache_hash_lookup(&vip->vi_key, hash));
 	SLIST_REMOVE(&vcache_hashtab[hash & vcache_hashmask],
 	    vip, vnode_impl, vi_hash);
 	vip->vi_key.vk_mount = dead_rootmount;
 	vip->vi_key.vk_key_len = 0;
 	vip->vi_key.vk_key = NULL;
-	mutex_exit(&vcache_lock);
+	mutex_exit(&vl->vl_lock);
 
 	/*
 	 * Disassociate the underlying file system from the vnode.
