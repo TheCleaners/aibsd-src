@@ -835,15 +835,31 @@ ptrace_startstop(struct proc *t, struct lwp **lt, int rq, void *addr,
 		return error;
 
 	DPRINTF(("%s: lwp=%d request=%d\n", __func__, (*lt)->l_lid, rq));
+	/*
+	 * The process may have been continued since this request found it
+	 * stopped, so the LWP can be in any state.
+	 */
+	mutex_enter(t->p_lock);
 	lwp_lock(*lt);
-	if (rq == PT_SUSPEND)
+	if (rq == PT_SUSPEND) {
 		(*lt)->l_flag |= LW_DBGSUSPEND;
-	else {
+		lwp_unlock(*lt);
+	} else {
+		const bool held = ((*lt)->l_flag & LW_DBGSUSPEND) != 0;
+
 		(*lt)->l_flag &= ~LW_DBGSUSPEND;
-		if ((*lt)->l_flag != LSSUSPENDED)
+		/* If _lwp_continue(2) came meanwhile, only we held it. */
+		if ((*lt)->l_stat == LSSUSPENDED &&
+		    ((*lt)->l_flag & LW_WSUSPEND) == 0)
 			(*lt)->l_stat = LSSTOP;
+		if (held && (*lt)->l_stat == LSSTOP &&
+		    t->p_stat == SACTIVE && (t->p_sflag & PS_STOPPING) == 0) {
+			/* setrunnable() will release the lock. */
+			setrunnable(*lt);
+		} else
+			lwp_unlock(*lt);
 	}
-	lwp_unlock(*lt);
+	mutex_exit(t->p_lock);
 	return 0;
 }
 

@@ -2714,10 +2714,8 @@ proc_stoptrace(int trapno, int sysnum, const register_t args[],
 	size_t i, sy_narg;
 	const int signo = SIGTRAP;
 
+	/* The debugger may be gone meanwhile: see below, with p_lock. */
 	KASSERT((trapno == TRAP_SCE) || (trapno == TRAP_SCX));
-	KASSERT(p->p_pptr != initproc);
-	KASSERT(ISSET(p->p_slflag, PSL_TRACED));
-	KASSERT(ISSET(p->p_slflag, PSL_SYSCALL));
 
 	sy_narg = p->p_emul->e_sysent[sysnum].sy_narg;
 

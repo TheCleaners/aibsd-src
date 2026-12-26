@@ -253,13 +253,9 @@ sys__lwp_suspend(struct lwp *l, const struct sys__lwp_suspend_args *uap,
 	 *  o target LWP suspended
 	 *  o target LWP not suspended and L_WSUSPEND clear
 	 *  o target LWP exited
+	 * Ourselves we do not wait for: that happens in lwp_userret().
 	 */
-	for (;;) {
-		error = cv_wait_sig(&p->p_lwpcv, p->p_lock);
-		if (error) {
-			error = ERESTART;
-			break;
-		}
+	while (t != l) {
 		if (lwp_find(p, SCARG(uap, target)) == NULL) {
 			error = ESRCH;
 			break;
@@ -271,6 +267,11 @@ sys__lwp_suspend(struct lwp *l, const struct sys__lwp_suspend_args *uap,
 		if (t->l_stat == LSSUSPENDED ||
 		    (t->l_flag & LW_WSUSPEND) == 0)
 			break;
+		error = cv_wait_sig(&p->p_lwpcv, p->p_lock);
+		if (error) {
+			error = ERESTART;
+			break;
+		}
 	}
 	mutex_exit(p->p_lock);
 

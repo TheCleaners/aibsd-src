@@ -526,6 +526,8 @@ lwp_continue(struct lwp *l)
 
 	if (l->l_stat != LSSUSPENDED || (l->l_flag & LW_DBGSUSPEND) != 0) {
 		lwp_unlock(l);
+		/* Who waits in _lwp_suspend(2) for this LWP need not. */
+		cv_broadcast(&l->l_proc->p_lwpcv);
 		return;
 	}
 
