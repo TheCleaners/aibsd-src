@@ -1155,8 +1155,20 @@ holdrelel(vnode_t *vp)
 	}
 
 	vp->v_holdcnt--;
-	if (vp->v_holdcnt == 0 && vrefcnt(vp) == 0)
-		lru_requeue(vp, lru_which(vp));
+	if (vp->v_holdcnt != 0 || vrefcnt(vp) != 0)
+		return;
+	if (__predict_false(VSTATE_GET(vp) == VS_RECLAIMED)) {
+		/*
+		 * The last reference went while the vnode was held, so
+		 * vrelel() could not free it, and vdrain_one() does not
+		 * look at it.  The caller has v_interlock and needs it
+		 * after this: give the vrele task a reference to drop.
+		 */
+		atomic_inc_uint(&vp->v_usecount);
+		lru_requeue(vp, &lru_list[LRU_VRELE]);
+		return;
+	}
+	lru_requeue(vp, lru_which(vp));
 }
 
 /*
