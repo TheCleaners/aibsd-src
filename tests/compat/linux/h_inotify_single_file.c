@@ -58,6 +58,7 @@ _start(void)
 	/* Create some events. */
 	RS(targetfd = open("test", LINUX_O_RDWR|LINUX_O_CREAT, 0644));
 	RS(write(targetfd, &buf, sizeof(buf)));
+	RS(lseek(targetfd, 0, 0));
 	RS(read(targetfd, &buf, sizeof(buf)));
 	RS(close(targetfd));
 	RS(targetfd = open("test", LINUX_O_RDONLY|LINUX_O_CREAT, 0644));

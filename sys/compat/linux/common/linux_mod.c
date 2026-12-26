@@ -46,7 +46,6 @@ __KERNEL_RCSID(0, "$NetBSD: linux_mod.c,v 1.17 2024/10/01 16:41:29 riastradh Exp
 #include <sys/signalvar.h>
 #include <sys/sysctl.h>
 
-#include <compat/linux/common/linux_inotify.h>
 #include <compat/linux/common/linux_sysctl.h>
 #include <compat/linux/common/linux_exec.h>
 
@@ -163,20 +162,13 @@ compat_linux_modcmd(modcmd_t cmd, void *arg)
 
 	switch (cmd) {
 	case MODULE_CMD_INIT:
-		error = linux_inotify_init();
-		if (error != 0)
-			return error;
-		error = exec_add(linux_execsw, __arraycount(linux_execsw));
-		if (error)
-			linux_inotify_fini();
-		return error;
+		return exec_add(linux_execsw, __arraycount(linux_execsw));
 
 	case MODULE_CMD_FINI:
 		error = exec_remove(linux_execsw, __arraycount(linux_execsw));
 		if (error)
 			return error;
 		linux_sysctl_fini();
-		linux_inotify_fini();
 		return 0;
 
 	default:

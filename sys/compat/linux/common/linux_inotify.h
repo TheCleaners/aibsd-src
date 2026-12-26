@@ -66,16 +66,6 @@
 
 #define LINUX_IN_CLOSE		(LINUX_IN_CLOSE_WRITE|LINUX_IN_CLOSE_NOWRITE)
 
-#define LINUX_IN_ADD_KNOWN	(LINUX_IN_ACCESS|LINUX_IN_ATTRIB \
-				|LINUX_IN_CLOSE_WRITE|LINUX_IN_CLOSE_NOWRITE \
-				|LINUX_IN_CREATE|LINUX_IN_DELETE \
-				|LINUX_IN_DELETE_SELF|LINUX_IN_MODIFY \
-				|LINUX_IN_MOVE_SELF|LINUX_IN_MOVED_FROM \
-				|LINUX_IN_MOVED_TO|LINUX_IN_OPEN \
-				|LINUX_IN_DONT_FOLLOW|LINUX_IN_ONLYDIR \
-				|LINUX_IN_MASK_CREATE|LINUX_IN_MASK_ADD \
-				|LINUX_IN_ISDIR|LINUX_IN_ONESHOT)
-
 struct linux_inotify_event {
 	int32_t		wd;
 	uint32_t	mask;
@@ -83,10 +73,5 @@ struct linux_inotify_event {
 	uint32_t	len;
 	char		name[];
 };
-
-#ifdef _KERNEL
-int linux_inotify_init(void);
-int linux_inotify_fini(void);
-#endif
 
 #endif	/* !_LINUX_INOTIFY_H */
