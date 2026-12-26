@@ -200,7 +200,7 @@ extern struct vm_map *pager_map;
 #define	UVM_ET_ISCOMPATIBLE(ent, type, uobj, meflags, \
     prot, maxprot, inh, adv, wire) \
 	((ent)->etype == (type) && \
-	(((ent)->flags ^ (meflags)) & (UVM_MAP_NOMERGE)) == 0 && \
+	(((ent)->flags ^ (meflags)) & (UVM_MAP_NOMERGE | UVM_MAP_KEEP)) == 0 && \
 	(ent)->object.uvm_obj == (uobj) && \
 	(ent)->protection == (prot) && \
 	(ent)->max_protection == (maxprot) && \
@@ -822,7 +822,7 @@ uvm_mapent_free(struct vm_map_entry *me)
 }
 
 /*
- * uvm_mapent_copy: copy a map entry, preserving flags
+ * uvm_mapent_copy: copy a map entry, but of the flags only the advice
  */
 
 static inline void
@@ -830,7 +830,7 @@ uvm_mapent_copy(struct vm_map_entry *src, struct vm_map_entry *dst)
 {
 
 	memcpy(dst, src, sizeof(*dst));
-	dst->flags = 0;
+	dst->flags = src->flags & UVM_MAP_KEEP;
 }
 
 #if defined(DEBUG)
@@ -2915,6 +2915,7 @@ uvm_map_extract(struct vm_map *srcmap, vaddr_t start, vsize_t len,
 			newentry->aref.ar_pageoff = 0;
 		}
 		newentry->advice = entry->advice;
+		newentry->flags |= entry->flags & UVM_MAP_KEEP;
 		if ((flags & UVM_EXTRACT_QREF) != 0) {
 			newentry->flags |= UVM_MAP_NOMERGE;
 		}
@@ -3397,7 +3398,17 @@ uvm_map_advice(struct vm_map *map, vaddr_t start, vaddr_t end, int new_advice)
 		case MADV_NORMAL:
 		case MADV_RANDOM:
 		case MADV_SEQUENTIAL:
-			/* nothing special here */
+			entry->advice = new_advice;
+			break;
+
+		case MADV_HUGEPAGE:
+			entry->flags &= ~UVM_MAP_KEEP;
+			entry->flags |= UVM_MAP_LARGE;
+			break;
+
+		case MADV_NOHUGEPAGE:
+			entry->flags &= ~UVM_MAP_KEEP;
+			entry->flags |= UVM_MAP_NOLARGE;
 			break;
 
 		default:
@@ -3405,7 +3416,6 @@ uvm_map_advice(struct vm_map *map, vaddr_t start, vaddr_t end, int new_advice)
 			UVMHIST_LOG(maphist,"<- done (INVALID ARG)",0,0,0,0);
 			return EINVAL;
 		}
-		entry->advice = new_advice;
 		entry = entry->next;
 	}
 

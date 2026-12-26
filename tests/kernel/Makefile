@@ -32,6 +32,7 @@ TESTS_C+=	t_lockf
 TESTS_C+=	t_ofdlock
 TESTS_C+=	t_lua
 TEST_METADATA.t_lua+=	is_exclusive=true	# loads the lua module
+TESTS_C+=	t_large_pages
 TESTS_C+=	t_memfd_create
 TESTS_C+=	t_mqueue
 TESTS_C+=	t_nanosleep
@@ -50,6 +51,7 @@ TESTS_C+=	t_unmount
 .endif
 TESTS_C+=	t_usercopy
 TESTS_C+=	t_zero_ahead
+LDADD.t_large_pages+=	-lpthread
 LDADD.t_zero_ahead+=	-lpthread
 TESTS_C+=	t_zombie
 

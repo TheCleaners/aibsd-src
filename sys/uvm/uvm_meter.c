@@ -292,6 +292,15 @@ SYSCTL_SETUP(sysctl_vm_setup, "sysctl vm subtree setup")
 		       SYSCTL_DESCR("Guard size of other threads"),
 		       NULL, 0, &user_thread_stack_guard_size, 0,
 		       CTL_VM, VM_THREAD_GUARD_SIZE, CTL_EOL);
+#ifdef __HAVE_PMAP_ENTER_BLOCK
+	sysctl_createv(clog, 0, NULL, NULL,
+		       CTLFLAG_PERMANENT|CTLFLAG_READWRITE,
+		       CTLTYPE_INT, "large_pages",
+		       SYSCTL_DESCR("Large pages: 0 none, 1 where asked for or "
+				    "memory is filled in order, 2 anywhere"),
+		       NULL, 0, &uvm_large_pages, 0,
+		       CTL_VM, CTL_CREATE, CTL_EOL);
+#endif
 #ifdef PMAP_DIRECT
 	sysctl_createv(clog, 0, NULL, NULL,
 		       CTLFLAG_PERMANENT|CTLFLAG_READWRITE,

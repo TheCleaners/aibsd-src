@@ -84,6 +84,23 @@ of pages in the specified range.
 Gives the VM system the freedom to free pages,
 and tells the system that information in the specified page range
 is no longer important.
+.It Dv MADV_HUGEPAGE
+Asks for large pages, on machines that have them, wherever one fits into the
+range: a program that uses all of the memory then takes fewer page faults
+and fewer misses of the
+.Tn TLB .
+Memory that is touched for the first time in a place where a large page fits is
+filled with zeroes, and takes up space, as far as the large page goes.
+Only private anonymous memory that is not executable gets large pages, and
+only while there is plenty of free memory.
+.It Dv MADV_NOHUGEPAGE
+Asks for no large pages in the range.
+Without either advice, large pages are used where memory is being filled in
+the order of its addresses; see
+.Li vm.large_pages
+in
+.Xr sysctl 7 .
+Neither changes memory that has been touched already.
 .El
 .Pp
 Portable programs that call the

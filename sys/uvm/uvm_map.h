@@ -158,6 +158,10 @@ struct vm_map_entry {
 #define	UVM_MAP_KERNEL		0x01		/* kernel map entry */
 #define	UVM_MAP_STATIC		0x04		/* special static entries */
 #define	UVM_MAP_NOMERGE		0x08		/* this entry is not mergable */
+#define	UVM_MAP_LARGE		0x10		/* wants large pages */
+#define	UVM_MAP_NOLARGE		0x20		/* wants no large pages */
+/* What stays with the memory when an entry is split or copied. */
+#define	UVM_MAP_KEEP		(UVM_MAP_LARGE | UVM_MAP_NOLARGE)
 
 #define	VM_MAPENT_ISWIRED(entry)	((entry)->wired_count != 0)
 

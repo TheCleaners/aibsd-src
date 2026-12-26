@@ -2985,6 +2985,7 @@ privilege may change the value.
 .It vm.fragmentation.interval	int	yes
 .It vm.fragmentation.refresh	int	yes
 .It vm.fragmentation.stats	struct uvm_fragstat	no
+.It vm.large_pages	int	yes
 .It vm.loadavg	struct loadavg	no
 .It vm.maxslp	int	no
 .It vm.nkmempages	int	no
@@ -3105,6 +3106,27 @@ time the chunk took.
 Writing 1, which needs privilege, starts an unpaced walk and returns
 when it is done.
 .El
+.It Li vm.large_pages
+Where private anonymous memory is mapped with large pages, on machines that
+have them:
+.Bl -tag -width "1"
+.It 0
+nowhere;
+.It 1
+where a program asked for it with
+.Xr madvise 2 ,
+and where memory is being filled in the order of its addresses;
+.It 2
+wherever a large page fits, unless the program asked for none.
+Programs that use little of the memory they map then take more of it.
+.El
+.Pp
+The default is 1.
+How many there were is shown as
+.Dq fault block
+by
+.Xr vmstat 1
+.Fl e .
 .It Li vm.loadavg ( Dv VM_LOADAVG )
 Return the load average history.
 The returned data consists of a

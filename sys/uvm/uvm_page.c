@@ -1336,6 +1336,28 @@ uvm_pagealloc_strat(struct uvm_object *obj, voff_t off, struct vm_anon *anon,
 }
 
 /*
+ * uvm_pageanon: give a page from uvm_pglistalloc() to an anon
+ *
+ * => the caller fills it with something: it is dirty
+ */
+void
+uvm_pageanon(struct vm_page *pg, struct vm_anon *anon, vaddr_t va)
+{
+
+	KASSERT(pg->uobject == NULL && pg->uanon == NULL);
+	KASSERT(pg->flags == PG_CLEAN);
+
+	mutex_enter(&pg->interlock);
+	pg->offset = va;
+	pg->uanon = anon;
+	anon->an_page = pg;
+	pg->flags |= PG_ANON;
+	mutex_exit(&pg->interlock);
+	cpu_count(CPU_COUNT_ANONCLEAN, 1);
+	uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
+}
+
+/*
  * uvm_pagereplace: replace a page with another
  *
  * => object must be locked

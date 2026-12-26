@@ -880,6 +880,18 @@ amap_copy(struct vm_map *map, struct vm_map_entry *entry, int flags,
 				    chunksize < UVM_AMAP_MOST << PAGE_SHIFT)
 					chunksize *= 2;
 			}
+#ifdef __HAVE_PMAP_ENTER_BLOCK
+			/* A large page has to be in one chunk. */
+			const vsize_t block = (vsize_t)1 << PMAP_BLOCK_SHIFT;
+			const vaddr_t blockva = rounddown2(startva, block);
+
+			__CTASSERT(UVM_AMAP_MOST << PAGE_SHIFT >=
+			    1 << PMAP_BLOCK_SHIFT);
+			if (chunksize < block && blockva >= entry->start &&
+			    entry->end - blockva >= block &&
+			    uvm_large_wanted(entry))
+				chunksize = block;
+#endif
 			startva = (startva / chunksize) * chunksize;
 			endva = roundup(endva, chunksize);
 			UVMHIST_LOG(maphist,

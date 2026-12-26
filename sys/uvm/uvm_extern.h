@@ -709,6 +709,9 @@ void			ubc_purge(struct uvm_object *);
 /* uvm_fault.c */
 #define uvm_fault(m, a, p) uvm_fault_internal(m, a, p, 0)
 int		uvm_fault_internal(struct vm_map *, vaddr_t, vm_prot_t, int);
+struct vm_map_entry;
+bool		uvm_large_wanted(const struct vm_map_entry *);
+extern int	uvm_large_pages;
 			/* handle a page fault */
 
 /* uvm_glue.c */
@@ -842,6 +845,8 @@ struct vm_page		*uvm_pagealloc_strat(struct uvm_object *,
 #define	uvm_pagealloc(obj, off, anon, flags) \
 	    uvm_pagealloc_strat((obj), (off), (anon), (flags), \
 				UVM_PGA_STRAT_NORMAL, 0)
+void			uvm_pageanon(struct vm_page *, struct vm_anon *,
+			    vaddr_t);
 void			uvm_pagereplace(struct vm_page *,
 			    struct vm_page *);
 int			uvm_pagerealloc(struct vm_page *,

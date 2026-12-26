@@ -89,7 +89,8 @@ uvm_mapent_extend(struct vm_map *map, vaddr_t endva, vsize_t size)
 	if (UVM_ET_ISCOPYONWRITE(entry)) {
 		reserved_entry->etype |= UVM_ET_NEEDSCOPY;
 	}
-	reserved_entry->flags &= ~UVM_MAP_NOMERGE;
+	reserved_entry->flags &= ~(UVM_MAP_NOMERGE | UVM_MAP_KEEP);
+	reserved_entry->flags |= entry->flags & UVM_MAP_KEEP;
 	reserved_entry->protection = entry->protection;
 	reserved_entry->max_protection = entry->max_protection;
 	reserved_entry->inheritance = entry->inheritance;
