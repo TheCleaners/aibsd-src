@@ -21,6 +21,7 @@ __RCSID("$NetBSD$");
 #include <sys/wait.h>
 
 #include <atf-c.h>
+#include <errno.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -323,6 +324,67 @@ ATF_TC_BODY(threads, tc)
 	}
 }
 
+static pthread_barrier_t barrier;
+
+/* Touch every NTHREADS-th page of each block at once with the others. */
+static void *
+toucher(void *arg)
+{
+	const size_t me = (size_t)(uintptr_t)arg;
+
+	for (size_t off = 0; off < LEN; off += LARGE) {
+		(void)pthread_barrier_wait(&barrier);
+		for (size_t n = me; n < LARGE / pgsz; n += NTHREADS) {
+			uint64_t *w = word(shared + off, n, me);
+
+			if (*w != 0)
+				return (void *)(uintptr_t)(off / pgsz + n + 1);
+			*w = value(off / pgsz + n, me);
+		}
+	}
+	return NULL;
+}
+
+ATF_TC(same_block);
+ATF_TC_HEAD(same_block, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Threads that touch a new block at once all get the same one");
+}
+ATF_TC_BODY(same_block, tc)
+{
+	pthread_t t[NTHREADS];
+	void *res;
+	char *p;
+
+	pgsz = (size_t)sysconf(_SC_PAGESIZE);
+	ATF_REQUIRE_EQ(pthread_barrier_init(&barrier, NULL, NTHREADS), 0);
+	for (int i = 0; i < 20; i++) {
+		p = mmap(NULL, LEN + LARGE, PROT_READ | PROT_WRITE,
+		    MAP_ANON | MAP_PRIVATE, -1, 0);
+		ATF_REQUIRE(p != MAP_FAILED);
+		shared = (char *)(((uintptr_t)p + LARGE - 1) & ~(LARGE - 1));
+		/* EINVAL is for machines without large pages. */
+		ATF_REQUIRE(madvise(shared, LEN, MADV_HUGEPAGE) == 0 ||
+		    errno == EINVAL);
+		for (size_t j = 0; j < NTHREADS; j++)
+			ATF_REQUIRE_EQ(pthread_create(&t[j], NULL, toucher,
+			    (void *)(uintptr_t)j), 0);
+		for (size_t j = 0; j < NTHREADS; j++) {
+			ATF_REQUIRE_EQ(pthread_join(t[j], &res), 0);
+			ATF_REQUIRE_EQ_MSG(res, NULL, "page %zu is not zero",
+			    (size_t)(uintptr_t)res - 1);
+		}
+		for (size_t n = 0; n < LEN / pgsz; n++) {
+			const size_t j = n % (LARGE / pgsz) % NTHREADS;
+
+			ATF_REQUIRE_EQ_MSG(*word(shared, n, j), value(n, j),
+			    "a write to page %zu was lost", n);
+		}
+		ATF_REQUIRE_EQ(munmap(p, LEN + LARGE), 0);
+	}
+}
+
 /* How many faults it takes to touch the pages, from the last to the first. */
 static long
 backwards(char *p, size_t len)
@@ -396,6 +458,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, wire);
 	ATF_TP_ADD_TC(tp, give_back);
 	ATF_TP_ADD_TC(tp, threads);
+	ATF_TP_ADD_TC(tp, same_block);
 	ATF_TP_ADD_TC(tp, advice);
 
 	return atf_no_error();

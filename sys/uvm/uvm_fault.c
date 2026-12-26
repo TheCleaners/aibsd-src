@@ -766,6 +766,13 @@ struct uvm_faultctx {
 	struct vm_anon *anon_spare;
 
 	/*
+	 * the same for uvm_fault_zero_block(): a block that is ready to be
+	 * put in, and whether to do without.
+	 */
+	struct uvm_fault_block *block;
+	bool noblock;
+
+	/*
 	 * the following is actually a uvm_fault_lower() internal.
 	 * it's here merely for debugging.
 	 * (or due to the mechanical separation of the function?)
@@ -779,6 +786,9 @@ struct uvm_faultctx {
 	krw_t upper_lock_type;
 };
 
+#ifdef __HAVE_PMAP_ENTER_BLOCK
+static void		uvm_fault_block_free(struct uvm_fault_block *);
+#endif
 static inline int	uvm_fault_check(
 			    struct uvm_faultinfo *, struct uvm_faultctx *,
 			    struct vm_anon ***, bool);
@@ -967,6 +977,12 @@ uvm_fault_internal(struct vm_map *orig_map, vaddr_t vaddr,
 		KASSERT(flt.anon_spare->an_lock == NULL);
 		uvm_anfree(flt.anon_spare);
 	}
+#ifdef __HAVE_PMAP_ENTER_BLOCK
+	if (flt.block != NULL) {
+		/* Somebody else was faster. */
+		uvm_fault_block_free(flt.block);
+	}
+#endif
 	return error;
 }
 
@@ -1947,8 +1963,12 @@ uvm_fault_lower(
 	 */
 
 	if (uobjpage) {
-		/* update rusage counters */
-		curlwp->l_ru.ru_minflt++;
+		/*
+		 * update rusage counters, once for a fault that comes back
+		 * with a block
+		 */
+		if (flt->block == NULL && !flt->noblock)
+			curlwp->l_ru.ru_minflt++;
 	} else {
 		error = uvm_fault_lower_io(ufi, flt, &uobj, &uobjpage);
 		if (error != 0)
@@ -2510,16 +2530,18 @@ uvm_fault_zero_ahead(struct uvm_faultinfo *ufi, const struct uvm_faultctx *flt)
  * in order, 2 wherever one fits
  */
 int uvm_large_pages = 1;
-struct evcnt uvm_fault_block_ev[4] = {
+struct evcnt uvm_fault_block_ev[5] = {
 	EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "fault block", "large pages"),
 	EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "fault block", "no free block"),
 	EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "fault block", "no memory for anons"),
 	EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "fault block", "not mapped"),
+	EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "fault block", "made in vain"),
 };
 EVCNT_ATTACH_STATIC2(uvm_fault_block_ev, 0);
 EVCNT_ATTACH_STATIC2(uvm_fault_block_ev, 1);
 EVCNT_ATTACH_STATIC2(uvm_fault_block_ev, 2);
 EVCNT_ATTACH_STATIC2(uvm_fault_block_ev, 3);
+EVCNT_ATTACH_STATIC2(uvm_fault_block_ev, 4);
 
 /*
  * uvm_large_wanted: whether to use large pages in an entry wherever one fits
@@ -2534,33 +2556,104 @@ uvm_large_wanted(const struct vm_map_entry *entry)
 }
 
 /*
+ * A block of zeroed pages, each with its anon, that is in no map yet
+ */
+#define	FAULT_BLOCK_NPAGES	(1U << (PMAP_BLOCK_SHIFT - PAGE_SHIFT))
+
+struct uvm_fault_block {
+	struct vm_page *pgs[FAULT_BLOCK_NPAGES];
+	struct vm_anon *anons[FAULT_BLOCK_NPAGES];
+};
+
+static void
+uvm_fault_block_free(struct uvm_fault_block *block)
+{
+
+	for (u_int i = 0; i < FAULT_BLOCK_NPAGES; i++) {
+		uvm_pagefree(block->pgs[i]);
+		block->anons[i]->an_ref--;
+		uvm_anfree(block->anons[i]);
+	}
+	kmem_free(block, sizeof(*block));
+	uvm_fault_block_ev[4].ev_count++;
+}
+
+/*
+ * uvm_fault_block_make: make a block of the pages on the list
+ *
+ *	=> nothing should be locked: this takes as long as it takes to zero
+ *	   the pages.
+ *	=> the pages are freed if there is no memory for the rest.
+ */
+static struct uvm_fault_block *
+uvm_fault_block_make(struct pglist *list)
+{
+	struct uvm_fault_block *block;
+	struct vm_page *pg;
+	u_int i;
+
+	block = kmem_alloc(sizeof(*block), KM_NOSLEEP);
+	if (block == NULL)
+		goto out;
+	for (i = 0; i < FAULT_BLOCK_NPAGES; i++) {
+		if ((block->anons[i] = uvm_analloc()) == NULL) {
+			while (i-- > 0) {
+				block->anons[i]->an_ref--;
+				uvm_anfree(block->anons[i]);
+			}
+			kmem_free(block, sizeof(*block));
+			goto out;
+		}
+	}
+	for (i = 0; i < FAULT_BLOCK_NPAGES; i++) {
+		block->pgs[i] = pg = TAILQ_FIRST(list);
+		TAILQ_REMOVE(list, pg, pageq.queue);
+		pmap_zero_page(VM_PAGE_TO_PHYS(pg));
+	}
+	return block;
+
+out:	uvm_fault_block_ev[2].ev_count++;
+	uvm_pglistfree(list);
+	return NULL;
+}
+
+/*
  * uvm_fault_zero_block: zero-fill a whole block at once, if large pages are
  * wanted there, or if the memory before it was filled to the last page
  *
  *	=> an amap chunk grows with the ones before it, so a program that
  *	   fills memory in order has blocks as chunks after a while.
  *	=> amap is write locked.
- *	=> returns true if the memory is there now, mapped or not: then the
- *	   caller has to unlock, and to fault again if *mappedp is false.
+ *	=> returns false if there is to be no block here; the locks are held.
+ *	=> otherwise everything is unlocked, and *errorp is what the fault
+ *	   returns: ERESTART if the block is ready to be put in next time,
+ *	   or is there but not mapped.
+ *
+ * The pages are zeroed with nothing locked.  A fault that is to begin a new
+ * chunk needs the map's write lock, and to wait for that one keeps all other
+ * faults out: with the map locked meanwhile, the threads of a program would
+ * zero their memory one after the other.
  */
 static bool
-uvm_fault_zero_block(struct uvm_faultinfo *ufi, const struct uvm_faultctx *flt,
-    bool *mappedp)
+uvm_fault_zero_block(struct uvm_faultinfo *ufi, struct uvm_faultctx *flt,
+    struct uvm_object *uobj, int *errorp)
 {
 	const vsize_t size = (vsize_t)1 << PMAP_BLOCK_SHIFT;
-	const u_int npgs = atop(size);
+	const u_int npgs = FAULT_BLOCK_NPAGES;
 	struct vm_map_entry * const entry = ufi->entry;
 	struct vm_map_entry * const prev = entry->prev;
 	struct vm_amap * const amap = entry->aref.ar_amap;
 	const vaddr_t va = rounddown2(ufi->orig_rvaddr, size);
-	struct vm_anon **slot, **anons;
-	struct vm_page *pg, **pgs;
+	struct uvm_fault_block *block;
+	struct vm_anon **slot;
 	struct pglist list;
+	bool mapped;
 	u_int i;
 
 	KASSERT(rw_write_held(amap->am_lock));
 
-	if (uvm_large_pages == 0 || (entry->flags & UVM_MAP_NOLARGE) != 0 ||
+	if (uvm_large_pages == 0 || flt->noblock ||
+	    (entry->flags & UVM_MAP_NOLARGE) != 0 ||
 	    va < entry->start || entry->end - va < size ||
 	    flt->wire_mapping || flt->wire_paging ||
 	    (flt->enter_prot & (VM_PROT_WRITE | VM_PROT_EXECUTE)) !=
@@ -2589,55 +2682,43 @@ uvm_fault_zero_block(struct uvm_faultinfo *ufi, const struct uvm_faultctx *flt,
 			return false;
 	}
 
-	/* Only while there is plenty. */
-	if (uvm_availmem(true) < uvmexp.freetarg + uvmexp.npages / 16)
-		return false;
-
-	const size_t bufsize = npgs * (sizeof(*pgs) + sizeof(*anons));
-	pgs = kmem_alloc(bufsize, KM_NOSLEEP);
-	if (pgs == NULL)
-		return false;
-	anons = (struct vm_anon **)(pgs + npgs);
-	TAILQ_INIT(&list);
-	if (!uvm_pglistalloc_block(npgs, 0, ~(paddr_t)0, size, 0, &list)) {
-		uvm_fault_block_ev[1].ev_count++;
-		kmem_free(pgs, bufsize);
-		return false;
-	}
-	for (i = 0; i < npgs; i++) {
-		if ((anons[i] = uvm_analloc()) == NULL)
-			break;
-	}
-	if (i < npgs) {
-		uvm_fault_block_ev[2].ev_count++;
-		while (i-- > 0) {
-			anons[i]->an_ref--;
-			uvm_anfree(anons[i]);
+	block = flt->block;
+	if (block == NULL) {
+		/* Only while there is plenty. */
+		if (uvm_availmem(true) < uvmexp.freetarg + uvmexp.npages / 16)
+			return false;
+		TAILQ_INIT(&list);
+		if (!uvm_pglistalloc_block(npgs, 0, ~(paddr_t)0, size, 0,
+		    &list)) {
+			uvm_fault_block_ev[1].ev_count++;
+			return false;
 		}
-		uvm_pglistfree(&list);
-		kmem_free(pgs, bufsize);
-		return false;
+		uvmfault_unlockall(ufi, amap, uobj);
+		flt->block = uvm_fault_block_make(&list);
+		flt->noblock = flt->block == NULL;
+		*errorp = ERESTART;
+		return true;
 	}
 
+	flt->block = NULL;
 	for (i = 0; i < npgs; i++) {
-		pgs[i] = pg = TAILQ_FIRST(&list);
-		TAILQ_REMOVE(&list, pg, pageq.queue);
-		anons[i]->an_lock = amap->am_lock;
-		uvm_pageanon(pg, anons[i], va + ptoa(i));
-		pmap_zero_page(VM_PAGE_TO_PHYS(pg));
-		amap_add(&entry->aref, va + ptoa(i) - entry->start, anons[i],
-		    false);
+		block->anons[i]->an_lock = amap->am_lock;
+		uvm_pageanon(block->pgs[i], block->anons[i], va + ptoa(i));
+		amap_add(&entry->aref, va + ptoa(i) - entry->start,
+		    block->anons[i], false);
 	}
-	*mappedp = pmap_enter_block(ufi->orig_map->pmap, va, pgs,
+	mapped = pmap_enter_block(ufi->orig_map->pmap, va, block->pgs,
 	    flt->enter_prot);
 	for (i = 0; i < npgs; i++) {
-		uvm_pagelock(pgs[i]);
-		uvm_pageenqueue(pgs[i]);
-		uvm_pageunlock(pgs[i]);
+		uvm_pagelock(block->pgs[i]);
+		uvm_pageenqueue(block->pgs[i]);
+		uvm_pageunlock(block->pgs[i]);
 	}
+	uvmfault_unlockall(ufi, amap, uobj);
 	cpu_count(CPU_COUNT_FLT_PRZERO, npgs);
-	uvm_fault_block_ev[*mappedp ? 0 : 3].ev_count++;
-	kmem_free(pgs, bufsize);
+	uvm_fault_block_ev[mapped ? 0 : 3].ev_count++;
+	kmem_free(block, sizeof(*block));
+	*errorp = mapped ? 0 : ERESTART;
 	return true;
 }
 #endif
@@ -2673,12 +2754,17 @@ uvm_fault_lower_promote(
 	    rw_lock_op(uobj->vmobjlock) == flt->lower_lock_type);
 
 #ifdef __HAVE_PMAP_ENTER_BLOCK
-	bool mapped;
-
 	if (uobjpage == PGO_DONTCARE &&
-	    uvm_fault_zero_block(ufi, flt, &mapped)) {
-		uvmfault_unlockall(ufi, amap, uobj);
-		return mapped ? 0 : ERESTART;
+	    uvm_fault_zero_block(ufi, flt, uobj, &error))
+		return error;
+	if (__predict_false(flt->block != NULL)) {
+		/*
+		 * Somebody else was faster.  Don't sit on so much memory,
+		 * as there may be a wait for some below.
+		 */
+		uvm_fault_block_free(flt->block);
+		flt->block = NULL;
+		flt->noblock = true;
 	}
 #endif
 
