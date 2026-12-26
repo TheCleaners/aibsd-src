@@ -198,17 +198,62 @@ linux_to_native_clockid(clockid_t *n, clockid_t l)
 		*n = CLOCK_THREAD_CPUTIME_ID /* self */;
 		break;
 
-	case LINUX_CLOCK_MONOTONIC_RAW:
+
+	/*
+	 * The coarse ones are only there to be cheaper to read, and the
+	 * alarm ones differ only for timers.
+	 */
 	case LINUX_CLOCK_REALTIME_COARSE:
+	case LINUX_CLOCK_REALTIME_ALARM:
+		*n = CLOCK_REALTIME;
+		break;
+
+	/*
+	 * XXX The raw one should not follow adjustments of the rate, and
+	 * the boot time ones should count the time that the machine slept.
+	 */
 	case LINUX_CLOCK_MONOTONIC_COARSE:
+	case LINUX_CLOCK_MONOTONIC_RAW:
 	case LINUX_CLOCK_BOOTTIME:
 	case LINUX_CLOCK_BOOTTIME_ALARM:
-	case LINUX_CLOCK_REALTIME_ALARM:
+		*n = CLOCK_MONOTONIC;
+		break;
 	default:
-		return ENOTSUP;
+		return EINVAL;
 	}
 
 	return 0;
+}
+
+/*
+ * The same for a clock to set.
+ */
+int
+linux_to_native_clockid_set(clockid_t *n, clockid_t l)
+{
+
+	if (l != LINUX_CLOCK_REALTIME)
+		return EINVAL;
+	return linux_to_native_clockid(n, l);
+}
+
+/*
+ * The same for a clock to wait for: some can only be read.
+ */
+int
+linux_to_native_clockid_wait(clockid_t *n, clockid_t l)
+{
+
+	switch (l) {
+	case LINUX_CLOCK_MONOTONIC_RAW:
+	case LINUX_CLOCK_REALTIME_COARSE:
+	case LINUX_CLOCK_MONOTONIC_COARSE:
+	case LINUX_CLOCK_REALTIME_ALARM:
+	case LINUX_CLOCK_BOOTTIME_ALARM:
+		return ENOTSUP;
+	default:
+		return linux_to_native_clockid(n, l);
+	}
 }
 
 int
@@ -247,7 +292,7 @@ linux_sys_clock_settime(struct lwp *l, const struct linux_sys_clock_settime_args
 	clockid_t id;
 	int error;
 
-	error = linux_to_native_clockid(&id, SCARG(uap, which));
+	error = linux_to_native_clockid_set(&id, SCARG(uap, which));
 	if (error != 0)
 		return error;
 
@@ -303,7 +348,7 @@ linux_sys_clock_nanosleep(struct lwp *l, const struct linux_sys_clock_nanosleep_
 		return EINVAL;
 	}
 
-	error = linux_to_native_clockid(&nwhich, SCARG(uap, which));
+	error = linux_to_native_clockid_wait(&nwhich, SCARG(uap, which));
 	if (error != 0)
 		return error;
 
@@ -329,7 +374,7 @@ linux_to_native_timer_create_clockid(clockid_t *nid, clockid_t lid)
 	clockid_t id;
 	int error;
 
-	error = linux_to_native_clockid(&id, lid);
+	error = linux_to_native_clockid_wait(&id, lid);
 	if (error == 0) {
 		/*
 		 * We can't create a timer with every sort of clock ID

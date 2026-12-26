@@ -139,12 +139,14 @@ struct linux_user_clone3_args {
 #define	LINUX_CLOCK_REALTIME_COARSE	5
 #define	LINUX_CLOCK_MONOTONIC_COARSE	6
 #define	LINUX_CLOCK_BOOTTIME		7
-#define	LINUX_CLOCK_BOOTTIME_ALARM	8
-#define	LINUX_CLOCK_REALTIME_ALARM	9
+#define	LINUX_CLOCK_REALTIME_ALARM	8
+#define	LINUX_CLOCK_BOOTTIME_ALARM	9
 
 #define LINUX_TIMER_ABSTIME		0x01
 
 int	linux_to_native_clockid(clockid_t *, clockid_t);
+int	linux_to_native_clockid_set(clockid_t *, clockid_t);
+int	linux_to_native_clockid_wait(clockid_t *, clockid_t);
 
 void	native_to_linux_timespec(struct linux_timespec *,
 	    const struct timespec *);

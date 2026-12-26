@@ -315,7 +315,7 @@ linux32_sys_clock_settime(struct lwp *l,
 	struct linux32_timespec lts;
 	clockid_t id;
 
-	error = linux_to_native_clockid(&id, SCARG(uap, which));
+	error = linux_to_native_clockid_set(&id, SCARG(uap, which));
 	if (error != 0)
 		return error;
 
@@ -393,7 +393,7 @@ linux32_sys_clock_nanosleep(struct lwp *l,
 
 	flags = SCARG(uap, flags) != 0 ? TIMER_ABSTIME : 0;
 
-	error = linux_to_native_clockid(&id, SCARG(uap, which));
+	error = linux_to_native_clockid_wait(&id, SCARG(uap, which));
 	if (error != 0)
 		return error;
 
