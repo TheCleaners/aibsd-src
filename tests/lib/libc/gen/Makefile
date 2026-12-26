@@ -82,6 +82,7 @@ LDADD.t_basedirname+=	-lpthread
 DPADD.t_basedirname+=	${LIBPTHREAD}
 DPADD.t_arc4random+=	${LIBPTHREAD}
 LDADD.t_nice+=		-lpthread
+LDADD.t_sched_affinity+= -lpthread
 DPADD.t_nice+=		${LIBPTHREAD}
 LDADD.t_syslog+=	-lpthread
 LDADD.t_timespec_get+=	-lpthread
