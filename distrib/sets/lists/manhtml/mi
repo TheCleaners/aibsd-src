@@ -337,6 +337,7 @@
 ./usr/share/man/html1/nice.html			man-util-htmlman	html
 ./usr/share/man/html1/nl.html			man-util-htmlman	html
 ./usr/share/man/html1/nohup.html		man-util-htmlman	html
+./usr/share/man/html1/nproc.html		man-util-htmlman	html
 ./usr/share/man/html1/nsec3hash.html		man-bind-htmlman	bind,html
 ./usr/share/man/html1/nsupdate.html		man-netutil-htmlman	bind,html
 ./usr/share/man/html1/nvi.html			man-obsolete		obsolete

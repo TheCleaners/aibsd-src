@@ -452,6 +452,7 @@
 ./usr/tests/usr.bin/netpgpkeys/data
 ./usr/tests/usr.bin/netpgpverify
 ./usr/tests/usr.bin/netpgpverify/data
+./usr/tests/usr.bin/nproc
 ./usr/tests/usr.bin/patch
 ./usr/tests/usr.bin/pkill
 ./usr/tests/usr.bin/pr

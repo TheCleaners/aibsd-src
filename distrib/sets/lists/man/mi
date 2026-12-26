@@ -391,6 +391,7 @@
 ./usr/share/man/cat1/nice.0			man-util-catman		.cat
 ./usr/share/man/cat1/nl.0			man-util-catman		.cat
 ./usr/share/man/cat1/nohup.0			man-util-catman		.cat
+./usr/share/man/cat1/nproc.0			man-util-catman		.cat
 ./usr/share/man/cat1/nsec3hash.0		man-bind-catman		bind,.cat
 ./usr/share/man/cat1/nsupdate.0			man-netutil-catman	bind,.cat
 ./usr/share/man/cat1/nvi.0			man-obsolete		obsolete
@@ -4006,6 +4007,7 @@
 ./usr/share/man/man1/nice.1			man-util-man		.man
 ./usr/share/man/man1/nl.1			man-util-man		.man
 ./usr/share/man/man1/nohup.1			man-util-man		.man
+./usr/share/man/man1/nproc.1			man-util-man		.man
 ./usr/share/man/man1/nsec3hash.1		man-bind-man		bind,.man
 ./usr/share/man/man1/nsupdate.1			man-netutil-man		bind,.man
 ./usr/share/man/man1/nvi.1			man-obsolete		obsolete

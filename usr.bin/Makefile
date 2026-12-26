@@ -19,7 +19,7 @@ SUBDIR= apply asa at atto \
 	machine mail make man menuc mesg midiplay midirecord mixerctl \
 	mkcsmapper mkdep mkesdb mkfifo mklocale mktemp mkubootimage \
 	moduli msgc msgs \
-	nbperf nc netgroup netstat newgrp newsyslog nice nl nohup \
+	nbperf nc netgroup netstat newgrp newsyslog nice nl nohup nproc \
 	pagesize passwd paste patch pathchk pkill pmap pr \
 	printenv printf progress pwait pwhash qsubst quota radioctl rdist \
 	realpath renice resize rev revoke rlogin rpcgen rpcinfo rs rsh \

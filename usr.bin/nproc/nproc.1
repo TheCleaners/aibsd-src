@@ -1,0 +1,51 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 25, 2026
+.Dt NPROC 1
+.Os
+.Sh NAME
+.Nm nproc
+.Nd print the number of available CPUs
+.Sh SYNOPSIS
+.Nm
+.Op Fl Fl all
+.Op Fl Fl ignore Ns = Ns Ar count
+.Sh DESCRIPTION
+.Nm
+prints on how many CPUs it may run, and so may the programs that are
+started from the same place.
+That is less than the machine has if some are offline, or if the affinity or
+the processor set of the process leaves some out; see
+.Xr schedctl 8
+and
+.Xr psrset 8 .
+.Pp
+The options are:
+.Bl -tag -width "--ignore=count"
+.It Fl Fl all
+Count all CPUs of the machine.
+.It Fl Fl ignore Ns = Ns Ar count
+Print
+.Ar count
+less, but at least 1.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+Build with as many jobs as there are CPUs, but for one:
+.Pp
+.Dl make -j $(nproc --ignore=1)
+.Sh SEE ALSO
+.Xr sched_getaffinity 3 ,
+.Xr sysconf 3 ,
+.Xr cpuctl 8 ,
+.Xr psrset 8 ,
+.Xr schedctl 8
+.Sh STANDARDS
+The
+.Nm
+utility is an extension, compatible with those of other systems.

@@ -760,6 +760,7 @@
 ./usr/bin/nice					base-util-bin
 ./usr/bin/nl					base-util-bin
 ./usr/bin/nohup					base-util-bin
+./usr/bin/nproc					base-util-bin
 ./usr/bin/nslookup				base-netutil-bin	bind
 ./usr/bin/nsupdate				base-netutil-bin	bind
 ./usr/bin/nvi					base-obsolete		obsolete

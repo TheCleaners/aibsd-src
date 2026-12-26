@@ -9,7 +9,7 @@ TESTS_SUBDIRS=	awk basename bzip2 cc cmp compress config cpio col ctfconvert \
 		cut \
 		diff diff3 dirname error find fstat ftp gcov gdb grep gzip id \
 		indent infocmp jot ld locale m4 make mixerctl mkdep mtree \
-		nbperf netpgpkeys netpgpverify patch pkill pr printf pwhash \
+		nbperf netpgpkeys netpgpverify nproc patch pkill pr printf pwhash \
 		realpath refer rpcgen rump_server \
 		shmif_dumpbus shmif_pcapin sdiff sed sort stat stdout \
 		tar timeout tmux tr unifdef uniq vmstat xlint ztest
