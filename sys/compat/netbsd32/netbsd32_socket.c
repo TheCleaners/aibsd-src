@@ -317,7 +317,7 @@ netbsd32_recvmmsg(struct lwp *l, const struct netbsd32_recvmmsg_args *uap,
 			break;
 
 		if ((error = msg_recv_copyin(l, msg32, msg, aiov)) != 0)
-			return error;
+			break;
 
 		msg->msg_flags = flags & ~MSG_WAITFORONE;
 
@@ -328,6 +328,9 @@ netbsd32_recvmmsg(struct lwp *l, const struct netbsd32_recvmmsg_args *uap,
 
 		error = do_sys_recvmsg_so(l, s, so, msg, &from,
 		    msg->msg_control != NULL ? &control : NULL, retval);
+		if (msg->msg_iov != aiov)
+			kmem_free(msg->msg_iov,
+			    msg->msg_iovlen * sizeof(struct iovec));
 		if (error) {
 			if (error == EAGAIN && dg > 0)
 				error = 0;
@@ -437,7 +440,7 @@ copyin32_msg_control(struct lwp *l, struct msghdr *mp)
 				memcpy(nc, control, cidx);
 				memset(nc + cidx, 0, nclen - cidx);
 			} else {
-				memset(nc + nclen, 0, nclen - clen);
+				memset(nc + clen, 0, nclen - clen);
 			}
 			control = nc;
 			clen = nclen;
