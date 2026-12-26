@@ -280,6 +280,7 @@ acpi_cpu_sleep(struct cpu_info *ci)
 		wrxcr(0, xcr0);
 	pat_init(ci);
 	x86_errata();
+	x86_progress_resume(ci);
 #if NLAPIC > 0
 	lapic_enable();
 	lapic_set_lvt();
@@ -354,6 +355,7 @@ acpi_md_sleep(int state)
 		wrxcr(0, xcr0);
 	pat_init(&cpu_info_primary);
 	x86_errata();
+	x86_progress_resume(&cpu_info_primary);
 	i8259_reinit();
 #if NLAPIC > 0
 	lapic_enable();

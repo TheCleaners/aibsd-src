@@ -149,9 +149,12 @@ ATF_TC_CLEANUP(rate, tc)
 	restore();
 }
 
-/* As good as every access misses all caches and waits for the last one. */
+/*
+ * As good as every access misses the caches, or those that are smaller than
+ * the array, and waits for the last one.
+ */
 static void
-far(const size_t *next, double secs)
+chase(const size_t *next, double secs)
 {
 	const double end = now() + secs;
 	volatile size_t sink;
@@ -165,41 +168,53 @@ far(const size_t *next, double secs)
 	(void)sink;
 }
 
+/* One cycle through all lines: the step has no factor in common. */
+static size_t *
+cycle(size_t size)
+{
+	const size_t n = size / 64, step = 64 / sizeof(size_t);
+	size_t *next;
+
+	REQUIRE_LIBC(next = malloc(size), NULL);
+	for (size_t i = 0, k = 0; i < n; i++) {
+		const size_t to = (k + ((n / 8 * 5 - n / 9) | 1)) % n;
+
+		next[k * step] = to;
+		k = to;
+	}
+	return next;
+}
+
 ATF_TC_WITH_CLEANUP(memory);
 ATF_TC_HEAD(memory, tc)
 {
 
 	atf_tc_set_md_var(tc, "descr",
-	    "What comes from memory is counted, if the CPU can");
+	    "What comes from where, and the time that takes, is counted");
 	atf_tc_set_md_var(tc, "require.user", "root");
 	atf_tc_set_md_var(tc, "require.memory", "700m");
 }
 ATF_TC_BODY(memory, tc)
 {
-	const size_t n = (size_t)512 << 20 >> 6, step = 64 / sizeof(size_t);
-	struct progress a, b, c;
-	double e, f;
-	size_t *next;
+	struct progress a, b, c, d;
+	double e, f, m, r;
+	size_t *big, *small;
 
-	/* One cycle through all lines: the step has no factor in common. */
-	REQUIRE_LIBC(next = malloc(n * 64), NULL);
-	for (size_t i = 0, k = 0; i < n; i++) {
-		const size_t to = (k + ((n / 8 * 5 - 987653) | 1)) % n;
-
-		next[k * step] = to;
-		k = to;
-	}
-
+	big = cycle((size_t)512 << 20);
+	small = cycle((size_t)4 << 20);
 	measure();
 	RL(progress(getpid(), &a));
 	easy(1);
 	RL(progress(getpid(), &b));
-	far(next, 1);
+	chase(big, 1);
 	RL(progress(getpid(), &c));
-	free(next);
+	chase(small, 1);
+	RL(progress(getpid(), &d));
+	free(big);
+	free(small);
 
-	ATF_REQUIRE_MSG(b.pg_act > a.pg_act && c.pg_act > b.pg_act,
-	    "nothing measured");
+	ATF_REQUIRE_MSG(b.pg_act > a.pg_act && c.pg_act > b.pg_act &&
+	    d.pg_act > c.pg_act, "nothing measured");
 	if (c.pg_mem == 0)
 		atf_tc_skip("this CPU doesn't count that");
 	e = 1000.0 * (b.pg_mem - a.pg_mem) / (b.pg_act - a.pg_act);
@@ -207,6 +222,17 @@ ATF_TC_BODY(memory, tc)
 	printf("easy %.3f, far %.3f lines in 1000 cycles\n", e, f);
 	ATF_CHECK_MSG(e < 0.2, "easy: %f", e);
 	ATF_CHECK_MSG(f > 0.3 && f > 5 * e, "far: %f, easy: %f", f, e);
+
+	e = 100.0 * (b.pg_stall - a.pg_stall) / (b.pg_act - a.pg_act);
+	f = 100.0 * (c.pg_stall - b.pg_stall) / (c.pg_act - b.pg_act);
+	printf("easy %.1f, far %.1f %% of the time waiting\n", e, f);
+	ATF_CHECK_MSG(e < 20, "easy: %f", e);
+	ATF_CHECK_MSG(f > 50 && f < 101, "far: %f", f);
+
+	m = d.pg_mem - c.pg_mem;
+	r = d.pg_near - c.pg_near;
+	printf("near: %.0f lines from memory, %.0f from the cache\n", m, r);
+	ATF_CHECK_MSG(r > 5 * m, "from memory: %f, from the cache: %f", m, r);
 }
 ATF_TC_CLEANUP(memory, tc)
 {

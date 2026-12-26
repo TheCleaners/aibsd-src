@@ -31,18 +31,75 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #define	MSR_PERF_CTL5	0xc001020a
 #define	MSR_PERF_CTR5	0xc001020b
 
-/* Lines the L1 data cache got from memory: user and system, enabled. */
-#define	EVENT_MEM	(0x44 | 0x48 << 8 | __BITS(17,16) | __BIT(22))
+#define	MSR_PERF_CTL4	0xc0010208
+#define	MSR_PERF_CTR4	0xc0010209
+
+/*
+ * Lines that the L1 data cache got from memory, and from the L3 cache; and
+ * the cycles without an instruction that retires, as the oldest waits for
+ * data.  Only those of the program itself: when the kernel clears or copies
+ * pages for it the lines come from memory, however large the cache is.
+ */
+#define	EVENT(e, u)	((e) | (u) << 8 | __BIT(16) | __BIT(22))
+#define	EVENT_MEM	EVENT(0x44, 0x48)
+#define	EVENT_NEAR	EVENT(0x44, 0x02)
+#define	EVENT_STALL	EVENT(0xd6, 0xa2)
 
 static bool x86_progress_mem __read_mostly;
+static bool x86_progress_ok __read_mostly;
+
+static void
+x86_progress_setup(struct cpu_info *ci)
+{
+
+	wrmsr(MSR_HWCR, rdmsr(MSR_HWCR) | HWCR_IRPERFEN);
+	if (x86_progress_mem) {
+		wrmsr(MSR_PERF_CTL4, EVENT_STALL);
+		wrmsr(MSR_PERF_CTL5, EVENT_MEM);
+		ci->ci_pg_near = false;
+		ci->ci_pg_last = rdmsr(MSR_PERF_CTR5);
+	}
+}
 
 static void
 x86_progress_enable(void)
 {
+	const int s = splhigh();
 
-	wrmsr(MSR_HWCR, rdmsr(MSR_HWCR) | HWCR_IRPERFEN);
-	if (x86_progress_mem)
-		wrmsr(MSR_PERF_CTL5, EVENT_MEM);
+	x86_progress_setup(curcpu());
+	splx(s);
+}
+
+/*
+ * This CPU slept (S3) and lost its registers.  What the firmware set up
+ * again meanwhile is no sign that the counters run.
+ */
+void
+x86_progress_resume(struct cpu_info *ci)
+{
+
+	if (x86_progress_ok && atomic_load_relaxed(&progress_on) != 0)
+		x86_progress_setup(ci);
+}
+
+/*
+ * One counter does for both kinds of lines, in turns from tick to tick, as
+ * others want some too.  So count each line twice.
+ */
+static void
+x86_progress_lines(struct progress *pg)
+{
+	struct cpu_info * const ci = curcpu();
+	const uint64_t now = rdmsr(MSR_PERF_CTR5);
+
+	/* Less than before: the CPU slept, or the counter is full. */
+	if (now > ci->ci_pg_last)
+		ci->ci_pg_lines[ci->ci_pg_near] += 2 * (now - ci->ci_pg_last);
+	ci->ci_pg_last = now;
+	ci->ci_pg_near = !ci->ci_pg_near;
+	wrmsr(MSR_PERF_CTL5, ci->ci_pg_near ? EVENT_NEAR : EVENT_MEM);
+	pg->pg_mem = ci->ci_pg_lines[false];
+	pg->pg_near = ci->ci_pg_lines[true];
 }
 
 static void
@@ -52,7 +109,11 @@ x86_progress_read(struct progress *pg)
 	pg->pg_ins = rdmsr(MSR_IRPERF);
 	pg->pg_act = rdmsr(MSR_APERF);
 	pg->pg_ref = rdmsr(MSR_MPERF);
-	pg->pg_mem = x86_progress_mem ? rdmsr(MSR_PERF_CTR5) : 0;
+	if (x86_progress_mem) {
+		pg->pg_stall = rdmsr(MSR_PERF_CTR4);
+		x86_progress_lines(pg);
+	} else
+		pg->pg_stall = pg->pg_mem = pg->pg_near = 0;
 }
 
 static struct progress_ops x86_progress_ops = {
@@ -67,7 +128,7 @@ void
 x86_progress_init(void)
 {
 	uint64_t hwcr, i0, i1, a, m;
-	u_int regs[4], family;
+	u_int regs[4], family, model;
 
 	if (cpu_vendor != CPUVENDOR_AMD || cpuid_level < 6)
 		return;
@@ -84,8 +145,8 @@ x86_progress_init(void)
 
 	/* Erratum 1054: the first models of family 17h count wrongly. */
 	family = CPUID_TO_FAMILY(cpu_info_primary.ci_signature);
-	if (family < 0x17 || (family == 0x17 &&
-	    CPUID_TO_MODEL(cpu_info_primary.ci_signature) < 0x30))
+	model = CPUID_TO_MODEL(cpu_info_primary.ci_signature);
+	if (family < 0x17 || (family == 0x17 && model < 0x30))
 		return;
 
 	/* A hypervisor may announce what it doesn't provide. */
@@ -99,9 +160,12 @@ x86_progress_init(void)
 		return;
 	}
 
-	/* The event has been like this since family 19h. */
+	/* Zen 4 and 5 have these events; Zen 3 can't tell loads apart. */
 	x86_cpuid(0x80000001, regs);
-	if (family == 0x19 && (regs[2] & CPUID_PCEC) != 0 &&
+	if (((family == 0x19 && model >= 0x10 &&
+	    (model < 0x20 || model >= 0x60)) || family == 0x1a) &&
+	    (regs[2] & CPUID_PCEC) != 0 &&
+	    rdmsr_safe(MSR_PERF_CTL4, &a) == 0 &&
 	    wrmsr_safe(MSR_PERF_CTL5, EVENT_MEM) == 0) {
 		if (rdmsr_safe(MSR_PERF_CTL5, &a) == 0 && a == EVENT_MEM)
 			x86_progress_mem = true;
@@ -109,5 +173,6 @@ x86_progress_init(void)
 	}
 
 	x86_progress_ops.po_mem = x86_progress_mem;
+	x86_progress_ok = true;
 	progress_attach(&x86_progress_ops);
 }

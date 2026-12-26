@@ -229,6 +229,11 @@ struct cpu_info {
 	 */
 	uint32_t 	ci_flags __aligned(64);/* general flags */
 	uint32_t 	ci_acpiid;	/* our ACPI/MADT ID */
+
+	/* x86_progress.c: only the clock tick of this CPU uses them. */
+	uint64_t	ci_pg_lines[2];	/* from memory, from the L3 cache */
+	uint64_t	ci_pg_last;	/* the counter for these */
+	bool		ci_pg_near;	/* which of them it counts now */
 	uint32_t 	ci_initapicid;	/* our initial APIC ID */
 	uint32_t 	ci_vcpuid;	/* our CPU id for hypervisor */
 	cpuid_t		ci_cpuid;	/* our CPU ID */
@@ -601,6 +606,7 @@ extern void (*x86_delay)(unsigned int);
 /* cpu.c */
 void	cpu_probe_features(struct cpu_info *);
 void	x86_progress_init(void);
+void	x86_progress_resume(struct cpu_info *);
 int	x86_cpu_is_lcall(const void *);
 
 /* vm_machdep.c */

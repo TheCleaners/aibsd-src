@@ -52,7 +52,9 @@ progress_add(struct progress *to, const struct progress *pg)
 	PG_STORE(&to->pg_ins, to->pg_ins + pg->pg_ins);
 	PG_STORE(&to->pg_act, to->pg_act + pg->pg_act);
 	PG_STORE(&to->pg_ref, to->pg_ref + pg->pg_ref);
+	PG_STORE(&to->pg_stall, to->pg_stall + pg->pg_stall);
 	PG_STORE(&to->pg_mem, to->pg_mem + pg->pg_mem);
+	PG_STORE(&to->pg_near, to->pg_near + pg->pg_near);
 }
 
 /*
@@ -86,14 +88,16 @@ progress_tick(struct cpu_info *ci)
 		d.pg_ins = now.pg_ins - spc->spc_pglast.pg_ins;
 		d.pg_act = now.pg_act - spc->spc_pglast.pg_act;
 		d.pg_ref = now.pg_ref - spc->spc_pglast.pg_ref;
+		d.pg_stall = now.pg_stall - spc->spc_pglast.pg_stall;
 		d.pg_mem = now.pg_mem - spc->spc_pglast.pg_mem;
+		d.pg_near = now.pg_near - spc->spc_pglast.pg_near;
 		/* No CPU gets here without an instruction: it slept (S3). */
 		if (d.pg_ins == 0)
 			(*progress_ops->po_enable)();
 		/* A counter somebody set back says nothing. */
 		if ((int64_t)d.pg_ins > 0 && (int64_t)d.pg_act > 0 &&
-		    (int64_t)d.pg_ref > 0 && (int64_t)d.pg_mem >= 0)
-		{
+		    (int64_t)d.pg_ref > 0 && (int64_t)d.pg_stall >= 0 &&
+		    (int64_t)d.pg_mem >= 0 && (int64_t)d.pg_near >= 0) {
 			progress_add(&l->l_progress, &d);
 			PG_STORE(&spc->spc_pgact, spc->spc_pgact + d.pg_act);
 			PG_STORE(&spc->spc_pgref, spc->spc_pgref + d.pg_ref);
@@ -167,7 +171,8 @@ progress_clock(const struct cpu_info *ci, uint64_t *act, uint64_t *ref)
 }
 
 /*
- * Whether the CPUs count what comes from memory.
+ * Whether the CPUs count how long programs wait for data, and from where
+ * it comes.
  */
 bool
 progress_memory(void)
@@ -187,7 +192,9 @@ progress_get(const struct lwp *l, struct progress *pg)
 	pg->pg_ins = PG_LOAD(&l->l_progress.pg_ins);
 	pg->pg_act = PG_LOAD(&l->l_progress.pg_act);
 	pg->pg_ref = PG_LOAD(&l->l_progress.pg_ref);
+	pg->pg_stall = PG_LOAD(&l->l_progress.pg_stall);
 	pg->pg_mem = PG_LOAD(&l->l_progress.pg_mem);
+	pg->pg_near = PG_LOAD(&l->l_progress.pg_near);
 }
 
 static int

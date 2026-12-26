@@ -12,14 +12,17 @@
 
 /*
  * How far a program got, as the CPU counted it.  Only from the clock ticks
- * between which a CPU ran nothing else: the four belong together, but say
+ * between which a CPU ran nothing else: the numbers belong together, but say
  * nothing about the whole time the program ran.
  */
 struct progress {
 	uint64_t	pg_ins;		/* instructions it completed */
 	uint64_t	pg_act;		/* clock cycles that took */
 	uint64_t	pg_ref;		/* the same time at a constant rate */
-	uint64_t	pg_mem;		/* cache lines it got from memory, or 0 */
+	/* The rest is 0 if the CPU doesn't count it. */
+	uint64_t	pg_stall;	/* cycles it waited for data to load */
+	uint64_t	pg_mem;		/* cache lines it got from memory */
+	uint64_t	pg_near;	/* and from the last level cache */
 };
 
 struct cpu_llc;
@@ -70,7 +73,7 @@ struct proc;
 struct progress_ops {
 	void	(*po_enable)(void);
 	void	(*po_read)(struct progress *);
-	bool	po_mem;		/* pg_mem is counted */
+	bool	po_mem;		/* pg_stall, pg_mem and pg_near are counted */
 };
 
 extern u_int progress_on;
