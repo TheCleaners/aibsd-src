@@ -350,17 +350,97 @@ double	rint(double);
 
 #if defined(__MATH_C99_FEATURES) || (_XOPEN_SOURCE - 0) >= 600 || \
     (_POSIX_C_SOURCE - 0) >= 200112L
+/*
+ * Classify float and double in place, by their bits: no exception, not even
+ * for a signaling NaN (C23 F.3), and -ffast-math does not fold it away.
+ */
+#if (__GNUC_PREREQ__(4, 6) || defined(__clang__)) && \
+    defined(__UINT64_TYPE__) && defined(__UINT32_TYPE__) && \
+    !defined(__vax__) && !defined(__lint__)
+#define	__MATH_CLASSIFY_INLINE
+
+#define	__MATH_CLASSIFY(__f, __type, __utype, __bits, __fracbits)	\
+static __inline __utype							\
+__bits_of ## __f(__type __x)						\
+{									\
+	union { __type __d; __utype __u; } __v;				\
+									\
+	__v.__d = __x;							\
+	return __v.__u;							\
+}									\
+									\
+static __inline int							\
+__bits_isnan ## __f(__type __x)					\
+{									\
+	return (__utype)(__bits_of ## __f(__x) << 1) >			\
+	    (__utype)(~(__utype)0 << (__fracbits + 1));			\
+}									\
+									\
+static __inline int							\
+__bits_isinf ## __f(__type __x)					\
+{									\
+	return (__utype)(__bits_of ## __f(__x) << 1) ==			\
+	    (__utype)(~(__utype)0 << (__fracbits + 1));			\
+}									\
+									\
+static __inline int							\
+__bits_isfinite ## __f(__type __x)					\
+{									\
+	return (__utype)(__bits_of ## __f(__x) << 1) <			\
+	    (__utype)(~(__utype)0 << (__fracbits + 1));			\
+}									\
+									\
+static __inline int							\
+__bits_signbit ## __f(__type __x)					\
+{									\
+	return (int)(__bits_of ## __f(__x) >> (__bits - 1));		\
+}									\
+									\
+static __inline int							\
+__bits_fpclassify ## __f(__type __x)					\
+{									\
+	const __utype __w = (__utype)(__bits_of ## __f(__x) << 1);	\
+	const __utype __inf = (__utype)(~(__utype)0 << (__fracbits + 1)); \
+									\
+	return __w > __inf ? FP_NAN : __w == __inf ? FP_INFINITE :	\
+	    __w >> (__fracbits + 1) != 0 ? FP_NORMAL :			\
+	    __w != 0 ? FP_SUBNORMAL : FP_ZERO;				\
+}
+
+__MATH_CLASSIFY(f, float, __UINT32_TYPE__, 32, 23)
+__MATH_CLASSIFY(d, double, __UINT64_TYPE__, 64, 52)
+#undef __MATH_CLASSIFY
+
+#ifdef __HAVE_LONG_DOUBLE
+#define	__fpmacro_classify(__name, __arg0)				\
+	/* LINTED */							\
+	((sizeof (__arg0) == sizeof (float))				\
+	?	__bits_ ## __name ## f (__arg0)				\
+	: (sizeof (__arg0) == sizeof (double))				\
+	?	__bits_ ## __name ## d (__arg0)				\
+	:	__ ## __name ## l (__arg0))
+#else
+#define	__fpmacro_classify(__name, __arg0)				\
+	/* LINTED */							\
+	((sizeof (__arg0) == sizeof (float))				\
+	?	__bits_ ## __name ## f (__arg0)				\
+	:	__bits_ ## __name ## d (__arg0))
+#endif /* __HAVE_LONG_DOUBLE */
+#else
+#define	__fpmacro_classify	__fpmacro_unary_floating
+#endif /* __MATH_CLASSIFY_INLINE */
+
 /* 7.12.3.1 int fpclassify(real-floating x) */
-#define	fpclassify(__x)	__fpmacro_unary_floating(fpclassify, __x)
+#define	fpclassify(__x)	__fpmacro_classify(fpclassify, __x)
 
 /* 7.12.3.2 int isfinite(real-floating x) */
-#define	isfinite(__x)	__fpmacro_unary_floating(isfinite, __x)
+#define	isfinite(__x)	__fpmacro_classify(isfinite, __x)
 
 /* 7.12.3.5 int isnormal(real-floating x) */
 #define	isnormal(__x)	(fpclassify(__x) == FP_NORMAL)
 
 /* 7.12.3.6 int signbit(real-floating x) */
-#define	signbit(__x)	__fpmacro_unary_floating(signbit, __x)
+#define	signbit(__x)	__fpmacro_classify(signbit, __x)
 
 /* 7.12.4 trigonometric */
 
@@ -521,6 +601,14 @@ long double	nexttowardl(long double, long double);
 
 /* 7.12.14 comparison */
 
+#ifdef __MATH_CLASSIFY_INLINE
+#define isunordered(x, y)	__builtin_isunordered(x, y)
+#define isgreater(x, y)		__builtin_isgreater(x, y)
+#define isgreaterequal(x, y)	__builtin_isgreaterequal(x, y)
+#define isless(x, y)		__builtin_isless(x, y)
+#define islessequal(x, y)	__builtin_islessequal(x, y)
+#define islessgreater(x, y)	__builtin_islessgreater(x, y)
+#else
 #define isunordered(x, y)	(isnan(x) || isnan(y))
 #define isgreater(x, y)		(!isunordered((x), (y)) && (x) > (y))
 #define isgreaterequal(x, y)	(!isunordered((x), (y)) && (x) >= (y))
@@ -528,6 +616,7 @@ long double	nexttowardl(long double, long double);
 #define islessequal(x, y)	(!isunordered((x), (y)) && (x) <= (y))
 #define islessgreater(x, y)	(!isunordered((x), (y)) && \
 				 ((x) > (y) || (y) > (x)))
+#endif
 double	fdim(double, double);
 double	fma(double, double, double);
 double	fmax(double, double);
@@ -545,14 +634,18 @@ long double fminl(long double, long double);
 
 #if defined(__MATH_C99_FEATURES) || (_POSIX_C_SOURCE - 0) >= 200112L
 /* 7.12.3.3 int isinf(real-floating x) */
-#if defined(__isinf) || defined(__HAVE_INLINE___ISINF)
+#if defined(__MATH_CLASSIFY_INLINE)
+#define	isinf(__x)	__fpmacro_classify(isinf, __x)
+#elif defined(__isinf) || defined(__HAVE_INLINE___ISINF)
 #define	isinf(__x)	__isinf(__x)
 #else
 #define	isinf(__x)	__fpmacro_unary_floating(isinf, __x)
 #endif
 
 /* 7.12.3.4 int isnan(real-floating x) */
-#if defined(__isnan) || defined(__HAVE_INLINE___ISNAN)
+#if defined(__MATH_CLASSIFY_INLINE)
+#define	isnan(__x)	__fpmacro_classify(isnan, __x)
+#elif defined(__isnan) || defined(__HAVE_INLINE___ISNAN)
 #define	isnan(__x)	__isnan(__x)
 #else
 #define	isnan(__x)	__fpmacro_unary_floating(isnan, __x)

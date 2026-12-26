@@ -16,6 +16,8 @@ CPPFLAGS.t_fe_round.c+=	-D__TEST_FENV
 CPPFLAGS.t_ilogb.c+=	-D__TEST_FENV
 CPPFLAGS.t_scalbn.c+=	-D__TEST_FENV
 CPPFLAGS.t_fmod.c+=	-I${.CURDIR}/../libc/gen
+# isnan(3) and its kin must answer under this option, too.
+COPTS.t_classify_fast.c+=	-ffast-math
 
 TESTS_C+=	t_acos
 TESTS_C+=	t_asin
@@ -24,6 +26,7 @@ TESTS_C+=	t_bessel
 TESTS_C+=	t_binary128
 TESTS_C+=	t_bit
 TESTS_C+=	t_casinh
+TESTS_C+=	t_classify_fast
 TESTS_C+=	t_cmplx
 TESTS_C+=	t_cbrt
 TESTS_C+=	t_constants
