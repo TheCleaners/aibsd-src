@@ -2261,12 +2261,25 @@ __dl_cxa_refcount(void *addr, ssize_t delta)
 __dso_public pid_t
 __locked_fork(int *my_errno)
 {
+	const lwpid_t self = _lwp_self();
+	Obj_Entry *obj;
 	pid_t result;
 
 	_rtld_shared_enter();
 	result = __fork();
 	if (result == -1)
 		*my_errno = errno;
+	else if (result == 0) {
+		/*
+		 * The LWP ID of the child is a new one.  If this is called
+		 * from an init or fini routine, the child returns from it,
+		 * too, so what this thread claimed must be the child's.
+		 */
+		for (obj = _rtld_objlist; obj != NULL; obj = obj->next) {
+			if (__predict_false(obj->initfinilock == self))
+				obj->initfinilock = _lwp_self();
+		}
+	}
 	_rtld_shared_exit();
 
 	return result;
