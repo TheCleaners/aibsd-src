@@ -48,6 +48,7 @@ static kauth_listener_t l_system, l_vnode;
 
 static int secmodel_extensions_system_cb(kauth_cred_t, kauth_action_t,
     void *, void *, void *, void *, void *);
+static int secmodel_extensions_add_link(kauth_cred_t, struct vnode *);
 static int secmodel_extensions_vnode_cb(kauth_cred_t, kauth_action_t,
     void *, void *, void *, void *, void *);
 
@@ -200,14 +201,22 @@ static int
 secmodel_extensions_vnode_cb(kauth_cred_t cred, kauth_action_t action,
     void *cookie, void *arg0, void *arg1, void *arg2, void *arg3)
 {
+
+	/* Called for each name of each path: keep the usual case short. */
+	if (__predict_true((action & KAUTH_VNODE_ADD_LINK) == 0))
+		return KAUTH_RESULT_DEFER;
+
+	return secmodel_extensions_add_link(cred, arg0);
+}
+
+static int __noinline
+secmodel_extensions_add_link(kauth_cred_t cred, struct vnode *vp)
+{
 	int error;
 	bool isroot;
 	struct vattr va;
 
-	if ((action & KAUTH_VNODE_ADD_LINK) == 0)
-		return KAUTH_RESULT_DEFER;
-
-	error = VOP_GETATTR((vnode_t *)arg0, &va, cred);
+	error = VOP_GETATTR(vp, &va, cred);
 	if (error)
 		goto checkroot;
 
