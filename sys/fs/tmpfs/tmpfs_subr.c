@@ -1217,6 +1217,37 @@ tmpfs_update_locked(vnode_t *vp, unsigned tflags)
 }
 
 /*
+ * tmpfs_atime_recent: true if the file was last read during this tick of
+ * the clock, and not changed since.  Then another read need not take
+ * tn_timelock, which all who read one file would be waiting for.
+ *
+ * The times are read without the lock.  Half of an old and half of a new
+ * one can only pass for recent while somebody else sets them to now.  A
+ * time in the future, from utimes(2), is not recent.  Machines that load
+ * a time_t in two halves always take the lock.
+ */
+static bool
+tmpfs_atime_recent(const tmpfs_node_t *node)
+{
+#ifdef __HAVE_ATOMIC64_LOADSTORE
+	struct timespec now, atime, mtime, age;
+
+	getnanotime(&now);
+	atime.tv_sec = atomic_load_relaxed(&node->tn_atime.tv_sec);
+	atime.tv_nsec = atomic_load_relaxed(&node->tn_atime.tv_nsec);
+	mtime.tv_sec = atomic_load_relaxed(&node->tn_mtime.tv_sec);
+	mtime.tv_nsec = atomic_load_relaxed(&node->tn_mtime.tv_nsec);
+
+	if (timespeccmp(&atime, &now, <) || timespeccmp(&atime, &mtime, <=))
+		return false;
+	timespecsub(&atime, &now, &age);
+	return age.tv_sec == 0 && age.tv_nsec <= 2 * (1000000000L / hz);
+#else
+	return false;
+#endif
+}
+
+/*
  * tmpfs_update: update the timestamps as indicated by the flags.
  */
 void
@@ -1225,6 +1256,11 @@ tmpfs_update(vnode_t *vp, unsigned tflags)
 	tmpfs_node_t *node = VP_TO_TMPFS_NODE(vp);
 
 	if ((tflags | atomic_load_relaxed(&node->tn_tflags)) == 0) {
+		return;
+	}
+	if (tflags == TMPFS_UPDATE_ATIME &&
+	    atomic_load_relaxed(&node->tn_tflags) == 0 &&
+	    tmpfs_atime_recent(node)) {
 		return;
 	}
 
