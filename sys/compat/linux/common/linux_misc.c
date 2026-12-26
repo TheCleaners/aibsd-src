@@ -635,6 +635,83 @@ done:
 }
 
 #ifdef USRSTACK
+/*
+ * The numbers are not ours, nor is what MADV_DONTNEED does: memory
+ * allocators count on private memory to be zero afterwards.
+ */
+int
+linux_sys_madvise(struct lwp *l, const struct linux_sys_madvise_args *uap, register_t *retval)
+{
+	/* {
+		syscallarg(void *) addr;
+		syscallarg(size_t) len;
+		syscallarg(int) behav;
+	} */
+	struct vm_map * const map = &l->l_proc->p_vmspace->vm_map;
+	const vaddr_t start = (vaddr_t)SCARG(uap, addr);
+	const vsize_t len = round_page(SCARG(uap, len));
+	struct sys_madvise_args ua;
+	int advice, error;
+
+	switch (SCARG(uap, behav)) {
+	case LINUX_MADV_NORMAL:
+		advice = MADV_NORMAL;
+		break;
+	case LINUX_MADV_RANDOM:
+		advice = MADV_RANDOM;
+		break;
+	case LINUX_MADV_SEQUENTIAL:
+		advice = MADV_SEQUENTIAL;
+		break;
+	case LINUX_MADV_WILLNEED:
+		advice = MADV_WILLNEED;
+		break;
+	case LINUX_MADV_DONTNEED:
+		advice = -1;
+		break;
+	case LINUX_MADV_FREE:
+		advice = MADV_FREE;
+		break;
+	case LINUX_MADV_HUGEPAGE:
+		advice = MADV_HUGEPAGE;
+		break;
+	case LINUX_MADV_NOHUGEPAGE:
+		advice = MADV_NOHUGEPAGE;
+		break;
+	case LINUX_MADV_COLD:
+	case LINUX_MADV_PAGEOUT:
+		/* Ours only says that the pages may go first. */
+		advice = MADV_DONTNEED;
+		break;
+	default:
+		return EINVAL;
+	}
+
+	if ((start & PAGE_MASK) != 0 || len < SCARG(uap, len) ||
+	    start + len < start)
+		return EINVAL;
+	if (len == 0)
+		return 0;
+	if (start < vm_map_min(map) || start + len > vm_map_max(map))
+		return ENOMEM;
+
+	if (advice == -1)
+		return uvm_map_discard(map, start, start + len);
+
+	SCARG(&ua, addr) = SCARG(uap, addr);
+	SCARG(&ua, len) = len;
+	SCARG(&ua, behav) = advice;
+	error = sys_madvise(l, &ua, retval);
+	switch (error) {
+	case EFAULT:
+		return ENOMEM;
+	case EBUSY:
+		return EINVAL;
+	default:
+		return error;
+	}
+}
+
 int
 linux_sys_mprotect(struct lwp *l, const struct linux_sys_mprotect_args *uap, register_t *retval)
 {

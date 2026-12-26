@@ -42,6 +42,22 @@
 #define LINUX_MAP_SHARED	0x0001
 #define LINUX_MAP_PRIVATE	0x0002
 
+/* madvise(2) */
+#define LINUX_MADV_NORMAL	0
+#define LINUX_MADV_RANDOM	1
+#define LINUX_MADV_SEQUENTIAL	2
+#define LINUX_MADV_WILLNEED	3
+#ifdef __alpha__
+#define LINUX_MADV_DONTNEED	6
+#else
+#define LINUX_MADV_DONTNEED	4
+#endif
+#define LINUX_MADV_FREE		8
+#define LINUX_MADV_HUGEPAGE	14
+#define LINUX_MADV_NOHUGEPAGE	15
+#define LINUX_MADV_COLD		20
+#define LINUX_MADV_PAGEOUT	21
+
 #if defined(__i386__)
 #include <compat/linux/arch/i386/linux_mmap.h>
 #elif defined(__m68k__)
@@ -74,6 +90,7 @@
 #error Undefined linux_mmap.h machine type.
 #endif
 
+#ifdef _KERNEL
 /*
  * Ensure the linux_sys_mmap syscall appears to exist:
  */
@@ -93,12 +110,11 @@ struct linux_sys_mmap_args {
  */
 #define linux_sys_mmap2_args linux_sys_mmap_args
 
-#ifdef _KERNEL
 __BEGIN_DECLS
 int linux_sys_mmap(struct lwp *p, const struct linux_sys_mmap_args *v, register_t *retval);
 int linux_sys_mmap2(struct lwp *p, const struct linux_sys_mmap2_args *v, register_t *retval);
 
 __END_DECLS
-#endif /* !_KERNEL */
+#endif /* _KERNEL */
 
 #endif /* !_LINUX_MMAP_H */

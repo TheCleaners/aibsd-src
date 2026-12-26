@@ -1,4 +1,4 @@
-/* $NetBSD: linux32_syscall.h,v 1.4 2026/09/11 13:08:12 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call numbers.
@@ -542,8 +542,8 @@
 /* syscall: "netbsd32_mincore" ret: "int" args: "netbsd32_voidp" "netbsd32_size_t" "netbsd32_charp" */
 #define	LINUX32_SYS_netbsd32_mincore	219
 
-/* syscall: "netbsd32_madvise" ret: "int" args: "netbsd32_voidp" "netbsd32_size_t" "int" */
-#define	LINUX32_SYS_netbsd32_madvise	220
+/* syscall: "madvise" ret: "int" args: "netbsd32_voidp" "netbsd32_size_t" "int" */
+#define	LINUX32_SYS_madvise	220
 
 #define linux32_sys_fcntl64 linux32_sys_fcntl
 #define linux32_sys_fcntl64_args linux32_sys_fcntl_args

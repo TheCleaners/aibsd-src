@@ -1,4 +1,4 @@
-/* $NetBSD: linux32_systrace_args.c,v 1.15 2026/09/11 13:08:13 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call argument to DTrace register array conversion.
@@ -1387,9 +1387,9 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 3;
 		break;
 	}
-	/* netbsd32_madvise */
+	/* linux32_sys_madvise */
 	case 219: {
-		const struct netbsd32_madvise_args *p = params;
+		const struct linux32_sys_madvise_args *p = params;
 		uarg[0] = (intptr_t) SCARG(p, addr).i32; /* netbsd32_voidp */
 		iarg[1] = SCARG(p, len); /* netbsd32_size_t */
 		iarg[2] = SCARG(p, behav); /* int */
@@ -4179,7 +4179,7 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
-	/* netbsd32_madvise */
+	/* linux32_sys_madvise */
 	case 219:
 		switch(ndx) {
 		case 0:
@@ -6107,7 +6107,7 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
-	/* netbsd32_madvise */
+	/* linux32_sys_madvise */
 	case 219:
 		if (ndx == 0 || ndx == 1)
 			p = "int";

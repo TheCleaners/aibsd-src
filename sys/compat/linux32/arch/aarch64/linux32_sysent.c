@@ -1,4 +1,4 @@
-/* $NetBSD: linux32_sysent.c,v 1.4 2026/09/11 13:08:12 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call switch table.
@@ -8,7 +8,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: linux32_sysent.c,v 1.4 2026/09/11 13:08:12 sborrill Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
 #include <sys/syscallargs.h>
@@ -854,9 +854,9 @@ struct sysent linux32_sysent[] = {
 		.sy_call = (sy_call_t *)netbsd32_mincore
 	},		/* 219 = netbsd32_mincore */
 	{
-		ns(struct netbsd32_madvise_args),
-		.sy_call = (sy_call_t *)netbsd32_madvise
-	},		/* 220 = netbsd32_madvise */
+		ns(struct linux32_sys_madvise_args),
+		.sy_call = (sy_call_t *)linux32_sys_madvise
+	},		/* 220 = madvise */
 #define linux32_sys_fcntl64 linux32_sys_fcntl
 #define linux32_sys_fcntl64_args linux32_sys_fcntl_args
 	{

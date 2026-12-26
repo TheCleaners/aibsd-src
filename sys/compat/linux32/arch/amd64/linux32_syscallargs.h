@@ -1,4 +1,4 @@
-/* $NetBSD: linux32_syscallargs.h,v 1.88 2026/09/11 13:08:13 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call argument lists.
@@ -758,7 +758,12 @@ check_syscall_args(linux32_sys_setfsgid)
 
 struct netbsd32_mincore_args;
 
-struct netbsd32_madvise_args;
+struct linux32_sys_madvise_args {
+	syscallarg(netbsd32_voidp) addr;
+	syscallarg(netbsd32_size_t) len;
+	syscallarg(int) behav;
+};
+check_syscall_args(linux32_sys_madvise)
 
 struct linux32_sys_getdents64_args {
 	syscallarg(int) fd;
@@ -1453,7 +1458,7 @@ int	netbsd32___posix_chown(struct lwp *, const struct netbsd32___posix_chown_arg
 
 int	netbsd32_mincore(struct lwp *, const struct netbsd32_mincore_args *, register_t *);
 
-int	netbsd32_madvise(struct lwp *, const struct netbsd32_madvise_args *, register_t *);
+int	linux32_sys_madvise(struct lwp *, const struct linux32_sys_madvise_args *, register_t *);
 
 int	linux32_sys_getdents64(struct lwp *, const struct linux32_sys_getdents64_args *, register_t *);
 

@@ -1,4 +1,4 @@
-/* $NetBSD: linux_syscall.h,v 1.18 2026/09/12 08:07:34 mrg Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call numbers.

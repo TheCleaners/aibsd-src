@@ -1,4 +1,4 @@
-/* $NetBSD: linux_syscalls.c,v 1.96 2026/09/15 10:42:50 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call names.
@@ -8,7 +8,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: linux_syscalls.c,v 1.96 2026/09/15 10:42:50 sborrill Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #if defined(_KERNEL_OPT)
 #include <sys/param.h>

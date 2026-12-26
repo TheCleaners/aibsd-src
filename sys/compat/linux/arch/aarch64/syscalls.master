@@ -483,7 +483,7 @@
 230	NOARGS		{ int|sys||mlockall(int flags); }
 231	NOARGS		{ int|sys||munlockall(void); }
 232	NOARGS		{ int|sys||mincore(void *addr, size_t len, char *vec); }
-233	NOARGS		{ int|sys||madvise(void *addr, size_t len, int behav); }
+233	STD		{ int|linux_sys||madvise(void *addr, size_t len, int behav); }
 234	UNIMPL		remap_file_pages
 235	UNIMPL		mbind
 236	UNIMPL		get_mempolicy

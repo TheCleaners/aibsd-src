@@ -406,7 +406,7 @@
 218	UNIMPL	pivot_root
 219	NOARGS	{ int|netbsd32||mincore(netbsd32_voidp addr, \
 		    netbsd32_size_t len, netbsd32_charp vec); }
-220	NOARGS	{ int|netbsd32||madvise(netbsd32_voidp addr, \
+220	STD	{ int|linux32_sys||madvise(netbsd32_voidp addr, \
 		    netbsd32_size_t len, int behav); }
 ; fcntl64() - Exactly the same as fcntl()
 #define linux32_sys_fcntl64 linux32_sys_fcntl

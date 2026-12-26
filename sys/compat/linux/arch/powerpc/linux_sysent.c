@@ -912,9 +912,9 @@ struct sysent linux_sysent[] = {
 		.sy_call = (sy_call_t *)sys_mincore
 	},		/* 205 = mincore */
 	{
-		ns(struct sys_madvise_args),
+		ns(struct linux_sys_madvise_args),
 		.sy_flags = SYCALL_ARG_PTR,
-		.sy_call = (sy_call_t *)sys_madvise
+		.sy_call = (sy_call_t *)linux_sys_madvise
 	},		/* 206 = madvise */
 	{
 		.sy_call = (sy_call_t *)linux_sys_gettid

@@ -182,7 +182,7 @@
 73	NOARGS		{ int|sys||munmap(void *addr, size_t len); }
 74	STD		{ int|linux_sys||mprotect(const void *start, \
 			    unsigned long len, int prot); }
-75	NOARGS		{ int|sys||madvise(void *addr, size_t len, int behav); }
+75	STD		{ int|linux_sys||madvise(void *addr, size_t len, int behav); }
 76	UNIMPL		vhangup
 77	UNIMPL
 78	UNIMPL

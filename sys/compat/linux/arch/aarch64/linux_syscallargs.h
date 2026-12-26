@@ -1,4 +1,4 @@
-/* $NetBSD: linux_syscallargs.h,v 1.18 2026/09/12 08:07:34 mrg Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call argument lists.
@@ -1063,7 +1063,12 @@ struct sys_mlockall_args;
 
 struct sys_mincore_args;
 
-struct sys_madvise_args;
+struct linux_sys_madvise_args {
+	syscallarg(void *) addr;
+	syscallarg(size_t) len;
+	syscallarg(int) behav;
+};
+check_syscall_args(linux_sys_madvise)
 
 struct linux_sys_accept4_args {
 	syscallarg(int) s;
@@ -1590,7 +1595,7 @@ int	sys_munlockall(struct lwp *, const void *, register_t *);
 
 int	sys_mincore(struct lwp *, const struct sys_mincore_args *, register_t *);
 
-int	sys_madvise(struct lwp *, const struct sys_madvise_args *, register_t *);
+int	linux_sys_madvise(struct lwp *, const struct linux_sys_madvise_args *, register_t *);
 
 int	linux_sys_accept4(struct lwp *, const struct linux_sys_accept4_args *, register_t *);
 

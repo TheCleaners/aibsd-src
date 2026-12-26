@@ -379,7 +379,7 @@
 216	STD		{ int|linux_sys||setfsgid(gid_t gid); }
 217	UNIMPL		pivot_root
 218	NOARGS		{ int|sys||mincore(void *addr, size_t len, char *vec); }
-219	NOARGS		{ int|sys||madvise(void *addr, size_t len, int behav); }
+219	STD		{ int|linux_sys||madvise(void *addr, size_t len, int behav); }
 220	STD		{ int|linux_sys||getdents64(int fd, \
 			    struct linux_dirent64 *dent, unsigned int count); }
 221	STD		{ int|linux_sys||fcntl64(int fd, int cmd, void *arg); }

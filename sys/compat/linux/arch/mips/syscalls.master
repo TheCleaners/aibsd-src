@@ -385,7 +385,7 @@
 			    struct linux_stat64 *sp); }
 216	UNIMPL		pivot_root
 217	NOARGS		{ int|sys||mincore(void *addr, size_t len, char *vec); }
-218	NOARGS		{ int|sys||madvise(void *addr, size_t len, int behav); }
+218	STD		{ int|linux_sys||madvise(void *addr, size_t len, int behav); }
 219	STD		{ int|linux_sys||getdents64(int fd, \
 			    struct linux_dirent64 *dent, unsigned int count); }
 220	STD		{ int|linux_sys||fcntl64(int fd, \

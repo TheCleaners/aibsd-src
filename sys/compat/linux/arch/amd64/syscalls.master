@@ -120,7 +120,7 @@
 			    size_t old_size, size_t new_size, u_long flags); }
 26	NOARGS		{ int|sys|13|msync(void *addr, size_t len, int flags); }
 27	NOARGS		{ int|sys||mincore(void *addr, size_t len, char *vec); }
-28	NOARGS		{ int|sys||madvise(void *addr, size_t len, int behav); }
+28	STD		{ int|linux_sys||madvise(void *addr, size_t len, int behav); }
 #ifdef SYSVSHM
 29	NOARGS		{ int|linux_sys||shmget(key_t key, size_t size, \
 			    int shmflg); }

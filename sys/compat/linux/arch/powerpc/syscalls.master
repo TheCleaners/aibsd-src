@@ -385,7 +385,7 @@
 203	UNIMPL		pivot_root
 204	STD		{ int|linux_sys||fcntl64(int fd, int cmd, void *arg); }
 205	NOARGS		{ int|sys||mincore(void *addr, size_t len, char *vec); }
-206	NOARGS		{ int|sys||madvise(void *addr, size_t len, int behav); }
+206	STD		{ int|linux_sys||madvise(void *addr, size_t len, int behav); }
 207	NOARGS		{ pid_t|linux_sys||gettid(void); }
 208	STD		{ int|linux_sys||tkill(int tid, int sig); }
 209	STD		{ int|linux_sys||setxattr(char *path, char *name, \

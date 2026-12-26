@@ -1,4 +1,4 @@
-/* $NetBSD: linux32_syscalls.c,v 1.4 2026/09/11 13:08:12 sborrill Exp $ */
+/* $NetBSD$ */
 
 /*
  * System call names.
@@ -8,7 +8,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: linux32_syscalls.c,v 1.4 2026/09/11 13:08:12 sborrill Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #if defined(_KERNEL_OPT)
 #include <sys/param.h>
@@ -254,7 +254,7 @@ const char *const linux32_syscallnames[] = {
 	/* 217 */	"getdents64",
 	/* 218 */	"#218 (unimplemented pivot_root)",
 	/* 219 */	"netbsd32_mincore",
-	/* 220 */	"netbsd32_madvise",
+	/* 220 */	"madvise",
 #define linux32_sys_fcntl64 linux32_sys_fcntl
 #define linux32_sys_fcntl64_args linux32_sys_fcntl_args
 	/* 221 */	"fcntl64",
@@ -773,7 +773,7 @@ const char *const altlinux32_syscallnames[] = {
 	/* 217 */	NULL, /* getdents64 */
 	/* 218 */	NULL, /* unimplemented pivot_root */
 	/* 219 */	"mincore",
-	/* 220 */	"madvise",
+	/* 220 */	NULL, /* madvise */
 #define linux32_sys_fcntl64 linux32_sys_fcntl
 #define linux32_sys_fcntl64_args linux32_sys_fcntl_args
 	/* 221 */	NULL, /* fcntl64 */

@@ -86,6 +86,23 @@ linux32_sys_old_mmap(struct lwp *l, const struct linux32_sys_old_mmap_args *uap,
 }
 
 int
+linux32_sys_madvise(struct lwp *l, const struct linux32_sys_madvise_args *uap, register_t *retval)
+{
+	/* {
+		syscallarg(netbsd32_voidp) addr;
+		syscallarg(netbsd32_size_t) len;
+		syscallarg(int) behav;
+	} */
+	struct linux_sys_madvise_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TOP_UAP(addr, void);
+	NETBSD32TOX_UAP(len, size_t);
+	NETBSD32TO64_UAP(behav);
+	return linux_sys_madvise(l, &ua, retval);
+}
+
+int
 linux32_sys_mprotect(struct lwp *l, const struct linux32_sys_mprotect_args *uap, register_t *retval)
 {
 	/* {

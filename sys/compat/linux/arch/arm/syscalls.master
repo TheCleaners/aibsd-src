@@ -385,7 +385,7 @@
 			    struct linux_dirent64 *dent, unsigned int count); }
 218	UNIMPL		pivot_root
 219	NOARGS		{ int|sys||mincore(void *addr, size_t len, char *vec); }
-220	NOARGS		{ int|sys||madvise(void *addr, size_t len, int behav); }
+220	STD		{ int|linux_sys||madvise(void *addr, size_t len, int behav); }
 221	STD		{ int|linux_sys||fcntl64(int fd, int cmd, void *arg); }
 222	UNIMPL		/* for tux */
 223	UNIMPL		/* unused */

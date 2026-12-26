@@ -182,7 +182,12 @@ struct linux_sys_mprotect_args {
 };
 check_syscall_args(linux_sys_mprotect)
 
-struct sys_madvise_args;
+struct linux_sys_madvise_args {
+	syscallarg(void *) addr;
+	syscallarg(size_t) len;
+	syscallarg(int) behav;
+};
+check_syscall_args(linux_sys_madvise)
 
 struct sys_getgroups_args;
 
@@ -1553,7 +1558,7 @@ int	sys_munmap(struct lwp *, const struct sys_munmap_args *, register_t *);
 
 int	linux_sys_mprotect(struct lwp *, const struct linux_sys_mprotect_args *, register_t *);
 
-int	sys_madvise(struct lwp *, const struct sys_madvise_args *, register_t *);
+int	linux_sys_madvise(struct lwp *, const struct linux_sys_madvise_args *, register_t *);
 
 int	sys_getgroups(struct lwp *, const struct sys_getgroups_args *, register_t *);
 
