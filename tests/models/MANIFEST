@@ -612,3 +612,8 @@ uvm/PageStore.run.c	sys/uvm/uvm_pgstore.c		uvm_pgstore_take		6f0cb0b7d8bd19cd8e5
 x86/BlockSplit.tla	sys/arch/x86/x86/pmap.c		pmap_split_block		fdf26eb75a9d2995d531682c632e8833949d20a0b7986a8fee41eea7523ef4e6
 x86/BlockSplit.tla	sys/arch/x86/x86/pmap.c		pmap_sync_pv		ae2208aaedfbf2e1b4e6ba362d0e5c9d307b343436915edd552ff0e41dd1c177
 x86/BlockSplit.tla	sys/arch/x86/x86/pmap.c		pmap_pp_clear_attrs		7abb6915302796d7859a9e2f4fefb7f0ef41f3bcf6c0989e38696d845f76cfea
+kern/RwSpin.tla	sys/kern/kern_rwlock.c		rw_vector_enter		e310da4890080b2ad43fd7e35b621dd20b67bc370b82fa83db4c29b999ef5f0c
+kern/RwSpin.tla	sys/kern/kern_rwlock.c		rw_vector_exit		4622adde7d5e8fe384eeceb3eac8a7ee1c7a2d4177772aab0f6ce1c29b3e597c
+kern/RwSpin.tla	sys/kern/kern_rwlock.c		rw_downgrade		3daf1492094cf006afeb3bb69aa9c79b16d5787c0ebe5e70b86e22c3344ae548
+kern/RwSpin.tla	sys/kern/kern_rwlock.c		rw_tryupgrade		edaf84683356653a9984609e0c4ff8654184adba83fbf9ab824a5a0cb70d0ffb
+kern/RwSpin.tla	sys/kern/kern_rwlock.c		rw_spinnable		b8f4d0f91e20587ed68ea730341440ca9b6b1d451c9d44018d2fe8cfa5423e30

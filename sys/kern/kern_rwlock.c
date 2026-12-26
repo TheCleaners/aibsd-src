@@ -93,6 +93,13 @@ __KERNEL_RCSID(0, "$NetBSD: kern_rwlock.c,v 1.77 2026/08/16 21:52:42 riastradh E
         (uintptr_t)__builtin_return_address(0), op == RW_READER);
 
 /*
+ * How many times rw_vector_enter() looks at a lock that is held by
+ * readers before it sleeps.  The pauses between grow to
+ * SPINLOCK_BACKOFF_MAX: some ten microseconds in all.
+ */
+#define	RW_SPINS	16
+
+/*
  * DIAGNOSTIC
  */
 
@@ -287,6 +294,29 @@ rw_oncpu(uintptr_t owner)
 }
 
 /*
+ * rw_spinnable:
+ *
+ *	Return true if it is worth to spin for a moment on a lock that
+ *	readers hold, or that a writer who is about to take it wants.
+ *	Nobody knows whether those readers run, so the caller limits the
+ *	time.  Once others sleep the lock is handed to them: join them.
+ *
+ *	Not with the kernel lock, which the holders may be waiting for.
+ */
+static inline bool
+rw_spinnable(uintptr_t owner)
+{
+#ifdef MULTIPROCESSOR
+	KASSERT(kpreempt_disabled());
+
+	return (owner & (RW_WRITE_LOCKED | RW_HAS_WAITERS)) == 0 &&
+	    ncpu > 1 && curcpu()->ci_biglock_count == 0;
+#else
+	return false;
+#endif
+}
+
+/*
  * rw_vector_enter:
  *
  *	Acquire a rwlock.
@@ -297,6 +327,7 @@ rw_vector_enter(krwlock_t *rw, const krw_t op)
 	uintptr_t owner, incr, need_wait, set_wait, curthread, next;
 	turnstile_t *ts;
 	int queue;
+	u_int spins, backoff;
 	lwp_t *l;
 	volatile void *owanted;
 	LOCKSTAT_TIMER(slptime);
@@ -340,6 +371,9 @@ rw_vector_enter(krwlock_t *rw, const krw_t op)
 	}
 
 	LOCKSTAT_ENTER(lsflag);
+
+	spins = 0;
+	backoff = SPINLOCK_BACKOFF_MIN;
 
 	KPREEMPT_DISABLE(curlwp);
 	for (owner = RW_WORD(rw);;) {
@@ -387,6 +421,32 @@ rw_vector_enter(krwlock_t *rw, const krw_t op)
 		}
 
 		/*
+		 * If readers hold the lock, or a writer is about to take
+		 * it, that is most often over sooner than a sleep and a
+		 * wakeup would be: spin for about as long as these take.
+		 * A writer makes itself known, to keep new readers out.
+		 */
+		if (spins < RW_SPINS && rw_spinnable(owner)) {
+			if (op == RW_WRITER && (owner & RW_WRITE_WANTED) == 0) {
+				next = rw_cas(rw, owner,
+				    owner | RW_WRITE_WANTED);
+				if (next != owner) {
+					owner = next;
+					continue;
+				}
+			}
+			LOCKSTAT_START_TIMER(lsflag, spintime);
+			KPREEMPT_ENABLE(curlwp);
+			SPINLOCK_BACKOFF(backoff);
+			KPREEMPT_DISABLE(curlwp);
+			LOCKSTAT_STOP_TIMER(lsflag, spintime);
+			LOCKSTAT_COUNT(spincnt, spins == 0);
+			spins++;
+			owner = RW_WORD(rw);
+			continue;
+		}
+
+		/*
 		 * Grab the turnstile chain lock.  Once we have that, we
 		 * can adjust the waiter bits and sleep queue.
 		 */
@@ -423,6 +483,8 @@ rw_vector_enter(krwlock_t *rw, const krw_t op)
 		if (op == RW_READER || (RW_WORD(rw) & RW_THREAD) == curthread)
 			break;
 
+		spins = 0;
+		backoff = SPINLOCK_BACKOFF_MIN;
 		owner = RW_WORD(rw);
 	}
 	KPREEMPT_ENABLE(curlwp);
@@ -514,9 +576,11 @@ rw_vector_exit(krwlock_t *rw)
 	 * is handed the lock here.  If waking multiple writers, we
 	 * set WRITE_WANTED to block out new readers, and let them
 	 * do the work of acquiring the lock in rw_vector_enter().
+	 *
+	 * Readers may sleep where readers hold the lock and yet no writer
+	 * sleeps: one that spins has set WRITE_WANTED.  It sets it again.
 	 */
-	if (rcnt == 0 || decr == RW_READ_INCR) {
-		RW_ASSERT(rw, wcnt != 0);
+	if (wcnt != 0 && (rcnt == 0 || decr == RW_READ_INCR)) {
 		RW_ASSERT(rw, (owner & RW_WRITE_WANTED) != 0);
 
 		if (rcnt != 0) {

@@ -128,6 +128,16 @@ kern/VmemFit.seq.c	Where in a free segment of a vmem arena an
 			and a range goes (vmem_fit), for every value of
 			each: the place is inside all of them, and none is
 			reported only if there is none.
+kern/RwSpin.tla		The kernel's reader/writer lock
+			(kern_rwlock.c), whose threads spin for a
+			while on readers, or on a writer that spins
+			itself, before they sleep: never held by a
+			reader and a writer, the word does not change
+			behind rw_swap(), every assertion in the code
+			holds, everybody gets the lock.  With
+			rw_tryupgrade() and rw_downgrade().  Variant,
+			fails: the last reader takes for granted that
+			the thread it finds asleep is a writer.
 kern/Recmutex.tla	A recursive mutex (recmutex_enter,
 			recmutex_exit, recmutex_cv_wait,
 			recmutex_sleep): threads enter, enter again,
