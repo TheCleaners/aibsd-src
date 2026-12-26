@@ -279,6 +279,15 @@ def rsqrt_():
     return ev
 
 
+def lgamma_():
+    # MPFR's stores the sign too; the result is log|gamma(x)|.
+    f = mpfr.mpfr_lgamma
+    f.argtypes = [P, ctypes.POINTER(ctypes.c_int), P, ctypes.c_int]
+    f.restype = ctypes.c_int
+    sign = ctypes.c_int()
+    return lambda rop, a, rnd: f(rop.p, ctypes.byref(sign), a[0].p, rnd)
+
+
 def atan2_(name):
     f = _fn(name, 2)         # MPFR order: atan2(y, x)
     return lambda rop, a, rnd: f(rop.p, a[0].p, a[1].p, rnd)
@@ -335,6 +344,12 @@ FUNCS_C23 = [
     # C23's powr(x, y) = e^(y log x), base first as in Annex F and IEEE
     # 754 (7.12.7.7's synopsis has the parameter names swapped)
     ("powr", powr_(), 2, [(0, "max"), (-4, 4)], None),
+]
+
+# In float and double only.
+FUNCS_GAMMA = [
+    ("lgamma", lgamma_(), 1, [(-40, "max")], "lgamma"),
+    ("tgamma", uni("gamma"), 1, [(-40, 36)], "tgamma"),
 ]
 
 
@@ -439,6 +454,8 @@ DOMS64 = {
     "exp10": [(-330, 310)],
     "exp10m1": [(-330, 310)],
     "exp2m1": [(-1080, 1025)],
+    "lgamma": [(-190, "max")],
+    "tgamma": [(-190, 172)],
 }
 # long double domains (80-bit and binary128 share the exponent range);
 # the third element is the lowest exponent sampled, so that the
@@ -637,8 +654,10 @@ def emit(out, cm):
     for fmt in FORMATS:
         if fmt in GUARD:
             w("#if %s\n\n" % GUARD[fmt])
-        for name, fn, nargs, doms, cdir in \
-                FUNCS + FUNCS_C23:
+        funcs = FUNCS + FUNCS_C23
+        if fmt not in GUARD:
+            funcs = funcs + FUNCS_GAMMA
+        for name, fn, nargs, doms, cdir in funcs:
             if fmt is BINARY64:
                 doms = DOMS64.get(name, doms)
             elif fmt in (BINARY80, BINARY128):

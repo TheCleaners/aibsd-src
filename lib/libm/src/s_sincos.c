@@ -29,8 +29,15 @@ __FBSDID("$FreeBSD: head/lib/msun/src/s_sincos.c 319047 2017-05-28 06:13:38Z mme
 // #include "e_rem_pio2.c"
 #include "k_sincos.h"
 
+#ifdef CM_BASE
+/* The Makefile's CORE_MATH_C: this is for processors without FMA. */
+#undef sincos
+#define	sincos	__cm_sincos_base
+#include "core_math_base.h"
+#else
 #ifdef __weak_alias
 __weak_alias(sincos,_sincos)
+#endif
 #endif
 
 void

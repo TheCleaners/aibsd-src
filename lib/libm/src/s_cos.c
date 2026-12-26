@@ -50,7 +50,14 @@ __RCSID("$NetBSD: s_cos.c,v 1.12 2024/05/08 01:40:27 riastradh Exp $");
 #include "math.h"
 #include "math_private.h"
 
+#ifdef CM_BASE
+/* The Makefile's CORE_MATH_C: this is for processors without FMA. */
+#undef cos
+#define	cos	__cm_cos_base
+#include "core_math_base.h"
+#else
 __weak_alias(cos, _cos)
+#endif
 
 double
 cos(double x)

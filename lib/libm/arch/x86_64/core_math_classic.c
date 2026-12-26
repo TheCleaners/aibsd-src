@@ -11,21 +11,25 @@
  * CORE-MATH uses fused multiply-add throughout, so its version, built
  * for x86-64-v3, is taken where the processor has that.  Elsewhere each
  * one would be a call of the software fma(3), and the older functions
- * win: x87 instructions for most, msun's for cosh, expm1, pow and sinh.
- * They lack errno, which is added here.
+ * win: x87 instructions for most, msun's for the rest.  Those that lack
+ * errno get it here.
  *
- * Measured on a Zen 4 processor, ns per call, old -> v3: acos 61 -> 5.6,
- * asin 61 -> 5.6, atan 50 -> 10, atan2 56 -> 13, cosh 17 -> 5.8,
- * exp 13 -> 3.2, expm1 5.1 -> 4.0, log 36 -> 4.1, log10 35 -> 4.4,
- * log1p 22 -> 4.9, log2 35 -> 4.6, pow 39 -> 12, sinh 9.6 -> 5.7.
- * CORE-MATH's cbrt, cos, exp2, hypot, sin, tan and tanh are slower than
- * ours, which are off by less than an ulp, and are not used.
+ * Measured on a Zen 4 processor, ns per call, old -> v3: acos 61 -> 5.0,
+ * acosh 35 -> 4.1, asin 61 -> 5.2, asinh 33 -> 7.8, atan 50 -> 9.9,
+ * atan2 56 -> 8.9, atanh 9.7 -> 6.8, cosh 17 -> 5.1, erf 28 -> 8.0,
+ * erfc 28 -> 20, exp 13 -> 2.6, expm1 5.1 -> 3.2, lgamma 38 -> 9.9,
+ * log 36 -> 3.3, log10 35 -> 3.8, log1p 22 -> 4.4, log2 35 -> 3.9,
+ * pow 39 -> 12, sinh 9.6 -> 5.7, tgamma 63 -> 26.  cos and sin take 4.8
+ * and sincos 9.2 for all arguments; the old ones took 2.3 to 3.4 up to
+ * pi/4, 5.4 and 6.6 up to 3, 7.2 and 9.2 up to 1000 and more than 80 for
+ * large ones.  CORE-MATH's cbrt, exp2, hypot, tan and tanh are slower
+ * than ours, which are off by less than an ulp, and are not used.
  *
  * The Makefile compiles this file once for each function, with
  * CM_<name> defined: a static program gets the tables of those that it
  * calls, no others.
  *
- * The functions are _<name>, with a weak <name>: programs have their own
+ * Most functions are _<name>, with a weak <name>: programs have their own
  * log(), and a static one must link all the same.  The resolvers follow
  * the rules in core_math_fma.c.
  */
@@ -40,9 +44,12 @@
 /* core_math_fma.c has the check for the whole library. */
 #define	CM_NO_RTLD_CHECK
 #include "../i387/x86_dispatch.h"
+#include "core_math_base.h"
 
 typedef double cm_d1_t(double);
 typedef double cm_d2_t(double, double);
+typedef double cm_dr_t(double, int *);
+typedef void cm_sc_t(double, double *, double *);
 
 #define	CM_DISPATCH(name, public, type)					\
 type __cm_##name##_fma __dso_hidden;					\
@@ -98,6 +105,17 @@ CM_DISPATCH(acos, _acos, cm_d1_t);
 __weak_alias(acos, _acos)
 #endif
 
+#ifdef CM_acosh
+static double
+__cm_acosh_base(double x)
+{
+	const double z = __ieee754_acosh(x);
+
+	return __predict_false(x < 1) ? cm_domain(z) : z;
+}
+CM_DISPATCH(acosh, acosh, cm_d1_t);
+#endif
+
 #ifdef CM_asin
 static double
 __cm_asin_base(double x)
@@ -108,6 +126,12 @@ __cm_asin_base(double x)
 }
 CM_DISPATCH(asin, _asin, cm_d1_t);
 __weak_alias(asin, _asin)
+#endif
+
+#ifdef CM_asinh
+/* s_asinh.c, renamed by the Makefile. */
+cm_d1_t __cm_asinh_base __dso_hidden;
+CM_DISPATCH(asinh, asinh, cm_d1_t);
 #endif
 
 #ifdef CM_atan
@@ -133,6 +157,24 @@ CM_DISPATCH(atan2, _atan2, cm_d2_t);
 __weak_alias(atan2, _atan2)
 #endif
 
+#ifdef CM_atanh
+static double
+__cm_atanh_base(double x)
+{
+	const double z = __ieee754_atanh(x);
+
+	if (__predict_false(fabs(x) >= 1))
+		return fabs(x) == 1 ? cm_range(z) : cm_domain(z);
+	return z;
+}
+CM_DISPATCH(atanh, atanh, cm_d1_t);
+#endif
+
+#ifdef CM_cos
+CM_DISPATCH(cos, _cos, cm_d1_t);		/* s_cos.c */
+__weak_alias(cos, _cos)
+#endif
+
 #ifdef CM_cosh
 static double
 __cm_cosh_base(double x)
@@ -143,6 +185,18 @@ __cm_cosh_base(double x)
 }
 CM_DISPATCH(cosh, _cosh, cm_d1_t);
 __weak_alias(cosh, _cosh)
+#endif
+
+#ifdef CM_erf
+/* s_erf.c, renamed by the Makefile. */
+cm_d1_t __cm_erf_base __dso_hidden;
+CM_DISPATCH(erf, erf, cm_d1_t);
+#endif
+
+#ifdef CM_erfc
+/* s_erf.c, renamed by the Makefile. */
+cm_d1_t __cm_erfc_base __dso_hidden;
+CM_DISPATCH(erfc, erfc, cm_d1_t);
 #endif
 
 #ifdef CM_exp
@@ -163,6 +217,39 @@ __weak_alias(exp, _exp)
 /* s_expm1.c, renamed by the Makefile. */
 cm_d1_t __cm_expm1_base __dso_hidden;
 CM_DISPATCH(expm1, expm1, cm_d1_t);
+#endif
+
+#ifdef CM_lgamma
+static double
+__cm_lgamma_base(double x, int *signgamp)
+{
+	const double z = __ieee754_lgamma_r(x, signgamp);
+
+	/* A pole at zero and the negative integers, or an overflow. */
+	return __predict_false(isinf(z)) && !isinf(x) ? cm_range(z) : z;
+}
+CM_DISPATCH(lgamma, lgamma_r, cm_dr_t);
+__strong_alias(gamma_r, lgamma_r)
+
+/*
+ * One dispatch for each public name, none called from here: i386 calls a
+ * hidden function without the PLT, which cannot reach an ifunc.
+ */
+static double
+__cm_lgamma1_base(double x)
+{
+
+	return __cm_lgamma_base(x, &signgam);
+}
+CM_DISPATCH(lgamma1, lgamma, cm_d1_t);
+__strong_alias(gamma, lgamma)
+
+double
+__cm_lgamma1_fma(double x)
+{
+
+	return __cm_lgamma_fma(x, &signgam);
+}
 #endif
 
 #ifdef CM_log
@@ -229,6 +316,16 @@ __cm_pow_base(double x, double y)
 CM_DISPATCH(pow, pow, cm_d2_t);
 #endif
 
+#ifdef CM_sin
+CM_DISPATCH(sin, _sin, cm_d1_t);		/* s_sin.c */
+__weak_alias(sin, _sin)
+#endif
+
+#ifdef CM_sincos
+CM_DISPATCH(sincos, _sincos, cm_sc_t);		/* s_sincos.c */
+__weak_alias(sincos, _sincos)
+#endif
+
 #ifdef CM_sinh
 static double
 __cm_sinh_base(double x)
@@ -239,4 +336,10 @@ __cm_sinh_base(double x)
 }
 CM_DISPATCH(sinh, _sinh, cm_d1_t);
 __weak_alias(sinh, _sinh)
+#endif
+
+#ifdef CM_tgamma
+/* b_tgamma.c, renamed by the Makefile. */
+cm_d1_t __cm_tgamma_base __dso_hidden;
+CM_DISPATCH(tgamma, tgamma, cm_d1_t);
 #endif

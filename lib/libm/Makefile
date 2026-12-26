@@ -631,19 +631,43 @@ cm64_${f}_sse2.c:
 .if ${MACHINE_ARCH} == "x86_64"
 # For x86-64-v3 only; without it our own are taken, x87 for the most part
 # (arch/x86_64/core_math_classic.c, which has the figures).
-CORE_MATH_C=	acos asin atan atan2 cosh exp expm1 log log10 log1p log2 \
-		pow sinh
-COPTS.s_expm1.c+= -Dexpm1=__cm_expm1_base -fvisibility=hidden
+CORE_MATH_C=	acos acosh asin asinh atan atan2 atanh cos cosh erf erfc \
+		exp expm1 lgamma log log10 log1p log2 pow sin sincos sinh \
+		tgamma
+# Our own versions of these, renamed.
+.for f s in asinh s_asinh erf s_erf erfc s_erf expm1 s_expm1 tgamma b_tgamma
+COPTS.${s}.c+=	-D${f}=__cm_${f}_base -fvisibility=hidden
+.endfor
+.for f in cos sin sincos
+COPTS.s_${f}.c+= -DCM_BASE -fvisibility=hidden
+.endfor
+# These stay, under another name.
+CORE_MATH_C_BASE=	asinh cos erf erfc expm1 log1p sin sincos tgamma
+SRCS:=		${SRCS:Nw_lgamma_r.c:Nw_gamma.c:Nw_gamma_r.c}
 .elif ${LIBC_MACHINE_CPU} == "aarch64" && ${MKSOFTFLOAT} == "no"
 # Measured on a Cortex-A72, ns per call, old -> new: asin 50 -> 46,
 # cosh 62 -> 43, exp 43 -> 28, expm1 42 -> 36, log 45 -> 30,
 # log10 62 -> 32, log1p 47 -> 34, log2 48 -> 31, pow 206 -> 116,
-# sinh 74 -> 44.  acos gains nothing, atan and atan2 lose.
-CORE_MATH_C=	asin cosh exp expm1 log log10 log1p log2 pow sinh
+# sinh 74 -> 44; between 1 and 20 acosh 83 -> 54, asinh 80 -> 50,
+# sin 52 -> 32, sincos 64 -> 50, but between -1 and 1 sin 23 -> 33,
+# sincos 33 -> 48; atanh 67 -> 48.  erf takes half the time, erfc about
+# the same.  acos gains nothing, atan and atan2 lose, lgamma and tgamma
+# are no faster where they are used most.
+CORE_MATH_C=	acosh asin asinh atanh cos cosh erf erfc exp expm1 log \
+		log10 log1p log2 pow sin sincos sinh
 .endif
-CORE_MATH_C_SRCS.log1p=	s_log1p
-CORE_MATH_C_SRCS.expm1=	s_expm1
+# The files that they replace, if not w_<name>.
+CORE_MATH_C_SRCS.asinh=	s_asinh
 CORE_MATH_C_SRCS.atan=	s_atan
+CORE_MATH_C_SRCS.cos=	s_cos
+CORE_MATH_C_SRCS.erf=	s_erf
+CORE_MATH_C_SRCS.erfc=	s_erf
+CORE_MATH_C_SRCS.expm1=	s_expm1
+CORE_MATH_C_SRCS.log1p=	s_log1p
+CORE_MATH_C_SRCS.sin=	s_sin
+CORE_MATH_C_SRCS.sincos= s_sincos
+# These have never had a weak name.
+CORE_MATH_C_STRONG=	acosh asinh atanh erf erfc expm1 pow
 .for f in ${CORE_MATH_C}
 SRCS+=		cm64_${f}.c
 CLEANFILES+=	cm64_${f}.c
@@ -654,7 +678,7 @@ cm64_${f}.c:
 	${_MKTARGET_CREATE}
 	echo '#include "${CORE_MATH_DIST}/binary64/${f}/${f}.c"' > ${.TARGET}
 . if ${MACHINE_ARCH} == "x86_64"
-.  if ${f} != "log1p" && ${f} != "expm1"
+.  if empty(CORE_MATH_C_BASE:M${f})
 SRCS:=		${SRCS:N${CORE_MATH_C_SRCS.${f}:Uw_${f}}.[cS]}
 .  endif
 COPTS.cm64_${f}.c+= -Dcr_${f}=__cm_${f}_fma -fvisibility=hidden \
@@ -669,7 +693,7 @@ cmc_${f}.c:
 	) > ${.TARGET}
 . else
 SRCS:=		${SRCS:N${CORE_MATH_C_SRCS.${f}:Uw_${f}}.[cS]}
-.  if ${f} == "pow" || ${f} == "expm1"
+.  if !empty(CORE_MATH_C_STRONG:M${f})
 COPTS.cm64_${f}.c+= -Dcr_${f}=${f} -DCM_NAME=${f}
 .  else
 # The weak name is the public one: programs have their own log().
@@ -681,6 +705,7 @@ COPTS.cm64_${f}.c+= -DCM_ALIAS2=logp1
 . endif
 .endfor
 COPTS.cm64_pow.c+= -DCM_NOEXIT_POW
+COPTS.cm64_lgamma.c+= -include ${.CURDIR}/src/core_math_lgamma.h
 # A faster way for most arguments, in front of CORE-MATH's.
 COPTS.cm64_pow.c+= -include ${.CURDIR}/src/core_math_pow_fast.h
 COPTS.cm64_atan2pi.c+= -include ${.CURDIR}/src/core_math_noexit.h
