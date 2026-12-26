@@ -43,10 +43,28 @@ def _ninja(builddir, *args):
 def resolve(p, builddir):
     """P with the monorepo links (BUILDDIR/.monorepo, vendor's upstream
     layout from symbolic links) resolved: what comes through them is
-    upstream source, not the build's."""
-    if p.startswith(os.path.join(builddir, '.monorepo') + '/'):
-        return os.path.realpath(p)
+    upstream source, not the build's.  A directory of links (vendor
+    makes those above the configured one) stands for the one its
+    entries are in."""
+    mono = os.path.join(builddir, '.monorepo') + '/'
+    if not p.startswith(mono):
+        return p
+    p = os.path.realpath(p)
+    if p.startswith(mono) and os.path.isdir(p):
+        for e in sorted(os.listdir(p)):
+            if os.path.islink(os.path.join(p, e)):
+                return os.path.dirname(os.path.realpath(
+                    os.path.join(p, e)))
     return p
+
+
+def tree_top(d):
+    """The top of the NetBSD source tree holding directory D, or None."""
+    while not os.path.exists(os.path.join(d, 'build.sh')):
+        if os.path.dirname(d) == d:
+            return None
+        d = os.path.dirname(d)
+    return d
 
 
 def _mark(p, builddir, srcroot):
@@ -315,8 +333,8 @@ class _Copies:
         if r.returncode or not inputs:
             res = ('configured', None)
         else:
-            src = [i for i in inputs if os.path.isabs(i)
-                   and i.startswith(self.srcroot + '/')]
+            src = [i for i in (resolve(i, self.builddir) for i in inputs)
+                   if os.path.isabs(i) and i.startswith(self.srcroot + '/')]
             res = ('built', None)
             if _made_at_import(self.builddir, rel):
                 res = ('configured', None)
@@ -342,14 +360,20 @@ _BOOKKEEPING = re.compile(r'(^|/)(CMakeFiles/|cmake_install\.cmake$|meson-'
 def _includes(paths, copies, kept, built, target, warn):
     """Include directories, build-tree ones replaced: -I@K/<dir> for its
     configured files, then the source directories its copies come
-    from."""
+    from.  -I@T/<dir>: another import's, from the top of the tree."""
     out = []
     b, s = copies.builddir, copies.srcroot
+    top = tree_top(s)
     for p, system in paths:
         opt = '-isystem' if system else '-I'
-        p = resolve(os.path.normpath(p), b)
+        q = os.path.normpath(p)
+        p = resolve(q, b)
         if p.startswith(s + '/') or p == s:
             out.append(opt + os.path.relpath(p, s))
+            continue
+        if p != q and top and p.startswith(top + '/'):
+            # Another import's, through the monorepo links.
+            out.append(opt + '@T/' + os.path.relpath(p, top))
             continue
         if not (p == b or p.startswith(b + '/')):
             warn('include directory %s is outside the source and build '

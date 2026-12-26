@@ -90,6 +90,18 @@ add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/res/ctab.h
   DEPENDS ${CMAKE_BINARY_DIR}/inc/ctab.h)
 add_library(res INTERFACE ${CMAKE_BINARY_DIR}/res/pub.h
   ${CMAKE_BINARY_DIR}/res/ctab.h)
+# One source compiled under other names (compiler-rt's outline atomics).
+foreach(n 1 2)
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/named/n${n}.c
+    COMMAND ${CMAKE_COMMAND} -E create_symlink
+      ${CMAKE_SOURCE_DIR}/o/n.c ${CMAKE_BINARY_DIR}/named/n${n}.c
+    DEPENDS ${CMAKE_SOURCE_DIR}/o/n.c)
+  set_source_files_properties(${CMAKE_BINARY_DIR}/named/n${n}.c
+    PROPERTIES COMPILE_OPTIONS -DN=${n})
+endforeach()
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/named)
+add_library(n STATIC ${CMAKE_BINARY_DIR}/named/n1.c
+  ${CMAKE_BINARY_DIR}/named/n2.c)
 ''',
     'proj/c/c.c': '#include "ctab.h"\n#include <sysh.h>\n'
                   'const char *c(void) { return TABLE; }\n',
@@ -111,6 +123,8 @@ int main(int argc, char **argv) {
     return 0;
 }
 ''',
+    'proj/o/n.c': '#if N == 1\nint n1(void) { return 1; }\n#else\n'
+                  'int n2(void) { return 2; }\n#endif\n',
     'proj/o/x.c': 'int x(void) { return 1; }\n',
     'proj/a/one.c': '#include "conf.h"\n#include "pub.h"\n'
                     'int one(void) { return CONF + PUB; }\n',
@@ -161,7 +175,8 @@ class CMakeTest(unittest.TestCase):
         shutil.rmtree(cls.tmp)
 
     def test_targets(self):
-        self.assertEqual(sorted(self.ts), ['gen', 'gen2', 'liba', 'libc', 'libd', 'libe', 'prog'])
+        self.assertEqual(sorted(self.ts), ['gen', 'gen2', 'liba', 'libc', 'libd', 'libe',
+                          'libn', 'prog'])
 
     def test_static_carries_another(self):
         e = self.ts['libe']
@@ -195,6 +210,13 @@ class CMakeTest(unittest.TestCase):
         one = [s for s in self.ts['liba'].sources
                if s.path == 'proj/a/one.c'][0]
         self.assertEqual(one.flags, ['-DONE_ONLY'])
+
+    def test_source_under_other_names(self):
+        srcs = self.ts['libn'].sources
+        self.assertEqual([(x.path, x.name) for x in srcs],
+                         [('proj/o/n.c', 'n1.c'), ('proj/o/n.c', 'n2.c')])
+        for x, n in zip(srcs, '12'):
+            self.assertIn('-DN=' + n, self.ts['libn'].langflags[x.group])
 
     def test_link_order(self):
         # ninja links the object library's objects first; the file API
@@ -301,7 +323,7 @@ class CMakeTest(unittest.TestCase):
 
     def test_subdirs(self):
         self.assertEqual(bsdmk.subdirs(self.ts),
-                         'SUBDIR=\tlibd libe gen .WAIT liba .WAIT gen2 prog .WAIT libc')
+                         'SUBDIR=\tlibd libe gen libn .WAIT liba .WAIT gen2 prog .WAIT libc')
 
 
 class EmitterTest(unittest.TestCase):
@@ -356,6 +378,18 @@ class EmitterTest(unittest.TestCase):
         self.assertIn('BI_CPPFLAGS.absvdi2.c=\t-DONE\n'
                       'BI_COPTS.absvdi2.c=\t-O1\n', text)
         self.assertNotIn('.include', text)
+
+    def test_fragment_renamed_source(self):
+        self.tree('b/lse.S')
+        t = Target('lib', 'x')
+        t.sources.append(Source('b/lse.S', 'cas1.S', lang='ASM',
+                                group='ASM'))
+        t.sources[0].flags = ['-DL_cas']
+        t.langflags = {'ASM': ['-I@T/other/dist/include']}
+        text = bsdmk.fragment(t, 'gen', self.tmp, 'BI')
+        self.assertIn('BI_SRCS+=\tcas1.S\n', text)
+        self.assertIn('BI_FILE.cas1.S=\tb/lse.S\n', text)
+        self.assertIn('-I${NETBSDSRCDIR}/other/dist/include', text)
 
     def test_fragment_sources_only(self):
         self.tree('b/a.c')
@@ -645,6 +679,22 @@ class RuntimeImportTest(unittest.TestCase):
                 os.path.realpath(os.path.join(d, 'src', 'lib')))
             self.assertEqual(cmake.resolve(os.path.join(b, 'x.o'), b),
                              os.path.join(b, 'x.o'))
+        finally:
+            shutil.rmtree(d)
+
+    def test_resolve_directory_of_links(self):
+        d = os.path.realpath(tempfile.mkdtemp())
+        try:
+            os.makedirs(os.path.join(d, 'src', 'lib', 'bi'))
+            real = os.path.join(d, 'b', '.monorepo', 'rt')
+            os.makedirs(real)
+            os.symlink(os.path.join(d, 'src', 'lib'),
+                       os.path.join(real, 'lib'))
+            b = os.path.join(d, 'b')
+            self.assertEqual(cmake.resolve(real, b), os.path.join(d, 'src'))
+            self.assertEqual(
+                cmake.resolve(os.path.join(real, 'lib', 'bi'), b),
+                os.path.join(d, 'src', 'lib', 'bi'))
         finally:
             shutil.rmtree(d)
 

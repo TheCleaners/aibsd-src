@@ -29,6 +29,14 @@ IMPORT_LIB.${l}:=	${IMPORT_LIB.${l}}/lib${l}.a
 HOST_CPPFLAGS+=		-I${NETBSDSRCDIR}/common/dist/zlib \
 			-I${NETBSDSRCDIR}/external/bsd/zstd/dist/lib
 
+# clang's NetBSD driver is ../driver/NetBSD.cpp, which also links
+# compiler-rt's builtins, in place of dist/'s (see there).  Its directory
+# is searched before the ones the Makefiles name; its headers are dist/'s.
+.if ${.CURDIR:T} == "libclangDriver"
+.PATH.cpp:		${IMPORT_TOP}/../driver
+CPPFLAGS.NetBSD.cpp+=	-I${IMPORT_SRCDIR}/clang/lib/Driver/ToolChains
+.endif
+
 # LLVM's native target, from the building compiler's triple, as LLVM's
 # config-ix.cmake derives it (the configured headers' LLVM_NATIVE_*).
 .if ${.CURDIR:T} == "config"

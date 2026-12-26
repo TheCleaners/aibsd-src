@@ -44,6 +44,14 @@ IMPORT_LIB.zstd=	${DESTDIR}/usr/lib${MLIBDIR:D/${MLIBDIR}}/libzstd.so
 LIBISPRIVATE=	yes
 .endif
 
+# clang's NetBSD driver is ../driver/NetBSD.cpp, which also links
+# compiler-rt's builtins, in place of dist/'s (see there).  Its directory
+# is searched before the ones the Makefiles name; its headers are dist/'s.
+.if ${.CURDIR:T} == "libclangDriver" || ${.CURDIR:T} == "libclang-cpp"
+.PATH.cpp:		${IMPORT_TOP}/../driver
+CPPFLAGS.NetBSD.cpp+=	-I${IMPORT_SRCDIR}/clang/lib/Driver/ToolChains
+.endif
+
 # Installed as upstream installs them, in a tree of their own version
 # (the Makefiles set BINDIR and LIBDIR below it); the programs find the
 # shared libraries through their run path, $ORIGIN/../lib.  The

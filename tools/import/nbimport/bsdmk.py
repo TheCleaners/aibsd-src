@@ -236,6 +236,8 @@ def _path(f):
                 return opt + '${.OBJDIR}/' + p[3:]
             if p.startswith('@D/'):
                 return opt + '${DESTDIR}/' + p[3:]
+            if p.startswith('@T/'):
+                return opt + '${NETBSDSRCDIR}/' + p[3:]
             if not p.startswith('/'):
                 return opt + '${IMPORT_SRCDIR}/' + p
     return f
@@ -577,7 +579,11 @@ def fragment(t, generator, srcroot, prefix):
     flag sets PREFIX_<SET>_CPPFLAGS and PREFIX_<SET>_COPTS (a set per
     language, more where upstream's compile groups differ) with each
     source's set in PREFIX_SET.<source>, and a source's own
-    flags in PREFIX_CPPFLAGS.<source> and PREFIX_COPTS.<source>.  The
+    flags in PREFIX_CPPFLAGS.<source> and PREFIX_COPTS.<source>.  A
+    source under another name than its file's (compiler-rt's outline
+    atomics, one lse.S compiled once for each) has the file, below
+    ${PREFIX_SRCDIR}, in PREFIX_FILE.<source>: the including Makefile
+    makes a source of that name that includes it.  The
     including Makefile chooses what it takes, and says why."""
     if t.rules or t.built or t.kept:
         raise EmitError('%s: a fragment carries sources only, not made '
@@ -607,6 +613,8 @@ def fragment(t, generator, srcroot, prefix):
     out.append('')
     for s in t.sources:
         out.append('%s_SET.%s=\t%s' % (prefix, s.name, s.group))
+        if s.renamed:
+            out.append('%s_FILE.%s=\t%s' % (prefix, s.name, s.path))
         cpp, other = (local(x) for x in _split(s.flags))
         if cpp:
             out.append('%s_CPPFLAGS.%s=\t%s'

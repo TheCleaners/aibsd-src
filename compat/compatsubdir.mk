@@ -25,6 +25,9 @@ SUBDIR=	${BOOTSTRAP_SUBDIRS}
 .else
 SUBDIR= ../../../lib .WAIT \
 	../../../libexec/ld.elf_so
+.if ${MKLLVM} != "no"
+SUBDIR+= ../../../external/bsd/compiler_rt	# clang's builtins
+.endif
 .if ${MKCOMPATTESTS} != "no"
 SUBDIR+= ../../../tests
 SUBDIR+= ../../../tests/share		# because MKSHARE=no above

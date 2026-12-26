@@ -25,6 +25,25 @@ them to the generated runtime builds:
   check among them; the check then skipped the main thread's stack and
   TLS and reported everything reachable only from them as leaked.
 
+clang's builtins, libclang_rt.builtins-<arch>.a, are built by
+external/bsd/compiler_rt/builtins (hand-written) from the same lists of
+upstream's build, builtins/<arch>.mk here, for each port that has one
+and, in a compat build, for the compat libraries' port.  clang's driver
+(external/apache2/llvm/driver/NetBSD.cpp) links the archive after libc,
+which has most of the functions in it and is searched first.  Its
+symbols are hidden: every program and shared library has a copy of its
+own of what it uses, as the code clang makes for __builtin_cpu_supports
+and target_clones expects.  Only one member is not upstream's:
+
+- aarch64_fmv.c, with libc's aarch64_cpu_model.c, in place of
+  cpu_model/aarch64.c, which has no code for NetBSD and leaves every
+  CPU feature unset.
+
+i386's list is read with -msse2, without which there is no _Float16;
+the Makefile compiles only the conversions of _Float16 and __bf16 with
+it.  libc itself takes its builtins from the list on x86_64 only
+(lib/libc/compiler_rt/Makefile.inc).
+
 The export lists kept under external/bsd/compiler_rt/<arch>/kept are
 generated from the built archives (gen_dynamic_list.py), these files
 included.

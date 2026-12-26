@@ -6,7 +6,20 @@
 
 .include <bsd.own.mk>
 
-.if exists(${.CURDIR}/${MACHINE_ARCH}/Makefile)
+# builtins/ has the archive of compiler support functions clang links
+# after libc, for the ports whose list of them is read; a compat build
+# makes that alone, for the compat libraries' port.
+
+.if defined(MLIBDIR)
+RT_ARCH=	${LIBC_MACHINE_ARCH}
+.else
+RT_ARCH=	${MACHINE_ARCH}
+.endif
+
+.if exists(${NETBSDSRCDIR}/sys/external/bsd/compiler_rt/builtins/${RT_ARCH}.mk)
+SUBDIR+=	builtins
+.endif
+.if !defined(MLIBDIR) && exists(${.CURDIR}/${MACHINE_ARCH}/Makefile)
 SUBDIR+=	${MACHINE_ARCH}
 .endif
 

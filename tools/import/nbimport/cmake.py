@@ -210,7 +210,7 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
     cm = rep.object('codemodel')
     # Relative source paths are relative to the configured project's
     # top, which may be below SRCROOT (compiler-rt/lib/builtins).
-    projtop = os.path.realpath(cm['paths']['source'])
+    projtop = resolve(os.path.realpath(cm['paths']['source']), builddir)
     cfg = cm['configurations'][0]
     raw = {t['name']: rep.load(t['jsonFile']) for t in cfg['targets']}
     byid = {j['id']: n for n, j in raw.items()}
@@ -277,6 +277,7 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
                     raise CMakeError('%s: precompiled headers; configure '
                                      'with -DCMAKE_DISABLE_PRECOMPILE_'
                                      'HEADERS=ON' % j['name'])
+                made = False
                 if p.startswith(srcroot + '/'):
                     rel = os.path.relpath(p, srcroot)
                 elif p.startswith(builddir + '/') and not _ninja(
@@ -287,16 +288,21 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
                     # it, so it is kept with the import.
                     kept.add(os.path.relpath(p, builddir))
                     rel = '@K/' + os.path.relpath(p, builddir)
+                elif copies.origin(p)[0] == 'copy':
+                    # A source under other names, compiled once for
+                    # each (compiler-rt's outline atomics, lse.S).
+                    rel = os.path.relpath(copies.origin(p)[1], srcroot)
+                    made = True
                 else:
                     raise CMakeError('%s: source %s is neither in the '
                                      'source tree nor configured'
                                      % (j['name'], p))
-                src = Source(rel, os.path.basename(rel))
+                src = Source(rel, os.path.basename(p))
                 src.owner = j['name']
                 # Not part of the description: how the link names it.
                 # (a build-tree source's from its build directory).
                 base = os.path.join(builddir, j['paths']['build']) \
-                    if rel.startswith('@K/') else \
+                    if made or rel.startswith('@K/') else \
                     os.path.join(projtop, j['paths']['source'])
                 src.objpath = '/'.join(
                     '__' if c == '..' else c for c in os.path.relpath(

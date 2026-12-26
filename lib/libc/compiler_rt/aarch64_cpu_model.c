@@ -39,8 +39,9 @@
  *
  * Not the rest of it: __aarch64_cpu_features and its initialisers, for
  * function multiversioning, are hidden upstream so that each program
- * carries its own copy, which a shared libc cannot give; they wait for a
- * static companion to libc, as x86's __cpu_model does.
+ * carries its own copy, which a shared libc cannot give; clang links
+ * them from its static archive of builtins, whose aarch64_fmv.c has them
+ * (external/bsd/compiler_rt/builtins), as it does x86's __cpu_model.
  */
 
 #include <sys/auxv.h>

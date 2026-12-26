@@ -201,12 +201,17 @@ tools/import/netbsd.cmake, which reads the target from the
 environment), builds and writes the output directory.  An upstream
 directory beside the dist's that another import holds (compiler-rt
 needs LLVM's CMake modules from llvm/) is named in monorepo; vendor
-links the two in the build directory.  A target whose sources a NetBSD
+links the two in the build directory, the directories down to a
+configured one below the top as real ones, so that its `..' leads to
+the other import.  A target whose sources a NetBSD
 library compiles into itself (compiler-rt's builtins, into libc) is
 written as a fragment, one file of PREFIX_ variables: its sources, the
 search directories under ${PREFIX_SRCDIR}, which the library sets to
 the dist directory, and the flag sets (bsdmk.fragment).  The library
 includes it and takes what it needs, saying why it leaves the rest.
+A source upstream compiles under several names (aarch64's outline
+atomics, all from lse.S) is listed under each, its file in
+PREFIX_FILE.<name>.
 A target that only puts files in the build tree for installing (libc++'s
 headers) installs what upstream's install script installs with them,
 configured files included (__config_site).  Regenerating keeps

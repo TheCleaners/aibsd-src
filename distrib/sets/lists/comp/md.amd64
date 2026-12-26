@@ -1798,6 +1798,8 @@
 ./usr/lib/llvm-23/lib/clang/23/lib/netbsd/libclang_rt.asan_cxx-x86_64.a	comp-cxx-lib		llvm
 ./usr/lib/llvm-23/lib/clang/23/lib/netbsd/libclang_rt.asan_cxx-x86_64.a.syms	comp-cxx-lib		llvm
 ./usr/lib/llvm-23/lib/clang/23/lib/netbsd/libclang_rt.asan_static-x86_64.a	comp-cxx-lib		llvm
+./usr/lib/llvm-23/lib/clang/23/lib/netbsd/libclang_rt.builtins-i386.a	comp-cxx-lib		compat,llvm
+./usr/lib/llvm-23/lib/clang/23/lib/netbsd/libclang_rt.builtins-x86_64.a	comp-cxx-lib		llvm
 ./usr/lib/llvm-23/lib/clang/23/lib/netbsd/libclang_rt.cfi-x86_64.a	comp-cxx-lib		llvm
 ./usr/lib/llvm-23/lib/clang/23/lib/netbsd/libclang_rt.cfi_diag-x86_64.a	comp-cxx-lib		llvm
 ./usr/lib/llvm-23/lib/clang/23/lib/netbsd/libclang_rt.dd-x86_64.a	comp-cxx-lib		llvm

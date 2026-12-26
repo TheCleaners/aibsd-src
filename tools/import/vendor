@@ -268,7 +268,8 @@ def cmake_config(args):
         cmake.query_dir(builddir)
         src = srcroot
         if c.monorepo:
-            src = _monorepo(project, srcroot, builddir, c.monorepo)
+            src = _monorepo(project, srcroot, builddir, c.monorepo,
+                            c.source)
         # --debug-trycompile keeps the host checks' programs, which
         # the configuration directory runs (cmakechecks).
         subprocess.run(['cmake', '-G', 'Ninja', '-S',
@@ -583,11 +584,15 @@ def _installed_top(d):
         d = os.path.dirname(d)
 
 
-def _monorepo(project, srcroot, builddir, monorepo):
+def _monorepo(project, srcroot, builddir, monorepo, source=''):
     """An upstream monorepo layout in BUILDDIR/.monorepo: the dist's
     directories beside those MONOREPO names from other imports (paths
     from the top of the tree), as symbolic links.  CMake resolves them,
-    so the sources it reports are the dist's own."""
+    so the sources it reports are the dist's own.  When the configured
+    directory, SOURCE, is below a top-level one (compiler-rt's
+    lib/builtins), the directories down to it are real ones holding
+    links, so that `..' from there leads to the other imports, as
+    upstream's CMakeLists.txt has it (../../../third-party)."""
     top = _tree_top(project.dir)
     mono = os.path.join(builddir, '.monorepo')
     os.makedirs(mono)
@@ -600,6 +605,14 @@ def _monorepo(project, srcroot, builddir, monorepo):
             raise SystemExit('vendor: monorepo %s: no directory %s'
                              % (e, target))
         os.symlink(target, os.path.join(mono, e))
+    d = mono
+    for part in source.split('/') if '/' in source else ():
+        d = os.path.join(d, part)
+        target = os.path.realpath(d)
+        os.unlink(d)
+        os.mkdir(d)
+        for e in os.listdir(target):
+            os.symlink(os.path.join(target, e), os.path.join(d, e))
     return mono
 
 

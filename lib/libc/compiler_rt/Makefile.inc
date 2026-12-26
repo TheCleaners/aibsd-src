@@ -313,11 +313,13 @@ GENERIC_SRCS:=	${GENERIC_SRCS:Nsubsf3.c:Nsubdf3.c:Nfloatundisf.c}
 #	bswapsi2.S
 .endif
 
-# Where upstream's build of the builtins is read for this architecture
-# (sys/external/bsd/compiler_rt/builtins/, vendor cmake -c), libc takes
-# them from that list, as upstream compiles them; the lists above serve
-# the other architectures.  Not
-# taken, as nothing on NetBSD calls them from libc:
+# On x86_64 libc takes the builtins from the list of upstream's build of
+# them (sys/external/bsd/compiler_rt/builtins/, vendor cmake -c), as
+# upstream compiles them; the lists above serve the other architectures,
+# also those that have such a list for clang's static archive
+# (external/bsd/compiler_rt/builtins): taking libc's from it changes
+# what libc exports.  Not taken, as nothing on NetBSD calls them from
+# libc:
 # - Darwin's: apple_versioning.c, os_version_check.c, eprintf.c;
 # - emutls.c: NetBSD has native TLS;
 # - enable_execute_stack.c, trampoline_setup.c, clear_cache.c: the
@@ -333,11 +335,11 @@ GENERIC_SRCS:=	${GENERIC_SRCS:Nsubsf3.c:Nsubdf3.c:Nfloatundisf.c}
 # - cpu_model's x86.c (__cpu_model, __cpu_indicator_init, for
 #   __builtin_cpu_supports and target_clones): upstream makes them
 #   hidden so that each program carries its own copy, which a shared
-#   libc cannot give; they wait for a static companion to libc.
-COMPILER_RT_BUILTINS_MK=	${COMPILER_RT_DIR}/builtins/${LIBC_MACHINE_ARCH}.mk
-.if exists(${COMPILER_RT_BUILTINS_MK})
+#   libc cannot give; clang links them from that archive.
+LIBC_BUILTINS_LIST.x86_64=	yes
+.if ${LIBC_BUILTINS_LIST.${LIBC_MACHINE_ARCH}:Uno} == "yes"
 BUILTINS_SRCDIR=	${COMPILER_RT_DIR}/dist
-.include "${COMPILER_RT_BUILTINS_MK}"
+.include "${COMPILER_RT_DIR}/builtins/${LIBC_MACHINE_ARCH}.mk"
 GENERIC_SRCS=
 LIBC_BUILTINS_NOT=	apple_versioning.c os_version_check.c eprintf.c \
 	emutls.c enable_execute_stack.c trampoline_setup.c clear_cache.c \
@@ -390,7 +392,7 @@ COPTS.fp_mode.c+=	-fvisibility=hidden
 # calls: the architecture's own where compiler-rt has one, else its
 # generic one (round to nearest).  For the builtins only.  (Upstream's
 # list, where it is read, has it already.)
-.if !exists(${COMPILER_RT_BUILTINS_MK})
+.if ${LIBC_BUILTINS_LIST.${LIBC_MACHINE_ARCH}:Uno} != "yes"
 GENERIC_SRCS+=	fp_mode.c
 COPTS.fp_mode.c+=	-fvisibility=hidden
 .endif
@@ -402,9 +404,11 @@ COPTS.fp_mode.c+=	-fvisibility=hidden
 # them from libgcc; clang, which links none, from here, as does code
 # built by GCC and linked by clang (libstdc++.a).  One object each from
 # lse.S, as upstream's build makes them, and the CPU model that tells
-# them whether there is LSE (aarch64_cpu_model.c).  (Upstream's list,
-# where it is read, has them already.)
-.if ${LIBC_MACHINE_CPU} == "aarch64" && !exists(${COMPILER_RT_BUILTINS_MK})
+# them whether there is LSE (aarch64_cpu_model.c, which clang's archive
+# of builtins has as well).  (Upstream's list, where it is read, has
+# them already.)
+.if ${LIBC_MACHINE_CPU} == "aarch64" && \
+    ${LIBC_BUILTINS_LIST.${LIBC_MACHINE_ARCH}:Uno} != "yes"
 .PATH:	${.PARSEDIR}
 SRCS+=	aarch64_cpu_model.c
 CPPFLAGS.aarch64_cpu_model.c+=	-I${COMPILER_RT_SRCDIR}/lib/builtins

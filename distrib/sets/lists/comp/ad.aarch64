@@ -204,6 +204,7 @@
 ./usr/lib/libtsan_p.a				comp-c-proflib		arch64,profile,cxx,gcccmds
 ./usr/lib/libtsan_pic.a				comp-c-piclib		arch64,picinstall,cxx,gcccmds
 ./usr/lib/libtsan_preinit.o			comp-c-lib		arch64,cxx,gcccmds
+./usr/lib/llvm-23/lib/clang/23/lib/netbsd/libclang_rt.builtins-aarch64.a	comp-cxx-lib		llvm
 ./usr/lib/oabi/libarm.a				comp-obsolete		obsolete
 ./usr/lib/oabi/libarm.so			base-obsolete		obsolete
 ./usr/lib/oabi/libarm_p.a			comp-obsolete		obsolete

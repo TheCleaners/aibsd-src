@@ -32,6 +32,7 @@ TESTS_SH+=	$(ASAN_TESTS)
 TESTS_SH+=	$(UBSAN_TESTS)
 
 TESTS_SH+=	t_bitint
+TESTS_SH+=	t_compiler_rt
 TESTS_SH+=	t_cpu_passes
 TESTS_SH+=	t_ctype_abuse
 TESTS_SH+=	t_hello
