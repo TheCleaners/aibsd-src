@@ -915,15 +915,8 @@ ATF_TC_BODY(fpclassify_double, tc)
 	CHECKEXCEPT_SNAN();
 #ifdef HAVE_ISSIGNALLING
 	CLEAREXCEPT();
-#  ifdef __i386__
-	atf_tc_expect_fail("PR lib/60015:"
-	    " x87 makes testing signalling NaN difficult");
-#  endif
 	ATF_CHECK_MSG(issignalling(nan), "nan=%a [0x%s]", nan,
 	    formatbits(&nan));
-#  ifdef __i386__
-	atf_tc_expect_pass();
-#  endif
 	CHECKEXCEPT_SNAN();
 #endif
 	CLEAREXCEPT();
