@@ -1420,6 +1420,18 @@ lwp_migrate(lwp_t *l, struct cpu_info *tci)
 
 	KASSERT(l->l_target_cpu == NULL);
 	tspc = &tci->ci_schedstate;
+
+	/*
+	 * An LWP that sleeps or is stopped in a curlwp_bind() section has to
+	 * wake up on its CPU.  It migrates when it leaves the section.
+	 */
+	if ((l->l_pflag & LP_BOUND) != 0 && lstat != LSONPROC &&
+	    lstat != LSRUN && lstat != LSIDL) {
+		l->l_target_cpu = tci;
+		lwp_unlock(l);
+		return;
+	}
+
 	switch (lstat) {
 	case LSRUN:
 		l->l_target_cpu = tci;
