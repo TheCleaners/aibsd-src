@@ -276,61 +276,6 @@ cpu_pcpuarea_init(struct cpu_info *ci)
 static void
 cpu_vm_init(struct cpu_info *ci)
 {
-	unsigned int ncolors = 2;
-
-	/*
-	 * XXX: for AP's the cache info has not been initialized yet
-	 * but that does not matter because uvm only pays attention at
-	 * the maximum only. We should fix it once cpus have different
-	 * cache sizes.
-	 */
-	for (unsigned int i = CAI_ICACHE; i <= CAI_L2CACHE; i++) {
-		struct x86_cache_info *cai;
-		unsigned int tcolors;
-
-		cai = &ci->ci_cinfo[i];
-
-		tcolors = atop(cai->cai_totalsize);
-		switch (cai->cai_associativity) {
-		case 0xff:
-			tcolors = 1; /* fully associative */
-			break;
-		case 0:
-		case 1:
-			break;
-		default:
-			tcolors /= cai->cai_associativity;
-		}
-		if (tcolors <= ncolors)
-			continue;
-		ncolors = tcolors;
-	}
-
-	/*
-	 * If the desired number of colors is not a power of
-	 * two, it won't be good.  Find the greatest power of
-	 * two which is an even divisor of the number of colors,
-	 * to preserve even coloring of pages.
-	 */
-	if (ncolors & (ncolors - 1) ) {
-		unsigned int try, picked = 1;
-		for (try = 1; try < ncolors; try *= 2) {
-			if (ncolors % try == 0) picked = try;
-		}
-		if (picked == 1) {
-			panic("desired number of cache colors %u is "
-			" > 1, but not even!", ncolors);
-		}
-		ncolors = picked;
-	}
-
-	/*
-	 * Knowing the size of the largest cache on this CPU, potentially
-	 * re-color our pages.
-	 */
-	aprint_debug_dev(ci->ci_dev, "%d page colors\n", ncolors);
-	uvm_page_recolor(ncolors);
-
 	pmap_tlb_cpu_init(ci);
 #ifndef __HAVE_DIRECT_MAP
 	pmap_vpage_cpu_init(ci);

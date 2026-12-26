@@ -1955,7 +1955,8 @@ init_x86_64(paddr_t first_avail)
 	 */
 	uvm_md_init();
 
-	uvmexp.ncolors = 2;
+	/* The caches are physically indexed: any page will do. */
+	uvmexp.ncolors = 1;
 
 	avail_start = first_avail;
 

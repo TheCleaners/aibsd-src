@@ -1309,12 +1309,8 @@ init386(paddr_t first_avail)
 
 	uvm_md_init();
 
-	/*
-	 * Start with 2 color bins -- this is just a guess to get us
-	 * started.  We'll recolor when we determine the largest cache
-	 * sizes on the system.
-	 */
-	uvmexp.ncolors = 2;
+	/* The caches are physically indexed: any page will do. */
+	uvmexp.ncolors = 1;
 
 	avail_start = first_avail;
 

@@ -326,34 +326,6 @@ vcpu_is_up(struct cpu_info *ci)
 static void
 cpu_vm_init(struct cpu_info *ci)
 {
-	int ncolors = 2, i;
-
-	for (i = CAI_ICACHE; i <= CAI_L2CACHE; i++) {
-		struct x86_cache_info *cai;
-		int tcolors;
-
-		cai = &ci->ci_cinfo[i];
-
-		tcolors = atop(cai->cai_totalsize);
-		switch (cai->cai_associativity) {
-		case 0xff:
-			tcolors = 1; /* fully associative */
-			break;
-		case 0:
-		case 1:
-			break;
-		default:
-			tcolors /= cai->cai_associativity;
-		}
-		ncolors = uimax(ncolors, tcolors);
-	}
-
-	/*
-	 * Knowing the size of the largest cache on this CPU, potentially
-	 * re-color our pages.
-	 */
-	aprint_debug_dev(ci->ci_dev, "%d page colors\n", ncolors);
-	uvm_page_recolor(ncolors);
 	pmap_tlb_cpu_init(ci);
 #ifndef __HAVE_DIRECT_MAP
 	pmap_vpage_cpu_init(ci);
