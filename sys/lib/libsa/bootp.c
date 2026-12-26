@@ -313,7 +313,9 @@ bootprecv(struct iodesc *d, void *pkt, size_t len, saseconds_t tleft)
 #endif
 
 	n = readudp(d, pkt, len, tleft);
-	if (n == -1 || (size_t)n < sizeof(struct bootp) - BOOTP_VENDSIZE)
+	/* The vendor area may be short, but has a cookie. */
+	if (n == -1 || (size_t)n < offsetof(struct bootp, bp_vend) +
+	    sizeof(vm_rfc1048))
 		goto bad;
 
 	bp = (struct bootp *)pkt;
@@ -344,7 +346,10 @@ bootprecv(struct iodesc *d, void *pkt, size_t len, saseconds_t tleft)
 
 	/* Suck out vendor info */
 	if (memcmp(vm_rfc1048, bp->bp_vend, sizeof(vm_rfc1048)) == 0) {
-		if (vend_rfc1048(bp->bp_vend, sizeof(bp->bp_vend)) != 0)
+		size_t vlen = (size_t)n - offsetof(struct bootp, bp_vend);
+
+		if (vend_rfc1048(bp->bp_vend,
+		    MIN(vlen, sizeof(bp->bp_vend))) != 0)
 			goto bad;
 	}
 #ifdef BOOTP_VEND_CMU
@@ -378,9 +383,15 @@ vend_rfc1048(u_char *cp, u_int len)
 
 	while (cp < ep) {
 		tag = *cp++;
-		size = *cp++;
 		if (tag == TAG_END)
 			break;
+		if (tag == TAG_PAD)
+			continue;
+		if (cp == ep)
+			return -1;
+		size = *cp++;
+		if (size > (size_t)(ep - cp))
+			return -1;
 
 		if (tag == TAG_SUBNET_MASK && size >= sizeof(smask)) {
 			(void)memcpy(&smask, cp, sizeof(smask));
@@ -393,16 +404,16 @@ vend_rfc1048(u_char *cp, u_int len)
 			(void)memcpy(&rootip.s_addr, cp, sizeof(rootip.s_addr));
 		}
 		if (tag == TAG_ROOTPATH && size < sizeof(rootpath)) {
-			strncpy(rootpath, (char *)cp, sizeof(rootpath));
+			(void)memcpy(rootpath, cp, size);
 			rootpath[size] = '\0';
 		}
 		if (tag == TAG_HOSTNAME && size < sizeof(hostname)) {
-			strncpy(hostname, (char *)cp, sizeof(hostname));
+			(void)memcpy(hostname, cp, size);
 			hostname[size] = '\0';
 		}
 #ifdef SUPPORT_DHCP
 		if (tag == TAG_DHCP_MSGTYPE) {
-			if (*cp != expected_dhcpmsgtype)
+			if (size != 1 || *cp != expected_dhcpmsgtype)
 				return -1;
 			dhcp_ok = 1;
 		}
@@ -415,7 +426,7 @@ vend_rfc1048(u_char *cp, u_int len)
 #endif
 #ifdef SUPPORT_LINUX
 		if (tag == TAG_LINUX_CMDLINE && size < sizeof(linuxcmdline)) {
-			strncpy(linuxcmdline, (char *)cp, sizeof(linuxcmdline));
+			(void)memcpy(linuxcmdline, cp, size);
 			linuxcmdline[size] = '\0';
 		}
 #endif

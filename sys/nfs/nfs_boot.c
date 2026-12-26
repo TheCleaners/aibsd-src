@@ -783,20 +783,9 @@ static int
 md_mount(struct sockaddr *mdsa, char *path,
 	 struct nfs_args *argp, struct lwp *lwp)
 {
-	/* The RPC structures */
-	struct rdata {
-		u_int32_t errno;
-		union {
-			u_int8_t  v2fh[NFSX_V2FH];
-			struct {
-				u_int32_t fhlen;
-				u_int8_t  fh[1];
-			} v3fh;
-		} fh;
-	} *rdata;
 	struct mbuf *m;
-	u_int8_t *fh;
-	int minlen, error;
+	uint32_t val, fhsize;
+	int off, error;
 	int mntver;
 	uint16_t port;
 
@@ -831,35 +820,29 @@ md_mount(struct sockaddr *mdsa, char *path,
 		argp->flags &= ~NFSMNT_NFSV3;
 
 	/* The reply might have only the errno. */
-	if (m->m_len < 4)
+	if (m->m_pkthdr.len < sizeof(val))
 		goto bad;
-	/* Have at least errno, so check that. */
-	rdata = mtod(m, struct rdata *);
-	error = fxdr_unsigned(u_int32_t, rdata->errno);
+	m_copydata(m, 0, sizeof(val), &val);
+	error = fxdr_unsigned(uint32_t, val);
 	if (error)
 		goto out;
+	off = sizeof(val);
 
 	/* Have errno==0, so the fh must be there. */
 	if (mntver == 3) {
-		argp->fhsize   = fxdr_unsigned(u_int32_t, rdata->fh.v3fh.fhlen);
-		if (argp->fhsize > NFSX_V3FHMAX)
+		if (m->m_pkthdr.len < off + sizeof(val))
 			goto bad;
-		minlen = 2 * sizeof(u_int32_t) + argp->fhsize;
-	} else {
-		argp->fhsize   = NFSX_V2FH;
-		minlen = sizeof(u_int32_t) + argp->fhsize;
-	}
-
-	if (m->m_len < minlen) {
-		m = m_pullup(m, minlen);
-		if (m == NULL)
-			return(EBADRPC);
-		rdata = mtod(m, struct rdata *);
-	}
-
-	fh = (mntver == 3) ?
-		rdata->fh.v3fh.fh : rdata->fh.v2fh;
-	memcpy(argp->fh, fh, argp->fhsize);
+		m_copydata(m, off, sizeof(val), &val);
+		off += sizeof(val);
+		fhsize = fxdr_unsigned(uint32_t, val);
+		if (fhsize == 0 || fhsize > NFSX_V3FHMAX)
+			goto bad;
+	} else
+		fhsize = NFSX_V2FH;
+	if (m->m_pkthdr.len < off + fhsize)
+		goto bad;
+	m_copydata(m, off, fhsize, argp->fh);
+	argp->fhsize = fhsize;
 
 	goto out;
 

@@ -376,8 +376,8 @@ tftproot_recv(struct mbuf **mp, void *ctx)
 	/*
 	 * Examine the TFTP header
 	 */
-	if (m->m_len > sizeof(*tftp)) {
-		if ((m = *mp = m_pullup(m, sizeof(*tftp))) == NULL) {
+	if (m->m_len < hdrlen) {
+		if ((m = *mp = m_pullup(m, hdrlen)) == NULL) {
 			DPRINTF(("%s():%d m_pullup failed\n",
 			    __func__, __LINE__));
 			return -1;
@@ -394,17 +394,16 @@ tftproot_recv(struct mbuf **mp, void *ctx)
 		
 	case ERROR: {
 		char errbuf[SEGSIZE + 1];
-		int i;
+		size_t i, len;
 
-		for (i = 0; i < SEGSIZE; i++) {
-			if ((tftp->th_data[i] < ' ') ||
-			    (tftp->th_data[i] > '~')) {
-				errbuf[i] = '\0';
+		/* The text is as long as the packet, at most SEGSIZE. */
+		len = m->m_pkthdr.len - hdrlen;
+		m_copydata(m, hdrlen, len, errbuf);
+		for (i = 0; i < len; i++) {
+			if (errbuf[i] < ' ' || errbuf[i] > '~')
 				break;
-			}
-			errbuf[i] = tftp->th_data[i];
 		}
-		errbuf[SEGSIZE] = '\0';
+		errbuf[i] = '\0';
 
 		printf("tftproot: TFTP server returned error %d, %s\n",
 		    ntohs(tftp->th_code), errbuf);

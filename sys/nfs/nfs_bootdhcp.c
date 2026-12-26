@@ -421,19 +421,25 @@ bootpcheck(struct mbuf **mp, void *context)
 			break;
 		if (tag == TAG_PAD)
 			continue;
+		if (p == limit) {
+			printf("nfs_boot: option %d has no length", tag);
+			goto warn;
+		}
 		len = *p++;
-		if ((p + len) > limit) {
+		if (len > (size_t)(limit - p)) {
 			printf("nfs_boot: option %d too long", tag);
 			goto warn;
 		}
 		switch (tag) {
 #ifdef NFS_BOOT_DHCP
 		case TAG_DHCP_MSGTYPE:
-			if (*p != bpc->expected_dhcpmsgtype)
+			if (len != 1 || *p != bpc->expected_dhcpmsgtype)
 				return (-1);
 			bpc->dhcp_ok = 1;
 			break;
 		case TAG_SERVERID:
+			if (len < sizeof(bpc->dhcp_serverip.s_addr))
+				break;
 			memcpy(&bpc->dhcp_serverip.s_addr, p,
 			      sizeof(bpc->dhcp_serverip.s_addr));
 			break;
@@ -819,14 +825,14 @@ bootp_extract(struct bootp *bootp, int replylen,
 	 * Store and print network config info.
 	 */
 	if (myname) {
-		myname[mynamelen] = '\0';
-		strncpy(hostname, myname, sizeof(hostname));
+		memcpy(hostname, myname, mynamelen);
+		hostname[mynamelen] = '\0';
 		hostnamelen = mynamelen;
 		printf("nfs_boot: my_name=%s\n", hostname);
 	}
 	if (mydomain) {
-		mydomain[mydomainlen] = '\0';
-		strncpy(domainname, mydomain, sizeof(domainname));
+		memcpy(domainname, mydomain, mydomainlen);
+		domainname[mydomainlen] = '\0';
 		domainnamelen = mydomainlen;
 		printf("nfs_boot: my_domain=%s\n", domainname);
 	}

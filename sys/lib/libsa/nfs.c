@@ -107,10 +107,14 @@ nfs_rsize_adapt(bool resent)
 }
 
 #ifndef NFS_NOSYMLINK
-struct nfs_readlnk_repl {
-	n_long	errno;
+struct nfs_readlnk_data {
 	n_long	len;
 	char	path[NFS_MAXPATHLEN];
+};
+
+struct nfs_readlnk_repl {
+	n_long	errno;
+	struct	nfs_readlnk_data d;
 };
 #endif
 
@@ -410,8 +414,19 @@ nfs_readlink(struct nfs_iodesc *d, char *buf)
 	} sdata;
 	struct {
 		n_long	h[RPC_HEADER_WORDS];
-		struct nfs_readlnk_repl d;
+		union {
+			struct nfs_readlnk_repl v2;
+			struct {
+				n_long	errno;
+				n_long	fattrflag;
+				struct	nfsv3_fattr fa;
+				struct	nfs_readlnk_data d;
+			} v3;
+		} u_d;
 	} rdata;
+	const char *rp = (const char *)&rdata.u_d;
+	size_t off, rlen;
+	n_long len;
 	ssize_t cc;
 
 #ifdef NFS_DEBUG
@@ -422,22 +437,39 @@ nfs_readlink(struct nfs_iodesc *d, char *buf)
 	getfh(d, sdata.fh);
 	cc = rpc_call(d->iodesc, NFS_PROG, d->version, NFSPROC_READLINK,
 		      sdata.fh, fhstore(d->version, sdata.fh),
-		      &rdata.d, sizeof(rdata.d));
+		      &rdata.u_d, sizeof(rdata.u_d));
 	if (cc == -1)
 		return errno;
 
 	if (cc < 4)
 		return EIO;
+	rlen = cc;
 
-	if (rdata.d.errno)
-		return ntohl(rdata.d.errno);
+	if (rdata.u_d.v2.errno)
+		return ntohl(rdata.u_d.v2.errno);
 
-	rdata.d.len = ntohl(rdata.d.len);
-	if (rdata.d.len > NFS_MAXPATHLEN)
+	/* Version 3 has the attributes first, if the server gives them. */
+	off = offsetof(struct nfs_readlnk_repl, d);
+	if (d->version == NFS_VER3) {
+		off = sizeof(rdata.u_d.v3.errno) +
+		    sizeof(rdata.u_d.v3.fattrflag);
+		if (rlen < off)
+			return EIO;
+		if (rdata.u_d.v3.fattrflag)
+			off += sizeof(rdata.u_d.v3.fa);
+	}
+	if (rlen < off + sizeof(len))
+		return EIO;
+	(void)memcpy(&len, rp + off, sizeof(len));
+	off += sizeof(len);
+	len = ntohl(len);
+	if (len > NFS_MAXPATHLEN)
 		return ENAMETOOLONG;
+	if (len > rlen - off)
+		return EIO;
 
-	(void)memcpy(buf, rdata.d.path, rdata.d.len);
-	buf[rdata.d.len] = 0;
+	(void)memcpy(buf, rp + off, len);
+	buf[len] = 0;
 	return 0;
 }
 #endif

@@ -56,6 +56,7 @@ __KERNEL_RCSID(0, "$NetBSD: krpc_subr.c,v 1.46 2026/12/10 16:55:46 tsutsui Exp $
 #include <sys/mount.h>
 #include <sys/mbuf.h>
 #include <sys/reboot.h>
+#include <sys/cprng.h>
 #include <sys/socket.h>
 #include <sys/socketvar.h>
 
@@ -130,6 +131,7 @@ struct rpc_reply {
 #define rp_status rp_u.rpu_rok.rok_status
 
 #define MIN_REPLY_HDR 16	/* xid, dir, astat, errno */
+#define RPC_MAXAUTHLEN 400	/* RFC 5531, 8.2 */
 
 static int krpccheck(struct mbuf**, void*);
 
@@ -288,7 +290,7 @@ krpc_call(struct sockaddr *sa, u_int prog, u_int vers, u_int func, struct mbuf *
 	struct rpc_call *call;
 	struct rpc_reply *reply;
 	int error, len;
-	static u_int32_t xid = ~0xFF;
+	uint32_t xid, authlen, status;
 	u_int16_t tport;
 
 	/* Keep the request chain available for cleanup on early errors. */
@@ -358,7 +360,7 @@ krpc_call(struct sockaddr *sa, u_int prog, u_int vers, u_int func, struct mbuf *
 	mreq->m_len = sizeof(*call);
 	memset((void *)call, 0, sizeof(*call));
 	/* rpc_call part */
-	xid++;
+	xid = cprng_fast32();
 	call->rp_xid = txdr_unsigned(xid);
 	/* call->rp_direction = 0; */
 	call->rp_rpcvers = txdr_unsigned(2);
@@ -413,10 +415,24 @@ krpc_call(struct sockaddr *sa, u_int prog, u_int vers, u_int func, struct mbuf *
 		goto out;
 	}
 
+	/* The status comes after the authenticator, which has any length. */
+	authlen = fxdr_unsigned(uint32_t, reply->rp_auth.authlen);
+	if (authlen > RPC_MAXAUTHLEN) {
+		error = EBADRPC;
+		goto out;
+	}
+	len = offsetof(struct rpc_reply, rp_status) + roundup2(authlen, 4);
+	if (mrep->m_pkthdr.len < len + sizeof(status)) {
+		error = EBADRPC;
+		goto out;
+	}
+	m_copydata(mrep, len, sizeof(status), &status);
+	len += sizeof(status);
+
 	/* Did the call succeed? */
-	if (reply->rp_status != 0) {
+	if (status != 0) {
 		/* Note: This is NOT an error code! */
-		error = fxdr_unsigned(u_int32_t, reply->rp_status);
+		error = fxdr_unsigned(u_int32_t, status);
 		switch (error) {
 		    case RPC_PROGUNAVAIL:
 			error = EPROGUNAVAIL;
@@ -436,13 +452,8 @@ krpc_call(struct sockaddr *sa, u_int prog, u_int vers, u_int func, struct mbuf *
 
 	/*
 	 * OK, we have received a good reply!
-	 * Get its length, then strip it off.
+	 * Strip its header off.
 	 */
-	len = sizeof(*reply);
-	if (reply->rp_auth.authtype != 0) {
-		len += fxdr_unsigned(u_int32_t, reply->rp_auth.authlen);
-		len = (len + 3) & ~3; /* XXX? */
-	}
 	m_adj(mrep, len);
 
 	/* Return the reply and source address. */
