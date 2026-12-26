@@ -6914,26 +6914,36 @@ pmap_bootstrap_pv_page_free(struct pool *pp, void *v)
 
 
 #if defined(ARM_MMU_EXTENDED)
+/*
+ * A table needs physical memory in one piece, and address space where there
+ * is no direct map.  Who may sleep waits for both, others get NULL.
+ */
 static void *
 pmap_l1tt_alloc(struct pool *pp, int flags)
 {
 	struct pglist plist;
 	vaddr_t va;
 
-	const int waitok = flags & PR_WAITOK;
+	const bool waitok = (flags & PR_WAITOK) != 0;
 
-	int error = uvm_pglistalloc(L1TT_SIZE, 0, -1, L1TT_SIZE, 0, &plist, 1,
-	    waitok);
-	if (error)
-		panic("Cannot allocate L1TT physical pages, %d", error);
+	while (uvm_pglistalloc(L1TT_SIZE, 0, -1, L1TT_SIZE, 0, &plist, 1,
+	    waitok) != 0) {
+		if (!waitok)
+			return NULL;
+		/* There is memory, but in pieces: until some is freed. */
+		kpause("l1ttpg", false, MAX(hz / 10, 1), NULL);
+	}
 
 	struct vm_page *pg = TAILQ_FIRST(&plist);
 #if !defined( __HAVE_MM_MD_DIRECT_MAPPED_PHYS)
 
 	/* Allocate a L1 translation table VA */
-	va = uvm_km_alloc(kernel_map, L1TT_SIZE, L1TT_SIZE, UVM_KMF_VAONLY);
-	if (va == 0)
-		panic("Cannot allocate L1TT KVA");
+	va = uvm_km_alloc(kernel_map, L1TT_SIZE, L1TT_SIZE, UVM_KMF_VAONLY |
+	    (waitok ? UVM_KMF_WAITVA : UVM_KMF_NOWAIT));
+	if (va == 0) {
+		uvm_pglistfree(&plist);
+		return NULL;
+	}
 
 	const vaddr_t eva = va + L1TT_SIZE;
 	vaddr_t mva = va;
