@@ -409,7 +409,7 @@ tmpfs_statvfs(struct mount *mp, struct statvfs *sbp)
 
 	sbp->f_iosize = sbp->f_frsize = sbp->f_bsize = PAGE_SIZE;
 
-	mutex_enter(&tmp->tm_acc_lock);
+	tmpfs_mem_settle(tmp);
 	avail =  tmpfs_pages_avail(tmp);
 	sbp->f_blocks = (tmpfs_bytes_max(tmp) >> PAGE_SHIFT);
 	sbp->f_bavail = sbp->f_bfree = avail;
@@ -421,7 +421,7 @@ tmpfs_statvfs(struct mount *mp, struct statvfs *sbp)
 	sbp->f_files = tmp->tm_nodes_cnt + freenodes;
 	sbp->f_favail = sbp->f_ffree = freenodes;
 	sbp->f_fresvd = 0;
-	mutex_exit(&tmp->tm_acc_lock);
+	tmpfs_mem_unsettle(tmp);
 
 	copy_statvfs_info(sbp, mp);
 

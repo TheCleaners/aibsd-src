@@ -214,10 +214,16 @@ CTASSERT(TMPFS_MAXNAMLEN < UINT16_MAX);
  * Internal representation of a tmpfs mount point.
  */
 typedef struct tmpfs_mount {
-	/* Limit and number of bytes in use by the file system. */
+	/*
+	 * Limit and number of bytes in use by the file system, with what
+	 * the CPUs have in tm_credit: see tmpfs_mem.c.
+	 */
 	uint64_t		tm_mem_limit;
 	uint64_t		tm_bytes_used;
 	kmutex_t		tm_acc_lock;
+	struct tmpfs_credit *	tm_credit;
+	u_int			tm_ncredit;
+	void *			tm_creditmem;
 
 	/* Pointer to the root inode. */
 	tmpfs_node_t *		tm_root;
@@ -290,6 +296,8 @@ int		tmpfs_mntmem_set(tmpfs_mount_t *, uint64_t);
 size_t		tmpfs_mem_info(bool);
 uint64_t	tmpfs_bytes_max(tmpfs_mount_t *);
 size_t		tmpfs_pages_avail(tmpfs_mount_t *);
+void		tmpfs_mem_settle(tmpfs_mount_t *);
+void		tmpfs_mem_unsettle(tmpfs_mount_t *);
 bool		tmpfs_mem_incr(tmpfs_mount_t *, size_t);
 void		tmpfs_mem_decr(tmpfs_mount_t *, size_t);
 

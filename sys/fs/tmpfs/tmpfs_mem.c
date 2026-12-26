@@ -39,6 +39,7 @@ __KERNEL_RCSID(0, "$NetBSD: tmpfs_mem.c,v 1.15 2026/10/07 04:25:08 kre Exp $");
 
 #include <sys/param.h>
 #include <sys/atomic.h>
+#include <sys/cpu.h>
 #include <sys/kmem.h>
 #include <sys/namei.h>
 #include <sys/pool.h>
@@ -48,21 +49,89 @@ __KERNEL_RCSID(0, "$NetBSD: tmpfs_mem.c,v 1.15 2026/10/07 04:25:08 kre Exp $");
 extern struct pool	tmpfs_dirent_pool;
 extern struct pool	tmpfs_node_pool;
 
+/*
+ * Every file, name and directory entry counts against the limit of the
+ * mount.  For many threads that make and remove files that one number would
+ * be all they wait for, so each CPU has some credit: bytes that are in
+ * tm_bytes_used already, but not in any file.
+ *
+ * A request is served from the credit of the CPU.  When that is not enough
+ * it goes to the mount, and takes TMPFS_CREDIT more if there's plenty.  What
+ * is given back becomes credit, up to twice as much.  Before a request is
+ * refused all credit goes back, with the locks of all CPUs held at once, so
+ * the limit is as exact as without: see tests/models/vfs/TmpfsCredit.tla.
+ *
+ * Lock order: tc_lock of the CPUs, in the order of the array; tm_acc_lock.
+ */
+#define	TMPFS_CREDIT	(32 * 1024)
+
+struct tmpfs_credit {
+	kmutex_t	tc_lock;
+	size_t		tc_bytes;
+} __aligned(COHERENCY_UNIT);
+
 void
 tmpfs_mntmem_init(struct tmpfs_mount *mp, uint64_t memlimit)
 {
+	u_int i;
 
 	mutex_init(&mp->tm_acc_lock, MUTEX_DEFAULT, IPL_NONE);
 	mp->tm_mem_limit = memlimit;
 	mp->tm_bytes_used = 0;
+
+	mp->tm_ncredit = MAX(ncpu, 1);
+	mp->tm_creditmem = kmem_zalloc((mp->tm_ncredit + 1) *
+	    sizeof(struct tmpfs_credit), KM_SLEEP);
+	mp->tm_credit = (struct tmpfs_credit *)roundup2(
+	    (uintptr_t)mp->tm_creditmem, COHERENCY_UNIT);
+	for (i = 0; i < mp->tm_ncredit; i++)
+		mutex_init(&mp->tm_credit[i].tc_lock, MUTEX_DEFAULT, IPL_NONE);
 }
 
 void
 tmpfs_mntmem_destroy(struct tmpfs_mount *mp)
 {
+	u_int i;
 
+	tmpfs_mem_settle(mp);
 	KASSERT(mp->tm_bytes_used == 0);
+	tmpfs_mem_unsettle(mp);
+
+	for (i = 0; i < mp->tm_ncredit; i++)
+		mutex_destroy(&mp->tm_credit[i].tc_lock);
+	kmem_free(mp->tm_creditmem, (mp->tm_ncredit + 1) *
+	    sizeof(struct tmpfs_credit));
 	mutex_destroy(&mp->tm_acc_lock);
+}
+
+/*
+ * tmpfs_mem_settle: take all credit back, so that tm_bytes_used is what the
+ * files have.  It stays so until tmpfs_mem_unsettle().
+ */
+void
+tmpfs_mem_settle(struct tmpfs_mount *mp)
+{
+	size_t bytes = 0;
+	u_int i;
+
+	for (i = 0; i < mp->tm_ncredit; i++) {
+		mutex_enter(&mp->tm_credit[i].tc_lock);
+		bytes += mp->tm_credit[i].tc_bytes;
+		mp->tm_credit[i].tc_bytes = 0;
+	}
+	mutex_enter(&mp->tm_acc_lock);
+	KASSERT(mp->tm_bytes_used >= bytes);
+	mp->tm_bytes_used -= bytes;
+}
+
+void
+tmpfs_mem_unsettle(struct tmpfs_mount *mp)
+{
+	u_int i;
+
+	mutex_exit(&mp->tm_acc_lock);
+	for (i = mp->tm_ncredit; i-- > 0;)
+		mutex_exit(&mp->tm_credit[i].tc_lock);
 }
 
 int
@@ -70,14 +139,14 @@ tmpfs_mntmem_set(struct tmpfs_mount *mp, uint64_t memlimit)
 {
 	int error;
 
-	mutex_enter(&mp->tm_acc_lock);
+	tmpfs_mem_settle(mp);
 	if (round_page(mp->tm_bytes_used) >= memlimit)
 		error = EBUSY;
 	else {
 		error = 0;
 		mp->tm_mem_limit = memlimit;
 	}
-	mutex_exit(&mp->tm_acc_lock);
+	tmpfs_mem_unsettle(mp);
 	return error;
 }
 
@@ -133,30 +202,71 @@ tmpfs_pages_avail(struct tmpfs_mount *mp)
 	return (tmpfs_bytes_max(mp) - mp->tm_bytes_used) >> PAGE_SHIFT;
 }
 
+/* The credit of this CPU, or of the one it was on a moment ago: no matter. */
+static inline struct tmpfs_credit *
+tmpfs_mem_credit(struct tmpfs_mount *mp)
+{
+
+	return &mp->tm_credit[cpu_index(curcpu()) % mp->tm_ncredit];
+}
+
 bool
 tmpfs_mem_incr(struct tmpfs_mount *mp, size_t sz)
 {
+	struct tmpfs_credit *tc = tmpfs_mem_credit(mp);
 	uint64_t lim;
+	size_t more;
+	bool ok;
+
+	mutex_enter(&tc->tc_lock);
+	if (__predict_true(tc->tc_bytes >= sz)) {
+		tc->tc_bytes -= sz;
+		mutex_exit(&tc->tc_lock);
+		return true;
+	}
 
 	mutex_enter(&mp->tm_acc_lock);
 	lim = tmpfs_bytes_max(mp);
-	if (mp->tm_bytes_used + sz >= lim) {
-		mutex_exit(&mp->tm_acc_lock);
-		return false;
+	ok = mp->tm_bytes_used + sz < lim;
+	if (ok) {
+		more = TMPFS_CREDIT;
+		if (mp->tm_bytes_used + sz +
+		    (uint64_t)2 * TMPFS_CREDIT * mp->tm_ncredit >= lim)
+			more = 0;
+		mp->tm_bytes_used += sz + more;
+		tc->tc_bytes += more;
 	}
-	mp->tm_bytes_used += sz;
 	mutex_exit(&mp->tm_acc_lock);
-	return true;
+	mutex_exit(&tc->tc_lock);
+	if (__predict_true(ok))
+		return true;
+
+	/* Maybe the other CPUs have what is missing. */
+	tmpfs_mem_settle(mp);
+	ok = mp->tm_bytes_used + sz < tmpfs_bytes_max(mp);
+	if (ok)
+		mp->tm_bytes_used += sz;
+	tmpfs_mem_unsettle(mp);
+	return ok;
 }
 
 void
 tmpfs_mem_decr(struct tmpfs_mount *mp, size_t sz)
 {
+	struct tmpfs_credit *tc = tmpfs_mem_credit(mp);
+	size_t back;
 
-	mutex_enter(&mp->tm_acc_lock);
-	KASSERT(mp->tm_bytes_used >= sz);
-	mp->tm_bytes_used -= sz;
-	mutex_exit(&mp->tm_acc_lock);
+	mutex_enter(&tc->tc_lock);
+	tc->tc_bytes += sz;
+	if (__predict_false(tc->tc_bytes > 2 * TMPFS_CREDIT)) {
+		back = tc->tc_bytes - TMPFS_CREDIT;
+		tc->tc_bytes -= back;
+		mutex_enter(&mp->tm_acc_lock);
+		KASSERT(mp->tm_bytes_used >= back);
+		mp->tm_bytes_used -= back;
+		mutex_exit(&mp->tm_acc_lock);
+	}
+	mutex_exit(&tc->tc_lock);
 }
 
 struct tmpfs_dirent *
