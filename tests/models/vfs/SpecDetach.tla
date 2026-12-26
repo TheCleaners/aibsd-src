@@ -60,8 +60,8 @@
  * after the .d_close of a revoke(2) without a detach: nobody wakes it.
  *
  * Each of Unit, IoOpen, WaitIo and LastOpen turned off must fail, with
- * Revoke also WaitDead, Entry and Again, with Revoke and Cancel Follow,
- * and with Size WaitSize.
+ * Revoke also WaitDead and Entry, with Revoke but not Cancel Again, with
+ * both Follow, and with Size WaitSize.
  *)
 EXTENDS Naturals, FiniteSets, Sequences, TLC
 
