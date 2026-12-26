@@ -6,6 +6,7 @@ NOSANITIZER=		# defined
 .include <bsd.init.mk>
 
 RTLD_FUNCS	= \
+	_rtld_convert_prot \
 	_rtld_tls_allocate \
 	_rtld_tls_free \
 
