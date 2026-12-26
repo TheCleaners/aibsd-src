@@ -1911,25 +1911,6 @@ pcie_bandwidth_available(struct pci_dev *dev,
  * registration, matching and system sleep are in linux_pci_driver.c.
  */
 
-/*
- * linux_pci_driver_match(name, pa)
- *
- *	True if the registered Linux PCI driver called name would take
- *	the device: for a cfattach's match, which returns its priority.
- *	The driver must have registered (its module_init has run: see
- *	drm_guarantee_initialized for built-in kernels).
- */
-/*
- * Console functions whose driver failed to probe after taking the
- * display over from genfb: they no longer match, so genfb attaches to
- * them again (see linux_pci_give_back).  Under the kernel lock.
- */
-#define	LINUX_PCI_FAILED_MAX	8
-static struct {
-	int	bus, dev, func;
-} linux_pci_failed[LINUX_PCI_FAILED_MAX];
-static unsigned linux_pci_nfailed;
-
 /* Test hook: the next probe fails, as if the driver had.  */
 static int linux_pci_fail_next_probe;
 
@@ -1948,20 +1929,14 @@ SYSCTL_SETUP(sysctl_linux_pci_setup, "Linux PCI driver test hooks")
 	    NULL, 0, &linux_pci_fail_next_probe, 0, CTL_CREATE, CTL_EOL);
 }
 
-static bool
-linux_pci_failed_p(int bus, int dev, int func)
-{
-	unsigned i;
-
-	for (i = 0; i < linux_pci_nfailed; i++) {
-		if (linux_pci_failed[i].bus == bus &&
-		    linux_pci_failed[i].dev == dev &&
-		    linux_pci_failed[i].func == func)
-			return true;
-	}
-	return false;
-}
-
+/*
+ * linux_pci_driver_match(name, pa)
+ *
+ *	True if the registered Linux PCI driver called name would take
+ *	the device: for a cfattach's match, which returns its priority.
+ *	The driver must have registered (its module_init has run: see
+ *	drm_guarantee_initialized for built-in kernels).
+ */
 int
 linux_pci_driver_match(const char *name, const struct pci_attach_args *pa)
 {
@@ -1970,7 +1945,7 @@ linux_pci_driver_match(const char *name, const struct pci_attach_args *pa)
 
 	if ((drv = linux_pci_driver_find(name)) == NULL || drv->id_table == NULL)
 		return 0;
-	if (linux_pci_failed_p(pa->pa_bus, pa->pa_device, pa->pa_function))
+	if (linux_pci_failed_p(drv, pa->pa_bus, pa->pa_device, pa->pa_function))
 		return 0;
 	subsys = pci_conf_read(pa->pa_pc, pa->pa_tag, PCI_SUBSYS_ID_REG);
 	return linux_pci_match_ids(drv->id_table, PCI_VENDOR(pa->pa_id),
@@ -2114,19 +2089,14 @@ linux_pci_give_back_thread(void *cookie)
 }
 
 static void
-linux_pci_give_back(device_t self, const struct pci_dev *pdev)
+linux_pci_give_back(device_t self, const struct pci_driver *drv,
+    const struct pci_dev *pdev)
 {
 
 	if (!device_getprop_bool(self, "is_console"))
 		return;
-	if (linux_pci_nfailed < LINUX_PCI_FAILED_MAX) {
-		linux_pci_failed[linux_pci_nfailed].bus = pdev->bus->number;
-		linux_pci_failed[linux_pci_nfailed].dev =
-		    PCI_SLOT(pdev->devfn);
-		linux_pci_failed[linux_pci_nfailed].func =
-		    PCI_FUNC(pdev->devfn);
-		linux_pci_nfailed++;
-	}
+	linux_pci_failed_record(drv, pdev->bus->number, PCI_SLOT(pdev->devfn),
+	    PCI_FUNC(pdev->devfn));
 	aprint_error_dev(self, "giving the console display back\n");
 	if (kthread_create(PRI_NONE, 0, NULL, linux_pci_give_back_thread,
 		self, NULL, "%s", "lnxpciback") != 0)
@@ -2159,7 +2129,7 @@ linux_pci_attach_real(device_t self)
 		pdev->driver = NULL;
 		aprint_error_dev(self, "%s: probe failed: %d\n", drv->name,
 		    -ret);
-		linux_pci_give_back(self, pdev);
+		linux_pci_give_back(self, drv, pdev);
 		return;
 	}
 	sc->lps_probed = true;

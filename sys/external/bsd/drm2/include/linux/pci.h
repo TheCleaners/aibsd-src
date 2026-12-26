@@ -462,6 +462,8 @@ int	linux_pci_driver_detach(device_t, int);
 
 struct pci_driver *
 	linux_pci_driver_find(const char *);
+void	linux_pci_failed_record(const struct pci_driver *, int, int, int);
+bool	linux_pci_failed_p(const struct pci_driver *, int, int, int);
 
 /* Exposed for tests.  */
 const struct pci_device_id *

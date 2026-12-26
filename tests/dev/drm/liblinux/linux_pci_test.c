@@ -99,6 +99,11 @@ static struct pci_driver tdrv = {
 	.driver.pm = &pmops,
 };
 
+static struct pci_driver tdrv2 = {
+	.name = "pcitest2",
+	.id_table = ids,
+};
+
 const char *
 drm_linux_test_pci_bridge(void)
 {
@@ -163,6 +168,20 @@ drm_linux_test_pci_bridge(void)
 	CHECK(!linux_pci_pm_resume(&pdev));
 	CHECK(strcmp(pm_log, "NERc") == 0);
 
+	/*
+	 * A failed probe counts for that driver at that place, and only
+	 * until the driver goes.
+	 */
+	linux_pci_failed_record(&tdrv, 1, 2, 3);
+	linux_pci_failed_record(&tdrv2, 1, 2, 3);
+	CHECK(linux_pci_failed_p(&tdrv, 1, 2, 3));
+	CHECK(!linux_pci_failed_p(&tdrv, 1, 2, 0));
+	CHECK(!linux_pci_failed_p(&tdrv, 0, 2, 3));
 	pci_unregister_driver(&tdrv);
+	CHECK(!linux_pci_failed_p(&tdrv, 1, 2, 3));
+	CHECK(linux_pci_failed_p(&tdrv2, 1, 2, 3));
+	CHECK(pci_register_driver(&tdrv2) == 0);
+	pci_unregister_driver(&tdrv2);
+	CHECK(!linux_pci_failed_p(&tdrv2, 1, 2, 3));
 	return NULL;
 }

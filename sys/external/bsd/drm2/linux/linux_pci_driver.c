@@ -48,6 +48,20 @@ static DEFINE_MUTEX(pci_drivers_lock);
 static LIST_HEAD(pci_drivers);
 
 /*
+ * Console functions whose driver failed to probe after taking the
+ * display over from genfb: they no longer match that driver, so genfb
+ * attaches to them again (see linux_pci_give_back in linux_pci.c).
+ * Forgotten when the driver goes: another one may be registered at the
+ * same address later.  Under pci_drivers_lock.
+ */
+#define	LINUX_PCI_FAILED_MAX	8
+static struct {
+	const struct pci_driver	*drv;
+	int			bus, dev, func;
+} linux_pci_failed[LINUX_PCI_FAILED_MAX];
+static unsigned linux_pci_nfailed;
+
+/*
  * linux_pci_match_ids(ids, vendor, device, subvendor, subdevice, class)
  *
  *	The first entry of a Linux device id table matching the device,
@@ -103,10 +117,49 @@ pci_register_driver(struct pci_driver *drv)
 void
 pci_unregister_driver(struct pci_driver *drv)
 {
+	unsigned i, n;
 
 	mutex_lock(&pci_drivers_lock);
 	list_del(&drv->nb_link);
+	for (i = n = 0; i < linux_pci_nfailed; i++) {
+		if (linux_pci_failed[i].drv != drv)
+			linux_pci_failed[n++] = linux_pci_failed[i];
+	}
+	linux_pci_nfailed = n;
 	mutex_unlock(&pci_drivers_lock);
+}
+
+void
+linux_pci_failed_record(const struct pci_driver *drv, int bus, int dev,
+    int func)
+{
+
+	mutex_lock(&pci_drivers_lock);
+	if (linux_pci_nfailed < LINUX_PCI_FAILED_MAX) {
+		linux_pci_failed[linux_pci_nfailed].drv = drv;
+		linux_pci_failed[linux_pci_nfailed].bus = bus;
+		linux_pci_failed[linux_pci_nfailed].dev = dev;
+		linux_pci_failed[linux_pci_nfailed].func = func;
+		linux_pci_nfailed++;
+	}
+	mutex_unlock(&pci_drivers_lock);
+}
+
+bool
+linux_pci_failed_p(const struct pci_driver *drv, int bus, int dev, int func)
+{
+	unsigned i;
+	bool failed = false;
+
+	mutex_lock(&pci_drivers_lock);
+	for (i = 0; i < linux_pci_nfailed && !failed; i++) {
+		failed = linux_pci_failed[i].drv == drv &&
+		    linux_pci_failed[i].bus == bus &&
+		    linux_pci_failed[i].dev == dev &&
+		    linux_pci_failed[i].func == func;
+	}
+	mutex_unlock(&pci_drivers_lock);
+	return failed;
 }
 
 struct pci_driver *
