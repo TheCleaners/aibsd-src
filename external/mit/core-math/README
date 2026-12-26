@@ -35,8 +35,20 @@ Use in libm (lib/libm/Makefile):
 		the baseline and for x86-64-v3 and dispatched at load
 		time: they use fused multiply-add throughout.
 
-The binary64 files came in by a second import of the same upstream
-commit, tagged core-math-<commit>-b64 (vendor_tag in import.conf).
+		And functions that C has always had, where they are
+		faster than libm's own (CORE_MATH_C in the Makefile): on
+		x86_64 for x86-64-v3 only, on aarch64 instead of ours.
+		lgamma stores the sign in signgam; libm builds it with
+		lib/libm/src/core_math_lgamma.h, which turns that into an
+		argument.
+
+The binary64 files came in by further imports of the same upstream
+commit, tagged core-math-<commit>-b64, -b64-2 and so on (vendor_tag in
+import.conf).
+
+Upstream's README says that the code is right with and without
+contraction into fused multiply-adds and recommends to compile it with
+-ffp-contract=on or off.  libm takes "on", which is faster.
 
 To bring in another file, add it to [paths] in import.conf and import
 again.
