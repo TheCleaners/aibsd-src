@@ -1220,9 +1220,9 @@ static struct name_to_event amd_f19h_names[] = {
 	{ "DeDisDispatchTokenStalls2",		0xaf, 0x2f, true },
 
 	/* Model 1x only */
-	{ "DeNoDispatchPerSolt-empty",		0x1a0, 0x01, true },
-	{ "DeNoDispatchPerSolt-backend",	0x1a0, 0x1e, true },
-	{ "DeNoDispatchPerSolt-otherSMT",	0x1a0, 0x60, true },
+	{ "DeNoDispatchPerSlot-empty",		0x1a0, 0x01, true },
+	{ "DeNoDispatchPerSlot-backend",	0x1a0, 0x1e, true },
+	{ "DeNoDispatchPerSlot-otherSMT",	0x1a0, 0x60, true },
 	{ "DeAdditionalResourceStalls",		0x1a2, 0x30, true },
 
 	{ "ExRetInstr",				0xc0, 0x00, true },
@@ -1244,8 +1244,12 @@ static struct name_to_event amd_f19h_names[] = {
 	{ "ExDivCount",				0xd4, 0x00, true },
 
 	/* Model 1x only */
-	{ "ExDivCount-LoadAndALU",		0xd6, 0x1f, true },
-	{ "ExDivCount-Load",			0xd6, 0xbf, true },
+	{ "ExNoRetire-empty",			0xd6, 0x01, true },
+	{ "ExNoRetire-notComplete",		0xd6, 0x02, true },
+	{ "ExNoRetire-load",			0xd6, 0xa2, true },
+	{ "ExNoRetire-other",			0xd6, 0x08, true },
+	{ "ExNoRetire-otherSMT",		0xd6, 0x10, true },
+	{ "ExNoRetire-all",			0xd6, 0x1b, true },
 	{ "ExRetUcodeInstr",			0x1c1, 0x00, true },
 	{ "ExRetUcodeOps",			0x1c2, 0x00, true },
 
