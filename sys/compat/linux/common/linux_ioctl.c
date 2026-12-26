@@ -116,6 +116,7 @@ linux_sys_ioctl(struct lwp *l, const struct linux_sys_ioctl_args *uap, register_
 		break;
 	case 'V':	/* video4linux2 */
 	case 'd':	/* drm */
+	case 'F':	/* NVIDIA's own driver; Linux's frame buffers */
 	{
 		struct sys_ioctl_args ua;
 		u_long com = 0;

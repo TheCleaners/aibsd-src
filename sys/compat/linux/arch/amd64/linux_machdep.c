@@ -299,6 +299,18 @@ linux_fakedev(dev_t dev, int raw)
        if (cd == &pts_cdevsw)
 	       return makedev(LINUX_PTS_MAJOR, minor(dev));
 
+	/*
+	 * NVIDIA's libraries want their driver's number, a fixed one on
+	 * Linux; ours is assigned when the module is loaded.  Files that
+	 * are no devices often have number 0: no name lookup for those.
+	 */
+	if (raw && cd != NULL && major(dev) != 0) {
+		const char *name = cdevsw_getname(major(dev));
+
+		if (name != NULL && strcmp(name, "nvidia") == 0)
+			return makedev(LINUX_NVIDIA_MAJOR, minor(dev));
+	}
+
 	return ((minor(dev) & 0xff) | ((major(dev) & 0xfff) << 8)
 	    | (((unsigned long long int) (minor(dev) & ~0xff)) << 12)
 	    | (((unsigned long long int) (major(dev) & ~0xfff)) << 32));
