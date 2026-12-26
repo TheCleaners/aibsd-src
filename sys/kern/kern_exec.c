@@ -2488,6 +2488,7 @@ spawn_return(void *arg)
 	int error;
 	bool have_reflock;
 	bool parent_is_waiting = true;
+	bool have_exec_lock = false;	/* our own reader, not the parent's */
 	struct posix_spawnattr *attrs = spawn_data->sed_attrs;
 	/* POSIX_SPAWN_RETURNERROR: the parent waits for the exec's result */
 	const bool wait_for_exec = attrs != NULL &&
@@ -2516,6 +2517,7 @@ spawn_return(void *arg)
 	 * only visible to the new image anyway.
 	 */
 	if (!wait_for_exec && rw_tryenter(&exec_lock, RW_READER)) {
+		have_exec_lock = true;
 		parent_is_waiting = false;
 		mutex_enter(&spawn_data->sed_mtx_child);
 		KASSERT(!spawn_data->sed_child_ready);
@@ -2533,7 +2535,9 @@ spawn_return(void *arg)
 	/* now do the real exec */
 	error = execve_runproc(l, &spawn_data->sed_exec, parent_is_waiting,
 	    true);
+	/* execve_runproc released the reflock and our exec_lock reader */
 	have_reflock = false;
+	have_exec_lock = false;
 	if (error == EJUSTRETURN)
 		error = 0;
 	else if (error)
@@ -2588,7 +2592,7 @@ spawn_return(void *arg)
 		spawn_data->sed_child_ready = true;
 		cv_signal(&spawn_data->sed_cv_child_ready);
 		mutex_exit(&spawn_data->sed_mtx_child);
-	} else {
+	} else if (have_exec_lock) {
 		rw_exit(&exec_lock);
 	}
 
