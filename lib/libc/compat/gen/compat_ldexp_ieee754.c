@@ -50,20 +50,28 @@ __RCSID("$NetBSD: compat_ldexp_ieee754.c,v 1.9 2024/06/17 18:16:58 riastradh Exp
 static volatile const double tiny = DBL_MIN, huge = DBL_MAX;
 static volatile const double ntiny = -DBL_MIN, nhuge = -DBL_MAX;
 
+/*
+ * The products are stored before they are returned: on the x87 they fit in
+ * a register, which has a wider exponent, and neither overflow nor underflow
+ * until they are rounded to double.
+ */
+
 static double
 underflow(double val)
 {
+	volatile double r = val < 0 ? ntiny*tiny : tiny*tiny;
 
 	errno = ERANGE;
-	return (val < 0 ? ntiny*tiny : tiny*tiny);
+	return r;
 }
 
 static double
 overflow(double val)
 {
+	volatile double r = val < 0 ? nhuge*huge : huge*huge;
 
 	errno = ERANGE;
-	return (val < 0 ? nhuge*huge : huge*huge);
+	return r;
 }
 
 /*
