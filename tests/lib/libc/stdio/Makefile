@@ -34,8 +34,8 @@ COPTS.t_scanf_c23.c += -std=gnu23
 PROGS+=		h_intr h_makenumbers h_testnumbers
 
 LDADD.t_fflush+=	-lpthread
-LDADD.t_readahead+=	-lpthread
-DPADD.t_readahead+=	${LIBPTHREAD}
+LDADD.t_readahead+=	-lpthread -lutil
+DPADD.t_readahead+=	${LIBPTHREAD} ${LIBUTIL}
 LDADD.t_scanf+=		-lpthread
 DPADD.t_scanf+=		${LIBPTHREAD}
 LDADD.t_unlocked+=	-lpthread
