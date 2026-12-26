@@ -27,6 +27,16 @@ __RCSID("$NetBSD: e_fmodf.c,v 1.7 2002/05/26 22:01:49 wiz Exp $");
 #include "math.h"
 #include "math_private.h"
 
+#ifdef _LP64
+#define	FMOD		__ieee754_fmodf
+#define	FTYPE		float
+#define	UTYPE		uint32_t
+#define	FRACBITS	23
+#define	EXPBITS		8
+#define	TOBITS		GET_FLOAT_WORD
+#define	FROMBITS	SET_FLOAT_WORD
+#include "fmod_int.h"
+#else
 static const float one = 1.0, Zero[] = {0.0, -0.0,};
 
 float
@@ -104,3 +114,4 @@ __ieee754_fmodf(float x, float y)
 	}
 	return x;		/* exact output */
 }
+#endif /* !_LP64 */

@@ -34,6 +34,8 @@ __FBSDID("$FreeBSD: src/lib/msun/src/s_round.c,v 1.1 2004/06/07 08:05:36 das Exp
 
 #include <math.h>
 
+#include "round_bits.h"
+
 #ifndef __HAVE_LONG_DOUBLE
 __strong_alias(_roundl, round)
 __weak_alias(roundl, round)
@@ -42,23 +44,11 @@ __weak_alias(roundl, round)
 double
 round(double x)
 {
-	double t;
-	int i;
+	uint64_t u;
 
-	i = fpclassify(x);
-	if (i == FP_INFINITE || i == FP_NAN)
-		return (x);
-
-	if (x >= 0.0) {
-		t = floor(x);
-		if (x - t >= 0.5)
-			t += 1.0;
-		return (t);
-	} else {
-		x = -x;
-		t = floor(x);
-		if (x - t >= 0.5)
-			t += 1.0;
-		return (-t);
-	}
+	EXTRACT_WORD64(u, x);
+	if (__predict_false((u >> 52 & 0x7ff) == 0x7ff))
+		return x + x;	/* quiet a NaN */
+	INSERT_WORD64(x, round_bits(u));
+	return x;
 }

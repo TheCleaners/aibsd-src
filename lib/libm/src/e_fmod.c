@@ -24,6 +24,16 @@ __RCSID("$NetBSD: e_fmod.c,v 1.12 2013/11/19 14:02:59 joerg Exp $");
 #include "math.h"
 #include "math_private.h"
 
+#ifdef _LP64
+#define	FMOD		__ieee754_fmod
+#define	FTYPE		double
+#define	UTYPE		uint64_t
+#define	FRACBITS	52
+#define	EXPBITS		11
+#define	TOBITS		EXTRACT_WORD64
+#define	FROMBITS	INSERT_WORD64
+#include "fmod_int.h"
+#else
 static const double one = 1.0, Zero[] = {0.0, -0.0,};
 
 #ifndef __HAVE_LONG_DOUBLE
@@ -135,3 +145,4 @@ __ieee754_fmod(double x, double y)
 	}
 	return x;		/* exact output */
 }
+#endif /* !_LP64 */

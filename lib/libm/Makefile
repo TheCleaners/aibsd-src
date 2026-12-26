@@ -97,7 +97,7 @@ COMMON_SRCS+= s_fma.c s_fmaf.c s_fmal.c
 
 .elif (${LIBC_MACHINE_ARCH} == "alpha")
 .PATH: ${.CURDIR}/arch/alpha
-ARCH_SRCS = s_copysign.S s_copysignf.S lrint.S
+ARCH_SRCS = s_copysign.S s_copysignf.S
 COMMON_SRCS+= fenv.c
 COMMON_SRCS+= s_fma.c s_fmaf.c s_fmal.c
 COPTS+=	-mfloat-ieee -mieee-with-inexact -mfp-trap-mode=sui -mtrap-precision=i
@@ -123,13 +123,13 @@ EXPSYM_SRCS=	m.common.expsym m.ieee754.expsym m.alpha.expsym
 COMMON_SRCS+= fenv.c
 EXPSYM_SRC_MD=	m.armhf.expsym
 .endif
-.for f in fenv.c lrint.S lrintf.S s_fabsf.S
+.for f in fenv.c s_fabsf.S
 COPTS.$f +=	-mfpu=vfp
 .endfor
 COMMON_SRCS+= s_fma.c s_fmaf.c s_fmal.c
 .if (${MKSOFTFLOAT} == "no")
 .PATH.S: ${.CURDIR}/arch/arm
-ARCH_SRCS = e_sqrt.S e_sqrtf.S lrint.S lrintf.S s_fabsf.S
+ARCH_SRCS = e_sqrt.S e_sqrtf.S s_fabsf.S
 # fma and fmaf: the VFPv4 instruction or the software version, picked
 # when the library is loaded (arch/arm/libm_dispatch.c).
 COMMON_SRCS+=	libm_dispatch.c s_fma_vfpv4.S
@@ -180,14 +180,17 @@ ARCH_SRCS = e_acos.S e_asin.S e_atan2.S e_exp.S e_expf.S e_fmod.S e_log.S \
 	    s_log1p.S s_log1pf.S s_logb.S s_logbf.S s_logbl.S \
 	    s_rint.S s_rintf.S s_rintl.S \
 	    s_scalbn.S s_scalbnf.S \
-	    s_significand.S s_significandf.S \
-	    lrint.S
+	    s_significand.S s_significandf.S
 # do not pick up the i387 asm version for the following functions;
 # it is incorrect.  (ceil and floor use the C versions too: frndint
 # raises inexact, which C23 F.3 forbids for them.)
 .for f in cos cosf modf ilogb ilogbl ilogbf sin sinf tan tanf
 s_${f}.o s_${f}.pico s_${f}.po s_${f}.go s_${f}.d: s_${f}.c
 .endfor
+.if ${MACHINE_ARCH} == "x86_64"
+# Integer division beats fprem, which takes a loop.
+ARCH_SRCS:=	${ARCH_SRCS:Ne_fmod.S}
+.endif
 
 .if (${MACHINE_ARCH} == "i386")
 SUBDIR=arch/i387
@@ -430,10 +433,6 @@ COMMON_SRCS+= b_exp.c b_log.c \
 .PATH:	${.CURDIR}/compat
 COMMON_SRCS+= compat_cabs.c compat_cabsf.c
 # XXX our compatibility cabs() is different!
-# round and roundf must not raise inexact (C23 F.3, F.10.6.6); GCC
-# would inline their floor calls with cvttsd2si, which does.
-COPTS.s_round.c+=	-fno-builtin-floor
-COPTS.s_roundf.c+=	-fno-builtin-floorf
 # fromfp relies on the library's exact roundings, not inline ones.
 COPTS.s_fromfp.c+=	-fno-builtin
 # The narrowing operations switch the rounding mode around one operation.

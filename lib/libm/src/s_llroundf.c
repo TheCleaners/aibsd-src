@@ -6,7 +6,7 @@ __RCSID("$NetBSD: s_llroundf.c,v 1.1 2017/05/06 18:03:24 christos Exp $");
 #endif
 
 #define stype		float
-#define	roundit		roundf
+#define	roundit		roundf_inline
 #define dtype		long long
 #define	DTYPE_MIN	LLONG_MIN
 #define	DTYPE_MAX	LLONG_MAX

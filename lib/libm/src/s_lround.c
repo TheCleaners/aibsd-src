@@ -31,6 +31,8 @@
 #include <fenv.h>
 #include <math.h>
 
+#include "round_bits.h"
+
 #ifndef stype
 #ifdef __FreeBSD__
 __FBSDID("$FreeBSD: head/lib/msun/src/s_lround.c 144770 2005-04-08 00:52:16Z das $");
@@ -38,7 +40,7 @@ __FBSDID("$FreeBSD: head/lib/msun/src/s_lround.c 144770 2005-04-08 00:52:16Z das
 __RCSID("$NetBSD: s_lround.c,v 1.1 2017/05/06 18:03:24 christos Exp $");
 #endif
 #define stype		double
-#define	roundit		round
+#define	roundit		round_inline
 #define dtype		long
 #define	DTYPE_MIN	LONG_MIN
 #define	DTYPE_MAX	LONG_MAX
@@ -46,24 +48,15 @@ __RCSID("$NetBSD: s_lround.c,v 1.1 2017/05/06 18:03:24 christos Exp $");
 #endif
 
 /*
- * If stype has more precision than dtype, the endpoints dtype_(min|max) are
- * of the form xxx.5; they are "out of range" because lround() rounds away
- * from 0.  On the other hand, if stype has less precision than dtype, then
- * all values that are out of range are integral, so we might as well assume
- * that everything is in range.  At compile time, INRANGE(x) should reduce to
- * two floating-point comparisons in the former case, or TRUE otherwise.
+ * Round first: then the ends of the range are powers of two, which every
+ * type has, and the conversion is exact.
  */
-static const stype dtype_min = DTYPE_MIN - 0.5;
-static const stype dtype_max = DTYPE_MAX + 0.5;
-#define	INRANGE(x)	(dtype_max - DTYPE_MAX != 0.5 || \
-			 ((x) > dtype_min && (x) < dtype_max))
-
 dtype
 fn(stype x)
 {
 
-	if (INRANGE(x)) {
-		x = roundit(x);
+	x = roundit(x);
+	if (x >= (stype)DTYPE_MIN && x < -(stype)DTYPE_MIN) {
 		return ((dtype)x);
 	} else {
 		feraiseexcept(FE_INVALID);

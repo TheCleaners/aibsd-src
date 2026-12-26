@@ -27,8 +27,13 @@
 #include "namespace.h"
 
 #include <sys/cdefs.h>
+#include <sys/types.h>
 #include <fenv.h>
+#include <limits.h>
 #include <math.h>
+#include <string.h>
+
+#include "lrint_insn.h"
 
 #ifndef stype
 #ifdef __FreeBSD__
@@ -43,22 +48,39 @@ __RCSID("$NetBSD: s_lrint.c,v 1.1 2017/05/06 18:03:24 christos Exp $");
 #endif
 
 /*
+ * What is far from the ends of the range fits in every rounding mode.
+ *
  * C99 says we should not raise a spurious inexact exception when an
  * invalid exception is raised.  Unfortunately, the set of inputs
  * that overflows depends on the rounding mode when 'dtype' has more
  * significant bits than 'stype'.  Hence, we bend over backwards for the
- * sake of correctness; an MD implementation could be more efficient.
+ * sake of correctness near the ends.  The conversion may be a function
+ * that knows no exceptions: look at the value, too.
  */
+#define	DTYPE_MIN	(sizeof(dtype) == sizeof(int) ? INT_MIN : LLONG_MIN)
 dtype
 fn(stype x)
 {
 	fenv_t env;
 	dtype d;
 
+	if (LRINT_INSN(d, x))
+		return d;
+
+	if (isless(x, -(stype)(DTYPE_MIN / 2)) &&
+	    isgreater(x, (stype)(DTYPE_MIN / 2)))
+		return (dtype)roundit(x);
+
 	feholdexcept(&env);
-	d = (dtype)roundit(x);
-	if (fetestexcept(FE_INVALID))
-		feclearexcept(FE_INEXACT);
+	x = roundit(x);
+	if (isgreaterequal(x, (stype)DTYPE_MIN) &&
+	    isless(x, -(stype)DTYPE_MIN)) {
+		d = (dtype)x;
+	} else {
+		feclearexcept(FE_ALL_EXCEPT);
+		feraiseexcept(FE_INVALID);
+		d = signbit(x) ? (dtype)DTYPE_MIN : (dtype)~(dtype)DTYPE_MIN;
+	}
 	feupdateenv(&env);
 	return (d);
 }

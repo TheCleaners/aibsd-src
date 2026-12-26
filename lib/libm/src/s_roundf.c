@@ -34,26 +34,16 @@ __FBSDID("$FreeBSD: src/lib/msun/src/s_roundf.c,v 1.1 2004/06/07 08:05:36 das Ex
 
 #include <math.h>
 
+#include "round_bits.h"
+
 float
 roundf(float x)
 {
-	float t;
-	int i;
+	uint32_t u;
 
-	i = fpclassify(x);
-	if (i == FP_INFINITE || i == FP_NAN)
-		return (x);
-
-	if (x >= 0.0) {
-		t = floorf(x);
-		if (x - t >= 0.5)
-			t += 1.0;
-		return (t);
-	} else {
-		x = -x;
-		t = floorf(x);
-		if (x - t >= 0.5)
-			t += 1.0;
-		return (-t);
-	}
+	GET_FLOAT_WORD(u, x);
+	if (__predict_false((u >> 23 & 0xff) == 0xff))
+		return x + x;	/* quiet a NaN */
+	SET_FLOAT_WORD(x, roundf_bits(u));
+	return x;
 }
