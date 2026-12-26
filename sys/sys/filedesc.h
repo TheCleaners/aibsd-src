@@ -178,6 +178,9 @@ typedef struct filedesc {
  *
  * a	atomic operations
  * l	cwdi_lock
+ *
+ * cwdi_seq is odd while cwdi_cdir or cwdi_rdir changes, for those that read
+ * them without the lock.
  */
 typedef struct cwdinfo {
 	struct vnode	*cwdi_cdir;	/* l: current directory */
@@ -185,6 +188,7 @@ typedef struct cwdinfo {
 	struct vnode	*cwdi_edir;	/* l: emulation root (if known) */
 	u_int		cwdi_cmask;	/* a: mask for file creation */
 	u_int		cwdi_refcnt;	/* a: reference count */
+	u_int		cwdi_seq;	/* l: sequence count */
 
 	krwlock_t	cwdi_lock	/* :: lock on struct */
 	    __aligned(COHERENCY_UNIT);	/* -> gets own cache line */
@@ -241,6 +245,8 @@ void	cwdshare(proc_t *);
 void	cwdunshare(proc_t *);
 void	cwdfree(struct cwdinfo *);
 void	cwdexec(struct proc *);
+void	cwd_change_begin(struct cwdinfo *);
+void	cwd_change_end(struct cwdinfo *);
 
 #define GETCWD_CHECK_ACCESS 0x0001
 int	getcwd_common(struct vnode *, struct vnode *, char **, char *, int,

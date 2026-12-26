@@ -250,20 +250,22 @@ struct nameidata {
  * d  protected by nc_dvp->vi_nc_lock
  * v  protected by nc_vp->vi_nc_listlock
  * l  protected by cache_lru_lock
+ * h  protected by the lock of the hash chain
  */
 struct namecache {
 	struct	rb_node nc_tree;	/* d  red-black tree, must be first */
 	uintptr_t nc_key;		/* -  hashed key value */
 	TAILQ_ENTRY(namecache) nc_list;	/* v  nc_vp's list of cache entries */
 	TAILQ_ENTRY(namecache) nc_lru;	/* l  pseudo-lru chain */
+	struct	namecache *nc_next;	/* h  hash chain, read without locks */
 	struct	vnode *nc_dvp;		/* -  vnode of parent of name */
 	struct	vnode *nc_vp;		/* -  vnode the name refers to */
 	u_char	nc_lrulist;		/* l  LRU list entry is on */
 	u_char	nc_whiteout;		/* -  whiteout indicator */
 #ifdef _LP64
-	char	nc_name[46];		/* -  segment name */
+	char	nc_name[38];		/* -  segment name */
 #else
-	char	nc_name[22];		/* -  segment name */
+	char	nc_name[18];		/* -  segment name */
 #endif
 };
 #endif /* __NAMECACHE_PRIVATE */
@@ -330,6 +332,10 @@ bool	cache_lookup(struct vnode *, const char *, size_t, uint32_t, uint32_t,
 			int *, struct vnode **);
 bool	cache_lookup_raw(struct vnode *, const char *, size_t, uint32_t,
 			int *, struct vnode **);
+bool	cache_lookup_unlocked(struct vnode *, const char *, size_t,
+			    struct vnode **, kauth_cred_t);
+bool	cache_lookup_mount_unlocked(struct vnode *, struct vnode **);
+bool	cache_access_unlocked(struct vnode *, kauth_cred_t);
 bool	cache_lookup_linked(struct vnode *, const char *, size_t,
 			    struct vnode **, krwlock_t **, kauth_cred_t);
 int	cache_revlookup(struct vnode *, struct vnode **, char **, char *,

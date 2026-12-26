@@ -67,6 +67,8 @@ struct vcache_key {
  *	m	mnt_vnodelock
  *	n	vi_nc_lock
  *	n,l	both vi_nc_lock + vi_nc_listlock to modify, either to read
+ *	q	vi_nc_lock to modify; also read without a lock, between two
+ *		looks at vi_nc_seq
  *	s	syncer_data_lock
  */
 struct vnode_impl {
@@ -99,13 +101,16 @@ struct vnode_impl {
 	/*
 	 * Namecache.  Give it a separate line so activity doesn't impinge
 	 * on the stable stuff.
+	 *
+	 * vi_nc_seq is odd while the names or the identity change, and
+	 * it goes on when the memory becomes another vnode.
 	 */
 	rb_tree_t	vi_nc_tree		/* n   namecache tree */
 	    __aligned(COHERENCY_UNIT);
-	TAILQ_HEAD(,namecache) vi_nc_list;	/* l   namecaches (parent) */
-	mode_t		vi_nc_mode;		/* n,l cached mode or VNOVAL */
-	uid_t		vi_nc_uid;		/* n,l cached UID or VNOVAL */
-	gid_t		vi_nc_gid;		/* n,l cached GID or VNOVAL */
+	uint32_t	vi_nc_seq;		/* q   sequence count */
+	mode_t		vi_nc_mode;		/* n,l,q cached mode or VNOVAL */
+	uid_t		vi_nc_uid;		/* n,l,q cached UID or VNOVAL */
+	gid_t		vi_nc_gid;		/* n,l,q cached GID or VNOVAL */
 	uint32_t	vi_nc_used;		/* -   the file system looks up
 						       names in the cache */
 
@@ -118,11 +123,52 @@ struct vnode_impl {
 	krwlock_t	vi_nc_lock		/* -   lock on node */
 	    __aligned(COHERENCY_UNIT);
 	krwlock_t	vi_nc_listlock;		/* -   lock on nn_list */
+	TAILQ_HEAD(,namecache) vi_nc_list;	/* l   namecaches (parent) */
 };
 typedef struct vnode_impl vnode_impl_t;
 
 #define VIMPL_TO_VNODE(vip)	(&(vip)->vi_vnode)
 #define VNODE_TO_VIMPL(vp)	container_of((vp), struct vnode_impl, vi_vnode)
+
+/*
+ * Changes to the names in a directory, or to who may search it, for those
+ * that read without a lock.  Only one at a time: vi_nc_lock is held, or
+ * nobody else has the vnode yet.
+ */
+static __inline void
+vnode_nc_change_begin(vnode_impl_t *vi)
+{
+
+	atomic_store_relaxed(&vi->vi_nc_seq, vi->vi_nc_seq | 1);
+	membar_producer();
+}
+
+static __inline void
+vnode_nc_change_end(vnode_impl_t *vi)
+{
+
+	atomic_store_release(&vi->vi_nc_seq, vi->vi_nc_seq + 1);
+}
+
+/*
+ * The reader's side, in a pserialize(9) read section: what was read between
+ * vnode_nc_seq() and vnode_nc_same() was so at one moment if the count was
+ * even and still is the same.
+ */
+static __inline uint32_t
+vnode_nc_seq(struct vnode *vp)
+{
+
+	return atomic_load_acquire(&VNODE_TO_VIMPL(vp)->vi_nc_seq);
+}
+
+static __inline bool
+vnode_nc_same(struct vnode *vp, uint32_t seq)
+{
+
+	membar_consumer();
+	return atomic_load_relaxed(&VNODE_TO_VIMPL(vp)->vi_nc_seq) == seq;
+}
 
 /*
  * The vnode that the vnode_klist of a vnode belongs to: the lowest one of

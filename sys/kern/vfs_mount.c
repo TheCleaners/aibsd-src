@@ -94,6 +94,7 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_mount.c,v 1.111 2026/03/22 13:03:26 yamt Exp $")
 #include <sys/verified_exec.h>
 #include <sys/vfs_syscalls.h>
 #include <sys/vnode_impl.h>
+#include <sys/xcall.h>
 
 #include <miscfs/deadfs/deadfs.h>
 #include <miscfs/genfs/genfs.h>
@@ -769,6 +770,7 @@ mount_checkdirs(vnode_t *olddp)
 			atomic_inc_uint(&cwdi->cwdi_refcnt);
 			mutex_exit(&proc_lock);
 			rw_enter(&cwdi->cwdi_lock, RW_WRITER);
+			cwd_change_begin(cwdi);
 			if (cwdi->cwdi_cdir == olddp) {
 				rele1 = cwdi->cwdi_cdir;
 				vref(newdp);
@@ -779,6 +781,7 @@ mount_checkdirs(vnode_t *olddp)
 				vref(newdp);
 				cwdi->cwdi_rdir = newdp;
 			}
+			cwd_change_end(cwdi);
 			rw_exit(&cwdi->cwdi_lock);
 			cwdfree(cwdi);
 			if (rele1 != NULL)
@@ -1034,6 +1037,13 @@ dounmount(struct mount *mp, int flags, struct lwp *l)
 		panic("unmount: dangling vnode");
 	}
 	vfs_hooks_unmount(mp);
+
+	/*
+	 * No vnode leads here any more, but a walk through the name cache
+	 * without locks may have come across one that did.  Let it finish.
+	 */
+	if (!cold)
+		xc_barrier(0);
 
 	vfs_set_lowermount(mp, NULL);
 	vfs_rele(mp);	/* reference from mount() */

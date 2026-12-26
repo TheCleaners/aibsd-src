@@ -443,6 +443,22 @@ vfs_vnode_sysinit(void)
 }
 
 /*
+ * Clear the memory of a new vnode.  A walk through the name cache without
+ * locks may still look at the one that it was before, so its sequence count
+ * goes on, and is odd until vnode_nc_change_end().
+ */
+static void
+vnode_clear(vnode_impl_t *vip)
+{
+	const size_t off = offsetof(vnode_impl_t, vi_nc_seq);
+	const size_t end = off + sizeof(vip->vi_nc_seq);
+
+	vnode_nc_change_begin(vip);
+	memset(vip, 0, off);
+	memset((char *)vip + end, 0, sizeof(*vip) - end);
+}
+
+/*
  * Allocate a new marker vnode.
  */
 vnode_t *
@@ -452,7 +468,8 @@ vnalloc_marker(struct mount *mp)
 	vnode_t *vp;
 
 	vip = pool_cache_get(vcache_pool, PR_WAITOK);
-	memset(vip, 0, sizeof(*vip));
+	vnode_clear(vip);
+	vnode_nc_change_end(vip);
 	vp = VIMPL_TO_VNODE(vip);
 	uvm_obj_init(&vp->v_uobj, &uvm_vnodeops, true, 1);
 	vp->v_mount = mp;
@@ -1378,7 +1395,7 @@ vcache_init(void)
 
 	vcache_pool = pool_cache_init(sizeof(vnode_impl_t), MAX(coherency_unit,
 		alignof(vnode_impl_t)),
-	    0, 0, "vcachepl", NULL, IPL_NONE, NULL, NULL, NULL);
+	    0, PR_PSERIALIZE, "vcachepl", NULL, IPL_NONE, NULL, NULL, NULL);
 	KASSERT(vcache_pool != NULL);
 	mutex_init(&vcache_lock, MUTEX_DEFAULT, IPL_NONE);
 	cv_init(&vcache_cv, "vcache");
@@ -1448,7 +1465,7 @@ vcache_alloc(void)
 
 	vip = pool_cache_get(vcache_pool, PR_WAITOK);
 	vp = VIMPL_TO_VNODE(vip);
-	memset(vip, 0, sizeof(*vip));
+	vnode_clear(vip);
 
 	rw_init(&vip->vi_lock);
 	vp->v_interlock = mutex_obj_alloc(MUTEX_DEFAULT, IPL_NONE);

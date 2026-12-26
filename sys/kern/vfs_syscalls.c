@@ -1548,8 +1548,10 @@ do_sys_fchdir(struct lwp *l, int fd, register_t *retval)
 		vrele(vp);
 		error = SET_ERROR(EPERM);	/* operation not permitted */
 	} else {
+		cwd_change_begin(cwdi);
 		vrele(cwdi->cwdi_cdir);
 		cwdi->cwdi_cdir = vp;
+		cwd_change_end(cwdi);
 	}
 	rw_exit(&cwdi->cwdi_lock);
 
@@ -1624,8 +1626,10 @@ do_sys_chdir(struct lwp *l, const char *path, enum uio_seg seg,
 		return error;
 	cwdi = p->p_cwdi;
 	rw_enter(&cwdi->cwdi_lock, RW_WRITER);
+	cwd_change_begin(cwdi);
 	vrele(cwdi->cwdi_cdir);
 	cwdi->cwdi_cdir = vp;
+	cwd_change_end(cwdi);
 	rw_exit(&cwdi->cwdi_lock);
 	return 0;
 }
@@ -1683,6 +1687,7 @@ change_root(struct vnode *vp)
 	ncred = kauth_cred_alloc();
 
 	rw_enter(&cwdi->cwdi_lock, RW_WRITER);
+	cwd_change_begin(cwdi);
 	if (cwdi->cwdi_rdir != NULL)
 		vrele(cwdi->cwdi_rdir);
 	cwdi->cwdi_rdir = vp;
@@ -1701,6 +1706,7 @@ change_root(struct vnode *vp)
 		vref(vp);
 		cwdi->cwdi_cdir = vp;
 	}
+	cwd_change_end(cwdi);
 	rw_exit(&cwdi->cwdi_lock);
 
 	/* Get a write lock on the process credential. */

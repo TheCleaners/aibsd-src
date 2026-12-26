@@ -57,6 +57,7 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_lookup.c,v 1.239 2025/09/14 14:24:13 andvar Exp 
 #include <sys/mount.h>
 #include <sys/namei.h>
 #include <sys/proc.h>
+#include <sys/pserialize.h>
 #include <sys/sdt.h>
 #include <sys/syslimits.h>
 #include <sys/syslog.h>
@@ -1628,6 +1629,188 @@ lookup_fastforward(struct namei_state *state, struct vnode **searchdir_ret,
 //////////////////////////////
 
 /*
+ * Try the whole path with what the name cache has, and without a write to
+ * memory that others use: no lock, and no reference but the one to the vnode
+ * found.  Many threads can do that at once.
+ *
+ * Every directory has a sequence count that changes with its names, and when
+ * others may search it.  The count of the next directory is read before
+ * that of the present one is confirmed, so at that moment the caller could
+ * search the one, and its name led to the other: the same as with the locks of
+ * both.  See tests/models/vfs/PathWalk.tla.
+ *
+ * Returns false if the answer isn't there or there's any doubt, and then
+ * nothing has happened.
+ */
+static bool
+namei_unlocked(struct namei_state *state, int *errorp)
+{
+	struct nameidata *ndp = state->ndp;
+	struct componentname *cnp = state->cnp;
+	struct cwdinfo *cwdi = curlwp->l_proc->p_cwdi;
+	const char *name = ndp->ni_pnbuf, *next;
+	struct vnode *dvp, *vp, *rdir, *badvp = NULL;
+	uint32_t seq, nseq;
+	size_t len;
+	u_int cseq;
+	enum vtype type;
+	bool absolute, last, reqdir, ok = false;
+	int s;
+
+	if (cnp->cn_nameiop != LOOKUP ||
+	    (cnp->cn_flags & (LOCKPARENT | NOCROSSMOUNT | EMULROOTSET |
+		ATSEARCH | RESOLVEMASK)) != 0 ||
+	    KTRPOINT(curlwp->l_proc, KTR_NAMEI))
+		return false;
+
+	absolute = name[0] == '/';
+	while (*name == '/')
+		name++;
+	if (*name == '\0')
+		return false;
+
+	s = pserialize_read_enter();
+
+	/*
+	 * Where to start.  The root of the process matters only for that, and
+	 * for "..", which is left to the long way.
+	 */
+	cseq = atomic_load_acquire(&cwdi->cwdi_seq);
+	if ((cseq & 1) != 0 || atomic_load_relaxed(&cwdi->cwdi_edir) != NULL)
+		goto out;
+	rdir = (cnp->cn_flags & NOCHROOT) != 0 ? NULL :
+	    atomic_load_consume(&cwdi->cwdi_rdir);
+	if (absolute)
+		dvp = rdir != NULL ? rdir : atomic_load_consume(&rootvnode);
+	else if (ndp->ni_atdir != NULL)
+		dvp = ndp->ni_atdir;
+	else
+		dvp = atomic_load_consume(&cwdi->cwdi_cdir);
+	if (dvp == NULL || dvp->v_type != VDIR)
+		goto out;
+	seq = vnode_nc_seq(dvp);
+	membar_consumer();
+	if (atomic_load_relaxed(&cwdi->cwdi_seq) != cseq ||
+	    (absolute && rdir == NULL &&
+	    atomic_load_relaxed(&rootvnode) != dvp))
+		goto out;
+
+	for (;;) {
+		if ((seq & 1) != 0)
+			goto out;
+
+		/* The next name, and what comes after it. */
+		for (len = 0; name[len] != '\0' && name[len] != '/'; len++)
+			continue;
+		next = name + len;
+		reqdir = *next == '/';
+		while (*next == '/')
+			next++;
+		last = *next == '\0';
+
+		if (name[0] == '.' && len == 1) {
+			if (!cache_access_unlocked(dvp, cnp->cn_cred))
+				goto out;
+			if (!last) {
+				if (!vnode_nc_same(dvp, seq))
+					goto out;
+				name = next;
+				continue;
+			}
+			vp = dvp;
+			type = VDIR;
+		} else {
+			if (name[0] == '.' && name[1] == '.' && len == 2)
+				goto out;
+			if (!cache_lookup_unlocked(dvp, name, len, &vp,
+				cnp->cn_cred))
+				goto out;
+			if (vp == NULL) {
+				/* There's no such name.  Mind '-o union'. */
+				if ((dvp->v_vflag & VV_ROOT) != 0 ||
+				    !vnode_nc_same(dvp, seq))
+					goto out;
+				ok = true;
+				goto out;
+			}
+			type = atomic_load_relaxed(&vp->v_type);
+			while (type == VDIR &&
+			    atomic_load_relaxed(&vp->v_mountedhere) != NULL) {
+				nseq = vnode_nc_seq(vp);
+				if (!vnode_nc_same(dvp, seq) ||
+				    (nseq & 1) != 0)
+					goto out;
+				dvp = vp;
+				seq = nseq;
+				if (!cache_lookup_mount_unlocked(dvp, &vp))
+					goto out;
+				type = atomic_load_relaxed(&vp->v_type);
+			}
+		}
+
+		if (last)
+			break;
+		if (type != VDIR)
+			goto out;
+		nseq = vnode_nc_seq(vp);
+		if (!vnode_nc_same(dvp, seq))
+			goto out;
+		dvp = vp;
+		seq = nseq;
+		name = next;
+	}
+
+	/* A symbolic link to follow, or not the directory it has to be. */
+	if (type != VDIR &&
+	    (reqdir || (type == VLNK && (cnp->cn_flags & FOLLOW) != 0)))
+		goto out;
+
+	/*
+	 * It may have become another vnode before there was a reference; not
+	 * if the name is still there.
+	 */
+	if (vcache_tryvget(vp) != 0)
+		goto out;
+	if (vnode_nc_same(dvp, seq))
+		ok = true;
+	else
+		badvp = vp;
+out:
+	pserialize_read_exit(s);
+
+	if (badvp != NULL)
+		vrele(badvp);
+	if (!ok)
+		return false;
+
+	/* Leave everything as the long way does. */
+	ndp->ni_rootdir = NULL;
+	ndp->ni_erootdir = NULL;
+	ndp->ni_loopcnt = 0;
+	ndp->ni_next = next;
+	ndp->ni_pathlen = strlen(next) + 1;
+	ndp->ni_dvp = NULL;
+	ndp->ni_vp = vp;
+	cnp->cn_nameptr = name;
+	cnp->cn_namelen = len;
+	cnp->cn_flags &= ~(ISDOTDOT | NOEXECCHECK | REQUIREDIR | ISLASTCN);
+	if (reqdir)
+		cnp->cn_flags |= REQUIREDIR;
+	if (last)
+		cnp->cn_flags |= ISLASTCN;
+	if (vp == NULL) {
+		state->attempt_retry = 1;
+		*errorp = SET_ERROR(ENOENT);
+		return true;
+	}
+	if ((cnp->cn_flags & LOCKLEAF) != 0)
+		vn_lock(vp, ((cnp->cn_flags & LOCKSHARED) != 0 ?
+		    LK_SHARED : LK_EXCLUSIVE) | LK_RETRY);
+	*errorp = 0;
+	return true;
+}
+
+/*
  * Do a complete path search from a single root directory.
  * (This is called up to twice if TRYEMULROOT is in effect.)
  */
@@ -1640,6 +1823,9 @@ namei_oneroot(struct namei_state *state,
 	struct vnode *searchdir, *foundobj;
 	bool searchdir_locked = false;
 	int error;
+
+	if (!isnfsd && namei_unlocked(state, &error))
+		return error;
 
 	error = namei_start(state, isnfsd, &searchdir);
 	if (error) {

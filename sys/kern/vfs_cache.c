@@ -206,6 +206,7 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_cache.c,v 1.159 2024/12/07 02:27:38 riastradh Ex
 #include <sys/namei.h>
 #include <sys/param.h>
 #include <sys/pool.h>
+#include <sys/pserialize.h>
 #include <sys/sdt.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
@@ -252,6 +253,25 @@ static struct {
 } cache_lru __cacheline_aligned;
 
 static kmutex_t cache_lru_lock __cacheline_aligned;
+
+/*
+ * All names of at most NCHNAMLEN bytes by directory and name, for lookups
+ * that take no lock: cache_lookup_unlocked().  The tree of the directory is
+ * what counts, and its lock is held when a name is added here or removed.
+ *
+ * Entries come from a pool with PR_PSERIALIZE.  One that is removed can be
+ * used again at once, for another name on another chain, so who follows a
+ * chain may miss a name or find the wrong one.  The sequence count of the
+ * directory tells about the latter: it changes with every name.
+ */
+#define	CACHE_HASH_LOCKS	256	/* power of two */
+#define	CACHE_HASH_MAXSCAN	32	/* then take the locks */
+
+static struct namecache **cache_hashtab __read_mostly;
+static u_long cache_hashmask __read_mostly;
+static struct {
+	kmutex_t	lock;
+} __aligned(COHERENCY_UNIT) cache_hashlock[CACHE_HASH_LOCKS];
 
 /*
  * Cache effectiveness statistics.  nchstats holds system-wide total.
@@ -371,6 +391,42 @@ cache_key(const char *name, size_t nlen)
 	return (key << NC_NLEN_BITS) | (uintptr_t)nlen;
 }
 
+static inline u_long
+cache_hash(const struct vnode *dvp, uintptr_t key)
+{
+	uint64_t h;
+
+	h = ((uint64_t)key ^ ((uint64_t)(uintptr_t)dvp >> 6)) *
+	    0x9e3779b97f4a7c15ULL;
+	return (u_long)(h >> 32) & cache_hashmask;
+}
+
+static void
+cache_hash_insert(struct namecache *ncp)
+{
+	const u_long h = cache_hash(ncp->nc_dvp, ncp->nc_key);
+	kmutex_t *lock = &cache_hashlock[h & (CACHE_HASH_LOCKS - 1)].lock;
+
+	mutex_enter(lock);
+	atomic_store_relaxed(&ncp->nc_next, cache_hashtab[h]);
+	atomic_store_release(&cache_hashtab[h], ncp);
+	mutex_exit(lock);
+}
+
+static void
+cache_hash_remove(struct namecache *ncp)
+{
+	const u_long h = cache_hash(ncp->nc_dvp, ncp->nc_key);
+	kmutex_t *lock = &cache_hashlock[h & (CACHE_HASH_LOCKS - 1)].lock;
+	struct namecache **pp;
+
+	mutex_enter(lock);
+	for (pp = &cache_hashtab[h]; *pp != ncp; pp = &(*pp)->nc_next)
+		KASSERT(*pp != NULL);
+	atomic_store_release(pp, ncp->nc_next);
+	mutex_exit(lock);
+}
+
 /*
  * Remove an entry from the cache.  vi_nc_lock must be held, and if dir2node
  * is true, then we're locking in the conventional direction and the list
@@ -404,8 +460,12 @@ cache_remove(struct namecache *ncp, const bool dir2node)
 		}
 	}
 
-	/* Remove from the directory's rbtree. */
+	/* Remove from the directory's rbtree, and tell those without lock. */
+	vnode_nc_change_begin(dvi);
 	rb_tree_remove_node(&dvi->vi_nc_tree, ncp);
+	if (namelen <= NCHNAMLEN)
+		cache_hash_remove(ncp);
+	vnode_nc_change_end(dvi);
 
 	/* Remove from the LRU lists. */
 	mutex_enter(&cache_lru_lock);
@@ -793,6 +853,91 @@ cache_lookup_linked(struct vnode *dvp, const char *name, size_t namelen,
 }
 
 /*
+ * For namei(9) without locks.  The caller is in a pserialize(9) read section
+ * and has read the sequence count of dvp, which may be any vnode by now.  What
+ * these say is worth something only if vnode_nc_same() agrees afterwards.
+ * They return false when in doubt: then somebody has to take the locks.
+ */
+bool
+cache_access_unlocked(struct vnode *dvp, kauth_cred_t cred)
+{
+	vnode_impl_t *dvi = VNODE_TO_VIMPL(dvp);
+	const mode_t mode = atomic_load_relaxed(&dvi->vi_nc_mode);
+	const uid_t uid = atomic_load_relaxed(&dvi->vi_nc_uid);
+	const gid_t gid = atomic_load_relaxed(&dvi->vi_nc_gid);
+
+	KASSERT(pserialize_in_read_section());
+
+	if (__predict_false(mode == VNOVAL))
+		return false;
+	return kauth_authorize_vnode(cred,
+	    KAUTH_ACCESS_ACTION(VEXEC, VDIR, mode & ALLPERMS), dvp, NULL,
+	    genfs_can_access(dvp, cred, uid, gid, mode & ALLPERMS, NULL,
+		VEXEC)) == 0;
+}
+
+static inline bool
+cache_find_unlocked(struct vnode *dvp, const char *name, size_t namelen,
+    struct vnode **vn_ret)
+{
+	const uintptr_t key = cache_key(name, namelen);
+	struct mount *mp = atomic_load_consume(&dvp->v_mount);
+	struct namecache *ncp;
+	u_int n = 0;
+
+	KASSERT(pserialize_in_read_section());
+
+	/* A free vnode has no mount. */
+	if (__predict_false(mp == NULL ||
+	    (mp->mnt_iflag & IMNT_NCLOOKUP) == 0))
+		return false;
+
+	for (ncp = atomic_load_consume(&cache_hashtab[cache_hash(dvp, key)]);
+	     ncp != NULL; ncp = atomic_load_consume(&ncp->nc_next)) {
+		if (atomic_load_relaxed(&ncp->nc_key) == key &&
+		    atomic_load_relaxed(&ncp->nc_dvp) == dvp &&
+		    memcmp(ncp->nc_name, name, namelen) == 0)
+			break;
+		if (__predict_false(++n == CACHE_HASH_MAXSCAN))
+			return false;
+	}
+
+	/* One that is about to be reclaimed must become active: needs locks. */
+	if (ncp == NULL ||
+	    __predict_false(atomic_load_relaxed(&ncp->nc_lrulist) !=
+		LRU_ACTIVE))
+		return false;
+
+	*vn_ret = atomic_load_consume(&ncp->nc_vp);
+	return true;
+}
+
+bool
+cache_lookup_unlocked(struct vnode *dvp, const char *name, size_t namelen,
+    struct vnode **vn_ret, kauth_cred_t cred)
+{
+
+	if (__predict_false(namelen > NCHNAMLEN || namelen > cache_maxlen))
+		return false;
+	if (!cache_access_unlocked(dvp, cred) ||
+	    !cache_find_unlocked(dvp, name, namelen, vn_ret))
+		return false;
+	if (*vn_ret == NULL)
+		COUNT(ncs_neghits)
+	else
+		COUNT(ncs_goodhits)
+	return true;
+}
+
+bool
+cache_lookup_mount_unlocked(struct vnode *dvp, struct vnode **vn_ret)
+{
+
+	return cache_find_unlocked(dvp, cache_mp_name, cache_mp_nlen,
+	    vn_ret) && *vn_ret != NULL;
+}
+
+/*
  * Scan cache looking for name of directory entry pointing at vp.
  * Will not search for "." or "..".
  *
@@ -1002,6 +1147,16 @@ cache_enter(struct vnode *dvp, struct vnode *vp,
 	mutex_exit(&cache_lru_lock);
 
 	/*
+	 * Now lookups without a lock may find it.  One that has come here by a
+	 * name that is gone since must not: it has to see that something has
+	 * changed.
+	 */
+	vnode_nc_change_begin(dvi);
+	if (namelen <= NCHNAMLEN)
+		cache_hash_insert(ncp);
+	vnode_nc_change_end(dvi);
+
+	/*
 	 * Finally, insert to the vnode and unlock.  With everything set up
 	 * it's safe to let cache_revlookup() see the entry.  Partially sort
 	 * the per-vnode list: dots go to back so cache_revlookup() doesn't
@@ -1155,14 +1310,18 @@ cache_enter_id(struct vnode *vp, mode_t mode, uid_t uid, gid_t gid, bool valid)
 		/* Grab both locks, for forward & reverse lookup. */
 		rw_enter(&vi->vi_nc_lock, RW_WRITER);
 		rw_enter(&vi->vi_nc_listlock, RW_WRITER);
-		if (valid) {
-			vi->vi_nc_mode = mode;
-			vi->vi_nc_uid = uid;
-			vi->vi_nc_gid = gid;
-		} else {
-			vi->vi_nc_mode = VNOVAL;
-			vi->vi_nc_uid = VNOVAL;
-			vi->vi_nc_gid = VNOVAL;
+		if (!valid) {
+			mode = VNOVAL;
+			uid = VNOVAL;
+			gid = VNOVAL;
+		}
+		if (vi->vi_nc_mode != mode || vi->vi_nc_uid != uid ||
+		    vi->vi_nc_gid != gid) {
+			vnode_nc_change_begin(vi);
+			atomic_store_relaxed(&vi->vi_nc_mode, mode);
+			atomic_store_relaxed(&vi->vi_nc_uid, uid);
+			atomic_store_relaxed(&vi->vi_nc_gid, gid);
+			vnode_nc_change_end(vi);
 		}
 		rw_exit(&vi->vi_nc_listlock);
 		rw_exit(&vi->vi_nc_lock);
@@ -1238,9 +1397,18 @@ cache_cross_mount(struct vnode **dvp, krwlock_t **plock)
 void
 nchinit(void)
 {
+	u_long size;
+	u_int i;
+
+	for (size = CACHE_HASH_LOCKS; size < desiredvnodes; size <<= 1)
+		continue;
+	cache_hashtab = kmem_zalloc(size * sizeof(cache_hashtab[0]), KM_SLEEP);
+	cache_hashmask = size - 1;
+	for (i = 0; i < CACHE_HASH_LOCKS; i++)
+		mutex_init(&cache_hashlock[i].lock, MUTEX_DEFAULT, IPL_NONE);
 
 	cache_pool = pool_cache_init(sizeof(struct namecache),
-	    coherency_unit, 0, 0, "namecache", NULL, IPL_NONE, NULL,
+	    coherency_unit, 0, PR_PSERIALIZE, "namecache", NULL, IPL_NONE, NULL,
 	    NULL, NULL);
 	KASSERT(cache_pool != NULL);
 
@@ -1290,6 +1458,7 @@ cache_vnode_init(struct vnode *vp)
 	vi->vi_nc_mode = VNOVAL;
 	vi->vi_nc_uid = VNOVAL;
 	vi->vi_nc_gid = VNOVAL;
+	vnode_nc_change_end(vi);
 }
 
 /*

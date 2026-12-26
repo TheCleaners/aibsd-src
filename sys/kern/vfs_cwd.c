@@ -70,8 +70,32 @@ cwdinit(void)
 
 	cwdi->cwdi_cmask = copy->cwdi_cmask;
 	cwdi->cwdi_refcnt = 1;
+	cwdi->cwdi_seq = 0;
 
 	return cwdi;
+}
+
+/*
+ * Tell namei(9), which reads them without the lock, that the directories
+ * change.
+ */
+void
+cwd_change_begin(struct cwdinfo *cwdi)
+{
+
+	KASSERT(rw_write_held(&cwdi->cwdi_lock));
+	KASSERT((cwdi->cwdi_seq & 1) == 0);
+	atomic_store_relaxed(&cwdi->cwdi_seq, cwdi->cwdi_seq + 1);
+	membar_producer();
+}
+
+void
+cwd_change_end(struct cwdinfo *cwdi)
+{
+
+	KASSERT(rw_write_held(&cwdi->cwdi_lock));
+	KASSERT((cwdi->cwdi_seq & 1) != 0);
+	atomic_store_release(&cwdi->cwdi_seq, cwdi->cwdi_seq + 1);
 }
 
 /*
