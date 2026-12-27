@@ -37,6 +37,7 @@
 /*
  * Counting semaphores: down waits until the count is positive and
  * takes one; up gives one back.  down_interruptible stops on a signal.
+ * down_trylock and up may be called by interrupt handlers.
  */
 struct semaphore {
 	kmutex_t	sem_lock;
@@ -47,7 +48,7 @@ struct semaphore {
 static inline void
 sema_init(struct semaphore *sem, int count)
 {
-	mutex_init(&sem->sem_lock, MUTEX_DEFAULT, IPL_NONE);
+	mutex_init(&sem->sem_lock, MUTEX_DEFAULT, IPL_VM);
 	cv_init(&sem->sem_cv, "lnxsema");
 	sem->sem_count = count;
 }
