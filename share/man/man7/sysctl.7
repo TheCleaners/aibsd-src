@@ -1491,9 +1491,10 @@ the cache of the fastest CPUs counts as this many times its size, so that
 the first processes start there.
 The default is 1: only the size counts.
 Most programs with one thread gain from a larger value, but those that need
-a large cache lose, unless
+a large cache lose.
+If
 .Li kern.sched.home
-is 1, which finds them.
+is 1 it finds them, and doesn't need this.
 It makes no difference if the system does not know which CPUs are faster.
 .It Li kern.sched.fast_core ( dynamic )
 Of several idle cores that share a last level cache, the variables above
@@ -1514,18 +1515,24 @@ and what it got done there is compared with before and after.
 How much the program changes its speed by itself decides how often that
 is done before it counts, or whether it is worth trying at all.
 All this is repeated, less and less often.
-Where the CPU counts for how long programs wait for memory, that takes the
-place of trials.
-A program that runs with a smaller cache on faster CPUs, and waits longer
-than it would lose with the slower ones, is sent to the larger cache.
-As nothing shows there whether it still needs that, it comes back after
-about a second to be looked at again, if a faster CPU is idle.
-Each time that it does need it, it may stay twice as long, up to about a
-minute.
 What was found is kept for a while for the file of the program, and the next
-process that executes it starts there, to be looked at again a little later.
-If two programs want the same larger cache, the one that gains clearly more
-from it has it, and the other one gives way.
+process that executes it starts there.
+.Pp
+Where the caches differ in size and the CPU counts for how long programs wait
+for memory, more is learned from whole runs.
+An unknown program starts with the larger cache, or if that is in use with the
+faster CPUs.
+When it exits, the system notes where it ran, how fast, and how much memory
+it had.
+If it needs no larger cache as far as that shows, it starts on the faster
+CPUs the next time.
+After a whole run with each cache the better one is known, for the file
+with the same arguments, and if most of what a file did agrees also for others.
+Runs while other programs use the same cache don't count.
+A trial is only made with programs that run for some seconds, and
+one on the faster CPUs that begins to wait a lot for memory is sent to the
+larger cache if nobody uses that.
+.Pp
 Threads of the program then prefer the CPUs where it did clearly better,
 or without a clear difference those where it was,
 but run elsewhere if no core is idle there.
@@ -1534,8 +1541,7 @@ are not tried, and those with threads for more than all of them are never
 sent anywhere.
 The affinity of a thread and processor sets come first.
 .Dq vmstat -e
-shows the number of trials and how they went, or how many were sent away
-and came back, as
+shows the number of trials and whole runs, and how they went, as
 .Dq sched home .
 Setting it to 1 turns on
 .Li kern.progress ,

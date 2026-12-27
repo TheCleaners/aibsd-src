@@ -32,7 +32,7 @@
  *
  * A trial may also end after its second window, if what the CPUs count there
  * says that the program doesn't need the larger cache.  That isn't a gain in
- * the sense of this model, as nothing is compared: SchedTrial.tla has it.
+ * the sense of this model, as nothing is compared.
  *
  * The constants give the variants.  Each of these fails:
  *   Selfish = TRUE, Noise = Margin = 0	Bounded: two teams chase each other

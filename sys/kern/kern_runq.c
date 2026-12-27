@@ -1037,7 +1037,7 @@ sched_spreadcpu(const struct lwp *l)
 {
 	struct cpu_info *ci = curcpu(), *tci;
 	const struct cpu_llc *llc, *best = NULL;
-	u_int i, n, users, kb, bestusers = 1, bestkb = 0;
+	u_int i, n, users, kb, fast, bestusers = 1, bestkb = 0;
 
 	if (__predict_false(ci->ci_llc == NULL))
 		return NULL;
@@ -1052,6 +1052,8 @@ sched_spreadcpu(const struct lwp *l)
 	    (tci = sched_llc_idlecpu(l, llc, ci, true)) != NULL)
 		return tci;
 
+	fast = MAX(sched_home_weight(l->l_proc,
+	    atomic_load_relaxed(&fast_llc)), 1);
 	/* If in doubt the group we are in. */
 	llc = ci->ci_llc;
 	do {
@@ -1067,7 +1069,7 @@ sched_spreadcpu(const struct lwp *l)
 			users--;
 		kb = MAX(llc->llc_kb, 1);
 		if (atomic_load_relaxed(&llc->llc_fast))
-			kb *= MAX(atomic_load_relaxed(&fast_llc), 1);
+			kb *= fast;
 		if (best == NULL ||
 		    (uint64_t)kb * bestusers > (uint64_t)bestkb * users) {
 			bestusers = users;

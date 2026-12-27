@@ -23,6 +23,7 @@ struct progress {
 	uint64_t	pg_stall;	/* cycles it waited for data to load */
 	uint64_t	pg_mem;		/* lines from memory or a far cache */
 	uint64_t	pg_near;	/* and from its last level cache */
+	uint64_t	pg_large;	/* pg_ref where that is largest */
 };
 
 struct cpu_llc;
@@ -31,14 +32,10 @@ struct cpu_llc;
  * What sched_home.c notes about a process.  Under p_lock.
  */
 struct sched_fit {
-	uint64_t	sf_first;	/* ticks when the program started */
+	uint64_t	sf_first;	/* CPU ticks when the program started */
 	uint64_t	sf_scan;	/* ticks at the last look; no lock */
-	uint64_t	sf_ins;		/* at the start of a window */
-	uint64_t	sf_ref;
-	uint64_t	sf_act;
-	uint64_t	sf_load;
-	uint64_t	sf_mem;
-	uint64_t	sf_near;
+	struct progress	sf_begun;	/* when the program started */
+	struct progress	sf_last;	/* at the start of a window */
 	uint64_t	sf_cpu;		/* CPU time, 2^-32 s */
 	uint64_t	sf_when;	/* that was then, 2^-32 s */
 	uint64_t	sf_rate;	/* in the first window: speed */
@@ -56,25 +53,24 @@ struct sched_fit {
 	u_int		sf_rounds;	/* undecided trials */
 	u_int		sf_stall;	/* time it waits for memory: HOME_ONE */
 	u_int		sf_most;	/* the same if each line takes long */
-	u_int		sf_rest;	/* sf_stall in the larger cache */
-	int		sf_mean;	/* what it would gain, see home_guess() */
-	u_int		sf_looks;	/* how many that is the mean of */
-	int		sf_lead;	/* the same, but only of late */
-	u_int		sf_until;	/* when to look again, or 0 */
-	u_int		sf_stay;	/* ms: so long after the next guess */
-	u_int		sf_doubts;	/* looks that didn't tell, of late */
-	bool		sf_tried;	/* a trial brought it here */
+	u_int		sf_rest;	/* waits that are no reason to move */
+	int		sf_lead;	/* what it needs, see home_need() */
+	u_int		sf_start;	/* getticks() then */
+	u_int		sf_due;		/* ms that it runs: try it then */
+	uint16_t	sf_seen;	/* looks at it while it was busy */
+	uint16_t	sf_loud;	/* and others disturbed it */
+	uint8_t		sf_where;	/* where it is known to do best */
 	bool		sf_cold;	/* it was just moved */
-	uint8_t		sf_told;	/* looks to compare with sf_mean */
+	bool		sf_wide;	/* it has no room in one group */
 	u_int		sf_weight;	/* CPU time in the first window */
 	u_int		sf_away;	/* scans it wasn't at home */
 	bool		sf_sure;	/* a trial has shown the home */
-	bool		sf_seen;	/* it was known to gain, or guessed */
 	u_int		sf_serial;	/* the trial all this is from */
 	u_int		sf_wait;	/* seconds between trials */
 	u_int		sf_void;	/* after one that said nothing */
 	u_int		sf_next;	/* when the next one is due, or 0 */
 	uint32_t	sf_key;		/* for the file of the program */
+	uint32_t	sf_args;	/* the same with its arguments */
 };
 
 #ifdef _KERNEL

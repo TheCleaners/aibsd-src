@@ -34,6 +34,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/xcall.h>
 
 u_int progress_on __read_mostly;
+static u_int progress_large __read_mostly;	/* size of the largest cache */
 static const struct progress_ops *progress_ops __read_mostly;
 
 /* Only the CPU that runs the LWP writes; anyone may read. */
@@ -55,6 +56,7 @@ progress_add(struct progress *to, const struct progress *pg)
 	PG_STORE(&to->pg_stall, to->pg_stall + pg->pg_stall);
 	PG_STORE(&to->pg_mem, to->pg_mem + pg->pg_mem);
 	PG_STORE(&to->pg_near, to->pg_near + pg->pg_near);
+	PG_STORE(&to->pg_large, to->pg_large + pg->pg_large);
 }
 
 /*
@@ -91,6 +93,8 @@ progress_tick(struct cpu_info *ci)
 		d.pg_stall = now.pg_stall - spc->spc_pglast.pg_stall;
 		d.pg_mem = now.pg_mem - spc->spc_pglast.pg_mem;
 		d.pg_near = now.pg_near - spc->spc_pglast.pg_near;
+		d.pg_large = ci->ci_llc != NULL &&
+		    ci->ci_llc->llc_kb == progress_large ? d.pg_ref : 0;
 		/* No CPU gets here without an instruction: it slept (S3). */
 		if (d.pg_ins == 0)
 			(*progress_ops->po_enable)();
@@ -150,9 +154,17 @@ progress_attach(const struct progress_ops *po)
 int
 progress_start(void)
 {
+	const struct cpu_llc *llc;
+	u_int large = 0;
 
 	if (atomic_load_consume(&progress_ops) == NULL)
 		return SET_ERROR(EOPNOTSUPP);
+	if ((llc = cpu_llcs) != NULL) {
+		do {
+			large = MAX(large, llc->llc_kb);
+		} while ((llc = llc->llc_next) != cpu_llcs);
+	}
+	progress_large = large;
 	xc_wait(xc_broadcast(0, progress_enable_xc, NULL, NULL));
 	atomic_store_relaxed(&progress_on, 1);
 	return 0;
@@ -195,6 +207,7 @@ progress_get(const struct lwp *l, struct progress *pg)
 	pg->pg_stall = PG_LOAD(&l->l_progress.pg_stall);
 	pg->pg_mem = PG_LOAD(&l->l_progress.pg_mem);
 	pg->pg_near = PG_LOAD(&l->l_progress.pg_near);
+	pg->pg_large = PG_LOAD(&l->l_progress.pg_large);
 }
 
 static int

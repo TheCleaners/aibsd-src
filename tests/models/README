@@ -460,43 +460,22 @@ kern/SchedFit.tla	Finding the last level cache a program runs best
 			it is sent, and how several trials with more noise
 			are put together, is left out.  The variants named
 			in the file each fail.
-kern/SchedGuess.tla	The same where CPUs count how long programs wait
-			for memory, which shows only with the smaller
-			cache what the larger one is good for.  A program
-			that gains there is there again and again, one
-			that loses is not from some time on, though
-			programs change, looks are wrong now and then, and
-			how fast the CPUs are has to be found out as well.
-			Fails if a guess doesn't expire, also for a
-			program that isn't busy any more; if it is
-			remembered as if it was shown to be right; if a
-			short measurement of the clock is believed, or the
-			firmware's ranks are; if what was seen with the
-			larger cache counts for ever; and if nobody looks
-			whether that is free, or somebody on the way.
-			What a look is made of is left out.
-kern/SchedKnown.tla	What is remembered of a program from one start to
-			the next, and what learning costs.  After one that
-			gains from the larger cache was confirmed, some
-			starts are free, even if it runs only for a short
-			time; one that gains no longer isn't sent there for
-			ever.  Fails if a confirmation isn't remembered, if
-			each start is checked, if use doesn't lower the
-			trust, or if a refused one keeps it.
-kern/SchedSwap.tla	Two programs that both gain from one large cache:
-			the one that gains much more gets it, also if the
-			other was first, while two that are about equal leave
-			each other alone.  Without a margin, enough looks or
-			an eye on a third program that fails.
-kern/SchedTrial.tla	One program where what the CPUs count doesn't always
-			tell which cache it needs: a trial decides then, and
-			if there is none, or it says nothing, the program
-			doesn't keep the large cache for ever.
 kern/PipeWait.tla	One end of a pipe waits for a moment before it
 			sleeps, without the lock (pipe_await): what the
 			other end or a close (PipeWait_restart.cfg) did
 			meanwhile isn't missed.  Fails if it doesn't look
 			again, or if the close wakes it only once.
+kern/SchedRuns.tla	What is learned from whole runs of a program where
+			CPUs count how long programs wait for memory, and
+			what that costs: a first short run nothing, and work
+			that needs the large cache one run elsewhere at most
+			and rare trials.  Once there was a whole run in each
+			place each starts at the right one.  Fails if
+			unknown programs start with the faster clock, if a
+			hint isn't checked, if short runs are tried or long
+			ones all the time, and if runs count that others
+			disturbed.  Programs that change what they do are
+			left out.
 kern/SchedPair.tla	Two threads that wake each other all the time, and
 			one that only computes.  The two get cores that
 			share a cache, nobody moves any more after that, and

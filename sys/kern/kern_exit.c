@@ -360,6 +360,7 @@ exit1(struct lwp *l, int exitcode, int signo)
 	 * anymore.
 	 */
 	ruspace(p);	/* Update our vm resource use */
+	sched_home_exit(p);
 	uvm_proc_exit(p);
 
 	/*

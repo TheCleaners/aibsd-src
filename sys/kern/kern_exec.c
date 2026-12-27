@@ -266,6 +266,7 @@ struct execve_data {
 	size_t			ed_ps_strings_sz;
 	int			ed_szsigcode;
 	size_t			ed_argslen;
+	size_t			ed_argvlen;	/* argv strings in ed_argp */
 	long			ed_argc;
 	long			ed_envc;
 };
@@ -1414,7 +1415,8 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 	mutex_enter(p->p_lock);
 	l->l_ctxlink = NULL;	/* reset ucontext link */
 	p->p_acflag &= ~AFORK;
-	sched_home_exec(l, epp->ep_vap, execname(epp));
+	sched_home_exec(l, epp->ep_vap, execname(epp), data->ed_argp,
+	    data->ed_argvlen);
 	p->p_flag |= PK_EXEC;
 	/*
 	 * Programs built before the kernel enforced POSIX rules it used
@@ -1844,6 +1846,7 @@ copyinargs(struct execve_data * restrict data, char * const *args,
 		return error;
 	}
 	data->ed_argc += i;
+	data->ed_argvlen = dp - data->ed_argp;
 
 	/*
 	 * Read and count environment strings from user.
