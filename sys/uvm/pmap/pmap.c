@@ -1032,14 +1032,18 @@ pmap_update(struct pmap *pmap)
 
 	/*
 	 * If pmap_remove_all was called, we deactivated ourselves and nuked
-	 * our ASID.  Now we have to reactivate ourselves.
+	 * our ASID.  Now we have to reactivate ourselves, if we are the pmap
+	 * that curlwp runs in; another one gets its ASID when it is next
+	 * activated.
 	 */
 	if (__predict_false(pmap->pm_flags & PMAP_DEFERRED_ACTIVATE)) {
 		pmap->pm_flags ^= PMAP_DEFERRED_ACTIVATE;
 
-		/* this calls pmap_md_asid_activate */
-		pmap_tlb_asid_acquire(pmap, curlwp);
-		pmap_segtab_activate(pmap, curlwp);
+		if (pmap == curlwp->l_proc->p_vmspace->vm_map.pmap) {
+			/* this calls pmap_md_asid_activate */
+			pmap_tlb_asid_acquire(pmap, curlwp);
+			pmap_segtab_activate(pmap, curlwp);
+		}
 	}
 	pmap_tlb_miss_lock_exit();
 	kpreempt_enable();
