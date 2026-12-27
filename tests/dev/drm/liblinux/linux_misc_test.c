@@ -54,6 +54,7 @@
 #include <linux/list.h>
 #include <linux/llist.h>
 #include <linux/maple_tree.h>
+#include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/overflow.h>
 #include <linux/pseudo_fs.h>
@@ -72,6 +73,9 @@
 #include <linux/xarray.h>
 
 #include "drm_linux_tests.h"
+
+extern struct module *const initcall_other_file; /* linux_initcall_test.c */
+struct module *const initcall_other_file = THIS_MODULE;
 
 #define	CHECK(cond)							      \
 	do {								      \

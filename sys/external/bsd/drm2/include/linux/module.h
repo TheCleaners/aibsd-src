@@ -90,7 +90,25 @@
  * code sees Linux's meaning (undefined: as if built in), compat headers
  * do not include <sys/module.h>; NetBSD glue includes it itself.
  */
-#define	THIS_MODULE	0
+
+/*
+ * Which module code belongs to: an address that is the same in all of
+ * a module's files and differs between modules.  Linux code compares
+ * it (is this dma-buf mine?), so it cannot be null, or everything would
+ * belong to everyone.  There is nothing in it but the name.  Weak, as
+ * every file has a copy and the linker keeps one.
+ */
+struct module;
+#ifdef	KBUILD_MODNAME_ID
+#define	LINUX_THIS_MODULE_NAME_(id)	linux_this_module_##id
+#define	LINUX_THIS_MODULE_NAME(id)	LINUX_THIS_MODULE_NAME_(id)
+#define	LINUX_THIS_MODULE	LINUX_THIS_MODULE_NAME(KBUILD_MODNAME_ID)
+extern char LINUX_THIS_MODULE[];
+char LINUX_THIS_MODULE[] __weak __aligned(8) = KBUILD_MODNAME;
+#define	THIS_MODULE	((struct module *)(void *)LINUX_THIS_MODULE)
+#else
+#define	THIS_MODULE	((struct module *)NULL)
+#endif
 
 /*
  * A driver whose module_init registers it and whose module_exit

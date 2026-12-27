@@ -32,16 +32,19 @@
  * must not run: as in Linux, a failed init cleans up after itself.
  */
 
+#undef	KBUILD_MODNAME_ID
+#define	KBUILD_MODNAME_ID	drm_linux_test_fail
+
 #include <sys/cdefs.h>
 
 #include <linux/errno.h>
 #include <linux/init.h>
 #include <linux/module.h>
 
-#undef	KBUILD_MODNAME
-#define	KBUILD_MODNAME	"drm_linux_test_fail"
-
 void	initcall_record(char);
+
+extern struct module *const initcall_fail_module;
+struct module *const initcall_fail_module = THIS_MODULE;
 
 static int f_core(void) { initcall_record('C'); return 0; }
 static int f_module(void) { initcall_record('F'); return -EIO; }

@@ -55,6 +55,9 @@ static unsigned initcall_n;
 
 void	initcall_record(char);
 
+extern struct module *const initcall_fail_module;
+extern struct module *const initcall_other_file; /* linux_misc_test.c */
+
 void
 initcall_record(char c)
 {
@@ -112,5 +115,12 @@ drm_linux_test_misc_initcalls(void)
 	initcall_log[0] = '\0';
 	CHECK(RUN("drm_linux_test_fail") == EIO);
 	CHECK(strcmp(initcall_log, "CF") == 0);
+
+	/* A module knows itself from others.  */
+	CHECK(THIS_MODULE != NULL);
+	CHECK(initcall_fail_module != NULL);
+	CHECK(initcall_fail_module != THIS_MODULE);
+	/* ... and is the same in its other files.  */
+	CHECK(initcall_other_file == THIS_MODULE);
 	return NULL;
 }
