@@ -2430,6 +2430,7 @@ uvm_fault_lower_direct(
 	struct uvm_object *uobj, struct vm_page *uobjpage)
 {
 	struct vm_page *pg;
+	int error;
 	UVMHIST_FUNC(__func__); UVMHIST_CALLED(maphist);
 
 	/*
@@ -2455,7 +2456,10 @@ uvm_fault_lower_direct(
 	 */
 
 	if (uobjpage->loan_count) {
-		uvm_fault_lower_direct_loan(ufi, flt, uobj, &pg, &uobjpage);
+		error = uvm_fault_lower_direct_loan(ufi, flt, uobj, &pg,
+		    &uobjpage);
+		if (error != 0)
+			return error;
 	}
 	KASSERT(pg == uobjpage);
 	KASSERT((pg->flags & PG_BUSY) == 0);
