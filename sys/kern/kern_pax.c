@@ -553,7 +553,9 @@ pax_aslr_mmap(struct lwp *l, vaddr_t *addr, vaddr_t orig_addr, int f)
 		buf[0] = '\0';
 #endif
 
-	if (!(f & MAP_FIXED) && ((orig_addr == 0) || !(f & MAP_ANON))) {
+	/* An address asked for with MAP_TRYFIXED is one to be tried as it is. */
+	if (!(f & MAP_FIXED) && ((orig_addr == 0) ||
+	    !(f & (MAP_ANON | MAP_TRYFIXED)))) {
 		PAX_DPRINTF("applying to %#jx orig_addr=%#jx f=%s",
 		    (uintmax_t)*addr, (uintmax_t)orig_addr, buf);
 		if (!(l->l_proc->p_vmspace->vm_map.flags & VM_MAP_TOPDOWN))

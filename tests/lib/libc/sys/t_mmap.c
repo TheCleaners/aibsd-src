@@ -822,6 +822,40 @@ ATF_TC_BODY(mmap_around_private, tc)
 	around(MAP_PRIVATE);
 }
 
+ATF_TC(mmap_tryfixed);
+ATF_TC_HEAD(mmap_tryfixed, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "An address given with MAP_TRYFIXED "
+	    "is where the mapping goes if there is room, for files too");
+}
+ATF_TC_BODY(mmap_tryfixed, tc)
+{
+	const size_t len = 16*page;
+	char *area, *p, *want;
+	int fd, i;
+
+	ATF_REQUIRE((fd = open("mapped", O_RDWR | O_CREAT, 0600)) != -1);
+	ATF_REQUIRE(ftruncate(fd, page) == 0);
+	area = mmap(NULL, len, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
+	ATF_REQUIRE(area != MAP_FAILED);
+	for (i = 0; i < 3; i++) {
+		want = area + (2 + 4*i)*page;
+		ATF_REQUIRE(munmap(want, page) == 0);
+		p = mmap(want, page, PROT_READ | PROT_WRITE, MAP_TRYFIXED |
+		    (i == 0 ? MAP_ANON | MAP_PRIVATE :
+		    i == 1 ? MAP_PRIVATE : MAP_SHARED), i == 0 ? -1 : fd, 0);
+		ATF_REQUIRE(p != MAP_FAILED);
+		ATF_CHECK_EQ_MSG(p, want, "%d: at %p, not %p", i, p, want);
+		*p = 1;
+	}
+	/* No room: elsewhere, and what is there stays. */
+	p = mmap(want, page, PROT_READ, MAP_TRYFIXED | MAP_SHARED, fd, 0);
+	ATF_REQUIRE(p != MAP_FAILED);
+	ATF_CHECK(p != want);
+	ATF_CHECK_EQ(*want, 1);
+	ATF_REQUIRE(close(fd) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	page = sysconf(_SC_PAGESIZE);
@@ -842,6 +876,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, mmap_hint);
 	ATF_TP_ADD_TC(tp, mmap_sharing_required);
 	ATF_TP_ADD_TC(tp, mmap_len_zero);
+	ATF_TP_ADD_TC(tp, mmap_tryfixed);
 
 	return atf_no_error();
 }
