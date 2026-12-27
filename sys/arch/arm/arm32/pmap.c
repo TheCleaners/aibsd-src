@@ -2969,15 +2969,13 @@ pmap_page_remove(struct vm_page_md *md, paddr_t pa)
 	KASSERT(arm_cache_prefer_mask == 0 || pmap_is_page_colored_p(md));
 #endif
 
+#ifdef PMAP_CACHE_VIVT
 	/*
 	 * Clear alias counts
 	 */
-#ifdef PMAP_CACHE_VIVT
 	md->k_mappings = 0;
-#endif
 	md->urw_mappings = md->uro_mappings = 0;
 
-#ifdef PMAP_CACHE_VIVT
 	pmap_clean_page(md, false);
 #endif
 
@@ -3029,6 +3027,17 @@ pmap_page_remove(struct vm_page_md *md, paddr_t pa)
 #endif
 			PMAPCOUNT(kernel_unmappings);
 		}
+#ifdef PMAP_CACHE_VIPT
+		/*
+		 * Count each mapping when it leaves the list.  The page is
+		 * unlocked between two of them, and pmap_remove() on another
+		 * CPU may take some off the list, and the counts, itself.
+		 */
+		else if (pv->pv_flags & PVF_WRITE)
+			md->urw_mappings--;
+		else
+			md->uro_mappings--;
+#endif
 		*pvp = SLIST_NEXT(pv, pv_link); /* remove from list */
 		PMAPCOUNT(unmappings);
 
