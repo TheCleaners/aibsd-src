@@ -125,9 +125,13 @@ struct device_node;
 struct poll_table_struct;
 struct seq_file;
 
+/*
+ * "next" comes first: drivers use a list_head that is on no list as the node
+ * of an llist, which is only that pointer, and keep other things in "prev".
+ */
 struct list_head {
-	struct list_head *prev;
 	struct list_head *next;
+	struct list_head *prev;
 };
 
 /* Types used by Linux userland ABI headers (uapi), e.g. <uapi/drm/drm.h>.  */

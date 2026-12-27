@@ -40,6 +40,7 @@
 #ifndef _LINUX_LIST_H_
 #define _LINUX_LIST_H_
 
+#include <sys/stddef.h>
 #include <sys/null.h>
 #include <sys/pslist.h>
 #include <sys/queue.h>
@@ -47,6 +48,8 @@
 #include <linux/kernel.h>
 #include <linux/poison.h>
 #include <linux/types.h>
+
+__CTASSERT(offsetof(struct list_head, next) == 0);	/* as an llist_node */
 
 #define	POISON_INUSE	0x5a	/* XXX */
 
