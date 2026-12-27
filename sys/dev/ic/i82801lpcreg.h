@@ -171,6 +171,15 @@
 #define SMB_HOSTC_HSTEN		(1 << 0)	/* enable host controller */
 #define SMB_HOSTC_SMIEN		(1 << 1)	/* generate SMI */
 #define SMB_HOSTC_I2CEN		(1 << 2)	/* enable I2C commands */
+/*
+ * Power management controller, memory space, of the chipsets that hide
+ * its PCI function (300 series and newer).  The TCO timer runs on the
+ * ACPI timer's clock, which firmware stops to save power.
+ */
+#define PMC_PWRM_BASE		0xfe000000
+#define PMC_ACPI_TMR_CTL	0x18fc
+#define  PMC_ACPI_TMR_CTL_DIS	__BIT(1)	/* ACPI Timer Disable */
+
 #define SMB_TCOBASE	0x50		/* TCO Base Address */
 #define  SMB_TCOBASE_TCOBA	__BITS(15,5)	/* TCO Base Address */
 #define  SMB_TCOBASE_IOS	__BIT(0)	/* I/O Space */
@@ -276,6 +285,7 @@
 # define TCO1_CNT_SEND_NOW		(1 << 10)
 # define TCO1_CNT_NMI2SMI_EN		(1 << 9)
 # define TCO1_CNT_NMI_NOW		(1 << 8)
+# define TCO1_CNT_NO_REBOOT		(1 << 0)  /* 300 series and newer */
 #define TCO2_CNT		0x0a
 #define TCO_MESSAGE1		0x0c
 #define TCO_MESSAGE2		0x0d

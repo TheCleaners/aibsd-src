@@ -84,10 +84,14 @@ struct ichsmb_softc {
 	bus_space_tag_t		sc_sbregt;
 	bus_space_handle_t	sc_sbregh;
 	bus_size_t		sc_sbregsz;
+	bus_space_handle_t	sc_tmrh;	/* PMC_ACPI_TMR_CTL */
+	bus_size_t		sc_tmrsz;
+	uint32_t		sc_tmrctl;	/* as firmware left it */
 	bus_space_tag_t		sc_pmt;
 	bus_space_handle_t	sc_pmh;
 	bus_size_t		sc_pmsz;
 	bool			sc_tco_probed;
+	bool			sc_tco_cnt;	/* No Reboot bit in TCO1_CNT */
 	device_t		sc_tco_device;
 };
 
@@ -286,6 +290,22 @@ ichsmb_probe_tco(struct ichsmb_softc *sc, const struct pci_attach_args *pa)
 	case PCI_PRODUCT_INTEL_100SERIES_LP_SMB:
 	case PCI_PRODUCT_INTEL_100SERIES_SMB:
 		break;
+	case PCI_PRODUCT_INTEL_3HS_SMB:
+	case PCI_PRODUCT_INTEL_3HS_U_SMB:
+	case PCI_PRODUCT_INTEL_4HS_H_SMB:
+	case PCI_PRODUCT_INTEL_CMTLK_SMB:
+	case PCI_PRODUCT_INTEL_495_YU_SMB:
+	case PCI_PRODUCT_INTEL_5HS_H_SMB:
+	case PCI_PRODUCT_INTEL_5HS_LP_SMB:
+	case PCI_PRODUCT_INTEL_6HS_H_SMB:
+	case PCI_PRODUCT_INTEL_6HS_LP_SMB:
+	case PCI_PRODUCT_INTEL_7HS_SMB:
+	case PCI_PRODUCT_INTEL_ADL_N_SMB:
+	case PCI_PRODUCT_INTEL_EHL_SMB:
+	case PCI_PRODUCT_INTEL_JSL_SMB:
+		/* All the watchdog needs is in the TCO registers. */
+		sc->sc_tco_cnt = true;
+		break;
 	default:
 		goto fail;
 	}
@@ -323,6 +343,21 @@ ichsmb_probe_tco(struct ichsmb_softc *sc, const struct pci_attach_args *pa)
 		goto fail;
 	}
 	sc->sc_tcosz = TCO_REGSIZE;
+
+	if (sc->sc_tco_cnt) {
+		error = bus_space_map(pa->pa_memt,
+		    PMC_PWRM_BASE + PMC_ACPI_TMR_CTL, 4, 0, &sc->sc_tmrh);
+		if (error) {
+			aprint_error_dev(self,
+			    "failed to map the TCO timer's clock: %d\n", error);
+			goto fail;
+		}
+		sc->sc_sbregt = pa->pa_memt;
+		sc->sc_tmrsz = 4;
+		sc->sc_tmrctl = bus_space_read_4(sc->sc_sbregt, sc->sc_tmrh, 0);
+		sc->sc_tco_probed = true;
+		return;
+	}
 
 	/*
 	 * Clear the Hide Device bit so we can map the SBREG_BAR from
@@ -448,6 +483,18 @@ ichsmb_tco_set_noreboot(device_t tco, bool noreboot)
 	return 0;
 }
 
+/*
+ * The timer stands still while its clock is off, and says nothing.
+ */
+static void
+ichsmb_tco_set_clock(device_t tco, bool on)
+{
+	struct ichsmb_softc *sc = device_private(device_parent(tco));
+
+	bus_space_write_4(sc->sc_sbregt, sc->sc_tmrh, 0,
+	    on ? sc->sc_tmrctl & ~PMC_ACPI_TMR_CTL_DIS : sc->sc_tmrctl);
+}
+
 static int
 ichsmb_rescan(device_t self, const char *ifattr, const int *locators)
 {
@@ -462,12 +509,14 @@ ichsmb_rescan(device_t self, const char *ifattr, const int *locators)
 		struct tco_attach_args ta;
 
 		memset(&ta, 0, sizeof(ta));
-		ta.ta_version = TCO_VERSION_SMBUS;
+		ta.ta_version = sc->sc_tco_cnt ? TCO_VERSION_CNT :
+		    TCO_VERSION_SMBUS;
 		ta.ta_pmt = sc->sc_pmt;
 		ta.ta_pmh = sc->sc_pmh;
 		ta.ta_tcot = sc->sc_tcot;
 		ta.ta_tcoh = sc->sc_tcoh;
 		ta.ta_set_noreboot = &ichsmb_tco_set_noreboot;
+		ta.ta_set_clock = &ichsmb_tco_set_clock;
 		sc->sc_tco_device = config_found(self, &ta, NULL,
 		    CFARGS(.iattr = "tcoichbus"));
 	}
@@ -499,6 +548,8 @@ ichsmb_detach(device_t self, int flags)
 
 	if (sc->sc_pmsz != 0)
 		bus_space_unmap(sc->sc_pmt, sc->sc_pmh, sc->sc_pmsz);
+	if (sc->sc_tmrsz != 0)
+		bus_space_unmap(sc->sc_sbregt, sc->sc_tmrh, sc->sc_tmrsz);
 	if (sc->sc_sbregsz != 0)
 		bus_space_unmap(sc->sc_sbregt, sc->sc_sbregh, sc->sc_sbregsz);
 	if (sc->sc_tcosz != 0)

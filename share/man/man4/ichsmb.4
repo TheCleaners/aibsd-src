@@ -15,7 +15,7 @@
 .\" ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 .\" OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 .\"
-.Dd March 16, 2017
+.Dd December 27, 2026
 .Dt ICHSMB 4
 .Os
 .Sh NAME
@@ -31,6 +31,10 @@ driver provides support for the Intel chipset internal SMBus host interface to
 be used with the
 .Xr iic 4
 framework.
+On x86, the
+.Xr x86/tco 4
+watchdog timer attaches to it on chipsets that keep the timer's
+registers here.
 .Pp
 Supported chipsets:
 .Pp
@@ -47,7 +51,8 @@ C6xx series.
 .Sh SEE ALSO
 .Xr iic 4 ,
 .Xr intro 4 ,
-.Xr pci 4
+.Xr pci 4 ,
+.Xr x86/tco 4
 .Sh HISTORY
 The
 .Nm

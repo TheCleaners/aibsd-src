@@ -64,6 +64,8 @@ struct tco_softc {
 	bus_space_tag_t		sc_tcot;
 	bus_space_handle_t	sc_tcoh;
 	int			(*sc_set_noreboot)(device_t, bool);
+	void			(*sc_set_clock)(device_t, bool);
+	device_t		sc_dev;
 	int			sc_armed;
 	unsigned int		sc_min_t;
 	unsigned int		sc_max_t;
@@ -97,6 +99,7 @@ tco_match(device_t parent, cfdata_t match, void *aux)
 
 	switch (ta->ta_version) {
 	case TCO_VERSION_SMBUS:
+	case TCO_VERSION_CNT:
 		break;
 	case TCO_VERSION_RCBA:
 	case TCO_VERSION_PCIB:
@@ -111,42 +114,10 @@ tco_match(device_t parent, cfdata_t match, void *aux)
 }
 
 static void
-tco_attach(device_t parent, device_t self, void *aux)
+tco_setup_smi(device_t self)
 {
 	struct tco_softc *sc = device_private(self);
-	struct tco_attach_args *ta = aux;
 	uint32_t ioreg;
-
-	/* Retrieve bus info shared with parent/siblings */
-	sc->sc_version = ta->ta_version;
-	sc->sc_pmt = ta->ta_pmt;
-	sc->sc_pmh = ta->ta_pmh;
-	sc->sc_rcbat = ta->ta_rcbat;
-	sc->sc_rcbah = ta->ta_rcbah;
-	sc->sc_pcib = ta->ta_pcib;
-
-	aprint_normal(": TCO (watchdog) timer configured.\n");
-	aprint_naive("\n");
-
-	switch (sc->sc_version) {
-	case TCO_VERSION_SMBUS:
-		sc->sc_tcot = ta->ta_tcot;
-		sc->sc_tcoh = ta->ta_tcoh;
-		sc->sc_set_noreboot = ta->ta_set_noreboot;
-		break;
-	case TCO_VERSION_RCBA:
-	case TCO_VERSION_PCIB:
-		sc->sc_tcot = sc->sc_pmt;
-		if (bus_space_subregion(sc->sc_pmt, sc->sc_pmh, PMC_TCO_BASE,
-			TCO_REGSIZE, &sc->sc_tcoh)) {
-			aprint_error_dev(self, "failed to map TCO\n");
-			return;
-		}
-		break;
-	}
-
-	/* Explicitly stop the TCO timer. */
-	tcotimer_stop(sc);
 
 	/*
 	 * Enable TCO timeout SMI only if the hardware reset does not
@@ -169,6 +140,60 @@ tco_attach(device_t parent, device_t self, void *aux)
 		aprint_debug_dev(self, "SMI_EN=0x%08x\n",
 		    bus_space_read_4(sc->sc_pmt, sc->sc_pmh, PMC_SMI_EN));
 	}
+}
+
+static void
+tco_attach(device_t parent, device_t self, void *aux)
+{
+	struct tco_softc *sc = device_private(self);
+	struct tco_attach_args *ta = aux;
+
+	sc->sc_dev = self;
+
+	/* Retrieve bus info shared with parent/siblings */
+	sc->sc_version = ta->ta_version;
+	sc->sc_pmt = ta->ta_pmt;
+	sc->sc_pmh = ta->ta_pmh;
+	sc->sc_rcbat = ta->ta_rcbat;
+	sc->sc_rcbah = ta->ta_rcbah;
+	sc->sc_pcib = ta->ta_pcib;
+
+	aprint_normal(": TCO (watchdog) timer configured.\n");
+	aprint_naive("\n");
+
+	switch (sc->sc_version) {
+	case TCO_VERSION_SMBUS:
+		sc->sc_tcot = ta->ta_tcot;
+		sc->sc_tcoh = ta->ta_tcoh;
+		sc->sc_set_noreboot = ta->ta_set_noreboot;
+		break;
+	case TCO_VERSION_CNT:
+		sc->sc_tcot = ta->ta_tcot;
+		sc->sc_tcoh = ta->ta_tcoh;
+		sc->sc_set_clock = ta->ta_set_clock;
+		break;
+	case TCO_VERSION_RCBA:
+	case TCO_VERSION_PCIB:
+		sc->sc_tcot = sc->sc_pmt;
+		if (bus_space_subregion(sc->sc_pmt, sc->sc_pmh, PMC_TCO_BASE,
+			TCO_REGSIZE, &sc->sc_tcoh)) {
+			aprint_error_dev(self, "failed to map TCO\n");
+			return;
+		}
+		break;
+	}
+
+	/* Explicitly stop the TCO timer. */
+	tcotimer_stop(sc);
+
+	if (sc->sc_version == TCO_VERSION_CNT) {
+		/*
+		 * The power management registers are hidden here, so what
+		 * the timeout SMI does stays as the firmware left it.
+		 */
+		(void)tcotimer_disable_noreboot(self);
+	} else
+		tco_setup_smi(self);
 
 	/* Reset the watchdog status registers. */
 	tcotimer_status_reset(sc);
@@ -190,6 +215,7 @@ tco_attach(device_t parent, device_t self, void *aux)
 	 */
 	switch (sc->sc_version) {
 	case TCO_VERSION_SMBUS:
+	case TCO_VERSION_CNT:
 	case TCO_VERSION_RCBA:
 		sc->sc_max_t = TCOTIMER2_MAX_TICK;
 		sc->sc_min_t = TCOTIMER2_MIN_TICK;
@@ -275,6 +301,7 @@ tcotimer_setmode(struct sysmon_wdog *smw)
 		/* set the timeout, */
 		switch (sc->sc_version) {
 		case TCO_VERSION_SMBUS:
+		case TCO_VERSION_CNT:
 		case TCO_VERSION_RCBA:
 			/* ICH6 or newer */
 			ich6period = bus_space_read_2(sc->sc_tcot, sc->sc_tcoh,
@@ -309,6 +336,7 @@ tcotimer_tickle(struct sysmon_wdog *smw)
 	/* any value is allowed */
 	switch (sc->sc_version) {
 	case TCO_VERSION_SMBUS:
+	case TCO_VERSION_CNT:
 	case TCO_VERSION_RCBA:
 		bus_space_write_2(sc->sc_tcot, sc->sc_tcoh, TCO_RLD, 1);
 		break;
@@ -328,12 +356,18 @@ tcotimer_stop(struct tco_softc *sc)
 	ioreg = bus_space_read_2(sc->sc_tcot, sc->sc_tcoh, TCO1_CNT);
 	ioreg |= TCO1_CNT_TCO_TMR_HLT;
 	bus_space_write_2(sc->sc_tcot, sc->sc_tcoh, TCO1_CNT, ioreg);
+
+	if (sc->sc_set_clock != NULL)
+		(*sc->sc_set_clock)(sc->sc_dev, false);
 }
 
 static void
 tcotimer_start(struct tco_softc *sc)
 {
 	uint16_t ioreg;
+
+	if (sc->sc_set_clock != NULL)
+		(*sc->sc_set_clock)(sc->sc_dev, true);
 
 	ioreg = bus_space_read_2(sc->sc_tcot, sc->sc_tcoh, TCO1_CNT);
 	ioreg &= ~TCO1_CNT_TCO_TMR_HLT;
@@ -367,6 +401,17 @@ tcotimer_disable_noreboot(device_t self)
 		if (error)
 			goto error;
 		break;
+	case TCO_VERSION_CNT: {
+		uint16_t cnt;
+
+		cnt = bus_space_read_2(sc->sc_tcot, sc->sc_tcoh, TCO1_CNT);
+		cnt &= ~TCO1_CNT_NO_REBOOT;
+		bus_space_write_2(sc->sc_tcot, sc->sc_tcoh, TCO1_CNT, cnt);
+		cnt = bus_space_read_2(sc->sc_tcot, sc->sc_tcoh, TCO1_CNT);
+		if (cnt & TCO1_CNT_NO_REBOOT)
+			goto error;
+		break;
+	}
 	case TCO_VERSION_RCBA: {
 		uint32_t status;
 

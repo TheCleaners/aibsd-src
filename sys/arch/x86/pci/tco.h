@@ -41,6 +41,7 @@ struct tco_attach_args {
 		TCO_VERSION_PCIB = 0,
 		TCO_VERSION_RCBA = 1,
 		TCO_VERSION_SMBUS = 2,
+		TCO_VERSION_CNT = 3,	/* No Reboot bit in TCO1_CNT */
 	}			ta_version;
 	bus_space_tag_t		ta_pmt;
 	bus_space_handle_t	ta_pmh;
@@ -50,6 +51,8 @@ struct tco_attach_args {
 	bus_space_tag_t		ta_tcot;
 	bus_space_handle_t	ta_tcoh;
 	int			(*ta_set_noreboot)(device_t, bool);
+	/* TCO_VERSION_CNT: let the timer's clock run, or as it was */
+	void			(*ta_set_clock)(device_t, bool);
 };
 
 #endif
