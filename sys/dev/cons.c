@@ -217,6 +217,7 @@ cnopen(dev_t dev, int flag, int mode, struct lwp *l)
 #if NNULLCONS > 0
 	if (cndev == NODEV) {
 		nullconsattach(0);
+		cndev = cn_tab->cn_dev;
 	}
 #else /* NNULLCONS > 0 */
 	if (cndev == NODEV) {

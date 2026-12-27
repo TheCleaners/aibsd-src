@@ -248,6 +248,18 @@ consinit(void)
 		if (!pcdisplay_cnattach(x86_bus_space_io, x86_bus_space_mem))
 			goto dokbd;
 #endif
+#if (NNULLCONS > 0)
+		/*
+		 * No display at all: a machine without a graphics card, or
+		 * one the firmware didn't set up.  init(8) needs a console
+		 * it can open and make its terminal, or it starts nothing.
+		 */
+		{
+			void nullcninit(struct consdev *cn);
+
+			nullcninit(0);
+		}
+#endif
 		if (0) goto dokbd; /* XXX stupid gcc */
 dokbd:
 		error = ENODEV;

@@ -1215,6 +1215,7 @@ pseudo-device 	swwdog			# software watchdog timer -- swwdog(4)
 
 # wscons pseudo-devices
 pseudo-device	wsmux			# mouse & keyboard multiplexor
+pseudo-device	nullcons		# console when there is no display
 pseudo-device	wsfont
 # Give us a choice of fonts based on monitor size
 options 	FONT_BOLD8x16
