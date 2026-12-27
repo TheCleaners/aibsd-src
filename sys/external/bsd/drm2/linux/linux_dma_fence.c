@@ -272,7 +272,8 @@ dma_fence_reset(struct dma_fence *fence, const struct dma_fence_ops *ops,
 	KASSERTMSG(fence->f_magic == FENCE_MAGIC_GOOD, "fence %p", fence);
 	KASSERT(kref_read(&fence->refcount) == 0 ||
 	    kref_read(&fence->refcount) == 1);
-	KASSERT(list_empty(&fence->cb_list));
+	KASSERT(test_bit(DMA_FENCE_FLAG_SIGNALED_BIT, &fence->flags) ||
+	    list_empty(&fence->cb_list));
 	KASSERT(lock == NULL ||
 	    (!test_bit(DMA_FENCE_FLAG_INLINE_LOCK_BIT, &fence->flags) &&
 		fence->extern_lock == lock));
@@ -572,7 +573,13 @@ dma_fence_release(struct kref *refcount)
 	    refcount);
 	const struct dma_fence_ops *ops = fence_ops(fence);
 
-	KASSERTMSG(list_empty(&fence->cb_list),
+	/*
+	 * Once it is signalled the list has no meaning: on Linux the
+	 * timestamp takes its place, and drivers that signal by hand
+	 * (i915) take the callbacks away and leave the head as it was.
+	 */
+	KASSERTMSG(test_bit(DMA_FENCE_FLAG_SIGNALED_BIT, &fence->flags) ||
+	    list_empty(&fence->cb_list),
 	    "fence %p has pending callbacks", fence);
 	KASSERT(!dma_fence_referenced_p(fence));
 

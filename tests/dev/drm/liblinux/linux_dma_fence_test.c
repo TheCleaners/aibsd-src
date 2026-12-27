@@ -152,6 +152,46 @@ drm_linux_test_fence_callbacks(void)
 	return NULL;
 }
 
+/*
+ * i915 signals its fences itself, many at a time: it takes the callbacks
+ * away with list_replace, which leaves the head pointing at them, and
+ * calls them.  Releasing the fence after that is fine.
+ */
+const char *
+drm_linux_test_fence_by_hand(void)
+{
+	struct dma_fence *f;
+	struct dma_fence_cb *cb, *next;
+	struct list_head cbs;
+	struct cbrec r[2];
+	int i;
+
+	drm_linux_test_setup();
+	f = new_fence(NULL, 1, false);
+	cbseq = 0;
+	for (i = 0; i < 2; i++) {
+		r[i].order = 0;
+		CHECK(dma_fence_add_callback(f, &r[i].cb, record_cb) == 0);
+	}
+	spin_lock_irq(dma_fence_spinlock(f));
+	CHECK(!test_and_set_bit(DMA_FENCE_FLAG_SIGNALED_BIT, &f->flags));
+	list_replace(&f->cb_list, &cbs);
+	f->timestamp = ktime_get();
+	set_bit(DMA_FENCE_FLAG_TIMESTAMP_BIT, &f->flags);
+	list_for_each_entry_safe(cb, next, &cbs, node) {
+		INIT_LIST_HEAD(&cb->node);
+		cb->func(f, cb);
+	}
+	spin_unlock_irq(dma_fence_spinlock(f));
+	CHECK(r[0].order == 1 && r[1].order == 2);
+	CHECK(dma_fence_is_signaled(f));
+	CHECK(!list_empty(&f->cb_list));	/* as it was left */
+	CHECK(dma_fence_wait(f, false) == 0);
+	CHECK(!dma_fence_remove_callback(f, &r[0].cb));
+	dma_fence_put(f);
+	return NULL;
+}
+
 const char *
 drm_linux_test_fence_status(void)
 {

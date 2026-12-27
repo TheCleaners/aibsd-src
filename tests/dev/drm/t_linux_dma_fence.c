@@ -66,6 +66,8 @@ run(const char *(*test)(void))
 TC(fence_callbacks,
     "callbacks run once, in order, under the fence lock; removal; "
     "-ENOENT after signalling")
+TC(fence_by_hand,
+    "a driver signals the fence and calls the callbacks itself")
 TC(fence_status, "errors, check_and_signal, timestamps, detach after signal")
 TC(fence_seqno, "32-bit wraparound and 64-bit sequence number ordering")
 TC(fence_stubs, "shared and private stub fences")
@@ -83,6 +85,7 @@ ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, fence_callbacks);
+	ATF_TP_ADD_TC(tp, fence_by_hand);
 	ATF_TP_ADD_TC(tp, fence_status);
 	ATF_TP_ADD_TC(tp, fence_seqno);
 	ATF_TP_ADD_TC(tp, fence_stubs);
