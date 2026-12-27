@@ -719,6 +719,8 @@ sofree(struct socket *so)
 	/* Remove accept filter if one is present. */
 	if (so->so_accf != NULL)
 		(void)accept_filt_clear(so);
+	KASSERT(TAILQ_EMPTY(&so->so_q0));
+	KASSERT(TAILQ_EMPTY(&so->so_q));
 	sounlock(so);
 	if (refs == 0)		/* XXX */
 		soput(so);

@@ -810,6 +810,11 @@ unp_detach(struct socket *so)
 	unp = sotounpcb(so);
 	KASSERT(unp != NULL);
 	KASSERT(solocked(so));
+	/*
+	 * No more connections: soclose has emptied the queues, and the
+	 * lock is dropped below while the address is still there.
+	 */
+	so->so_options &= ~SO_ACCEPTCONN;
  retry:
 	if ((vp = unp->unp_vnode) != NULL) {
 		sounlock(so);
