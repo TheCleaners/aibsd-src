@@ -131,7 +131,16 @@
 
 #define	ARRAY_SIZE(ARRAY)	__arraycount(ARRAY)
 
-#define	__is_constexpr(x)	__builtin_constant_p(x)
+/*
+ * True if x is an integer constant expression, itself an integer
+ * constant expression: a null pointer constant times anything is one,
+ * and then the conditional has the other operand's type (int *).
+ */
+#define	__is_constexpr(x)						      \
+	(sizeof(int) == sizeof(*(8 ? ((void *)((long)(x) * 0l)) : (int *)8)))
+
+/* p if x is true (at compile time), or NULL.  */
+#define	PTR_IF(x, p)		((x) ? (p) : NULL)
 
 #define	swap(X, Y)	do						\
 {									\
@@ -383,6 +392,10 @@ static_branch_likely(const bool *flagp)
 	return __predict_true(*flagp);
 }
 
+#define	static_branch_unlikely(flagp)	__predict_false(*(flagp))
+#define	static_branch_enable(flagp)	((void)(*(flagp) = true))
+#define	static_branch_disable(flagp)	((void)(*(flagp) = false))
+
 /* Address of the current instruction, for lock/debug bookkeeping.  */
 #define	_THIS_IP_	({ __label__ __here; __here: (unsigned long)&&__here; })
 
@@ -458,5 +471,128 @@ enum system_states {
 #define	add_taint(flag, lockdep)	((void)(flag), (void)(lockdep))
 
 #define	MILLIDEGREE_PER_DEGREE	1000
+
+#define	TAINT_USER		6
+
+/* The address this function returns to.  */
+#define	_RET_IP_	((unsigned long)__builtin_return_address(0))
+
+/* A pointer rounded up to a multiple of the power of two a.  */
+#define	PTR_ALIGN(p, a)	((typeof(p))ALIGN((unsigned long)(p), (a)))
+
+/*
+ * |a - b| for any (also unsigned) types.  Linux insists on the same
+ * type for both; that cannot be asked here, where u64 and Linux's
+ * 64-bit constants (unsigned long long) differ on LP64.
+ */
+#define	abs_diff(a, b)	({						      \
+	typeof(a) __ad_a = (a);						      \
+	typeof(b) __ad_b = (b);						      \
+	__ad_a > __ad_b ? (__ad_a - __ad_b) : (__ad_b - __ad_a);	      \
+})
+
+/* base to the power exp.  */
+static inline uint64_t
+int_pow(uint64_t base, unsigned int exp)
+{
+	uint64_t result = 1;
+
+	for (; exp != 0; exp >>= 1) {
+		if (exp & 1)
+			result *= base;
+		base *= base;
+	}
+	return result;
+}
+
+/* The integer part of the square root.  */
+static inline unsigned long
+int_sqrt(unsigned long x)
+{
+	unsigned long b, m, y = 0;
+
+	if (x <= 1)
+		return x;
+	for (m = 1UL << ((sizeof(x) * NBBY - 1 - __builtin_clzl(x)) & ~1UL);
+	    m != 0; m >>= 2) {
+		b = y + m;
+		y >>= 1;
+		if (x >= b) {
+			x -= b;
+			y += m;
+		}
+	}
+	return y;
+}
+
+/*
+ * A boolean as users write it: y/Y/t/T/1 and n/N/f/F/0 by the first
+ * character, on/off (any case) by the second.
+ */
+static inline int
+kstrtobool(const char *s, bool *vp)
+{
+	if (s == NULL)
+		return -EINVAL;
+	switch (s[0]) {
+	case 'y': case 'Y': case 't': case 'T': case '1':
+		*vp = true;
+		return 0;
+	case 'n': case 'N': case 'f': case 'F': case '0':
+		*vp = false;
+		return 0;
+	case 'o': case 'O':
+		switch (s[1]) {
+		case 'n': case 'N':
+			*vp = true;
+			return 0;
+		case 'f': case 'F':
+			*vp = false;
+			return 0;
+		}
+		break;
+	}
+	return -EINVAL;
+}
+
+/* Linux's uapi/linux/const.h.  */
+#define	__KERNEL_DIV_ROUND_UP(n, d)	(((n) + (d) - 1) / (d))
+#define	__KERNEL_DIV_ROUND_CLOSEST(n, d)	(((n) + ((d) / 2)) / (d))
+
+#include <linux/stringify.h>
+
+/*
+ * Whether val is in [start, start + len); in_range picks the width
+ * from its arguments.
+ */
+static inline bool
+in_range64(uint64_t val, uint64_t start, uint64_t len)
+{
+	return (val - start) < len;
+}
+
+static inline bool
+in_range32(uint32_t val, uint32_t start, uint32_t len)
+{
+	return (val - start) < len;
+}
+
+#define	in_range(val, start, len)					      \
+	((sizeof(start) | sizeof(len) | sizeof(val)) <= sizeof(uint32_t) ?   \
+	    in_range32(val, start, len) : in_range64(val, start, len))
+
+
+/* The smallest and largest of the first len elements of array.  */
+#define	__linux_minmax_array(op, array, len)	({			      \
+	typeof(&(array)[0]) __mma_p = (array);				      \
+	typeof(len) __mma_n = (len);					      \
+	typeof(__mma_p[0] + 0) __mma_v = __mma_p[--__mma_n];		      \
+	while (__mma_n--)						      \
+		__mma_v = op(__mma_v, __mma_p[__mma_n]);		      \
+	__mma_v;							      \
+})
+#define	min_array(array, len)	__linux_minmax_array(MIN, array, len)
+#define	max_array(array, len)	__linux_minmax_array(MAX, array, len)
+
 
 #endif  /* _LINUX_KERNEL_H_ */

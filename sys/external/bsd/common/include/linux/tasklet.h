@@ -32,18 +32,18 @@
 #ifndef	_LINUX_TASKLET_H_
 #define	_LINUX_TASKLET_H_
 
+#include <sys/queue.h>
+
+#include <linux/atomic.h>
+#include <linux/container_of.h>
+
 /* namespace */
-#define	__tasklet_disable_sync_once	linux___tasklet_disable_sync_once
-#define	__tasklet_enable		linux___tasklet_enable
-#define	__tasklet_enable_sync_once	linux___tasklet_enable_sync_once
-#define	__tasklet_is_enabled		linux___tasklet_is_enabled
-#define	__tasklet_is_scheduled		linux___tasklet_is_scheduled
 #define	tasklet_disable			linux_tasklet_disable
 #define	tasklet_disable_nosync		linux_tasklet_disable_nosync
 #define	tasklet_enable			linux_tasklet_enable
 #define	tasklet_hi_schedule		linux_tasklet_hi_schedule
 #define	tasklet_init			linux_tasklet_init
-#define	tasklet_is_locked		linux_tasklet_is_locked
+#define	tasklet_setup			linux_tasklet_setup
 #define	tasklet_kill			linux_tasklet_kill
 #define	tasklet_schedule		linux_tasklet_schedule
 #define	tasklet_struct			linux_tasklet_struct
@@ -51,28 +51,45 @@
 #define	tasklet_unlock			linux_tasklet_unlock
 #define	tasklet_unlock_wait		linux_tasklet_unlock_wait
 
+/* Bits of tasklet_struct::state.  */
+enum {
+	TASKLET_STATE_SCHED,	/* scheduled to run */
+	TASKLET_STATE_RUN,	/* running, or locked by tasklet_trylock */
+};
+
+/*
+ * state and count are as in Linux, where drivers (i915) read them
+ * directly: test_bit on state, an atomic_t disable count.
+ */
 struct tasklet_struct {
 	SIMPLEQ_ENTRY(tasklet_struct)	tl_entry;
-	volatile unsigned		tl_state;
-	volatile unsigned		tl_disablecount;
 	/* begin Linux API */
-	void				(*func)(unsigned long);
+	unsigned long			state;
+	atomic_t			count;
+	bool				use_callback;
+	union {
+		void	(*func)(unsigned long);
+		void	(*callback)(struct tasklet_struct *);
+	};
 	unsigned long			data;
 	/* end Linux API */
 };
 
+#define	from_tasklet(var, callback_tasklet, tasklet_fieldname)		      \
+	container_of(callback_tasklet, typeof(*var), tasklet_fieldname)
+
 #define	DEFINE_TASKLET(name, func, data)				      \
 	struct tasklet_struct name = {					      \
-	    .tl_state = 0,						      \
-	    .tl_disablecount = 0,					      \
+	    .state = 0,							      \
+	    .count = ATOMIC_INIT(0),					      \
 	    .func = (func),						      \
 	    .data = (data),						      \
 	}
 
 #define	DEFINE_TASKLET_DISABLED(name, func, data)			      \
 	struct tasklet_struct name = {					      \
-	    .tl_state = 0,						      \
-	    .tl_disablecount = 1,					      \
+	    .state = 0,							      \
+	    .count = ATOMIC_INIT(1),					      \
 	    .func = (func),						      \
 	    .data = (data),						      \
 	}
@@ -82,6 +99,8 @@ void	linux_tasklets_fini(void);
 
 void	tasklet_init(struct tasklet_struct *, void (*)(unsigned long),
 	    unsigned long);
+void	tasklet_setup(struct tasklet_struct *,
+	    void (*)(struct tasklet_struct *));
 void	tasklet_disable_nosync(struct tasklet_struct *);
 void	tasklet_disable(struct tasklet_struct *);
 void	tasklet_enable(struct tasklet_struct *);
@@ -89,16 +108,10 @@ void	tasklet_schedule(struct tasklet_struct *);
 void	tasklet_hi_schedule(struct tasklet_struct *);
 void	tasklet_kill(struct tasklet_struct *);
 
-bool	tasklet_is_locked(const struct tasklet_struct *);
 bool	tasklet_trylock(struct tasklet_struct *);
 void	tasklet_unlock(struct tasklet_struct *);
 void	tasklet_unlock_wait(const struct tasklet_struct *);
-
-/* i915 hacks */
-void	__tasklet_disable_sync_once(struct tasklet_struct *);
-void	__tasklet_enable_sync_once(struct tasklet_struct *);
-bool	__tasklet_is_enabled(const struct tasklet_struct *);
-bool	__tasklet_is_scheduled(const struct tasklet_struct *);
-bool	__tasklet_enable(struct tasklet_struct *);
+/* It never sleeps here: the same as tasklet_unlock_wait.  */
+#define	tasklet_unlock_spin_wait(t)	tasklet_unlock_wait(t)
 
 #endif	/* _LINUX_TASKLET_H_ */

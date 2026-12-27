@@ -45,6 +45,7 @@
 #include <sys/queue.h>
 
 #include <linux/kernel.h>
+#include <linux/poison.h>
 #include <linux/types.h>
 
 #define	POISON_INUSE	0x5a	/* XXX */
@@ -487,6 +488,19 @@ hlist_add_head_rcu(struct hlist_node *node, struct hlist_head *head)
 #define	hlist_first_rcu		pslist_reader_first
 #define	hlist_next_rcu		pslist_reader_next
 
+/*
+ * Walk a list under RCU: each next pointer is read once, and an entry
+ * taken out meanwhile (list_del_rcu) still leads on.  The optional
+ * fourth argument is lockdep's.
+ */
+#define	list_entry_rcu(PTR, TYPE, FIELD)				      \
+	container_of(READ_ONCE(PTR), TYPE, FIELD)
+#define	list_for_each_entry_rcu(VAR, HEAD, FIELD, ...)			      \
+	for ((VAR) = list_entry_rcu((HEAD)->next, typeof(*(VAR)), FIELD);    \
+		&(VAR)->FIELD != (HEAD);				      \
+		(VAR) = list_entry_rcu((VAR)->FIELD.next, typeof(*(VAR)),    \
+		    FIELD))
+
 #define	hlist_for_each_entry_rcu(VAR, HEAD, FIELD)			      \
 	for ((VAR) = (hlist_first_rcu(HEAD) == NULL ? NULL :		      \
 			hlist_entry(hlist_first_rcu(HEAD), typeof(*(VAR)),    \
@@ -531,6 +545,18 @@ hlist_move_list(struct hlist_head *old, struct hlist_head *new)
 	if (new->plh_first != NULL)
 		new->plh_first->ple_prevp = &new->plh_first;
 	old->plh_first = NULL;
+}
+
+/*
+ * list_empty without a lock, safe only against list_del_init: both
+ * pointers are compared, so a half-done change is not taken for empty.
+ */
+static inline bool
+list_empty_careful(const struct list_head *head)
+{
+	const struct list_head *next = head->next;
+
+	return next == head && next == head->prev;
 }
 
 #endif  /* _LINUX_LIST_H_ */

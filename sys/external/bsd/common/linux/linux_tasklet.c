@@ -50,8 +50,10 @@ __KERNEL_RCSID(0, "$NetBSD: linux_tasklet.c,v 1.12 2023/02/24 11:02:05 riastradh
 
 #include <linux/tasklet.h>
 
-#define	TASKLET_SCHEDULED	((unsigned)__BIT(0))
-#define	TASKLET_RUNNING		((unsigned)__BIT(1))
+static bool	tasklet_enable1(struct tasklet_struct *);
+
+#define	TASKLET_SCHEDULED	(1UL << TASKLET_STATE_SCHED)
+#define	TASKLET_RUNNING		(1UL << TASKLET_STATE_RUN)
 
 struct tasklet_queue {
 	struct percpu	*tq_percpu;	/* struct tasklet_cpu * */
@@ -224,7 +226,7 @@ tasklet_softintr(void *cookie)
 		tasklet = SIMPLEQ_FIRST(&th);
 		SIMPLEQ_REMOVE_HEAD(&th, tl_entry);
 
-		KASSERT(atomic_load_relaxed(&tasklet->tl_state) &
+		KASSERT(atomic_load_relaxed(&tasklet->state) &
 		    TASKLET_SCHEDULED);
 
 		/*
@@ -245,9 +247,9 @@ tasklet_softintr(void *cookie)
 		/*
 		 * Check whether it's currently disabled.
 		 *
-		 * Pairs with membar_release in __tasklet_enable.
+		 * Pairs with membar_release in tasklet_enable1.
 		 */
-		if (atomic_load_acquire(&tasklet->tl_disablecount)) {
+		if (atomic_load_acquire(&tasklet->count.a_u.au_uint)) {
 			/*
 			 * Disabled: clear the RUNNING bit and, requeue
 			 * it, but keep it SCHEDULED.
@@ -258,11 +260,14 @@ tasklet_softintr(void *cookie)
 		}
 
 		/* Not disabled.  Clear SCHEDULED and call func.  */
-		KASSERT(atomic_load_relaxed(&tasklet->tl_state) &
+		KASSERT(atomic_load_relaxed(&tasklet->state) &
 		    TASKLET_SCHEDULED);
-		atomic_and_uint(&tasklet->tl_state, ~TASKLET_SCHEDULED);
+		atomic_and_ulong(&tasklet->state, ~TASKLET_SCHEDULED);
 
-		(*tasklet->func)(tasklet->data);
+		if (tasklet->use_callback)
+			(*tasklet->callback)(tasklet);
+		else
+			(*tasklet->func)(tasklet->data);
 
 		/* Clear RUNNING to notify tasklet_disable.  */
 		tasklet_unlock(tasklet);
@@ -279,15 +284,15 @@ static void
 tasklet_queue_schedule(struct tasklet_queue *tq,
     struct tasklet_struct *tasklet)
 {
-	unsigned ostate, nstate;
+	unsigned long ostate, nstate;
 
 	/* Test and set the SCHEDULED bit.  If already set, we're done.  */
 	do {
-		ostate = atomic_load_relaxed(&tasklet->tl_state);
+		ostate = atomic_load_relaxed(&tasklet->state);
 		if (ostate & TASKLET_SCHEDULED)
 			return;
 		nstate = ostate | TASKLET_SCHEDULED;
-	} while (atomic_cas_uint(&tasklet->tl_state, ostate, nstate)
+	} while (atomic_cas_ulong(&tasklet->state, ostate, nstate)
 	    != ostate);
 
 	/*
@@ -309,7 +314,7 @@ tasklet_queue_enqueue(struct tasklet_queue *tq, struct tasklet_struct *tasklet)
 	struct tasklet_cpu **tcp, *tc;
 	int s;
 
-	KASSERT(atomic_load_relaxed(&tasklet->tl_state) & TASKLET_SCHEDULED);
+	KASSERT(atomic_load_relaxed(&tasklet->state) & TASKLET_SCHEDULED);
 
 	/*
 	 * Insert on the current CPU's queue while all interrupts are
@@ -339,10 +344,28 @@ tasklet_init(struct tasklet_struct *tasklet, void (*func)(unsigned long),
     unsigned long data)
 {
 
-	atomic_store_relaxed(&tasklet->tl_state, 0);
-	atomic_store_relaxed(&tasklet->tl_disablecount, 0);
+	atomic_store_relaxed(&tasklet->state, 0);
+	atomic_store_relaxed(&tasklet->count.a_u.au_uint, 0);
+	tasklet->use_callback = false;
 	tasklet->func = func;
 	tasklet->data = data;
+}
+
+/*
+ * tasklet_setup(tasklet, callback)
+ *
+ *	Initialize tasklet to call callback(tasklet) when scheduled.
+ */
+void
+tasklet_setup(struct tasklet_struct *tasklet,
+    void (*callback)(struct tasklet_struct *))
+{
+
+	atomic_store_relaxed(&tasklet->state, 0);
+	atomic_store_relaxed(&tasklet->count.a_u.au_uint, 0);
+	tasklet->use_callback = true;
+	tasklet->callback = callback;
+	tasklet->data = 0;
 }
 
 /*
@@ -390,11 +413,11 @@ tasklet_disable_nosync(struct tasklet_struct *tasklet)
 	unsigned int disablecount __diagused;
 
 	/* Increment the disable count.  */
-	disablecount = atomic_inc_uint_nv(&tasklet->tl_disablecount);
+	disablecount = atomic_inc_uint_nv(&tasklet->count.a_u.au_uint);
 	KASSERT(disablecount < UINT_MAX);
 	KASSERT(disablecount != 0);
 
-	/* Pairs with membar_release in __tasklet_enable.  */
+	/* Pairs with membar_release in tasklet_enable1.  */
 	membar_acquire();
 }
 
@@ -438,7 +461,7 @@ void
 tasklet_enable(struct tasklet_struct *tasklet)
 {
 
-	(void)__tasklet_enable(tasklet);
+	(void)tasklet_enable1(tasklet);
 }
 
 /*
@@ -456,7 +479,7 @@ tasklet_kill(struct tasklet_struct *tasklet)
 	    "deadlock: soft interrupts are blocked in interrupt context");
 
 	/* Wait for it to be removed from the queue.  */
-	while (atomic_load_relaxed(&tasklet->tl_state) & TASKLET_SCHEDULED)
+	while (atomic_load_relaxed(&tasklet->state) & TASKLET_SCHEDULED)
 		SPINLOCK_BACKOFF_HOOK;
 
 	/*
@@ -480,19 +503,6 @@ tasklet_kill(struct tasklet_struct *tasklet)
 }
 
 /*
- * tasklet_is_locked(tasklet)
- *
- *	True if tasklet is currently locked.  Caller must use it only
- *	for positive assertions.
- */
-bool
-tasklet_is_locked(const struct tasklet_struct *tasklet)
-{
-
-	return atomic_load_relaxed(&tasklet->tl_state) & TASKLET_RUNNING;
-}
-
-/*
  * tasklet_trylock(tasklet)
  *
  *	Try to lock tasklet, i.e., set TASKLET_RUNNING.  Return true if
@@ -503,13 +513,13 @@ tasklet_is_locked(const struct tasklet_struct *tasklet)
 bool
 tasklet_trylock(struct tasklet_struct *tasklet)
 {
-	unsigned state;
+	unsigned long state;
 
 	do {
-		state = atomic_load_relaxed(&tasklet->tl_state);
+		state = atomic_load_relaxed(&tasklet->state);
 		if (state & TASKLET_RUNNING)
 			return false;
-	} while (atomic_cas_uint(&tasklet->tl_state, state,
+	} while (atomic_cas_ulong(&tasklet->state, state,
 		state | TASKLET_RUNNING) != state);
 
 	/* Pairs with membar_release in tasklet_unlock.  */
@@ -529,14 +539,14 @@ void
 tasklet_unlock(struct tasklet_struct *tasklet)
 {
 
-	KASSERT(atomic_load_relaxed(&tasklet->tl_state) & TASKLET_RUNNING);
+	KASSERT(atomic_load_relaxed(&tasklet->state) & TASKLET_RUNNING);
 
 	/*
 	 * Pairs with membar_acquire in tasklet_trylock and with
 	 * atomic_load_acquire in tasklet_unlock_wait.
 	 */
 	membar_release();
-	atomic_and_uint(&tasklet->tl_state, ~TASKLET_RUNNING);
+	atomic_and_ulong(&tasklet->state, ~TASKLET_RUNNING);
 }
 
 /*
@@ -551,7 +561,7 @@ tasklet_unlock_wait(const struct tasklet_struct *tasklet)
 {
 
 	/* Pairs with membar_release in tasklet_unlock.  */
-	while (atomic_load_acquire(&tasklet->tl_state) & TASKLET_RUNNING)
+	while (atomic_load_acquire(&tasklet->state) & TASKLET_RUNNING)
 		SPINLOCK_BACKOFF_HOOK;
 }
 
@@ -563,96 +573,7 @@ tasklet_unlock_wait(const struct tasklet_struct *tasklet)
  */
 
 /*
- * __tasklet_disable_sync_once(tasklet)
- *
- *	Increment the disable count of tasklet, and if this is the
- *	first time it was disabled and it was already running,
- *	busy-wait for it to complete.
- *
- *	Caller must not care about whether the tasklet is running, or
- *	about waiting for any side effects of the tasklet to complete,
- *	if this was not the first time it was disabled.
- */
-void
-__tasklet_disable_sync_once(struct tasklet_struct *tasklet)
-{
-	unsigned int disablecount;
-
-	/* Increment the disable count.  */
-	disablecount = atomic_inc_uint_nv(&tasklet->tl_disablecount);
-	KASSERT(disablecount < UINT_MAX);
-	KASSERT(disablecount != 0);
-
-	/* Pairs with membar_release in __tasklet_enable_sync_once.  */
-	membar_acquire();
-
-	/*
-	 * If it was zero, wait for it to finish running.  If it was
-	 * not zero, caller must not care whether it was running.
-	 */
-	if (disablecount == 1)
-		tasklet_unlock_wait(tasklet);
-}
-
-/*
- * __tasklet_enable_sync_once(tasklet)
- *
- *	Decrement the disable count of tasklet, and if it goes to zero,
- *	kill tasklet.
- */
-void
-__tasklet_enable_sync_once(struct tasklet_struct *tasklet)
-{
-	unsigned int disablecount;
-
-	/* Pairs with membar_acquire in __tasklet_disable_sync_once.  */
-	membar_release();
-
-	/* Decrement the disable count.  */
-	disablecount = atomic_dec_uint_nv(&tasklet->tl_disablecount);
-	KASSERT(disablecount < UINT_MAX);
-
-	/*
-	 * If it became zero, kill the tasklet.  If it was not zero,
-	 * caller must not care whether it was running.
-	 */
-	if (disablecount == 0)
-		tasklet_kill(tasklet);
-}
-
-/*
- * __tasklet_is_enabled(tasklet)
- *
- *	True if tasklet is not currently disabled.  Answer may be stale
- *	as soon as it is returned -- caller must use it only as a hint,
- *	or must arrange synchronization externally.
- */
-bool
-__tasklet_is_enabled(const struct tasklet_struct *tasklet)
-{
-	unsigned int disablecount;
-
-	disablecount = atomic_load_relaxed(&tasklet->tl_disablecount);
-
-	return (disablecount == 0);
-}
-
-/*
- * __tasklet_is_scheduled(tasklet)
- *
- *	True if tasklet is currently scheduled.  Answer may be stale as
- *	soon as it is returned -- caller must use it only as a hint, or
- *	must arrange synchronization externally.
- */
-bool
-__tasklet_is_scheduled(const struct tasklet_struct *tasklet)
-{
-
-	return atomic_load_relaxed(&tasklet->tl_state) & TASKLET_SCHEDULED;
-}
-
-/*
- * __tasklet_enable(tasklet)
+ * tasklet_enable1(tasklet)
  *
  *	Decrement tasklet's disable count.  If it was previously
  *	scheduled to run, it may now run.  Return true if the disable
@@ -660,8 +581,8 @@ __tasklet_is_scheduled(const struct tasklet_struct *tasklet)
  *
  *	Store-release semantics.
  */
-bool
-__tasklet_enable(struct tasklet_struct *tasklet)
+static bool
+tasklet_enable1(struct tasklet_struct *tasklet)
 {
 	unsigned int disablecount;
 
@@ -676,7 +597,7 @@ __tasklet_enable(struct tasklet_struct *tasklet)
 	membar_release();
 
 	/* Decrement the disable count.  */
-	disablecount = atomic_dec_uint_nv(&tasklet->tl_disablecount);
+	disablecount = atomic_dec_uint_nv(&tasklet->count.a_u.au_uint);
 	KASSERT(disablecount != UINT_MAX);
 
 	return (disablecount == 0);

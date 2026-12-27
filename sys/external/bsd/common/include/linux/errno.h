@@ -56,4 +56,8 @@
 #define	EBADSLT		(ELAST+3)	/* invalid slot */
 #define	ESTRPIPE	(ELAST+4)	/* streams pipe error */
 
+#define	ENOKEY		(ELAST+5)	/* required key not available */
+#define	ENOPKG		(ELAST+6)	/* package not installed */
+#define	EIOCBQUEUED	(ELAST+7)	/* I/O queued, completion comes later */
+
 #endif  /* _LINUX_ERRNO_H_ */

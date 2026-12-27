@@ -36,6 +36,7 @@
 #include <sys/systm.h>
 
 #include <linux/build_bug.h>	/* XXX */
+#include <linux/stringify.h>
 
 #define	BUG()			panic("%s:%d: BUG!", __FILE__, __LINE__)
 /*

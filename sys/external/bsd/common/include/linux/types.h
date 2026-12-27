@@ -86,6 +86,16 @@ typedef uint64_t __be64;
  */
 typedef bus_addr_t resource_size_t;
 
+/*
+ * An index into a file or mapping in pages: unsigned long in Linux,
+ * whose code checks for exactly that.  UVM has a pgoff_t of its own (a
+ * signed offset, used by no NetBSD interface): it is read first, and
+ * from here on the name is Linux's.
+ */
+#include <uvm/uvm_param.h>
+typedef unsigned long linux_pgoff_t;
+#define	pgoff_t	linux_pgoff_t
+
 typedef paddr_t phys_addr_t;
 
 typedef bus_addr_t dma_addr_t;
@@ -146,5 +156,7 @@ typedef int64_t		__kernel_time64_t;
 
 /* Mask of EPOLL* events returned by a poll method.  */
 typedef unsigned int	__poll_t;
+
+typedef unsigned long	kernel_ulong_t;
 
 #endif  /* _LINUX_TYPES_H_ */

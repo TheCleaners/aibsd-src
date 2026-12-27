@@ -146,6 +146,13 @@ kcalloc(size_t n, size_t size, gfp_t gfp)
 	return kmalloc_array(n, size, (gfp | __GFP_ZERO));
 }
 
+/*
+ * What Linux's kmalloc(0) returns: not NULL, and not to be dereferenced
+ * (kfree takes it).  Drivers store it themselves as `nothing, and no
+ * error'.
+ */
+#define	ZERO_SIZE_PTR		((void *)16)
+
 static inline void kfree(const void *);
 static inline size_t ksize(const void *);
 
@@ -168,7 +175,7 @@ kfree(const void *ptr)
 {
 	struct linux_malloc *lm;
 
-	if (ptr == NULL)
+	if (ptr == NULL || ptr == ZERO_SIZE_PTR)
 		return;
 
 	/* Linux doesn't destroy the locks in what it frees. */
@@ -380,11 +387,9 @@ ksize(const void *p)
 #define	kstrdup_const(s, gfp)	kstrdup((s), (gfp))
 #define	kfree_const(p)		kfree(p)
 
-/*
- * kmalloc(0) returns a distinct pointer here rather than Linux's
- * ZERO_SIZE_PTR, so this is a null test.
- */
-#define	ZERO_OR_NULL_PTR(p)	((p) == NULL)
+/* kmalloc(0) itself returns a distinct pointer here.  */
+#define	ZERO_OR_NULL_PTR(p)	((p) == NULL || (p) == ZERO_SIZE_PTR)
+
 
 #include <linux/cleanup.h>
 

@@ -37,7 +37,8 @@
 #include <sys/param.h>
 #include <sys/cdefs.h>
 
-typedef int gfp_t;
+/* Unsigned, as Linux's: masks such as ~__GFP_RECLAIM are values of it.  */
+typedef unsigned int gfp_t;
 
 #define	GFP_ATOMIC	(__GFP_HIGH)
 #define	GFP_DMA32	(__GFP_DMA32)
@@ -49,8 +50,8 @@ typedef int gfp_t;
 
 #define	GFP_NOWAIT	(GFP_ATOMIC & ~__GFP_HIGH)
 
-#define	__GFP_COMP		__BIT(0)
-#define	__GFP_DMA32		__BIT(1)
+#define	__GFP_COMP		((gfp_t)1 << 0)
+#define	__GFP_DMA32		((gfp_t)1 << 1)
 
 /*
  * The physical address __GFP_DMA32 allocations stay below: 4GB, or all
@@ -58,23 +59,23 @@ typedef int gfp_t;
  */
 #define	LINUX_DMA32_LIMIT						      \
 	((paddr_t)MIN((uint64_t)1 << 32, (uint64_t)~(paddr_t)0))
-#define	__GFP_FS		__BIT(2)
-#define	__GFP_HARDWALL		__BIT(3)
-#define	__GFP_HIGH		__BIT(4)
-#define	__GFP_HIGHMEM		__BIT(5)
-#define	__GFP_IO		__BIT(6)
-#define	__GFP_NORETRY		__BIT(7)
-#define	__GFP_NOWARN		__BIT(8)
-#define	__GFP_NO_KSWAPD		__BIT(9)
-#define	__GFP_RECLAIMABLE	__BIT(10)
-#define	__GFP_WAIT		__BIT(11)
-#define	__GFP_ZERO		__BIT(12)
-#define	__GFP_RETRY_MAYFAIL	__BIT(13)
-#define	__GFP_KSWAPD_RECLAIM	__BIT(14)
-#define	__GFP_NOMEMALLOC	__BIT(15)
-#define	__GFP_THISNODE		__BIT(16)
-#define	__GFP_MOVABLE		__BIT(17)
-#define	__GFP_ACCOUNT		__BIT(18)
+#define	__GFP_FS		((gfp_t)1 << 2)
+#define	__GFP_HARDWALL		((gfp_t)1 << 3)
+#define	__GFP_HIGH		((gfp_t)1 << 4)
+#define	__GFP_HIGHMEM		((gfp_t)1 << 5)
+#define	__GFP_IO		((gfp_t)1 << 6)
+#define	__GFP_NORETRY		((gfp_t)1 << 7)
+#define	__GFP_NOWARN		((gfp_t)1 << 8)
+#define	__GFP_NO_KSWAPD		((gfp_t)1 << 9)
+#define	__GFP_RECLAIMABLE	((gfp_t)1 << 10)
+#define	__GFP_WAIT		((gfp_t)1 << 11)
+#define	__GFP_ZERO		((gfp_t)1 << 12)
+#define	__GFP_RETRY_MAYFAIL	((gfp_t)1 << 13)
+#define	__GFP_KSWAPD_RECLAIM	((gfp_t)1 << 14)
+#define	__GFP_NOMEMALLOC	((gfp_t)1 << 15)
+#define	__GFP_THISNODE		((gfp_t)1 << 16)
+#define	__GFP_MOVABLE		((gfp_t)1 << 17)
+#define	__GFP_ACCOUNT		((gfp_t)1 << 18)
 
 /* Linux's "may sleep to reclaim" is our __GFP_WAIT.  */
 #define	__GFP_DIRECT_RECLAIM	__GFP_WAIT

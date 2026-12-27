@@ -52,4 +52,7 @@
 		((const TYPE *)container_of(PTR, TYPE, FIELD)),		      \
 	    default: container_of(PTR, TYPE, FIELD))
 
+/* The type of a structure member.  */
+#define	typeof_member(T, m)	typeof(((T *)0)->m)
+
 #endif	/* _LINUX_CONTAINER_OF_H_ */

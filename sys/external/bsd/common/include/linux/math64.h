@@ -118,4 +118,10 @@ div64_ul(unsigned long dividend, unsigned long divisor)
 	return dividend / divisor;
 }
 
+static inline uint64_t
+DIV64_U64_ROUND_CLOSEST(uint64_t dividend, uint64_t divisor)
+{
+	return (dividend + divisor / 2) / divisor;
+}
+
 #endif  /* _LINUX_MATH64_H_ */

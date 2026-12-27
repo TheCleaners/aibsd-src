@@ -387,4 +387,14 @@ test_and_change_bit(unsigned int bit, volatile unsigned long *ptr)
 	return ((v & mask) != 0);
 }
 
+/* Set or clear bit n, not atomically.  */
+static inline void
+__assign_bit(unsigned int n, volatile unsigned long *p, bool value)
+{
+	if (value)
+		__set_bit(n, p);
+	else
+		__clear_bit(n, p);
+}
+
 #endif  /* _LINUX_BITOPS_H_ */

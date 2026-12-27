@@ -40,7 +40,11 @@
 
 /* XXX Hope the GCC __sync builtins work everywhere we care about!  */
 #define	xchg(P, V)		__sync_lock_test_and_set(P, V)
-#define	cmpxchg(P, O, N)	__sync_val_compare_and_swap(P, O, N)
+#define	cmpxchg(P, O, N)						      \
+({									      \
+	__typeof__(*(P)) __cx_old = __sync_val_compare_and_swap(P, O, N);    \
+	__cx_old;			/* callers may ignore it */	      \
+})
 #define	try_cmpxchg(P, V, N)						      \
 ({									      \
 	__typeof__(*(V)) *__tcx_v = (V), __tcx_expected = *__tcx_v;	      \
@@ -57,9 +61,13 @@
 
 struct atomic {
 	union {
-		volatile int au_int;
-		volatile unsigned int au_uint;
-	} a_u;
+		union {
+			volatile int au_int;
+			volatile unsigned int au_uint;
+		} a_u;
+		/* Linux's name for the value: i915 uses its address.  */
+		int counter;
+	};
 };
 
 #define	ATOMIC_INIT(i)	{ .a_u = { .au_int = (i) } }
@@ -539,6 +547,21 @@ atomic_long_cmpxchg(struct atomic_long *a, long expect, long new)
 	smp_mb__after_atomic();
 
 	return old;
+}
+
+/* A 64-bit compare and exchange on a plain uint64_t, on any CPU.  */
+#define	try_cmpxchg64(P, V, N)						      \
+({									      \
+	uint64_t *__tcx64_v = (V), __tcx64_expected = *__tcx64_v;	      \
+	(*__tcx64_v = atomic_cas_64((volatile uint64_t *)(P),		      \
+	    __tcx64_expected, (N))) == __tcx64_expected;		      \
+})
+
+/* Subtract; true if the result is zero.  */
+static inline bool
+atomic_sub_and_test(int subtrahend, atomic_t *atomic)
+{
+	return atomic_sub_return(subtrahend, atomic) == 0;
 }
 
 #endif  /* _LINUX_ATOMIC_H_ */

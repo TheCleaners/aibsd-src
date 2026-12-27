@@ -67,10 +67,19 @@ rounddown_pow_of_two(unsigned long n)
 }
 
 static inline unsigned
-order_base_2(unsigned long n)
+__linux_order_base_2(unsigned long n)
 {
 
 	return ilog2(roundup_pow_of_two(n));
 }
+
+/*
+ * The least power of two that holds n, as its exponent.  Of a constant
+ * it is a constant expression (the width of a bit-field, say).
+ */
+#define	order_base_2(n)							      \
+	(__builtin_constant_p(n) ?					      \
+	    ((n) < 2 ? 0 : 64 - __builtin_clzll((unsigned long long)(n) - 1)) : \
+	    __linux_order_base_2(n))
 
 #endif  /* _LINUX_LOG2_H_ */

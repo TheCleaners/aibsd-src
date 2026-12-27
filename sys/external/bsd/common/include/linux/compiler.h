@@ -144,4 +144,10 @@
 #define	fallthrough	__attribute__((__fallthrough__))
 #endif
 
+/* Compiler diagnostics switched around a piece of code: not done here
+ * (the build's own warning flags cover the cases).  */
+#define	__diag_push()
+#define	__diag_pop()
+#define	__diag_ignore_all(option, reason)
+
 #endif	/* _LINUX_COMPILER_H_ */

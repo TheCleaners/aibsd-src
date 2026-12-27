@@ -36,6 +36,17 @@
 
 #include <lib/libkern/libkern.h>	/* offsetof */
 
+/* Whether an integer type is signed, and the limits of a type.  */
+#define	is_signed_type(type)	(((type)(-1)) < (type)1)
+#define	is_unsigned_type(type)	(!is_signed_type(type))
+#define	__type_half_max(type)						      \
+	((type)1 << (8*sizeof(type) - 1 - is_signed_type(type)))
+#define	__linux_type_max(T)						      \
+	((T)((__type_half_max(T) - 1) + __type_half_max(T)))
+#define	type_max(t)	__linux_type_max(typeof(t))
+#define	__linux_type_min(T)	((T)((T)-type_max(T) - (T)1))
+#define	type_min(t)	__linux_type_min(typeof(t))
+
 #define	check_mul_overflow(a, b, res)	__builtin_mul_overflow(a, b, res)
 #define	check_add_overflow(a, b, res)	__builtin_add_overflow(a, b, res)
 #define	check_sub_overflow(a, b, res)	__builtin_sub_overflow(a, b, res)
@@ -152,5 +163,29 @@ size_mul(size_t a, size_t b)
 /* Arithmetic meant to wrap around.  */
 #define	wrapping_add(T, a, b)	((T)((T)(a) + (T)(b)))
 #define	wrapping_sub(T, a, b)	((T)((T)(a) - (T)(b)))
+
+/*
+ * overflows_type(n, T): whether the value n does not fit in T, a
+ * variable or a type.  castable_to_type(n, T): whether n has T's type,
+ * or is a constant that fits in it.
+ */
+#define	__overflows_type_constexpr(x, T) (				      \
+	is_unsigned_type(typeof(x)) ?					      \
+		(x) > type_max(T) :					      \
+	is_unsigned_type(typeof(T)) ?					      \
+		(x) < 0 || (x) > type_max(T) :				      \
+	(x) < type_min(T) || (x) > type_max(T))
+#define	__overflows_type(x, T)	({					      \
+	typeof(T) __ot_v = 0;						      \
+	check_add_overflow((x), __ot_v, &__ot_v);			      \
+})
+#define	overflows_type(n, T)						      \
+	__builtin_choose_expr(__is_constexpr(n),			      \
+	    __overflows_type_constexpr(n, T),				      \
+	    __overflows_type(n, T))
+#define	castable_to_type(n, T)						      \
+	__builtin_choose_expr(__is_constexpr(n),			      \
+	    !__overflows_type_constexpr(n, T),				      \
+	    __same_type(n, T))
 
 #endif  /* _LINUX_OVERFLOW_H_ */
