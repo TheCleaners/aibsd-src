@@ -49,7 +49,9 @@
  *
  * Locking: the name space's lock before so_mtx; so_lock (a reader/writer
  * lock, held across copies to and from user space) before so_mtx
- * (attributes and times) before the file's f_lock.  An offset that a call moves (read(2), write(2), lseek(2)) is
+ * (attributes and times) before the file's f_lock.  The accounting of
+ * the pages comes last, under the lock of the uvm object (shm_ns_charge).
+ * An offset that a call moves (read(2), write(2), lseek(2)) is
  * read and stored with so_lock held exclusive, so the calls on one open
  * file are atomic with respect to each other.
  */
@@ -61,6 +63,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/types.h>
 
 #include <sys/atomic.h>
+#include <sys/container_of.h>
+#include <sys/cpu.h>
 #include <sys/event.h>
 #include <sys/fcntl.h>
 #include <sys/file.h>
@@ -137,22 +141,49 @@ struct shm_name {
 LIST_HEAD(shm_bucket, shm_name);
 
 /*
- * A name space: the names under ns_lock, and under ns_acct what its
- * objects use.  Every object, memfd included, is charged to the name
- * space of the credential that made it, from creation until it is
- * freed: its size in whole pages, and for one made under a name also one
- * object.  Charging the size rather than the pages touched keeps the
- * limit to the calls that set the size (ftruncate, write,
- * posix_fallocate), which can report ENOSPC; a page fault cannot.
+ * A name space: the names under ns_lock, and what its objects use.
+ * Every object, memfd included, is charged to the name space of the
+ * credential that made it.  One made under a name counts as an object
+ * until it is freed.  Its pages count while they are in memory or in
+ * swap (uao_set_account), and so an object may be much larger than the
+ * limit as long as little of it is used.  They belong to the uvm object:
+ * a mapping that is there after the last close keeps them, and the name
+ * space has to live as long.
+ *
+ * Who asks for a page past the limit gets ENOSPC from write(2) and
+ * posix_fallocate(2), and SIGBUS from a mapping, as with a file on a full
+ * file system.
+ *
+ * Each page fault that makes a page comes here, so each CPU has some
+ * credit: pages that are in ns_pages already, but in no object.  It is
+ * what tmpfs does (tmpfs_mem.c, tests/models/vfs/TmpfsCredit.tla).  A
+ * charge is served from the credit of the CPU, or else from the name
+ * space, with SHM_CREDIT more if there is plenty.  What is given back
+ * becomes credit, up to twice as much.  Before a charge is refused all
+ * credit goes back, with the locks of all CPUs held at once, so that the
+ * limit is exact.
+ *
+ * Lock order: the uvm object's lock; sc_lock of the CPUs, in the order of
+ * the array; ns_acct.
  */
+#define	SHM_CREDIT	32		/* pages */
+
+struct shm_credit {
+	kmutex_t		sc_lock;
+	uint64_t		sc_pages;
+} __aligned(COHERENCY_UNIT);
+
 struct shm_ns {
 	krwlock_t		ns_lock;
 	struct shm_bucket	*ns_hash;
 	u_long			ns_mask;
 	u_int			ns_count;	/* names */
 
+	struct uao_account	ns_account;
+	struct shm_credit	*ns_credit;
+	u_int			ns_ncredit;
 	kmutex_t		ns_acct;
-	uint64_t		ns_bytes;
+	uint64_t		ns_pages;	/* of objects, and credit */
 	uint64_t		ns_maxbytes;
 	uint64_t		ns_objects;
 	uint64_t		ns_maxobjects;
@@ -169,6 +200,7 @@ static struct shm_ns	shm_ns0;
 static kauth_listener_t	shm_listener;
 static kmutex_t		shm_ino_lock;
 static ino_t		shm_nextino;
+static void		*shm_zeropage;		/* what a hole reads as */
 
 static ONCE_DECL(shm_once);
 
@@ -248,15 +280,141 @@ shm_listener_cb(kauth_cred_t cred, kauth_action_t action, void *cookie,
 	return KAUTH_RESULT_DEFER;
 }
 
+/*
+ * Take all credit back, so that ns_pages is what the objects have.  It
+ * stays so until shm_ns_unsettle().
+ */
+static void
+shm_ns_settle(struct shm_ns *ns)
+{
+	uint64_t pages = 0;
+	u_int i;
+
+	for (i = 0; i < ns->ns_ncredit; i++) {
+		mutex_enter(&ns->ns_credit[i].sc_lock);
+		pages += ns->ns_credit[i].sc_pages;
+		ns->ns_credit[i].sc_pages = 0;
+	}
+	mutex_enter(&ns->ns_acct);
+	KASSERT(ns->ns_pages >= pages);
+	ns->ns_pages -= pages;
+}
+
+static void
+shm_ns_unsettle(struct shm_ns *ns)
+{
+	u_int i;
+
+	mutex_exit(&ns->ns_acct);
+	for (i = ns->ns_ncredit; i-- > 0;)
+		mutex_exit(&ns->ns_credit[i].sc_lock);
+}
+
+/* How many pages there is room for. */
+static uint64_t
+shm_ns_room(const struct shm_ns *ns)
+{
+	const uint64_t max = ns->ns_maxbytes >> PAGE_SHIFT;
+
+	KASSERT(mutex_owned(&ns->ns_acct));
+	return max > ns->ns_pages ? max - ns->ns_pages : 0;
+}
+
+/* The credit of this CPU, or of the one it was on a moment ago: no matter. */
+static struct shm_credit *
+shm_ns_credit(struct shm_ns *ns)
+{
+
+	return &ns->ns_credit[cpu_index(curcpu()) % ns->ns_ncredit];
+}
+
+static pgoff_t
+shm_ns_charge(struct uao_account *ua, pgoff_t npages, bool partial)
+{
+	struct shm_ns *ns = container_of(ua, struct shm_ns, ns_account);
+	struct shm_credit *sc = shm_ns_credit(ns);
+	const uint64_t want = npages;
+	uint64_t room, got = 0;
+
+	KASSERT(npages > 0);
+
+	mutex_enter(&sc->sc_lock);
+	if (__predict_true(sc->sc_pages >= want)) {
+		sc->sc_pages -= want;
+		mutex_exit(&sc->sc_lock);
+		return npages;
+	}
+	mutex_enter(&ns->ns_acct);
+	room = shm_ns_room(ns);
+	if (want <= room) {
+		got = want;
+		ns->ns_pages += want;
+		if (room - want >= (uint64_t)2 * SHM_CREDIT * ns->ns_ncredit) {
+			ns->ns_pages += SHM_CREDIT;
+			sc->sc_pages += SHM_CREDIT;
+		}
+	}
+	mutex_exit(&ns->ns_acct);
+	mutex_exit(&sc->sc_lock);
+	if (__predict_true(got != 0))
+		return npages;
+
+	/* Maybe the other CPUs have what is missing. */
+	shm_ns_settle(ns);
+	room = shm_ns_room(ns);
+	if (want <= room)
+		got = want;
+	else if (partial)
+		got = room;
+	ns->ns_pages += got;
+	shm_ns_unsettle(ns);
+	return (pgoff_t)got;
+}
+
+static void
+shm_ns_uncharge(struct uao_account *ua, pgoff_t npages)
+{
+	struct shm_ns *ns = container_of(ua, struct shm_ns, ns_account);
+	struct shm_credit *sc = shm_ns_credit(ns);
+	uint64_t back;
+
+	KASSERT(npages > 0);
+
+	mutex_enter(&sc->sc_lock);
+	sc->sc_pages += npages;
+	if (sc->sc_pages > 2 * SHM_CREDIT) {
+		back = sc->sc_pages - SHM_CREDIT;
+		sc->sc_pages -= back;
+		mutex_enter(&ns->ns_acct);
+		KASSERT(ns->ns_pages >= back);
+		ns->ns_pages -= back;
+		mutex_exit(&ns->ns_acct);
+	}
+	mutex_exit(&sc->sc_lock);
+}
+
 static int
 shm_init(void)
 {
+	void *mem;
+	u_int i;
 
 	mutex_init(&shm_ino_lock, MUTEX_DEFAULT, IPL_NONE);
 	shm_nextino = 1;
 	rw_init(&shm_ns0.ns_lock);
 	shm_ns0.ns_hash = hashinit(256, HASH_LIST, true, &shm_ns0.ns_mask);
 	mutex_init(&shm_ns0.ns_acct, MUTEX_DEFAULT, IPL_NONE);
+	shm_ns0.ns_account.ua_charge = shm_ns_charge;
+	shm_ns0.ns_account.ua_uncharge = shm_ns_uncharge;
+	shm_ns0.ns_ncredit = MAX(ncpu, 1);
+	mem = kmem_zalloc((shm_ns0.ns_ncredit + 1) *
+	    sizeof(struct shm_credit), KM_SLEEP);
+	shm_ns0.ns_credit = (struct shm_credit *)roundup2((uintptr_t)mem,
+	    COHERENCY_UNIT);
+	for (i = 0; i < shm_ns0.ns_ncredit; i++)
+		mutex_init(&shm_ns0.ns_credit[i].sc_lock, MUTEX_DEFAULT,
+		    IPL_NONE);
+	shm_zeropage = kmem_zalloc(PAGE_SIZE, KM_SLEEP);
 	/*
 	 * Half of memory, the default size of Linux's /dev/shm, and one
 	 * object for each 16 pages, which bounds the kernel memory the
@@ -283,7 +441,9 @@ shmobj_create(kauth_cred_t cred, mode_t mode, const char *label)
 	so = kmem_zalloc(sizeof(*so), KM_SLEEP);
 	rw_init(&so->so_lock);
 	mutex_init(&so->so_mtx, MUTEX_DEFAULT, IPL_NONE);
+	so->so_ns = shm_ns_of(cred);
 	so->so_uobj = uao_create(SHM_MAXSIZE, 0);
+	uao_set_account(so->so_uobj, &so->so_ns->ns_account);
 	rw_enter(so->so_uobj->vmobjlock, RW_WRITER);
 	uao_set_bound(so->so_uobj, 0);
 	rw_exit(so->so_uobj->vmobjlock);
@@ -293,7 +453,6 @@ shmobj_create(kauth_cred_t cred, mode_t mode, const char *label)
 	getnanotime(&so->so_btime);
 	so->so_atime = so->so_mtime = so->so_ctime = so->so_btime;
 	so->so_refcnt = 1;
-	so->so_ns = shm_ns_of(cred);
 	strlcpy(so->so_label, label, sizeof(so->so_label));
 
 	mutex_enter(&shm_ino_lock);
@@ -323,19 +482,15 @@ shmobj_rele(struct shmobj *so)
 	membar_acquire();
 
 	KASSERT(so->so_nlink == 0);
-	{
+	if (so->so_counted) {
 		struct shm_ns *ns = so->so_ns;
-		const uint64_t bytes = round_page(so->so_size);
 
 		mutex_enter(&ns->ns_acct);
-		KASSERT(ns->ns_bytes >= bytes);
-		ns->ns_bytes -= bytes;
-		if (so->so_counted) {
-			KASSERT(ns->ns_objects > 0);
-			ns->ns_objects--;
-		}
+		KASSERT(ns->ns_objects > 0);
+		ns->ns_objects--;
 		mutex_exit(&ns->ns_acct);
 	}
+	/* The pages stay charged as long as they are mapped. */
 	uao_detach(so->so_uobj);
 	mutex_destroy(&so->so_mtx);
 	rw_destroy(&so->so_lock);
@@ -363,55 +518,6 @@ shm_touch(struct shmobj *so, int which)
 }
 
 /*
- * Charge a change of size to the object's name space, in whole pages:
- * growth past the limit fails with ENOSPC.
- */
-static int
-shm_charge(struct shmobj *so, off_t oldsize, off_t newsize)
-{
-	struct shm_ns *ns = so->so_ns;
-	const uint64_t oldb = round_page(oldsize), newb = round_page(newsize);
-	int error = 0;
-
-	if (oldb == newb)
-		return 0;
-	mutex_enter(&ns->ns_acct);
-	if (newb > oldb) {
-		if (newb - oldb > ns->ns_maxbytes ||
-		    ns->ns_bytes > ns->ns_maxbytes - (newb - oldb))
-			error = SET_ERROR(ENOSPC);
-		else
-			ns->ns_bytes += newb - oldb;
-	} else {
-		KASSERT(ns->ns_bytes >= oldb - newb);
-		ns->ns_bytes -= oldb - newb;
-	}
-	mutex_exit(&ns->ns_acct);
-	return error;
-}
-
-/*
- * The largest size up to want that the name space has room for now:
- * what a write may still fill when the whole of it does not fit.
- */
-static off_t
-shm_room(struct shmobj *so, off_t want)
-{
-	struct shm_ns *ns = so->so_ns;
-	const off_t base = round_page(so->so_size);
-	uint64_t avail;
-
-	mutex_enter(&ns->ns_acct);
-	avail = ns->ns_maxbytes > ns->ns_bytes ?
-	    ns->ns_maxbytes - ns->ns_bytes : 0;
-	mutex_exit(&ns->ns_acct);
-	avail = trunc_page(avail);
-	if (avail >= (uint64_t)(want - base))
-		return want;
-	return base + (off_t)avail;
-}
-
-/*
  * The process's file size limit, for calls that grow an object: POSIX
  * applies it to shared memory objects as to regular files, and Linux to
  * memfd.  Shrinking, or growing within the limit, passes.
@@ -427,39 +533,44 @@ shm_fsizechk(struct shmobj *so, off_t length)
 }
 
 /*
+ * Zero what is past the offset in its page.  A hole is zero already, and
+ * must stay one: ubc_zerorange() cannot fail, so it may not need a new
+ * page, for which there may be no room.
+ */
+static void
+shm_zero_tail(struct shmobj *so, off_t from, off_t to)
+{
+
+	KASSERT(rw_write_held(&so->so_lock));
+	if (from < to && uao_keep(so->so_uobj, trunc_page(from)))
+		ubc_zerorange(so->so_uobj, from, to - from, 0);
+}
+
+/*
  * Set the size, under the seals.  The last page reads as zero past the
  * end, as mmap(2) requires: shrinking zeroes it from the new end and
  * frees the whole pages after it; growing zeroes the old last page past
  * the old end (a mapping may have written there) and leaves the pages
- * after it to be allocated, zero-filled, when first touched.
+ * after it to be allocated, zero-filled, when first touched.  No page is
+ * charged for the size alone, so growing cannot fail.
  */
-static int
+static void
 shm_setsize_locked(struct shmobj *so, off_t length)
 {
 	struct uvm_object *uobj = so->so_uobj;
-	voff_t start, end;
-	int error = 0;
 
 	KASSERT(rw_write_held(&so->so_lock));
 	KASSERT(length >= 0 && length <= SHM_MAXSIZE);
 
-	if (length == so->so_size)
-		return 0;
 	if (length > so->so_size) {
-		error = shm_charge(so, so->so_size, length);
-		if (error != 0)
-			return error;
 		rw_enter(uobj->vmobjlock, RW_WRITER);
 		uao_set_bound(uobj, length);
 		rw_exit(uobj->vmobjlock);
-		end = MIN(length, (off_t)round_page(so->so_size));
-		if (end > so->so_size)
-			ubc_zerorange(uobj, so->so_size, end - so->so_size, 0);
-	} else {
-		start = round_page(length);
-		end = MIN(so->so_size, (off_t)start);
-		if (end > length)
-			ubc_zerorange(uobj, length, end - length, 0);
+		shm_zero_tail(so, so->so_size,
+		    MIN(length, (off_t)round_page(so->so_size)));
+	} else if (length < so->so_size) {
+		shm_zero_tail(so, length,
+		    MIN(so->so_size, (off_t)round_page(length)));
 		/*
 		 * The whole pages past the new end go, from every mapping
 		 * and from swap: touching one gets SIGBUS, as POSIX has it,
@@ -469,13 +580,7 @@ shm_setsize_locked(struct shmobj *so, off_t length)
 		uao_truncate(uobj, length);
 		rw_exit(uobj->vmobjlock);
 	}
-	if (error == 0) {
-		if (length < so->so_size)
-			(void)shm_charge(so, so->so_size, length);
-		so->so_size = length;
-	}
-
-	return error;
+	so->so_size = length;
 }
 
 /* A change of size asked for by a call: the limits and the seals. */
@@ -495,7 +600,58 @@ shm_resize_locked(struct shmobj *so, off_t length)
 		return SET_ERROR(EPERM);
 	if ((so->so_seals & F_SEAL_GROW) && length > so->so_size)
 		return SET_ERROR(EPERM);
-	return shm_setsize_locked(so, length);
+	shm_setsize_locked(so, length);
+	return 0;
+}
+
+/*
+ * Copy out what the object has from uio_offset on.  Holes read as zeros
+ * without a page being made for them: reading must not use up the limit,
+ * nor fail when it is reached.
+ */
+static int
+shm_copyout(struct shmobj *so, struct uio *uio, vsize_t todo)
+{
+	struct uvm_object *uobj = so->so_uobj;
+	const off_t end = uio->uio_offset + (off_t)todo;
+	off_t off, stop;
+	bool there;
+	int error;
+
+	KASSERT(rw_lock_held(&so->so_lock));
+
+	/* No holes, as far as one can tell. */
+	if (uao_charged(uobj) == (uint64_t)round_page(so->so_size) >>
+	    PAGE_SHIFT) {
+		error = ubc_uiomove(uobj, uio, todo, UVM_ADV_SEQUENTIAL,
+		    UBC_READ | UBC_PARTIALOK);
+		if (error == 0)
+			return 0;
+	}
+
+	while ((off = uio->uio_offset) < end) {
+		stop = uao_extent(uobj, off, end, &there);
+		if (!there) {
+			error = uiomove(shm_zeropage,
+			    MIN(stop - off, PAGE_SIZE), uio);
+			if (error != 0)
+				return error;
+			continue;
+		}
+		error = ubc_uiomove(uobj, uio, stop - off, UVM_ADV_SEQUENTIAL,
+		    UBC_READ | UBC_PARTIALOK);
+		if (error == 0)
+			continue;
+		/*
+		 * A page that nobody has written to may have become a hole
+		 * since, and then there may have been no room for a new one.
+		 */
+		if (uio->uio_offset >= stop ||
+		    (uao_extent(uobj, uio->uio_offset, stop, &there) == stop &&
+		    there))
+			return error;
+	}
+	return 0;
 }
 
 static int
@@ -518,8 +674,7 @@ shm_read(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 	if (off < so->so_size) {
 		uio->uio_offset = off;
 		todo = MIN(uio->uio_resid, so->so_size - off);
-		error = ubc_uiomove(so->so_uobj, uio, todo,
-		    UVM_ADV_SEQUENTIAL, UBC_READ | UBC_PARTIALOK);
+		error = shm_copyout(so, uio, todo);
 		if (flags & FOF_UPDATE_OFFSET)
 			*offp = uio->uio_offset;
 	}
@@ -530,13 +685,41 @@ out:
 	return error;
 }
 
+/*
+ * Copy in to where uio_offset says, up to end.  The pages are made before
+ * they are written to, so that it is known how many there is room for.
+ */
+#define	SHM_WRITE_CHUNK	(16 * PAGE_SIZE)
+
+static int
+shm_copyin(struct shmobj *so, struct uio *uio, off_t end)
+{
+	off_t off, stop, got;
+	int error, fillerror;
+
+	KASSERT(rw_write_held(&so->so_lock));
+
+	while ((off = uio->uio_offset) < end) {
+		stop = MIN(end, (off_t)trunc_page(off) + SHM_WRITE_CHUNK);
+		fillerror = uao_fill(so->so_uobj, off, stop, 0, &got);
+		if (got > off) {
+			error = ubc_uiomove(so->so_uobj, uio, got - off,
+			    UVM_ADV_SEQUENTIAL, UBC_WRITE | UBC_PARTIALOK);
+			if (error != 0)
+				return error;
+		}
+		if (fillerror != 0)
+			return fillerror;
+	}
+	return 0;
+}
+
 static int
 shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
     int flags)
 {
 	struct shmobj *so = fp->f_shm;
 	off_t off, end, oldsize, limit, room, keep;
-	vsize_t todo;
 	int error = 0;
 
 	rw_enter(&so->so_lock, RW_WRITER);
@@ -557,9 +740,9 @@ shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 	/*
 	 * Each limit leaves what fits below it (POSIX: as many bytes as
 	 * there is room for), and fails only when not one byte does: the
-	 * largest size, the file size limit, a seal against growth, the
-	 * room left in the name space.  Room below the current size
-	 * always counts.
+	 * largest size, the file size limit, a seal against growth, and in
+	 * shm_copyin() the pages left in the name space.  To the first
+	 * three, what is below the current size is always room.
 	 */
 	if (off >= SHM_MAXSIZE) {
 		error = SET_ERROR(EFBIG);
@@ -587,25 +770,14 @@ shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 				goto out;
 			}
 			end = so->so_size;
-		} else if ((error = shm_setsize_locked(so, end)) == ENOSPC) {
-			room = MAX(shm_room(so, end), so->so_size);
-			if (room <= off)
-				goto out;		/* ENOSPC, nothing changed */
-			if (room > so->so_size &&
-			    shm_setsize_locked(so, room) != 0)
-				room = so->so_size;
-			if (room <= off)
-				goto out;
-			end = room;
-			error = 0;
-		} else if (error != 0)
-			goto out;
+		} else
+			shm_setsize_locked(so, end);
 	}
-	todo = end - off;
 
 	uio->uio_offset = off;
-	error = ubc_uiomove(so->so_uobj, uio, todo, UVM_ADV_SEQUENTIAL,
-	    UBC_WRITE | UBC_PARTIALOK);
+	error = shm_copyin(so, uio, end);
+	if (error == ENOSPC && uio->uio_offset > off)
+		error = 0;
 
 	/*
 	 * A short copy keeps only the growth it filled; none, when nothing
@@ -615,7 +787,7 @@ shm_write(file_t *fp, off_t *offp, struct uio *uio, kauth_cred_t cred,
 		keep = uio->uio_offset > off ?
 		    MAX(oldsize, uio->uio_offset) : oldsize;
 		if (keep < so->so_size)
-			(void)shm_setsize_locked(so, keep);
+			shm_setsize_locked(so, keep);
 	}
 
 	if (flags & FOF_UPDATE_OFFSET)
@@ -737,7 +909,8 @@ shm_stat(file_t *fp, struct stat *st)
 
 	rw_enter(&so->so_lock, RW_READER);
 	st->st_size = so->so_size;
-	st->st_blocks = (blkcnt_t)so->so_uobj->uo_npages *
+	/* The pages in use, in memory or in swap. */
+	st->st_blocks = (blkcnt_t)uao_charged(so->so_uobj) *
 	    (PAGE_SIZE / S_BLKSIZE);
 	rw_exit(&so->so_lock);
 
@@ -945,23 +1118,33 @@ shm_truncate(file_t *fp, off_t length)
 }
 
 /*
- * The pages come from anonymous memory, which has no per-object space to
- * run out of, so allocating is extending: only a range past the end needs
- * work, and F_SEAL_GROW refuses it.
+ * Make the pages of the range, all or none, so that nothing done there
+ * later fails for lack of room.  A range past the end extends the object,
+ * which F_SEAL_GROW refuses.  A signal ends it: then the size is as before,
+ * and below that some pages may have been made.
  */
 static int
 shm_fallocate(file_t *fp, off_t pos, off_t len)
 {
 	struct shmobj *so = fp->f_shm;
+	const off_t end = pos + len;
+	off_t oldsize, done;
 	bool grow;
 	int error = 0;
 
 	rw_enter(&so->so_lock, RW_WRITER);
-	grow = pos + len > so->so_size;
+	oldsize = so->so_size;
+	grow = end > oldsize;
 	if (grow) {
-		error = shm_fsizechk(so, pos + len);
+		error = shm_fsizechk(so, end);
 		if (error == 0)
-			error = shm_resize_locked(so, pos + len);
+			error = shm_resize_locked(so, end);
+	}
+	if (error == 0) {
+		error = uao_fill(so->so_uobj, pos, end,
+		    UAO_FILL_ALL | UAO_FILL_INTR, &done);
+		if (error != 0 && grow)
+			shm_setsize_locked(so, oldsize);
 	}
 	rw_exit(&so->so_lock);
 	/* POSIX: the times change when the size does. */
@@ -1374,10 +1557,14 @@ sysctl_kern_posix_shm(SYSCTLFN_ARGS)
 		val = ns->ns_count;
 		rw_exit(&ns->ns_lock);
 		break;
+	case SHM_BYTES:
+		shm_ns_settle(ns);
+		val = ptoa(ns->ns_pages);
+		shm_ns_unsettle(ns);
+		break;
 	default:
 		mutex_enter(&ns->ns_acct);
 		val = which == SHM_OBJECTS ? ns->ns_objects :
-		    which == SHM_BYTES ? ns->ns_bytes :
 		    which == SHM_MAXOBJECTS ? ns->ns_maxobjects :
 		    ns->ns_maxbytes;
 		mutex_exit(&ns->ns_acct);
@@ -1391,13 +1578,16 @@ sysctl_kern_posix_shm(SYSCTLFN_ARGS)
 	if (val < 0)
 		return SET_ERROR(EINVAL);
 
-	/* Lowering a limit below the use refuses only new use. */
-	mutex_enter(&ns->ns_acct);
+	/*
+	 * Lowering a limit below the use refuses only new use.  No CPU may
+	 * have credit from before.
+	 */
+	shm_ns_settle(ns);
 	if (which == SHM_MAXOBJECTS)
 		ns->ns_maxobjects = val;
 	else
 		ns->ns_maxbytes = val;
-	mutex_exit(&ns->ns_acct);
+	shm_ns_unsettle(ns);
 	return 0;
 }
 
@@ -1413,12 +1603,12 @@ SYSCTL_SETUP(sysctl_kern_posix_shm_setup, "kern.posix.shm_* sysctls")
 		    "POSIX shared memory objects, named or once named",
 		    false },
 		[SHM_BYTES] = { "shm_bytes",
-		    "Size of POSIX shared memory objects, in whole pages",
+		    "Memory and swap in use by shared memory objects",
 		    false },
 		[SHM_MAXOBJECTS] = { "shm_maxobjects",
 		    "Most POSIX shared memory objects", true },
 		[SHM_MAXBYTES] = { "shm_maxbytes",
-		    "Most bytes in POSIX shared memory objects", true },
+		    "Most memory and swap for shared memory objects", true },
 	};
 	const struct sysctlnode *rnode;
 	size_t i;

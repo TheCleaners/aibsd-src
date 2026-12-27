@@ -33,7 +33,7 @@
 .\" SPDX-License-Identifier: BSD-2-Clause (the changes)
 .\"
 .\"
-.Dd December 20, 2026
+.Dd December 27, 2026
 .Dt SHM_OPEN 2
 .Os
 .Sh NAME
@@ -136,25 +136,41 @@ directory would: processes under
 .Xr chroot 2
 see the names made under the same root, not those of the system.
 .Pp
-The objects created by name in a name space are counted until freed,
-and their sizes, rounded up to whole pages and together with those of
-.Xr memfd_create 2
-objects, are counted against the limits
+The objects created by name in a name space count against the limit
 .Li kern.posix.shm_maxobjects
-and
-.Li kern.posix.shm_maxbytes
 of
-.Xr sysctl 7 .
-Growing an object past the bytes limit with
+.Xr sysctl 7
+until they are freed.
+The pages in use, in memory or in swap, by these and by the objects of
+.Xr memfd_create 2
+count against
+.Li kern.posix.shm_maxbytes .
+A page is in use from the first time it is written to, or touched
+through a mapping, until the object is cut before it or freed.
+The size of an object alone uses nothing:
 .Xr ftruncate 2
-or
-.Xr posix_fallocate 2
-fails with
-.Er ENOSPC ;
+can make one much larger than the limit, and
+.Xr read 2
+gives zeros for pages not in use.
+.Va st_blocks
+of
+.Xr fstat 2
+tells what an object uses.
+.Pp
+At the limit
 .Xr write 2
-writes what still fits and fails with
+writes what still fits, and fails with
 .Er ENOSPC
 only when nothing does.
+Touching a page not yet in use through a mapping then raises
+.Dv SIGBUS
+with the code
+.Dv BUS_ADRERR .
+To be safe from that, allocate the pages first with
+.Xr posix_fallocate 2 ,
+which gets all pages of its range or fails with
+.Er ENOSPC .
+.Pp
 The process's file size limit
 .Pq Dv RLIMIT_FSIZE
 applies as to a regular file, with

@@ -1102,11 +1102,12 @@ bytes include objects of
 The names in use.
 .It Li kern.posix.shm_objects
 The objects created by name and not yet freed, with their names or
-without (an object outlives its name while open or mapped).
+without (an object outlives its name while open).
 .It Li kern.posix.shm_bytes
-The size of all shared memory objects, named or made by
+The memory and swap in use by all shared memory objects, named or made by
 .Xr memfd_create 2 ,
-each rounded up to whole pages.
+in whole pages.
+An object may be larger than what it uses.
 .It Li kern.posix.shm_maxobjects
 The most objects;
 .Xr shm_open 2
@@ -1118,8 +1119,14 @@ The default is one for each 16 pages of physical memory, and at least
 .It Li kern.posix.shm_maxbytes
 The most bytes of
 .Li kern.posix.shm_bytes ;
-growing an object past it fails with
-.Er ENOSPC .
+past it,
+.Xr write 2
+and
+.Xr posix_fallocate 2
+on an object fail with
+.Er ENOSPC ,
+and touching a new page of a mapping raises
+.Dv SIGBUS .
 The default is half of physical memory.
 .El
 .Pp
