@@ -2322,6 +2322,15 @@ uvm_fault_lower_io(
 		if (error == ERESTART)
 			error = EIO;
 #endif
+		/*
+		 * No room for a page that the object does not have yet: a
+		 * hole in a file on a full file system, or in shared memory
+		 * at its limit.  To the program that is a page that cannot
+		 * be had, as one past the end: SIGBUS, which is what the
+		 * trap handlers make of EINVAL.
+		 */
+		if (error == ENOSPC || error == EDQUOT)
+			error = EINVAL;
 
 		UVMHIST_LOG(maphist, "<- pgo_get failed (code %jd)",
 		    error, 0,0,0);
