@@ -47,6 +47,7 @@ struct device;
 #define	hdmi_drm_infoframe_init		linux_hdmi_drm_infoframe_init
 #define	hdmi_drm_infoframe_pack		linux_hdmi_drm_infoframe_pack
 #define	hdmi_drm_infoframe_pack_only	linux_hdmi_drm_infoframe_pack_only
+#define	hdmi_drm_infoframe_unpack_only	linux_hdmi_drm_infoframe_unpack_only
 #define	hdmi_infoframe_checksum		linux_hdmi_infoframe_checksum
 #define	hdmi_infoframe_log		linux_hdmi_infoframe_log
 #define	hdmi_infoframe_pack		linux_hdmi_infoframe_pack
@@ -293,7 +294,14 @@ struct hdmi_avi_infoframe {
 
 #define	HDMI_DRM_INFOFRAME_SIZE		26
 struct hdmi_drm_infoframe {
-	struct hdmi_infoframe_header	header;
+	union {
+		struct hdmi_infoframe_header	header;
+		struct {		/* Linux's names for the same */
+			enum hdmi_infoframe_type	type;
+			uint8_t				version;
+			uint8_t				length;
+		};
+	};
 	enum hdmi_eotf			eotf;
 	enum hdmi_metadata_type		metadata_type;
 	struct {
@@ -371,6 +379,8 @@ ssize_t hdmi_avi_infoframe_pack(const struct hdmi_avi_infoframe *, void *,
 int hdmi_drm_infoframe_init(struct hdmi_drm_infoframe *);
 int hdmi_drm_infoframe_check(const struct hdmi_drm_infoframe *);
 ssize_t hdmi_drm_infoframe_pack(const struct hdmi_drm_infoframe *, void *,
+    size_t);
+int hdmi_drm_infoframe_unpack_only(struct hdmi_drm_infoframe *, const void *,
     size_t);
 int hdmi_drm_infoframe_pack_only(const struct hdmi_drm_infoframe *, void *,
     size_t);

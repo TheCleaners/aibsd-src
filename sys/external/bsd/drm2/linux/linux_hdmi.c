@@ -408,6 +408,41 @@ hdmi_drm_infoframe_pack(const struct hdmi_drm_infoframe *frame,
 	return length;
 }
 
+/*
+ * The frame from its payload alone, size bytes at buf with no header
+ * before them (as a DisplayPort SDP carries it); the header is the one
+ * such a frame always has.
+ */
+int
+hdmi_drm_infoframe_unpack_only(struct hdmi_drm_infoframe *frame,
+    const void *buf, size_t size)
+{
+	const uint8_t *p = buf;
+	unsigned i;
+	int ret;
+
+	if (size < HDMI_DRM_INFOFRAME_SIZE)
+		return -EINVAL;
+	ret = hdmi_drm_infoframe_init(frame);
+	if (ret)
+		return ret;
+
+	frame->eotf = p[0] & 0x7;
+	frame->metadata_type = p[1] & 0x7;
+	for (i = 0; i < __arraycount(frame->display_primaries); i++) {
+		frame->display_primaries[i].x = le16dec(&p[2 + 4*i]);
+		frame->display_primaries[i].y = le16dec(&p[2 + 4*i + 2]);
+	}
+	frame->white_point.x = le16dec(&p[14]);
+	frame->white_point.y = le16dec(&p[16]);
+	frame->max_display_mastering_luminance = le16dec(&p[18]);
+	frame->min_display_mastering_luminance = le16dec(&p[20]);
+	frame->max_cll = le16dec(&p[22]);
+	frame->max_fall = le16dec(&p[24]);
+
+	return 0;
+}
+
 static int
 hdmi_drm_infoframe_unpack(struct hdmi_drm_infoframe *frame, const void *buf,
     size_t size)
@@ -721,5 +756,5 @@ hdmi_infoframe_log(const char *level, struct device *device,
     const union hdmi_infoframe *frame)
 {
 
-	hexdump(printf, dev_name(device), frame, sizeof(*frame));
+	netbsd_hexdump(printf, dev_name(device), frame, sizeof(*frame));
 }

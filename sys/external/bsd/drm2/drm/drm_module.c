@@ -203,6 +203,7 @@ drm_init(void)
 		return error;
 	}
 	drm_sysctl_init(&drm_def);
+	aprint_debug("drmkms: initialized\n");
 
 	return 0;
 }

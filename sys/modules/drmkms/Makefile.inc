@@ -23,7 +23,8 @@ CPPFLAGS+=	-I${S}/external/bsd/drm2/dist/include/drm
 CPPFLAGS+=	-I${S}/external/bsd/drm2/dist/include/uapi
 
 CPPFLAGS+=	-D__KERNEL__
-CPPFLAGS+=	-DKBUILD_MODNAME_ID=${KMOD}
+# Linux's name of the module (KBUILD_MODNAME), where it is not KMOD.
+CPPFLAGS+=	-DKBUILD_MODNAME_ID=${KBUILD_MODNAME:U${KMOD}}
 
 # Like Kbuild: compiler attributes available everywhere without includes.
 CPPFLAGS+=	-include ${S}/external/bsd/common/include/linux/compiler_types.h

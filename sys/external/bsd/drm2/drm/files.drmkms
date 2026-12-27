@@ -213,6 +213,7 @@ file	external/bsd/drm2/dist/drm/drm_kms_helper_common.c	drmkms
 file	external/bsd/drm2/drm/drm_lease.c	drmkms	# NetBSD replacement
 file	external/bsd/drm2/dist/drm/drm_managed.c	drmkms & !drm_no_gpl	# GPL only
 file	external/bsd/drm2/drm/drm_managed_nogpl.c	drmkms & drm_no_gpl	# GPL-free fallback
+file	external/bsd/drm2/dist/drm/drm_mipi_dsi.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_mm.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_mode_config.c	drmkms
 file	external/bsd/drm2/dist/drm/drm_mode_object.c	drmkms
@@ -294,6 +295,7 @@ makeoptions	drmkms	"CWARNFLAGS.drm_ioc32.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_ioctl.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_kms_helper_common.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_managed.c"+="${DRM_LINUX_CWARNFLAGS}"
+makeoptions	drmkms	"CWARNFLAGS.drm_mipi_dsi.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_mm.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_mode_config.c"+="${DRM_LINUX_CWARNFLAGS}"
 makeoptions	drmkms	"CWARNFLAGS.drm_mode_object.c"+="${DRM_LINUX_CWARNFLAGS}"

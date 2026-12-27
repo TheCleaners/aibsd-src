@@ -33,6 +33,7 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysctl.c,v 1.8 2021/12/19 11:36:57 riastradh Exp
 
 #include <sys/param.h>
 #include <sys/types.h>
+#include <sys/kmem.h>
 #include <sys/systm.h>
 #include <sys/sysctl.h>
 #include <linux/module.h>
@@ -115,6 +116,7 @@ drm_sysctl_get_type(const struct linux_module_param_info *p)
 		return CTLTYPE_QUAD;
 	case MTYPE_charp:
 	case MTYPE_string:
+	case MTYPE_cb:
 		return CTLTYPE_STRING;
 	case MTYPE_uint:
 		return CTLTYPE_INT; /* XXX */
@@ -145,6 +147,49 @@ drm_sysctl_handler(SYSCTLFN_ARGS)
 		return error;
 	drm_sysctl_changed(rnode->sysctl_data);
 	return 0;
+}
+
+/*
+ * A parameter with set and get functions of its own (module_param_cb):
+ * its text is made on every read, and a write is handed to set.
+ */
+static int
+drm_sysctl_cb_handler(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	const struct linux_module_param_info *p = rnode->sysctl_data;
+	const struct kernel_param kp = {
+		.name = p->dname,
+		.ops = p->ops,
+		.perm = p->mode,
+		.arg = p->ptr,
+	};
+	char *buf;
+	int len, error;
+
+	buf = kmem_zalloc(PAGE_SIZE, KM_SLEEP);
+	len = p->ops->get != NULL ? (*p->ops->get)(buf, &kp) : 0;
+	if (len < 0) {
+		error = -len;
+		goto out;
+	}
+	len = MIN(len, PAGE_SIZE - 1);
+	buf[len] = '\0';
+	if (len > 0 && buf[len - 1] == '\n')	/* Linux's sysfs line end */
+		buf[len - 1] = '\0';
+	node.sysctl_data = buf;
+	node.sysctl_size = PAGE_SIZE;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		goto out;
+	if (p->ops->set == NULL) {
+		error = EPERM;
+		goto out;
+	}
+	buf[PAGE_SIZE - 1] = '\0';
+	error = -(*p->ops->set)(buf, &kp);
+out:	kmem_free(buf, PAGE_SIZE);
+	return error;
 }
 
 static int
@@ -217,7 +262,11 @@ drm_sysctl_init(struct drm_sysctl_def *def)
 		    &cnode, (p->mode & 0200) ? CTLFLAG_READWRITE : 0,
 		    drm_sysctl_get_type(p), n,
 		    SYSCTL_DESCR(drm_sysctl_get_description(p, def)),
-		    (p->mode & 0200) ? drm_sysctl_handler : NULL, 0, p->ptr, p->type == MTYPE_string ? p->size : 0,
+		    p->type == MTYPE_cb ? drm_sysctl_cb_handler :
+		    (p->mode & 0200) ? drm_sysctl_handler : NULL, 0,
+		    p->type == MTYPE_cb ? __UNCONST(p) : p->ptr,
+		    p->type == MTYPE_string ? p->size :
+		    p->type == MTYPE_cb ? PAGE_SIZE : 0,
 		    CTL_CREATE, CTL_EOL)) != 0)
 			aprint_error("sysctl_createv returned %d, "
 			    "for %s ignoring\n", error, n);
@@ -325,6 +374,20 @@ drm_sysctl_set(const struct linux_module_param_info *p, prop_object_t o)
 		if (strlcpy(p->ptr, prop_string_value(o), p->size) >= p->size)
 			return ENAMETOOLONG;
 		return 0;
+	case MTYPE_cb: {
+		const struct kernel_param kp = {
+			.name = p->dname,
+			.ops = p->ops,
+			.perm = p->mode,
+			.arg = p->ptr,
+		};
+
+		if (prop_object_type(o) != PROP_TYPE_STRING)
+			return EINVAL;
+		if (p->ops->set == NULL)
+			return EOPNOTSUPP;
+		return -(*p->ops->set)(prop_string_value(o), &kp);
+	}
 	default:			/* charp: no storage of our own */
 		return EOPNOTSUPP;
 	}
