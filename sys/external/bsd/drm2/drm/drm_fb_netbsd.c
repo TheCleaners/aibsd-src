@@ -51,14 +51,20 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <drm/drm_print.h>
 #include <drm/drmfb.h>
 
-/* The console drew: the fbdev helper copies its shadow to the display. */
+/*
+ * The console drew: tell the driver, which copies the fbdev helper's
+ * shadow to the display, or, if the drawing went straight to memory the
+ * display reads, still has to be told (i915: a compressed or
+ * self-refreshing display does not look at the memory by itself).
+ */
 static void
 drm_fbdev_netbsd_damage(void *cookie, int x, int y, int w, int h)
 {
 	struct fb_info *const info = cookie;
+	struct drm_fb_helper *const fb_helper = info->par;
 
-	if (info->fbdefio == NULL)	/* drawing went to the display */
-		return;
+	if (fb_helper->funcs == NULL || fb_helper->funcs->fb_dirty == NULL)
+		return;		/* the drawing is all there is to do */
 	if (info->state != FBINFO_STATE_RUNNING) {
 		/* The GPU is suspended: the shadow keeps it, shown on resume. */
 		info->nbsd_damaged = true;
@@ -210,7 +216,8 @@ register_framebuffer(struct fb_info *info)
 	dfa.dfa_depth = info->var.bits_per_pixel;
 	dfa.dfa_bgr = info->var.bits_per_pixel >= 24 &&
 	    info->var.red.offset == 0 && info->var.blue.offset != 0;
-	dfa.dfa_iomem = false;	/* the shadow, or system memory */
+	/* The helper's shadow or system memory, else device memory.  */
+	dfa.dfa_iomem = (info->flags & FBINFO_VIRTFB) == 0;
 	dfa.dfa_self = &info->nbsd_drmfb;
 	dfa.dfa_brightness = linux_backlight_present() ?
 	    &drm_fbdev_netbsd_brightness : NULL;
