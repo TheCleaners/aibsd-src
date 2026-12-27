@@ -299,8 +299,13 @@ task_refresh(struct task_struct *t)
 	struct proc *p = t->t_proc;
 	unsigned flags = t->flags & ~(PF_EXITING|PF_KTHREAD|PF_NOFREEZE);
 
-	/* Exec replaces the vmspace: read it each time.  */
-	t->mm = (l->l_flag & LW_SYSTEM) ? NULL : p->p_vmspace;
+	/*
+	 * Exec replaces the vmspace: read it each time.  A process that
+	 * exits gives its own up and borrows the kernel's: on Linux it
+	 * has none while its mappings are closed.
+	 */
+	t->mm = (l->l_flag & LW_SYSTEM) || p->p_vmspace == proc0.p_vmspace ?
+	    NULL : p->p_vmspace;
 	if (l->l_flag & LW_SYSTEM) {
 		flags |= PF_KTHREAD|PF_NOFREEZE;
 		if (l->l_name != NULL)
