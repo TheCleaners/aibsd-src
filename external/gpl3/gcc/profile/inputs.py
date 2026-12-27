@@ -17,7 +17,7 @@ import sys
 
 KERNEL = '''kern_exec kern_event vfs_bio uipc_socket kern_sig subr_pool
 vfs_syscalls kern_runq kern_proc uvm_map uvm_amap uvm_fault tcp_input
-tcp_output ip_input if route bpf ffs_alloc lfs_bio if_wm nvme xhci audio
+tcp_output ip_input if route bpf ffs_alloc vfs_cache if_wm nvme xhci audio
 rf_netbsdkintf pmap subr_prf tty wsdisplay'''.split()
 GCC = '''tree-ssa-pre fold-const ipa-inline tree-vect-stmts lra-constraints
 haifa-sched combine expr gimplify dwarf2out df-scan cfgexpand'''.split()

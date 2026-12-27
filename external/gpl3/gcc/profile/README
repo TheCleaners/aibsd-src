@@ -5,6 +5,7 @@ ARCH.tar.xz has what cc1 and cc1plus counted while they compiled kernel
 sources and parts of GCC itself: how often each branch was taken.  Built with
 it (see ../Makefile.profile), they need 6 to 7 % less time for other programs,
 and about 15 % less if they are also linked with MKGCCLTO=yes, which takes long.
+Those are numbers of x86_64.  On aarch64 both together save 13 to 16 %.
 The compiler that comes out makes the same code as one built without.
 
 The counters belong to the control flow of each function, not to a line or an
