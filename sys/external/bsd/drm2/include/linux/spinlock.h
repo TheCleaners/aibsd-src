@@ -101,6 +101,8 @@ spin_unlock_irq(spinlock_t *spinlock)
 		mutex_enter(&((spinlock_t *)(SPINLOCK))->sl_lock);	\
 	} while (0)
 
+#define	spin_trylock_irq(SPINLOCK)	spin_trylock(SPINLOCK)
+
 #define	spin_trylock_irqsave(SPINLOCK, FLAGS)				\
 		( (FLAGS) = 0,						\
 		mutex_tryenter(&((spinlock_t *)(SPINLOCK))->sl_lock) )
@@ -242,15 +244,14 @@ read_unlock(rwlock_t *rw)
 #define	read_lock_irq(rw)		read_lock(rw)
 #define	read_unlock_irq(rw)		read_unlock(rw)
 
-static inline void
-local_bh_disable(void)
-{
-}
-
-static inline void
-local_bh_enable(void)
-{
-}
+/*
+ * Linux's softirqs, tasklets among them, are softints here: keep them
+ * off this CPU (linux_task.c).  Nests; the section must not sleep.
+ */
+#define	local_bh_disable	linux_local_bh_disable
+#define	local_bh_enable		linux_local_bh_enable
+void	local_bh_disable(void);
+void	local_bh_enable(void);
 
 #define	atomic_dec_and_lock_irqsave(A, L, F)				      \
 	_atomic_dec_and_lock_irqsave(A, L, &(F))

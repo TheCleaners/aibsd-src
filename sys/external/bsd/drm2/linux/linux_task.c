@@ -63,6 +63,7 @@
 #include <sys/specificdata.h>
 #include <sys/systm.h>
 
+#include <linux/irqflags.h>
 #include <linux/pid.h>
 #include <linux/rcupdate.h>
 #include <linux/sched.h>
@@ -495,4 +496,94 @@ linux_sched_fini(void)
 	task_lwp_key = task_proc_key = -1;
 	rcu_barrier();
 	mutex_destroy(&task_lock);
+}
+
+/*
+ * local_irq_disable, local_irq_enable
+ *
+ *	Linux's interrupts-off section without a flags variable.  The
+ *	level to return to is kept per CPU: with the level raised the
+ *	LWP neither sleeps nor moves, and an interrupt handler that
+ *	enters such a section itself leaves it before it returns.  As
+ *	on Linux the sections do not count: one enable ends them.
+ */
+static struct linux_irq_off {
+	int	lio_s;
+	bool	lio_off;
+} linux_irq_off[MAXCPUS] __cacheline_aligned;
+
+void
+local_irq_disable(void)
+{
+	struct linux_irq_off *lio;
+	int s;
+
+	s = splvm();
+	lio = &linux_irq_off[cpu_index(curcpu())];
+	if (!lio->lio_off) {
+		lio->lio_s = s;
+		lio->lio_off = true;
+	}
+}
+
+void
+local_irq_enable(void)
+{
+	struct linux_irq_off *lio = &linux_irq_off[cpu_index(curcpu())];
+
+	if (lio->lio_off) {
+		lio->lio_off = false;
+		splx(lio->lio_s);
+	}
+}
+
+bool
+irqs_disabled(void)
+{
+	bool off;
+
+	if (cpu_intr_p())
+		return true;
+	kpreempt_disable();
+	off = curcpu()->ci_mtx_count != 0 ||
+	    linux_irq_off[cpu_index(curcpu())].lio_off;
+	kpreempt_enable();
+	return off;
+}
+
+/*
+ * local_bh_disable, local_bh_enable
+ *
+ *	No softint runs on this CPU in between.  Without that, a tasklet
+ *	(a softint, which preempts any thread) that spins for something
+ *	the interrupted thread holds would spin forever.  The depth and
+ *	the level to return to are kept per CPU, as above: the LWP does
+ *	not move, and whatever interrupts it leaves the sections it
+ *	enters before it returns.  The last enable runs what is pending.
+ */
+static struct linux_bh_off {
+	int	lbo_s;
+	u_int	lbo_depth;
+} linux_bh_off[MAXCPUS] __cacheline_aligned;
+
+void
+local_bh_disable(void)
+{
+	struct linux_bh_off *lbo;
+	int s;
+
+	s = splsoftserial();
+	lbo = &linux_bh_off[cpu_index(curcpu())];
+	if (lbo->lbo_depth++ == 0)
+		lbo->lbo_s = s;
+}
+
+void
+local_bh_enable(void)
+{
+	struct linux_bh_off *lbo = &linux_bh_off[cpu_index(curcpu())];
+
+	KASSERTMSG(lbo->lbo_depth > 0, "not disabled, or slept since");
+	if (--lbo->lbo_depth == 0)
+		splx(lbo->lbo_s);
 }

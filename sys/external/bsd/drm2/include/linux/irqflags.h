@@ -37,7 +37,23 @@
 #define	local_irq_save(flags)		((flags) = splvm())
 #define	local_irq_restore(flags)	(splx((flags)))
 
-/* Only for positive assertions.  */
-#define	irqs_disabled()			true
+/*
+ * Interrupts off without a place to keep the old level: kept per CPU
+ * (linux_task.c).  The section cannot sleep or migrate, and nests as
+ * on Linux: one enable ends it.
+ */
+#define	local_irq_disable		linux_local_irq_disable
+#define	local_irq_enable		linux_local_irq_enable
+void	local_irq_disable(void);
+void	local_irq_enable(void);
+
+/*
+ * In an interrupt handler, holding a spin lock (all are at IPL_VM) or
+ * after local_irq_disable.  local_irq_save alone is not noticed: the
+ * level is the caller's variable, and NetBSD has no way to ask for the
+ * CPU's.
+ */
+#define	irqs_disabled			linux_irqs_disabled
+bool	irqs_disabled(void);
 
 #endif	/* _LINUX_IRQFLAGS_H_ */
