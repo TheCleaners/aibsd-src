@@ -125,6 +125,11 @@ struct lwp {
 	fixpt_t		l_estcpu;	/* l: cpu time for SCHED_4BSD */
 	SLIST_HEAD(, turnstile) l_pi_lenders; /* l: ts lending us priority */
 	struct cpu_info *l_target_cpu;	/* l: target CPU to migrate */
+	lwpid_t		l_waker;	/* l: who wakes it most at present */
+	u_int		l_wakes;	/* l: how much more than all others */
+	u_int		l_waketick;	/* l: when these started */
+	u_int		l_pairtick;	/* (: when it was last one of a pair */
+	u_int		l_pairmove;	/* l: when it was moved for that */
 	struct lwpctl	*l_lwpctl;	/* p: lwpctl block kernel address */
 	struct lcpage	*l_lcpage;	/* p: lwpctl containing page */
 	kcpuset_t	*l_affinity;	/* l: CPU set for affinity */

@@ -128,6 +128,10 @@ static u_int	kick_idle = 1;	/* Tell an idle CPU if an LWP has to wait */
 static u_int	spread_llc = 1;	/* Spread processes over cache groups */
 static u_int	spread_mid = 1;	/* And over smaller caches inside of them */
 #define	SPREAD_MS	20	/* For one that runs, see SchedSpread.tla */
+static u_int	wake_pair = 1;	/* Two that wake each other share a cache */
+#define	PAIR_WAKES	20	/* So many times per millisecond */
+#define	PAIR_COUNT	10	/* Milliseconds at least to count them */
+#define	PAIR_MS		50	/* They are a pair for so long after that */
 
 static struct evcnt	sched_ev_placed = EVCNT_INITIALIZER(EVCNT_TYPE_MISC,
     NULL, "sched spread", "placed");
@@ -135,6 +139,9 @@ static struct evcnt	sched_ev_spread = EVCNT_INITIALIZER(EVCNT_TYPE_MISC,
     NULL, "sched spread", "moved while running");
 EVCNT_ATTACH_STATIC(sched_ev_placed);
 EVCNT_ATTACH_STATIC(sched_ev_spread);
+static struct evcnt	sched_ev_pair = EVCNT_INITIALIZER(EVCNT_TYPE_MISC,
+    NULL, "sched pair", "brought together");
+EVCNT_ATTACH_STATIC(sched_ev_pair);
 static u_int	fast_core;	/* Look for the fastest idle core */
 static u_int	fast_llc = 1;	/* What fast cores are worth in cache */
 #endif
@@ -651,6 +658,17 @@ sched_llc_anycpu(const struct lwp *l, const struct cpu_llc *llc,
 }
 
 /*
+ * Was "l" one of two threads that wake each other often, a moment ago?
+ */
+static inline bool
+sched_paired(const struct lwp *l)
+{
+
+	return (u_int)getticks() - atomic_load_relaxed(&l->l_pairtick) <=
+	    (u_int)MAX(mstohz(PAIR_MS), 2);
+}
+
+/*
  * Some cores of a cache group share a smaller cache as well.  Two programs
  * that run on such cores slow each other down, while the next such cache may
  * be unused.  So if "ci" has more busy neighbours than another core that is
@@ -739,6 +757,112 @@ sched_llc_idlecpu(const struct lwp *l, const struct cpu_llc *llc,
 }
 
 /*
+ * Two threads that wake each other all the time, as the ends of a pipe do,
+ * hand over data each time.  That is about twice as fast if they share a
+ * cache, and matters more than a cache of their own if it happens often.
+ *
+ * Thread "lid" wakes "l".  Count who does that: the one that did it more often
+ * than all others together is left at the end of the time.  Returns true if
+ * the two are a pair.
+ */
+static bool
+sched_pair_count(struct lwp *l, lwpid_t lid)
+{
+	const u_int now = (u_int)getticks();
+	u_int n;
+
+	KASSERT(lwp_locked(l, NULL));
+
+	/* A tick may be so short that a few wakeups would do. */
+	if ((n = now - l->l_waketick) >= (u_int)MAX(mstohz(PAIR_COUNT), 1)) {
+		if (n <= (u_int)hz &&
+		    l->l_wakes >= PAIR_WAKES * MAX(hztoms(n), 1))
+			atomic_store_relaxed(&l->l_pairtick, now);
+		l->l_waketick = now;
+		l->l_wakes = 0;
+	}
+	if (l->l_wakes == 0)
+		l->l_waker = lid;
+	if (l->l_waker != lid) {
+		l->l_wakes--;
+		return false;
+	}
+	l->l_wakes++;
+	return sched_paired(l);
+}
+
+/*
+ * The same for "l" that curlwp is about to wake.  Wakeups by interrupts don't
+ * count.
+ */
+static bool
+sched_pair(struct lwp *l)
+{
+	struct lwp * const w = curlwp;
+	const u_int now = (u_int)getticks();
+
+	if (cpu_intr_p() || (w->l_pflag & LP_INTR) != 0 ||
+	    (w->l_flag & LW_IDLE) != 0 || !sched_pair_count(l, w->l_lid))
+		return false;
+	/* The other one may never be woken itself, but is to stay, too. */
+	if (atomic_load_relaxed(&w->l_pairtick) != now)
+		atomic_store_relaxed(&w->l_pairtick, now);
+	return true;
+}
+
+/*
+ * An idle core for LWP "l", which last ran on "ci", that shares a smaller
+ * cache with curlwp that wakes it, if they are a pair.  Its own comes first.
+ * NULL if there is none, or if it is a matter of the usual rules.
+ *
+ * One thread may wake many, and there may be no room for all.  So each moves
+ * only once in a while, else they would take each other's cores for ever.
+ *
+ * They stay in their last level cache: which one is right depends on more
+ * than on who wakes whom.
+ */
+static struct cpu_info *
+sched_paircpu(struct lwp *l, struct cpu_info *ci)
+{
+	struct cpu_info * const wci = curcpu();
+	const struct cpu_llc * const llc = wci->ci_llc;
+	struct cpu_info *tci;
+	uint32_t idle, map;
+	u_int slot, now;
+
+	if (llc == NULL || llc->llc_mid == NULL || llc != ci->ci_llc ||
+	    atomic_load_relaxed(&wake_pair) == 0 || !sched_pair(l) ||
+	    (wci->ci_is_slow && !ci->ci_is_slow))
+		return NULL;
+
+	slot = wci->ci_llc_slot;
+	idle = atomic_load_relaxed(&llc->llc_idle[CPU_LLC_WORD(slot)]);
+	map = llc->llc_mid[slot] & idle;
+	if (CPU_LLC_WORD(ci->ci_llc_slot) == CPU_LLC_WORD(slot) &&
+	    (map & CPU_LLC_BIT(ci->ci_llc_slot)) != 0 &&
+	    cpu_is_1stclass(ci) &&
+	    (llc->llc_core[ci->ci_llc_slot] & ~idle) == 0 &&
+	    sched_idle_usable(l, ci))
+		return ci;
+
+	now = (u_int)getticks();
+	if (now - l->l_pairmove < (u_int)MAX(mstohz(PAIR_MS), 2))
+		return NULL;
+	for (; map != 0; map &= map - 1) {
+		slot = CPU_LLC_WORD(slot) * CPU_LLC_BITS + ffs32(map) - 1;
+		tci = llc->llc_cpu[slot];
+		if (cpu_is_1stclass(tci) &&
+		    (llc->llc_core[slot] & ~idle) == 0 &&
+		    sched_idle_usable(l, tci)) {
+			l->l_pairmove = now;
+			sched_ev_pair.ev_count++;
+			return tci;
+		}
+	}
+	return NULL;
+}
+
+/*
  * The programs next to one that runs for long may come and go.  So at the end
  * of its time slice it goes to a core with fewer busy neighbours, if there is
  * one.  Of those with the same last level cache only one does it at a time:
@@ -755,7 +879,7 @@ sched_spread_running(const struct lwp *l, struct cpu_info *ci)
 	if (llc == NULL || llc->llc_mid == NULL ||
 	    (l->l_pflag & LP_BOUND) != 0 ||
 	    atomic_load_relaxed(&spread_mid) == 0 ||
-	    atomic_load_relaxed(&wake_idle) == 0 ||
+	    atomic_load_relaxed(&wake_idle) == 0 || sched_paired(l) ||
 	    sched_llc_spread(l, llc, ci) == ci)
 		return NULL;
 
@@ -1074,6 +1198,8 @@ sched_takecpu(struct lwp *l)
 
 		if (sched_vforkback(l))
 			return ci;
+		if (how != 0 && (tci = sched_paircpu(l, ci)) != NULL)
+			return tci;
 		if (how != 0 &&
 		    (tci = sched_idlecpu(l, ci, how == 1)) != NULL)
 			return tci;
@@ -2027,6 +2153,13 @@ SYSCTL_SETUP(sysctl_sched_setup, "sysctl sched setup")
 		SYSCTL_DESCR("Start on the cores of a group that share a "
 		    "smaller cache with the fewest busy ones"),
 		NULL, 0, &spread_mid, 0,
+		CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+		CTLTYPE_INT, "wake_pair",
+		SYSCTL_DESCR("Two threads that wake each other often "
+		    "share a cache"),
+		NULL, 0, &wake_pair, 0,
 		CTL_CREATE, CTL_EOL);
 	sysctl_createv(clog, 0, &node, NULL,
 		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,

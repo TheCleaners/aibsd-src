@@ -1469,6 +1469,11 @@ where fewer of the cores that share such a cache are busy, and at the end of
 its time slice a running thread goes to such a core.
 Only cores that are equally fast are compared.
 It makes no difference if no cores share such a cache.
+.It Li kern.sched.wake_pair ( dynamic )
+If not 0, which is the default, two threads that wake each other very often,
+as the two ends of a busy pipe do, are kept on cores that share the smaller
+cache of
+.Li kern.sched.spread_mid .
 .It Li kern.sched.fast_llc ( dynamic )
 On some machines one last level cache is larger, and the CPUs that share
 another one are faster.

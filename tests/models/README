@@ -492,6 +492,14 @@ kern/SchedTrial.tla	One program where what the CPUs count doesn't always
 			tell which cache it needs: a trial decides then, and
 			if there is none, or it says nothing, the program
 			doesn't keep the large cache for ever.
+kern/SchedPair.tla	Two threads that wake each other all the time, and
+			one that only computes.  The two get cores that
+			share a cache, nobody moves any more after that, and
+			when they stop to talk they are spread like all
+			others.  Fails if the one that wakes is not known as
+			one of a pair (they chase each other), if its own
+			core does not come first, or if a pair is one for
+			good.
 kern/SchedSpread.tla	Cores in groups that share a smaller cache.  A
 			running thread goes to a group with fewer busy
 			cores.  This comes to an end, then no group is two
