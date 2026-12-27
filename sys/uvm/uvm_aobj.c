@@ -1146,12 +1146,12 @@ uao_get(struct uvm_object *uobj, voff_t offset, struct vm_page **pps,
 				}
 
 				uvm_pagefree(ptmp);
-				rw_exit(uobj->vmobjlock);
 				UVMHIST_LOG(pdhist, "<- done (error)",
 				    error,lcv,0,0);
 				if (lcv != 0) {
 					uvm_page_unbusy(pps, lcv);
 				}
+				rw_exit(uobj->vmobjlock);
 				memset(pps, 0, maxpages * sizeof(pps[0]));
 				uvm_page_array_fini(&a);
 				return error;
@@ -1495,13 +1495,16 @@ uao_dropswap_range(struct uvm_object *uobj, voff_t start, voff_t end)
 					KASSERT(uvm_pagelookup(&aobj->u_obj,
 					    (UAO_SWHASH_ELT_PAGEIDX_BASE(elt)
 					    + j) << PAGE_SHIFT) == NULL);
-					if (slot > 0) {
+					if (slot == 0)
+						continue;
+					/* A bad slot is not in swpgonly. */
+					if (slot != SWSLOT_BAD) {
 						uvm_swap_free(slot, 1);
 						swpgonlydelta++;
-						KASSERT(elt->count > 0);
-						elt->slots[j] = 0;
-						elt->count--;
 					}
+					KASSERT(elt->count > 0);
+					elt->slots[j] = 0;
+					elt->count--;
 				}
 
 				if (elt->count == 0) {
@@ -1520,11 +1523,13 @@ uao_dropswap_range(struct uvm_object *uobj, voff_t start, voff_t end)
 		for (i = start; i < end; i++) {
 			int slot = aobj->u_swslots[i];
 
-			if (slot > 0) {
+			if (slot == 0)
+				continue;
+			if (slot != SWSLOT_BAD) {
 				uvm_swap_free(slot, 1);
 				swpgonlydelta++;
-				aobj->u_swslots[i] = 0;
 			}
+			aobj->u_swslots[i] = 0;
 		}
 	}
 
