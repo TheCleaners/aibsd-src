@@ -80,6 +80,7 @@ struct linux_kthread;
 
 /* task_struct flags */
 #define	PF_EXITING	0x00000004	/* process is exiting */
+#define	PF_NOFREEZE	0x00008000	/* not frozen for system sleep */
 #define	PF_KTHREAD	0x00200000	/* kernel thread */
 
 /*

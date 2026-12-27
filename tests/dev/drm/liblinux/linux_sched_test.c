@@ -40,6 +40,7 @@
 #include <sys/systm.h>
 
 #include <linux/completion.h>
+#include <linux/freezer.h>
 #include <linux/kthread.h>
 #include <linux/pid.h>
 #include <linux/rcupdate.h>
@@ -53,6 +54,9 @@
 #include <rump-sys/kern_if.h>
 
 #include "drm_linux_tests.h"
+
+/* The tests make plain threads with kthread(9). */
+#undef	kthread_create
 
 #define	CHECK(cond)							      \
 	do {								      \
@@ -416,6 +420,76 @@ drm_linux_test_task_wait_walk(void)
 	CHECK(list_empty(&ww.wq.head));
 	CHECK(wait_event_timeout(ww.wq, false, 1) == 0);
 	CHECK(list_empty(&ww.wq.head));
+	return NULL;
+}
+
+/*
+ * kthread_create: the function is not called before wake_up_process,
+ * nor at all if kthread_stop comes first.  A wakeup right after the
+ * creation, before the thread has run, counts.
+ */
+struct createrec {
+	unsigned		ran;
+	struct task_struct	*self;
+	struct completion	done;
+};
+
+static int
+createrec_main(void *cookie)
+{
+	struct createrec *r = cookie;
+
+	r->self = current;
+	atomic_store_release(&r->ran, 1);
+	complete(&r->done);
+	while (!kthread_should_stop())
+		schedule_timeout_interruptible(1);
+	return 17;
+}
+
+const char *
+drm_linux_test_task_kthread_create(void)
+{
+	struct createrec r;
+	struct task_struct *t;
+	unsigned i;
+
+	drm_linux_test_setup();
+
+	memset(&r, 0, sizeof(r));
+	init_completion(&r.done);
+
+	/* Not before the wakeup.  */
+	t = linux_kthread_create(createrec_main, &r, "lnxcreate%d", 1);
+	CHECK(!IS_ERR(t));
+	kpause("notyet", false, MAX(1, mstohz(50)), NULL);
+	CHECK(!atomic_load_acquire(&r.ran));
+	CHECK(!completion_done(&r.done));
+	CHECK(wake_up_process(t) == 1);
+	wait_for_completion(&r.done);
+	CHECK(r.self == t);
+	CHECK(strcmp(t->comm, "lnxcreate1") == 0);
+	CHECK(t->flags & PF_NOFREEZE);
+	CHECK(kthread_stop(t) == 17);
+
+	/* Never woken: never called.  */
+	r.ran = 0;
+	t = kthread_create_on_node(createrec_main, &r, NUMA_NO_NODE,
+	    "lnxcreate");
+	CHECK(!IS_ERR(t));
+	CHECK(kthread_stop(t) == -EINTR);
+	CHECK(!r.ran);
+
+	/* An early wakeup is not lost.  */
+	for (i = 0; i < 200; i++) {
+		t = linux_kthread_create(createrec_main, &r, "lnxcreate");
+		CHECK(!IS_ERR(t));
+		CHECK(wake_up_process(t) == 1);
+		CHECK(wait_for_completion_timeout(&r.done, 10*hz) != 0);
+		CHECK(kthread_stop(t) == 17);
+	}
+	CHECK(!try_to_freeze());
+	destroy_completion(&r.done);
 	return NULL;
 }
 

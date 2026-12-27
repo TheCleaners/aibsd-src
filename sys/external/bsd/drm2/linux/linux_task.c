@@ -243,7 +243,7 @@ proc_task(struct proc *p)
 		task_sleep_init(t);
 		task_set_comm(t, p->p_comm);
 		if (p == &proc0)
-			t->flags |= PF_KTHREAD;
+			t->flags |= PF_KTHREAD|PF_NOFREEZE;
 		proc_setspecific(p, task_proc_key, t);
 	}
 	mutex_exit(&task_lock);
@@ -297,12 +297,12 @@ task_refresh(struct task_struct *t)
 {
 	struct lwp *l = t->t_lwp;
 	struct proc *p = t->t_proc;
-	unsigned flags = t->flags & ~(PF_EXITING|PF_KTHREAD);
+	unsigned flags = t->flags & ~(PF_EXITING|PF_KTHREAD|PF_NOFREEZE);
 
 	/* Exec replaces the vmspace: read it each time.  */
 	t->mm = (l->l_flag & LW_SYSTEM) ? NULL : p->p_vmspace;
 	if (l->l_flag & LW_SYSTEM) {
-		flags |= PF_KTHREAD;
+		flags |= PF_KTHREAD|PF_NOFREEZE;
 		if (l->l_name != NULL)
 			task_set_comm(t, l->l_name);
 	} else {

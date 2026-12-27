@@ -51,6 +51,8 @@ __KERNEL_RCSID(0, "$NetBSD: linux_kthread.c,v 1.9 2021/12/19 12:43:05 riastradh 
 
 #include <drm/drm_wait_netbsd.h>
 
+#undef	kthread_create		/* kthread(9)'s */
+
 /*
  * State of a thread made by kthread_run.  It holds a reference to the
  * thread's task (returned to the caller), dropped by kthread_stop, so
@@ -64,6 +66,7 @@ struct linux_kthread {
 	bool		kt_shouldpark:1;
 	bool		kt_parked:1;
 	bool		kt_exited:1;
+	bool		kt_created:1;	/* kthread_create: wait for a wakeup */
 	int		kt_ret;
 
 	int		(*kt_func)(void *);
@@ -105,7 +108,16 @@ linux_kthread_start(void *cookie)
 
 	linux_task_set(T->kt_task);
 
-	ret = (*T->kt_func)(T->kt_cookie);
+	/*
+	 * kthread_create set the task's state before this thread ran, so
+	 * a wakeup that came first is not lost: schedule returns at once.
+	 */
+	if (T->kt_created)
+		schedule();
+	if (T->kt_created && kthread_should_stop())
+		ret = -EINTR;
+	else
+		ret = (*T->kt_func)(T->kt_cookie);
 
 	/*
 	 * Mark the thread exited, set the return value, and wake any
@@ -159,21 +171,17 @@ kthread_free(struct linux_kthread *T)
 	kmem_free(T, sizeof(*T));
 }
 
-/*
- * kthread_run_wq(func, cookie, name, interlock, wq)
- *
- *	The NetBSD form: func's thread sleeps on wq under interlock, which
- *	kthread_stop and kthread_park wake; kthread_parkme is called with
- *	interlock held.
- */
 static struct task_struct *
-linux_kthread_create(int (*func)(void *), void *cookie, const char *name,
-    spinlock_t *interlock, drm_waitqueue_t *wq)
+kthread_make(int (*func)(void *), void *cookie, const char *name,
+    spinlock_t *interlock, drm_waitqueue_t *wq, bool created)
 {
 	struct linux_kthread *T;
 	int error;
 
 	T = kthread_alloc(func, cookie, interlock, wq);
+	T->kt_created = created;
+	if (created)
+		T->kt_task->__state = TASK_UNINTERRUPTIBLE;
 	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE, NULL,
 	    linux_kthread_start, T, &T->kt_lwp, "%s", name);
 	if (error) {
@@ -184,13 +192,20 @@ linux_kthread_create(int (*func)(void *), void *cookie, const char *name,
 	return T->kt_task;
 }
 
+/*
+ * kthread_run_wq(func, cookie, name, interlock, wq)
+ *
+ *	The NetBSD form: func's thread sleeps on wq under interlock, which
+ *	kthread_stop and kthread_park wake; kthread_parkme is called with
+ *	interlock held.
+ */
 struct task_struct *
 kthread_run_wq(int (*func)(void *), void *cookie, const char *name,
     spinlock_t *interlock, drm_waitqueue_t *wq)
 {
 
 	KASSERT(interlock != NULL && wq != NULL);
-	return linux_kthread_create(func, cookie, name, interlock, wq);
+	return kthread_make(func, cookie, name, interlock, wq, false);
 }
 
 /*
@@ -209,7 +224,24 @@ kthread_run(int (*func)(void *), void *cookie, const char *fmt, ...)
 	va_start(va, fmt);
 	vsnprintf(name, sizeof(name), fmt, va);
 	va_end(va);
-	return linux_kthread_create(func, cookie, name, NULL, NULL);
+	return kthread_make(func, cookie, name, NULL, NULL, false);
+}
+
+/*
+ * kthread_create(func, cookie, fmt, ...)
+ *
+ *	As kthread_run, but func runs only after wake_up_process.
+ */
+struct task_struct *
+linux_kthread_create(int (*func)(void *), void *cookie, const char *fmt, ...)
+{
+	char name[MAXCOMLEN];
+	va_list va;
+
+	va_start(va, fmt);
+	vsnprintf(name, sizeof(name), fmt, va);
+	va_end(va);
+	return kthread_make(func, cookie, name, NULL, NULL, true);
 }
 
 int

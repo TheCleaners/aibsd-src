@@ -80,6 +80,8 @@ TC(task_sleep, "set_current_state/schedule_timeout/wake_up_process: early "
     "without lost wakeups")
 TC(task_wait_walk, "wait_event sleepers woken by a walk of the queue's "
     "entries, without wake_up: none lost, none left on the queue")
+TC(task_kthread_create, "kthread_create: the function runs after "
+    "wake_up_process only, and never if kthread_stop comes first")
 TC(task_completion, "completion_done, completions on the stack")
 TC(task_rwsem, "down_write_trylock against readers and writers, held and "
     "waiting; rwsem_is_locked")
@@ -94,6 +96,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, task_pid);
 	ATF_TP_ADD_TC(tp, task_sleep);
 	ATF_TP_ADD_TC(tp, task_wait_walk);
+	ATF_TP_ADD_TC(tp, task_kthread_create);
 	ATF_TP_ADD_TC(tp, task_completion);
 	ATF_TP_ADD_TC(tp, task_rwsem);
 

@@ -32,6 +32,8 @@
 #ifndef _LINUX_KTHREAD_H_
 #define _LINUX_KTHREAD_H_
 
+#include <sys/kthread.h>	/* before kthread_create becomes Linux's */
+
 #include <linux/spinlock.h>
 
 #include <drm/drm_wait_netbsd.h>
@@ -39,6 +41,11 @@
 struct task_struct;
 
 #define	__kthread_should_park	linux___kthread_should_park
+/*
+ * kthread(9) has a function of this name.  Code that wants that one
+ * says #undef kthread_create after including this file.
+ */
+#define	kthread_create		linux_kthread_create
 #define	kthread_park		linux_kthread_park
 #define	kthread_parkme		linux_kthread_parkme
 #define	kthread_run		linux_kthread_run
@@ -50,6 +57,16 @@ struct task_struct;
 
 struct task_struct *kthread_run(int (*)(void *), void *, const char *, ...)
     __printflike(3, 4);
+/*
+ * kthread_create: like kthread_run, but the thread does not call its
+ * function before the first wake_up_process.  If kthread_stop comes
+ * first, the function is never called and kthread_stop returns -EINTR.
+ */
+struct task_struct *kthread_create(int (*)(void *), void *, const char *, ...)
+    __printflike(3, 4);
+/* Memory comes from any node; so does the thread's stack.  */
+#define	kthread_create_on_node(fn, data, node, ...)			      \
+	((void)(node), linux_kthread_create((fn), (data), __VA_ARGS__))
 struct task_struct *kthread_run_wq(int (*)(void *), void *, const char *,
     spinlock_t *, drm_waitqueue_t *);
 
