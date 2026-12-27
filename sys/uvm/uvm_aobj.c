@@ -49,6 +49,8 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_aobj.c,v 1.158 2026/08/23 22:08:41 riastradh Exp
 #include <sys/kernel.h>
 #include <sys/kmem.h>
 #include <sys/pool.h>
+#include <sys/sdt.h>
+#include <sys/signalvar.h>
 #include <sys/atomic.h>
 
 #include <uvm/uvm.h>
@@ -158,7 +160,26 @@ struct uvm_aobj {
 	LIST_ENTRY(uvm_aobj) u_list;	/* global list of aobjs */
 	int u_freelist;		  /* freelist to allocate pages from */
 	voff_t u_bound;		  /* UAO_FLAG_BOUNDED: no pages from here */
+	struct uao_account *u_account;	/* who pays for the pages, or NULL */
+	u_long u_charged;	  /* page indexes paid for */
 };
+
+/*
+ * Charges: with an account (uao_set_account), each page index that has a
+ * page, a swap slot or both is charged to it.  A new page is charged before
+ * it is allocated, in uao_get() and uao_fill().  The charge goes back when
+ * the last of the two goes: the page in uao_page_gone(), which is called
+ * for every page that leaves an object, or the slot in uao_slot_gone() and
+ * uao_dropswap_range().  All under the object's lock, held as writer.  See
+ * tests/models/uvm/AobjCharge.tla.
+ *
+ * A page that was never written to and has no slot is clean: the page
+ * daemon just frees it, and the index is a hole again.  So where a page
+ * must stay (uao_fill, uao_keep) it is marked dirty.
+ */
+
+/* So many pages are looked at before the object's lock is let go. */
+#define	UAO_BATCH		64
 
 static void	uao_free(struct uvm_aobj *);
 static int	uao_get(struct uvm_object *, voff_t, struct vm_page **,
@@ -174,6 +195,7 @@ static bool uao_pagein_page(struct uvm_aobj *, pgoff_t);
 #endif /* defined(VMSWAP) */
 
 static struct vm_page	*uao_pagealloc(struct uvm_object *, voff_t, int);
+static void	uao_uncharge(struct uvm_aobj *, pgoff_t);
 
 /*
  * aobj_pager
@@ -314,6 +336,18 @@ uao_find_swslot(struct uvm_object *uobj, pgoff_t pageidx)
 }
 
 /*
+ * uao_slot_gone: a page index has lost its swap slot.
+ */
+static inline void
+uao_slot_gone(struct uvm_aobj *aobj, pgoff_t pageidx)
+{
+
+	if (aobj->u_account != NULL &&
+	    uvm_pagelookup(&aobj->u_obj, pageidx << PAGE_SHIFT) == NULL)
+		uao_uncharge(aobj, 1);
+}
+
+/*
  * uao_set_swslot: set the swap slot for a page in an aobj.
  *
  * => setting a slot to zero frees the slot
@@ -387,6 +421,8 @@ uao_set_swslot(struct uvm_object *uobj, pgoff_t pageidx, int slot)
 		oldslot = aobj->u_swslots[pageidx];
 		aobj->u_swslots[pageidx] = slot;
 	}
+	if (slot == 0 && oldslot != 0)
+		uao_slot_gone(aobj, pageidx);
 	return oldslot;
 }
 
@@ -410,6 +446,8 @@ uao_free(struct uvm_aobj *aobj)
 	KASSERT(UVM_OBJ_IS_AOBJ(uobj));
 	KASSERT(rw_write_held(uobj->vmobjlock));
 	uao_dropswap_range(uobj, 0, 0);
+	KASSERTMSG(aobj->u_charged == 0, "aobj %p: %lu pages charged", aobj,
+	    aobj->u_charged);
 	rw_exit(uobj->vmobjlock);
 
 #if defined(VMSWAP)
@@ -492,6 +530,8 @@ uao_create(voff_t size, int flags)
 	 */
 
 	aobj->u_freelist = VM_NFREELIST;
+	aobj->u_account = NULL;
+	aobj->u_charged = 0;
 
 	/*
  	 * allocate hash/array if necessary
@@ -571,6 +611,272 @@ uao_set_pgfl(struct uvm_object *uobj, int freelist)
 	    freelist);
 
 	aobj->u_freelist = freelist;
+}
+
+/*
+ * uao_set_account: charge the object's pages to an account.
+ *
+ * => the object has no pages yet, and keeps the account until it is freed:
+ *    the account must live longer.
+ * => the account's functions are called with the object locked, by the page
+ *    daemon too: they may take mutexes, but not allocate memory or wait for
+ *    anything else.
+ */
+
+void
+uao_set_account(struct uvm_object *uobj, struct uao_account *ua)
+{
+	struct uvm_aobj *aobj = (struct uvm_aobj *)uobj;
+
+	KASSERT(UVM_OBJ_IS_AOBJ(uobj));
+	KASSERT(aobj->u_account == NULL);
+	KASSERT(uobj->uo_npages == 0);
+
+	aobj->u_account = ua;
+}
+
+/*
+ * uao_charged: how many pages of the object are charged: in memory, in swap
+ * or both.  Without the object's lock, a moment ago.
+ */
+
+u_long
+uao_charged(struct uvm_object *uobj)
+{
+	struct uvm_aobj *aobj = (struct uvm_aobj *)uobj;
+
+	KASSERT(UVM_OBJ_IS_AOBJ(uobj));
+	return atomic_load_relaxed(&aobj->u_charged);
+}
+
+static void
+uao_uncharge(struct uvm_aobj *aobj, pgoff_t npages)
+{
+
+	KASSERT(rw_write_held(aobj->u_obj.vmobjlock));
+	KASSERT(aobj->u_charged >= (u_long)npages);
+	atomic_store_relaxed(&aobj->u_charged, aobj->u_charged - npages);
+	(*aobj->u_account->ua_uncharge)(aobj->u_account, npages);
+}
+
+/*
+ * uao_page_gone: a page has left the object's tree of pages, by whatever
+ * way.
+ */
+
+void
+uao_page_gone(struct uvm_object *uobj, voff_t offset)
+{
+	struct uvm_aobj *aobj = (struct uvm_aobj *)uobj;
+
+	KASSERT(UVM_OBJ_IS_AOBJ(uobj));
+	if (aobj->u_account != NULL &&
+	    uao_find_swslot(uobj, offset >> PAGE_SHIFT) == 0)
+		uao_uncharge(aobj, 1);
+}
+
+/*
+ * uao_keep_locked: if there is a page or a swap slot at the index, see to it
+ * that there will be one until it is truncated.
+ *
+ * => returns false if there is neither.
+ */
+
+static bool
+uao_keep_locked(struct uvm_object *uobj, pgoff_t pageidx)
+{
+	struct vm_page *pg;
+
+	KASSERT(rw_write_held(uobj->vmobjlock));
+
+	if (uao_find_swslot(uobj, pageidx) != 0)
+		return true;
+	pg = uvm_pagelookup(uobj, pageidx << PAGE_SHIFT);
+	if (pg == NULL)
+		return false;
+	uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
+	return true;
+}
+
+/*
+ * uao_keep: the same for the page at an offset, the object not locked.
+ */
+
+bool
+uao_keep(struct uvm_object *uobj, voff_t offset)
+{
+	bool there;
+
+	KASSERT(UVM_OBJ_IS_AOBJ(uobj));
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	there = uao_keep_locked(uobj, offset >> PAGE_SHIFT);
+	rw_exit(uobj->vmobjlock);
+	return there;
+}
+
+/*
+ * uao_extent: whether there is something at the offset start, or a hole,
+ * and up to where it is the same.
+ *
+ * => the object must not be locked.
+ * => returns an offset past start, at most end.  It may stop early.
+ * => a page that was only read can become a hole at any time, and a hole
+ *    a page.
+ */
+
+voff_t
+uao_extent(struct uvm_object *uobj, voff_t start, voff_t end, bool *therep)
+{
+	const pgoff_t first = start >> PAGE_SHIFT;
+	pgoff_t idx;
+	bool there;
+
+	KASSERT(UVM_OBJ_IS_AOBJ(uobj));
+	KASSERT(start < end);
+
+	rw_enter(uobj->vmobjlock, RW_READER);
+	for (idx = first; idx - first < UAO_BATCH &&
+	    (idx << PAGE_SHIFT) < end; idx++) {
+		there = uvm_pagelookup(uobj, idx << PAGE_SHIFT) != NULL ||
+		    uao_find_swslot(uobj, idx) != 0;
+		if (idx == first)
+			*therep = there;
+		else if (there != *therep)
+			break;
+	}
+	rw_exit(uobj->vmobjlock);
+	return MIN(idx << PAGE_SHIFT, end);
+}
+
+/*
+ * uao_fill: give each page index from start to end a page, zeroed, unless
+ * it has a page or a swap slot, and see to it that it keeps one of them
+ * until it is truncated.  So nothing that is done to the range later needs
+ * a charge.
+ *
+ * => the object has an account and is not locked; the caller keeps others
+ *    from truncating it.  Others may fault pages in meanwhile.
+ * => UAO_FILL_ALL: ENOSPC if the account does not have room for all of the
+ *    range, and then nothing has been done.  Otherwise as much is filled as
+ *    there is room for, from the start.
+ * => UAO_FILL_INTR: EINTR if there is a signal.
+ * => *donep is where the filled part ends, also with an error.
+ */
+
+int
+uao_fill(struct uvm_object *uobj, voff_t start, voff_t end, int flags,
+    voff_t *donep)
+{
+	struct uvm_aobj *aobj = (struct uvm_aobj *)uobj;
+	struct uao_account *ua = aobj->u_account;
+	const bool all = (flags & UAO_FILL_ALL) != 0;
+	const pgoff_t first = start >> PAGE_SHIFT;
+	const pgoff_t last = round_page(end) >> PAGE_SHIFT;
+	pgoff_t idx, missing, paid, need;
+	struct vm_page *pg;
+	uint64_t ticket;
+	int error = 0;
+
+	KASSERT(UVM_OBJ_IS_AOBJ(uobj));
+	KASSERT(ua != NULL);
+	KASSERT(start < end);
+
+	*donep = start;
+	paid = 0;
+
+	/*
+	 * So many are missing at least.  If there's no room for these, then
+	 * don't go through a range that may be larger than any memory.
+	 */
+	need = last - first - (pgoff_t)uao_charged(uobj);
+	if (all && need > 0) {
+		if ((*ua->ua_charge)(ua, need, false) == 0)
+			return SET_ERROR(ENOSPC);
+		paid = need;
+	}
+
+	/*
+	 * Count what is missing, and keep what is there, so that what was
+	 * counted as there still is later.
+	 */
+	missing = 0;
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	KASSERT((aobj->u_flags & UAO_FLAG_BOUNDED) == 0 ||
+	    (last << PAGE_SHIFT) <= aobj->u_bound);
+	for (idx = first; idx < last; idx++) {
+		if (idx != first && (idx - first) % UAO_BATCH == 0) {
+			rw_exit(uobj->vmobjlock);
+			preempt_point();
+			rw_enter(uobj->vmobjlock, RW_WRITER);
+		}
+		if (!uao_keep_locked(uobj, idx))
+			missing++;
+	}
+	rw_exit(uobj->vmobjlock);
+
+	if (missing > paid) {
+		need = missing - paid;
+		paid += (*ua->ua_charge)(ua, need, !all);
+		if (all && paid != missing) {
+			error = SET_ERROR(ENOSPC);
+			goto out;
+		}
+	}
+
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	for (idx = first; idx < last; idx++) {
+		if (idx != first && (idx - first) % UAO_BATCH == 0) {
+			rw_exit(uobj->vmobjlock);
+			preempt_point();
+			if ((flags & UAO_FILL_INTR) != 0 &&
+			    sigispending(curlwp, 0)) {
+				error = SET_ERROR(EINTR);
+				goto out;
+			}
+			rw_enter(uobj->vmobjlock, RW_WRITER);
+		}
+		while (!uao_keep_locked(uobj, idx)) {
+			if (paid == 0) {
+				KASSERT(!all);
+				error = SET_ERROR(ENOSPC);
+				break;
+			}
+			ticket = uvm_wait_prepare();
+			pg = uao_pagealloc(uobj, idx << PAGE_SHIFT,
+			    UVM_PGA_ZERO);
+			if (pg == NULL) {
+				rw_exit(uobj->vmobjlock);
+				if ((flags & UAO_FILL_INTR) != 0 &&
+				    sigispending(curlwp, 0)) {
+					error = SET_ERROR(EINTR);
+					goto out;
+				}
+				uvm_wait("uao_fill", ticket);
+				rw_enter(uobj->vmobjlock, RW_WRITER);
+				continue;
+			}
+			paid--;
+			atomic_store_relaxed(&aobj->u_charged,
+			    aobj->u_charged + 1);
+
+			KASSERT(uvm_pagegetdirty(pg) ==
+			    UVM_PAGE_STATUS_DIRTY);
+			pg->flags &= ~(PG_BUSY|PG_FAKE);
+			UVM_PAGE_OWN(pg, NULL);
+			uvm_pagelock(pg);
+			uvm_pageenqueue(pg);
+			uvm_pageunlock(pg);
+		}
+		if (error != 0)
+			break;
+		*donep = MIN((idx + 1) << PAGE_SHIFT, end);
+	}
+	rw_exit(uobj->vmobjlock);
+out:
+	/* Somebody else was faster with these. */
+	if (paid != 0)
+		(*ua->ua_uncharge)(ua, paid);
+	return error;
 }
 
 /*
@@ -910,6 +1216,11 @@ uao_put(struct uvm_object *uobj, voff_t start, voff_t stop, int flags)
  * => flags: PGO_LOCKED: fault data structures are locked
  * => NOTE: offset is the offset of pps[0], _NOT_ pps[centeridx]
  * => NOTE: caller must check for released pages!!
+ * => a page that is not in memory nor in swap is charged to the object's
+ *    account, if it has one: ENOSPC if that has no room.  With
+ *    PGO_NOBLOCKALLOC only the center page has to be had: *npagesp is made
+ *    smaller to end before a hole that is to be read, or one there is no
+ *    room for.
  */
 
 static int
@@ -923,6 +1234,8 @@ uao_get(struct uvm_object *uobj, voff_t offset, struct vm_page **pps,
 	int lcv, gotpages, maxpages, swslot;
 	pgoff_t pageidx;
 	bool overwrite = ((flags & PGO_OVERWRITE) != 0);
+	struct uao_account * const ua = aobj->u_account;
+	bool charge;
 	struct uvm_page_array a;
 
 	UVMHIST_FUNC(__func__);
@@ -1087,12 +1400,38 @@ uao_get(struct uvm_object *uobj, voff_t offset, struct vm_page **pps,
 
 		pageidx = current_offset >> PAGE_SHIFT;
 		swslot = uao_find_swslot(uobj, pageidx);
+		charge = swslot == 0 && ua != NULL;
+		if (charge) {
+			const bool ahead = lcv > centeridx && !overwrite &&
+			    (flags & PGO_NOBLOCKALLOC) != 0;
+
+			if (ahead && (access_type & VM_PROT_WRITE) == 0) {
+				maxpages = lcv;
+				break;
+			}
+			if ((*ua->ua_charge)(ua, 1, false) == 0) {
+				if (ahead) {
+					maxpages = lcv;
+					break;
+				}
+				if (lcv != 0)
+					uvm_page_unbusy(pps, lcv);
+				rw_exit(uobj->vmobjlock);
+				memset(pps, 0, maxpages * sizeof(pps[0]));
+				uvm_page_array_fini(&a);
+				return SET_ERROR(ENOSPC);
+			}
+		}
+
+		/* with an account the call can end early: always zero. */
 		ticket = uvm_wait_prepare();
 		ptmp = uao_pagealloc(uobj, current_offset,
-		    swslot != 0 || overwrite ? 0 : UVM_PGA_ZERO);
+		    swslot != 0 || (overwrite && !charge) ? 0 : UVM_PGA_ZERO);
 
 		/* out of RAM? */
 		if (ptmp == NULL) {
+			if (charge)
+				(*ua->ua_uncharge)(ua, 1);
 			rw_exit(uobj->vmobjlock);
 			UVMHIST_LOG(pdhist, "sleeping, ptmp == NULL",0,0,0,0);
 			uvm_wait("uao_getpage", ticket);
@@ -1100,6 +1439,9 @@ uao_get(struct uvm_object *uobj, voff_t offset, struct vm_page **pps,
 			uvm_page_array_clear(&a);
 			continue;
 		}
+		if (charge)
+			atomic_store_relaxed(&aobj->u_charged,
+			    aobj->u_charged + 1);
 
 		/*
  		 * if swslot == 0, page hasn't existed before and is zeroed.
@@ -1191,6 +1533,7 @@ uao_get(struct uvm_object *uobj, voff_t offset, struct vm_page **pps,
 		current_offset += PAGE_SIZE;
 	}
 	uvm_page_array_fini(&a);
+	*npagesp = maxpages;
 
 	/*
  	 * finally, unlock object and return.
@@ -1441,6 +1784,7 @@ uao_dropswap_range(struct uvm_object *uobj, voff_t start, voff_t end)
 {
 	struct uvm_aobj *aobj = (struct uvm_aobj *)uobj;
 	int swpgonlydelta = 0;
+	pgoff_t gone = 0;
 
 	KASSERT(UVM_OBJ_IS_AOBJ(uobj));
 	KASSERT(rw_write_held(uobj->vmobjlock));
@@ -1505,6 +1849,7 @@ uao_dropswap_range(struct uvm_object *uobj, voff_t start, voff_t end)
 					KASSERT(elt->count > 0);
 					elt->slots[j] = 0;
 					elt->count--;
+					gone++;
 				}
 
 				if (elt->count == 0) {
@@ -1530,6 +1875,7 @@ uao_dropswap_range(struct uvm_object *uobj, voff_t start, voff_t end)
 				swpgonlydelta++;
 			}
 			aobj->u_swslots[i] = 0;
+			gone++;
 		}
 	}
 
@@ -1542,6 +1888,10 @@ uao_dropswap_range(struct uvm_object *uobj, voff_t start, voff_t end)
 		KASSERT(uvmexp.swpgonly >= swpgonlydelta);
 		atomic_add_int(&uvmexp.swpgonly, -swpgonlydelta);
 	}
+
+	/* no page is resident there: these were all there was. */
+	if (gone > 0 && aobj->u_account != NULL)
+		uao_uncharge(aobj, gone);
 }
 
 #else /* defined(VMSWAP) */

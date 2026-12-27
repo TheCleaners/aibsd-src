@@ -306,6 +306,8 @@ uvm_pageremove_tree(struct uvm_object *uobj, struct vm_page *pg)
 
 	opg = radix_tree_remove_node(&uobj->uo_pages, pg->offset >> PAGE_SHIFT);
 	KASSERT(pg == opg);
+	if ((pg->flags & PG_AOBJ) != 0)
+		uao_page_gone(uobj, pg->offset);
 }
 
 /*

@@ -247,6 +247,8 @@ uvm_pagefree(struct vm_page *pg)
 	uobj->uo_npages--;
 	pg2 = radix_tree_remove_node(&uobj->uo_pages, pg->offset >> PAGE_SHIFT);
 	KASSERT(pg == pg2);
+	if ((pg->flags & PG_AOBJ) != 0)
+		uao_page_gone(uobj, pg->offset);
 
 	if (!UVM_OBJ_IS_AOBJ(uobj)) {
 		mutex_enter(&vmpage_lruqueue_lock);

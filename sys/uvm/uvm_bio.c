@@ -1064,6 +1064,9 @@ again:
 		return error;
 	}
 
+	/* An anonymous object ends before a hole that is to be read. */
+	*lenp = MIN(*lenp, ((vsize_t)*npages << PAGE_SHIFT) - pgoff);
+
 	rw_enter(uobj->vmobjlock, RW_WRITER);
 	for (int i = 0; i < *npages; i++) {
 		struct vm_page *pg = pgs[i];

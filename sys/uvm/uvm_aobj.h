@@ -53,6 +53,32 @@
 #include "opt_vmswap.h"
 #endif
 
+/*
+ * Who pays for the pages of some objects.  Both functions are called with
+ * an object locked, and may not allocate memory or wait for anything but
+ * mutexes held for short.
+ */
+struct uao_account {
+	/*
+	 * Charge npages, or with partial as many of them as there is room
+	 * for.  Returns how many: npages or, if there is no room, 0 (less
+	 * than npages with partial).
+	 */
+	pgoff_t	(*ua_charge)(struct uao_account *, pgoff_t, bool);
+	void	(*ua_uncharge)(struct uao_account *, pgoff_t);
+};
+
+/* Flags for uao_fill */
+#define	UAO_FILL_ALL	0x1	/* all of the range or nothing */
+#define	UAO_FILL_INTR	0x2	/* a signal ends it */
+
+void	uao_set_account(struct uvm_object *, struct uao_account *);
+u_long	uao_charged(struct uvm_object *);
+bool	uao_keep(struct uvm_object *, voff_t);
+voff_t	uao_extent(struct uvm_object *, voff_t, voff_t, bool *);
+int	uao_fill(struct uvm_object *, voff_t, voff_t, int, voff_t *);
+void	uao_page_gone(struct uvm_object *, voff_t);
+
 void	uao_init(void);
 int	uao_set_swslot(struct uvm_object *, pgoff_t, int);
 
