@@ -32,4 +32,35 @@
 #ifndef _LINUX_CDEV_H_
 #define _LINUX_CDEV_H_
 
+#include <sys/types.h>
+
+#include <linux/kdev_t.h>
+#include <linux/kobject.h>
+#include <linux/list.h>
+
+struct file_operations;
+struct module;
+
+/*
+ * A character device: the file operations for count minors from dev on.
+ * NetBSD's device nodes reach it through linux_chrdev_open, called with
+ * the Linux major.  linux_kfile.c.
+ */
+struct cdev {
+	struct kobject			kobj;	/* not used */
+	struct module			*owner;
+	const struct file_operations	*ops;
+	struct list_head		list;	/* of all added */
+	dev_t				dev;
+	unsigned			count;
+};
+
+#define	cdev_add	linux_cdev_add
+#define	cdev_del	linux_cdev_del
+#define	cdev_init	linux_cdev_init
+
+void	cdev_init(struct cdev *, const struct file_operations *);
+int	cdev_add(struct cdev *, dev_t, unsigned);
+void	cdev_del(struct cdev *);
+
 #endif  /* _LINUX_CDEV_H_ */

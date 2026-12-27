@@ -49,6 +49,7 @@
 #include <asm/uaccess.h>
 
 #include <linux/anon_inodes.h>
+#include <linux/cdev.h>
 #include <linux/file.h>
 #include <linux/fs.h>
 #include <linux/poll.h>
@@ -374,6 +375,8 @@ chrdev_body(void)
 	file_t *fp;
 	register_t rv;
 	int dyn, fd, kq;
+	struct cdev cdev[2];
+	dev_t dev;
 
 	memset(&chr_obj, 0, sizeof(chr_obj));
 	init_waitqueue_head(&chr_obj.wq);
@@ -389,6 +392,34 @@ chrdev_body(void)
 	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 0), FREAD) == ENXIO);
 	CHECK(linux_chrdev_open(dyn, makedev(1, 0), FREAD) == EACCES);
 	CHECK(chr_obj.released == 0);
+
+	/* Two devices share a major, each with its own minors.  */
+	CHECK(register_chrdev_region(MKDEV(TMAJOR, 3), 1, "r") == -EBUSY);
+	CHECK(register_chrdev_region(MKDEV(TMAJOR + 1, 0), 8, "r") == 0);
+	CHECK(register_chrdev_region(MKDEV(TMAJOR + 1, 7), 2, "r") == -EBUSY);
+	CHECK(register_chrdev_region(MKDEV(TMAJOR + 1, 8), 1, "r") == 0);
+	CHECK(register_chrdev(TMAJOR + 1, "t", &chr_stub_fops) == -EBUSY);
+	cdev_init(&cdev[0], &chr_fail_fops);
+	cdev_init(&cdev[1], &chr_stub_fops);
+	CHECK(cdev_add(&cdev[0], MKDEV(TMAJOR + 1, 0), 8) == 0);
+	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 7), FREAD) == EACCES);
+	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 8), FREAD) == ENXIO);
+	CHECK(cdev_add(&cdev[1], MKDEV(TMAJOR + 1, 8), 1) == 0);
+	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 8), FREAD) ==
+	    EMOVEFD);
+	CHECK(chr_minor == 8);
+	CHECK(close_fd(curlwp->l_dupfd) == 0);
+	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 9), FREAD) == ENXIO);
+	cdev_del(&cdev[0]);
+	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 7), FREAD) == ENXIO);
+	cdev_del(&cdev[1]);
+	unregister_chrdev_region(MKDEV(TMAJOR + 1, 0), 8);
+	unregister_chrdev_region(MKDEV(TMAJOR + 1, 8), 1);
+	CHECK(alloc_chrdev_region(&dev, 4, 2, "a") == 0);
+	CHECK(MAJOR(dev) >= 512 && (int)MAJOR(dev) != dyn && MINOR(dev) == 4);
+	unregister_chrdev_region(dev, 2);
+	chr_opened = 0;
+	chr_obj.released = 0;
 
 	/* Open: the stub switched to the real operations.  */
 	CHECK(linux_chrdev_open(TMAJOR, makedev(1, 128), FREAD | FWRITE) ==

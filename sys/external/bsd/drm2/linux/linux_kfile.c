@@ -75,6 +75,7 @@
 #include <asm/uaccess.h>
 
 #include <linux/anon_inodes.h>
+#include <linux/cdev.h>
 #include <linux/err.h>
 #include <linux/file.h>
 #include <linux/fs.h>
@@ -428,7 +429,7 @@ noop_llseek(struct file *f, loff_t offset, int whence)
  * Pseudo file systems and character devices.  Linux code mounts a
  * private pseudo file system to get inodes (DRM does, for one per
  * device); inodes here need none, so there is one shared dummy mount.
- * Linux character devices are recorded by their Linux major; the
+ * Linux character devices are recorded by their Linux numbers; the
  * NetBSD cdevsw glue that owns the device nodes opens them with
  * linux_chrdev_open (below).
  */
@@ -469,27 +470,166 @@ kill_anon_super(struct super_block *sb)
 {
 }
 
-struct linux_chrdev {
+/*
+ * Character devices: regions reserve numbers, cdevs say which file
+ * operations serve them.  register_chrdev does both for a whole major.
+ */
+struct chrdev_region {
 	struct list_head		link;
 	unsigned			major;
-	const struct file_operations	*fops;
+	unsigned			minor;
+	unsigned			count;
+	struct cdev			cdev;	/* register_chrdev's */
 };
 
 static kmutex_t chrdev_lock;
+static struct list_head chrdev_regions;
 static struct list_head chrdevs;
 static unsigned chrdev_next_dynamic = 512;	/* above Linux's fixed ones */
 
-static struct linux_chrdev *
-chrdev_find(unsigned major)
+/* A region that shares a number with these, or NULL.  */
+static struct chrdev_region *
+chrdev_region_find(unsigned major, unsigned minor, unsigned count)
 {
-	struct linux_chrdev *cd;
+	struct chrdev_region *r;
 
 	KASSERT(mutex_owned(&chrdev_lock));
-	list_for_each_entry(cd, &chrdevs, link) {
-		if (cd->major == major)
-			return cd;
+	list_for_each_entry(r, &chrdev_regions, link) {
+		if (r->major == major && minor < r->minor + r->count &&
+		    r->minor < minor + count)
+			return r;
 	}
 	return NULL;
+}
+
+/* Reserve minors of a major, 0 for any free major.  */
+static int
+chrdev_region_add(unsigned major, unsigned minor, unsigned count,
+    struct chrdev_region **rp)
+{
+	struct chrdev_region *r;
+
+	if (count == 0 || minor > MINORMASK || count > MINORMASK + 1 - minor)
+		return -EINVAL;
+	r = kmem_zalloc(sizeof(*r), KM_SLEEP);
+	mutex_enter(&chrdev_lock);
+	if (major == 0) {
+		while (chrdev_region_find(chrdev_next_dynamic, 0,
+			MINORMASK + 1) != NULL)
+			chrdev_next_dynamic++;
+		major = chrdev_next_dynamic++;
+	} else if (chrdev_region_find(major, minor, count) != NULL) {
+		mutex_exit(&chrdev_lock);
+		kmem_free(r, sizeof(*r));
+		return -EBUSY;
+	}
+	r->major = major;
+	r->minor = minor;
+	r->count = count;
+	list_add(&r->link, &chrdev_regions);
+	mutex_exit(&chrdev_lock);
+	*rp = r;
+	return 0;
+}
+
+/* Give up the region that is exactly this one.  */
+static struct chrdev_region *
+chrdev_region_remove(unsigned major, unsigned minor, unsigned count)
+{
+	struct chrdev_region *r;
+
+	mutex_enter(&chrdev_lock);
+	r = chrdev_region_find(major, minor, count);
+	if (r != NULL && r->minor == minor && r->count == count)
+		list_del(&r->link);
+	else
+		r = NULL;
+	mutex_exit(&chrdev_lock);
+	return r;
+}
+
+int
+register_chrdev_region(dev_t dev, unsigned count, const char *name)
+{
+	struct chrdev_region *r;
+
+	return chrdev_region_add(MAJOR(dev), MINOR(dev), count, &r);
+}
+
+int
+alloc_chrdev_region(dev_t *devp, unsigned minor, unsigned count,
+    const char *name)
+{
+	struct chrdev_region *r;
+	int ret;
+
+	ret = chrdev_region_add(0, minor, count, &r);
+	if (ret == 0)
+		*devp = MKDEV(r->major, r->minor);
+	return ret;
+}
+
+void
+unregister_chrdev_region(dev_t dev, unsigned count)
+{
+	struct chrdev_region *r;
+
+	r = chrdev_region_remove(MAJOR(dev), MINOR(dev), count);
+	if (r != NULL)
+		kmem_free(r, sizeof(*r));
+}
+
+void
+cdev_init(struct cdev *cdev, const struct file_operations *fops)
+{
+
+	memset(cdev, 0, sizeof(*cdev));
+	INIT_LIST_HEAD(&cdev->list);
+	cdev->ops = fops;
+}
+
+/* The caller has the numbers reserved.  */
+int
+cdev_add(struct cdev *cdev, dev_t dev, unsigned count)
+{
+
+	if (count == 0)
+		return -EINVAL;
+	cdev->dev = dev;
+	cdev->count = count;
+	mutex_enter(&chrdev_lock);
+	list_add(&cdev->list, &chrdevs);
+	mutex_exit(&chrdev_lock);
+	return 0;
+}
+
+/* No new opens; open files keep their operations.  */
+void
+cdev_del(struct cdev *cdev)
+{
+
+	mutex_enter(&chrdev_lock);
+	list_del_init(&cdev->list);
+	mutex_exit(&chrdev_lock);
+}
+
+/* The operations that serve a number, or NULL.  */
+static const struct file_operations *
+chrdev_fops(unsigned major, unsigned minor)
+{
+	const struct file_operations *fops = NULL;
+	struct cdev *cdev;
+
+	mutex_enter(&chrdev_lock);
+	list_for_each_entry(cdev, &chrdevs, list) {
+		if (MAJOR(cdev->dev) == major && minor >= MINOR(cdev->dev) &&
+		    minor - MINOR(cdev->dev) < cdev->count) {
+			fops = cdev->ops;
+			break;
+		}
+	}
+	mutex_exit(&chrdev_lock);
+	return fops;
 }
 
 /*
@@ -502,38 +642,27 @@ int
 register_chrdev(unsigned major, const char *name,
     const struct file_operations *fops)
 {
-	struct linux_chrdev *cd;
-	const bool dynamic = (major == 0);
+	struct chrdev_region *r;
+	int ret;
 
-	cd = kmem_alloc(sizeof(*cd), KM_SLEEP);
-	mutex_enter(&chrdev_lock);
-	if (dynamic) {
-		while (chrdev_find(chrdev_next_dynamic) != NULL)
-			chrdev_next_dynamic++;
-		major = chrdev_next_dynamic++;
-	} else if (chrdev_find(major) != NULL) {
-		mutex_exit(&chrdev_lock);
-		kmem_free(cd, sizeof(*cd));
-		return -EBUSY;
-	}
-	cd->major = major;
-	cd->fops = fops;
-	list_add(&cd->link, &chrdevs);
-	mutex_exit(&chrdev_lock);
-	return dynamic ? (int)major : 0;
+	ret = chrdev_region_add(major, 0, MINORMASK + 1, &r);
+	if (ret)
+		return ret;
+	cdev_init(&r->cdev, fops);
+	(void)cdev_add(&r->cdev, MKDEV(r->major, 0), MINORMASK + 1);
+	return major == 0 ? (int)r->major : 0;
 }
 
 void
 unregister_chrdev(unsigned major, const char *name)
 {
-	struct linux_chrdev *cd;
+	struct chrdev_region *r;
 
-	mutex_enter(&chrdev_lock);
-	if ((cd = chrdev_find(major)) != NULL)
-		list_del(&cd->link);
-	mutex_exit(&chrdev_lock);
-	if (cd != NULL)
-		kmem_free(cd, sizeof(*cd));
+	r = chrdev_region_remove(major, 0, MINORMASK + 1);
+	if (r != NULL) {
+		cdev_del(&r->cdev);
+		kmem_free(r, sizeof(*r));
+	}
 }
 
 /*
@@ -1038,16 +1167,12 @@ int
 linux_chrdev_open(unsigned linux_major, dev_t dev, int fflags)
 {
 	const struct file_operations *fops;
-	struct linux_chrdev *cd;
 	struct inode *ip;
 	struct file *f;
 	file_t *fp;
 	int fd, error, ret;
 
-	mutex_enter(&chrdev_lock);
-	cd = chrdev_find(linux_major);
-	fops = cd != NULL ? cd->fops : NULL;
-	mutex_exit(&chrdev_lock);
+	fops = chrdev_fops(linux_major, MINOR(dev));
 	if (fops == NULL)
 		return ENXIO;
 
@@ -1087,6 +1212,7 @@ linux_file_init(void)
 	inode_init(&anon_inode);
 	anon_inode.i_static = true;
 	mutex_init(&chrdev_lock, MUTEX_DEFAULT, IPL_NONE);
+	INIT_LIST_HEAD(&chrdev_regions);
 	INIT_LIST_HEAD(&chrdevs);
 }
 
@@ -1095,5 +1221,6 @@ linux_file_fini(void)
 {
 
 	KASSERT(list_empty(&chrdevs));
+	KASSERT(list_empty(&chrdev_regions));
 	mutex_destroy(&chrdev_lock);
 }

@@ -253,11 +253,14 @@ struct fs_context {
 	void			*fs_private;
 };
 
+#define	alloc_chrdev_region	linux_alloc_chrdev_region
 #define	kill_anon_super		linux_kill_anon_super
 #define	register_chrdev		linux_register_chrdev
+#define	register_chrdev_region	linux_register_chrdev_region
 #define	simple_pin_fs		linux_simple_pin_fs
 #define	simple_release_fs	linux_simple_release_fs
 #define	unregister_chrdev	linux_unregister_chrdev
+#define	unregister_chrdev_region linux_unregister_chrdev_region
 
 void	kill_anon_super(struct super_block *);
 int	simple_pin_fs(struct file_system_type *, struct vfsmount **, int *);
@@ -265,6 +268,11 @@ void	simple_release_fs(struct vfsmount **, int *);
 int	register_chrdev(unsigned, const char *,
 	    const struct file_operations *);
 void	unregister_chrdev(unsigned, const char *);
+
+/* Reserve minors for a cdev (<linux/cdev.h>).  */
+int	register_chrdev_region(dev_t, unsigned, const char *);
+int	alloc_chrdev_region(dev_t *, unsigned, unsigned, const char *);
+void	unregister_chrdev_region(dev_t, unsigned);
 
 /* Module references are NetBSD's business (module(9)): no-ops.  */
 #define	fops_get(fops)		(fops)
@@ -280,9 +288,10 @@ struct file *get_file_active(struct file **);
 ssize_t	kernel_write(struct file *, const void *, size_t, loff_t *);
 
 /*
- * NetBSD glue: open a Linux character device registered with
- * register_chrdev(linux_major), as the d_open of a cdevsw: returns
- * EMOVEFD with the new descriptor in curlwp->l_dupfd, or an error.
+ * NetBSD glue: open a Linux character device made known with
+ * register_chrdev(linux_major) or cdev_add, as the d_open of a cdevsw:
+ * returns EMOVEFD with the new descriptor in curlwp->l_dupfd, or an
+ * error.
  */
 #define	linux_chrdev_open	linux_linux_chrdev_open
 int	linux_chrdev_open(unsigned, dev_t, int);
