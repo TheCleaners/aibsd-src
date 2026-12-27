@@ -33,6 +33,16 @@
 #include <dev/pci/agpvar.h>
 #include <dev/pci/pcivar.h>
 
+/* chiptype */
+#define CHIP_I810	0	/* i810/i815 */
+#define CHIP_I830	1	/* 830M/845G */
+#define CHIP_I855	2	/* 852GM/855GM/865G */
+#define CHIP_I915	3	/* 915G/915GM/945G/945GM/945GME */
+#define CHIP_I965	4	/* 965Q/965PM */
+#define CHIP_G33	5	/* G33/Q33/Q35 */
+#define CHIP_G4X	6	/* G45/Q45 */
+#define CHIP_PINEVIEW	7	/* Pineview */
+
 struct agp_i810_softc {
 	struct pci_attach_args vga_pa;	/* integrated graphics device args */
 	int chiptype;			/* chipset family: i810, i830, &c. */

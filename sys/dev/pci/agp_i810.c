@@ -67,15 +67,6 @@ struct agp_softc *agp_i810_sc = NULL;
 #define READ4(off)	bus_space_read_4(isc->bst, isc->bsh, off)
 #define WRITE4(off,v)	bus_space_write_4(isc->bst, isc->bsh, off, v)
 
-#define CHIP_I810	0	/* i810/i815 */
-#define CHIP_I830	1	/* 830M/845G */
-#define CHIP_I855	2	/* 852GM/855GM/865G */
-#define CHIP_I915	3	/* 915G/915GM/945G/945GM/945GME */
-#define CHIP_I965	4	/* 965Q/965PM */
-#define CHIP_G33	5	/* G33/Q33/Q35 */
-#define CHIP_G4X	6	/* G45/Q45 */
-#define CHIP_PINEVIEW	7	/* Pineview */
-
 /* XXX hack, see below */
 static bus_addr_t agp_i810_vga_regbase;
 static bus_size_t agp_i810_vga_regsize;
