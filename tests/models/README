@@ -475,6 +475,14 @@ kern/SchedGuess.tla	The same where CPUs count how long programs wait
 			larger cache counts for ever; and if nobody looks
 			whether that is free, or somebody on the way.
 			What a look is made of is left out.
+kern/SchedKnown.tla	What is remembered of a program from one start to
+			the next, and what learning costs.  After one that
+			gains from the larger cache was confirmed, some
+			starts are free, even if it runs only for a short
+			time; one that gains no longer isn't sent there for
+			ever.  Fails if a confirmation isn't remembered, if
+			each start is checked, if use doesn't lower the
+			trust, or if a refused one keeps it.
 kern/SchedSwap.tla	Two programs that both gain from one large cache:
 			the one that gains much more gets it, also if the
 			other was first, while two that are about equal leave

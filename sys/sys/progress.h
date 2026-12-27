@@ -69,6 +69,7 @@ struct sched_fit {
 	u_int		sf_weight;	/* CPU time in the first window */
 	u_int		sf_away;	/* scans it wasn't at home */
 	bool		sf_sure;	/* a trial has shown the home */
+	bool		sf_seen;	/* it was known to gain, or guessed */
 	u_int		sf_serial;	/* the trial all this is from */
 	u_int		sf_wait;	/* seconds between trials */
 	u_int		sf_void;	/* after one that said nothing */

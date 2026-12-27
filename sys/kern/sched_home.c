@@ -140,8 +140,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
  * program begins at the wrong place, and the trials take care of that.
  */
 #define	KNOWN_SIZE	1024
-#define	KNOWN_FILE	__BITS(31,10)	/* bits of sf_key */
-#define	KNOWN_WHAT	__BITS(9,0)
+#define	KNOWN_FILE	__BITS(31,12)	/* bits of sf_key */
+#define	KNOWN_WHAT	__BITS(11,0)
 /* From trials: */
 #define	KNOWN_LLC	__BITS(9,4)	/* llc_index */
 #define	KNOWN_USES	__BITS(3,0)	/* so often still; 0: nothing known */
@@ -149,7 +149,13 @@ __KERNEL_RCSID(0, "$NetBSD$");
 /*
  * From guesses.  All that is measured fits, or one would seem to gain less
  * after its next start, and lose its place to another just like it.
+ *
+ * Something that was confirmed is trusted for some starts, and the first
+ * check comes later: a program that runs for a few seconds only would pay for
+ * a check or a new guess each time.  See SchedKnown.tla.
  */
+#define	KNOWN_TRUST	__BITS(11,10)	/* starts before it is doubted */
+#define	HOME_KEEP	UINT_MAX	/* leave the trust as it is */
 #define	KNOWN_MEAN	__BITS(9,4)	/* sf_mean + 16 %, in percent */
 #define	KNOWN_LOOKS	__BITS(3,0)	/* sf_looks / 4 */
 #define	HOME_GAIN	47		/* %: a larger one counts as this */
@@ -188,6 +194,7 @@ struct rivals {
 	const struct cpu_llc *r_here;	/* where the rival runs */
 	int		r_has;		/* sf_mean of the holder */
 	int		r_mean;		/* that of the rival */
+	uint32_t	r_key;		/* and what it executes */
 	u_int		r_looks;	/* sf_looks of the holder */
 	u_int		r_cpus;		/* that the holder keeps busy */
 	u_int		r_ncpus;	/* the same of the rival */
@@ -400,23 +407,50 @@ home_learn(const struct sched_fit *sf, const struct cpu_llc *llc)
 }
 
 /*
- * The same for what it would gain from a larger cache.
+ * The same for what it would gain from a larger cache.  The trust is that of
+ * the file: a look at one of its processes leaves it as it is.
  */
 static void
-home_learn_mean(const struct sched_fit *sf)
+home_learn_mean(const struct sched_fit *sf, u_int nlooks, u_int trust)
 {
+	volatile uint32_t *known;
+	uint32_t word;
 	const u_int most = __SHIFTOUT_MASK(KNOWN_MEAN);
 	const int mean = (sf->sf_mean * 100 + 16 * HOME_ONE + HOME_ONE / 2) /
 	    HOME_ONE;
 	/* Up or down by chance, or programs with few looks never add up. */
-	const u_int looks = (sf->sf_looks + cprng_fast32() % 4) / 4;
+	const u_int looks = (nlooks + cprng_fast32() % 4) / 4;
 
 	if (sf->sf_key == 0)
 		return;
-	atomic_store_relaxed(&home_known[sf->sf_key % KNOWN_SIZE],
-	    (sf->sf_key & KNOWN_FILE) |
+	known = &home_known[sf->sf_key % KNOWN_SIZE];
+	if (trust == HOME_KEEP) {
+		word = atomic_load_relaxed(known);
+		trust = ((word ^ sf->sf_key) & KNOWN_FILE) == 0 ?
+		    __SHIFTOUT(word, KNOWN_TRUST) : 0;
+	}
+	if (sf->sf_mean <= HOME_ONE * HOME_DOUBT / 100)
+		trust = 0;
+	atomic_store_relaxed(known,
+	    (sf->sf_key & KNOWN_FILE) | __SHIFTIN(trust, KNOWN_TRUST) |
 	    __SHIFTIN(mean < 0 ? 0 : MIN((u_int)mean, most), KNOWN_MEAN) |
 	    __SHIFTIN(MIN(looks, __SHIFTOUT_MASK(KNOWN_LOOKS)), KNOWN_LOOKS));
+}
+
+/*
+ * It does gain.  If that was known of it, then it needn't be looked at again
+ * for some time.
+ */
+static void
+home_confirm(struct sched_fit *sf)
+{
+
+	if (sf->sf_seen)
+		home_learn_mean(sf, MAX(sf->sf_looks, HOME_ENOUGH),
+		    __SHIFTOUT_MASK(KNOWN_TRUST));
+	else
+		home_learn_mean(sf, sf->sf_looks, HOME_KEEP);
+	sf->sf_seen = true;
 }
 
 /*
@@ -507,7 +541,7 @@ sched_home_exec(struct lwp *l, const struct vattr *va, const char *name)
 	const struct cpu_llc *llc;
 	volatile uint32_t *known;
 	uint32_t key, word;
-	u_int looks, next = 0;
+	u_int looks, trust, next = 0;
 
 	KASSERT(mutex_owned(p->p_lock));
 
@@ -543,8 +577,9 @@ sched_home_exec(struct lwp *l, const struct vattr *va, const char *name)
 		/* It may do other work now: that is to count soon. */
 		looks = __SHIFTOUT(word, KNOWN_LOOKS) * 4;
 		sf->sf_looks = MIN(looks, HOME_SEEN);
-		if (sf->sf_mean <= HOME_ONE * HOME_DOUBT / 100 ||
-		    (int)looks * sf->sf_mean <
+		sf->sf_seen = sf->sf_mean > HOME_ONE * HOME_DOUBT / 100;
+		trust = __SHIFTOUT(word, KNOWN_TRUST);
+		if (!sf->sf_seen || (int)looks * sf->sf_mean <
 		    HOME_ENOUGH * HOME_ONE * HOME_DOUBT / 100 ||
 		    (llc = home_larger(NULL)) == NULL ||
 		    !home_claim(llc))
@@ -555,13 +590,15 @@ sched_home_exec(struct lwp *l, const struct vattr *va, const char *name)
 		 * before anybody looks.  So this is believed only a few
 		 * times, unless one that runs for longer confirms it.
 		 */
-		(void)atomic_cas_32(known, word, (word & ~KNOWN_LOOKS) |
+		(void)atomic_cas_32(known, word, trust != 0 ?
+		    word - __SHIFTIN(1, KNOWN_TRUST) :
+		    (word & ~KNOWN_LOOKS) |
 		    __SHIFTIN(__SHIFTOUT(word, KNOWN_LOOKS) / 2, KNOWN_LOOKS));
 		sf->sf_stay = HOME_KNOWN;
 		sf->sf_tried = true;
 		sf->sf_cold = true;
 		sf->sf_until = MAX((u_int)getticks() +
-		    home_ms(home_about(HOME_RECALL)), 1);
+		    home_ms(home_about(HOME_RECALL << trust)), 1);
 		atomic_store_release(&p->p_home, llc);
 		sched_fetch(l, llc, &next);
 		return;
@@ -990,7 +1027,7 @@ home_guess(struct sched_fit *sf, const struct cpu_llc *here,
 	/* To tell two programs apart the middle does better than the least. */
 	most = (gain + MIN(most, HOME_ONE * HOME_GAIN / 100)) / 2;
 	sf->sf_mean += (most - sf->sf_mean) / (int)sf->sf_looks;
-	home_learn_mean(sf);
+	home_learn_mean(sf, sf->sf_looks, HOME_KEEP);
 
 	/* Many wait a lot for a moment, and are done before they are there. */
 	gain = MIN(gain, HOME_ONE * HOME_BURST / 100);
@@ -1031,6 +1068,7 @@ home_settle_in(struct proc *p, const struct cpu_llc *there)
 		sf->sf_stay = HOME_STAY * MAX(1, MIN(HOME_PLAINEST,
 		    sf->sf_mean / (HOME_ONE * HOME_PLAIN / 100)));
 	home_until(sf);
+	home_confirm(sf);
 	sf->sf_lead = 0;
 	sf->sf_doubts = 0;
 	sf->sf_tried = true;
@@ -1097,6 +1135,7 @@ home_fit(struct rivals *r, struct proc *p, const struct cpu_llc *here,
 		if (sf->sf_looks >= HOME_SEEN && sf->sf_mean > r->r_mean) {
 			r->r_rival = p;
 			r->r_mean = sf->sf_mean;
+			r->r_key = sf->sf_key;
 			r->r_ncpus = ncpus;
 			r->r_here = here;
 		}
@@ -1146,13 +1185,19 @@ home_tried(struct sched_fit *sf, const struct cpu_llc *home, int verdict,
 	/*
 	 * What a trial says of the one that has the cache is too much to
 	 * compare it with others: its data were gone from there, and all lose
-	 * while they share the other cache.  So that is no look at it either.
+	 * while they share the other cache.  So that is no look at it either,
+	 * unless it says that there is nothing to gain.
 	 */
-	if (told && (!large || !sf->sf_tried)) {
+	if (told && (!large || !sf->sf_tried || verdict == 0)) {
 		sf->sf_mean = MAX(MIN(gain, HOME_ONE * HOME_GAIN / 100),
 		    -HOME_ONE / 2);
 		sf->sf_looks = MAX(sf->sf_looks, HOME_ENOUGH);
-		home_learn_mean(sf);
+	}
+	if (large && verdict != 0)
+		home_confirm(sf);
+	else if (told) {
+		home_learn_mean(sf, sf->sf_looks, 0);
+		sf->sf_seen = false;
 	}
 	sf->sf_lead = 0;
 	sf->sf_doubts = 0;
@@ -1242,7 +1287,7 @@ home_swap(const struct rivals *r)
 	    atomic_cas_uint(sent, last, now) != last)
 		return false;
 
-	/* The one with the cache may just execute something else. */
+	/* Each of them may just have executed something else. */
 	mutex_enter(r->r_holder->p_lock);
 	sf = &r->r_holder->p_fit;
 	if (r->r_holder->p_home != r->r_there || sf->sf_looks != r->r_looks) {
@@ -1257,7 +1302,8 @@ home_swap(const struct rivals *r)
 	mutex_exit(r->r_holder->p_lock);
 
 	mutex_enter(r->r_rival->p_lock);
-	if (r->r_rival->p_fit.sf_looks >= HOME_SEEN) {
+	if (r->r_rival->p_fit.sf_looks >= HOME_SEEN &&
+	    r->r_rival->p_fit.sf_key == r->r_key) {
 		home_ev_swapped.ev_count++;
 		/* Two are measured: don't let them begin again so soon. */
 		r->r_rival->p_fit.sf_stay =

@@ -131,6 +131,15 @@ Mean ==
 	/\ UNCHANGED <<kind, busy, place, old, clock, ranks, phases, wrongs,
 	    starts, other, others, alone>>
 
+(* A trial says that it does gain there, see SchedKnown. *)
+Shown ==
+	/\ ~quick /\ place = "large" /\ busy /\ kind = "gain"
+	/\ ~(known /\ belief = Uses)
+	/\ known' = TRUE /\ belief' = Uses
+	/\ UNCHANGED <<limit, quick, loads>>
+	/\ UNCHANGED <<kind, busy, place, old, clock, ranks, phases, wrongs,
+	    starts, other, others, alone>>
+
 (* How long it still waits there, and that this was long ago. *)
 Rest ==
 	/\ ~quick /\ place = "large" /\ busy /\ old # (kind = "both")
@@ -215,7 +224,7 @@ Leave ==
 	/\ UNCHANGED <<limit, quick, belief, loads, kind, busy, place, old, clock, ranks, phases, wrongs,
 	    known, starts, others, alone>>
 
-Next == Renewed \/ Load \/ Cool \/ (quick /\ Start) \/ Go \/ Mean \/ Rest \/ Faded \/ Back \/ Short \/ Clock \/ Phase
+Next == Renewed \/ Load \/ Cool \/ (quick /\ Start) \/ Go \/ Mean \/ Shown \/ Rest \/ Faded \/ Back \/ Short \/ Clock \/ Phase
 	\/ Start \/ Send \/ Arrive \/ Leave
 Spec == Init /\ [][Next]_vars /\ SF_vars(Go) /\ WF_vars(Mean) /\ SF_vars(Rest)
 	/\ WF_vars(Faded) /\ WF_vars(Back) /\ WF_vars(Clock)
