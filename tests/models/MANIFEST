@@ -426,7 +426,7 @@ kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_catchlwp		ab560f763c2fff774a81
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_idle_migrate		dbc3c335d322d47e64dc234a3f0fdcb425fa6169daa1a7a2cadd6eca18e947ef
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_steal		b952f66ca2e7c25e3f20372bbf53d2deddb8c60bb88d1e3182233c4d6e58ba38
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_idle		1a2e00cc0f6498970c403a9694f3a2398b81680dffdd63c8dec85f89a87df62a
-kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_preempted		79510d3362cb9ffd70eed8bcceec821686a39280945128f5e6b760214925f51b
+kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_preempted		6a2bff0848944a2db0f395be47f4b7744a9e54d5a7dfeb9707707640c59b1299
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_resched_cpu		cecee18557dfc0e5ac902a5f947d96982223b8a7b0806f458ac8d4a3267b33b7
 kern/SchedMigrate.tla	sys/kern/kern_synch.c		nextlwp		2a23033988e67a4275e1f88d9215ff88ea2735497eb05ad840f2878f80bf353c
 kern/SchedMigrate.tla	sys/kern/kern_synch.c		mi_switch		22e9b5ae35081e6acc52efe9c9ced2fe07f82628b791926b7f76f1fda69d57cf

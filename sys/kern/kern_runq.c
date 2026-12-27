@@ -1581,11 +1581,13 @@ sched_preempted(struct lwp *l)
 	 * - and this LWP is running on a 2nd class CPU
 	 * - or this LWP is a child of vfork() that has just done execve()
 	 */
-	if (l->l_target_cpu != NULL ||
-	    (cpu_is_1stclass(ci) &&
-	     (l->l_pflag & LP_TELEPORT) == 0)) {
+	if (l->l_target_cpu != NULL) {
+		/* It is sent somewhere: don't do that again later. */
+		l->l_pflag &= ~LP_TELEPORT;
 		return;
 	}
+	if (cpu_is_1stclass(ci) && (l->l_pflag & LP_TELEPORT) == 0)
+		return;
 
 	/*
 	 * Fast path: if the first SMT in the core is idle, send it back
