@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)getrusage.2	8.1 (Berkeley) 6/4/93
 .\"
-.Dd December 25, 2026
+.Dd December 27, 2026
 .Dt GETRUSAGE 2
 .Os
 .Sh NAME
@@ -62,6 +62,8 @@ and
 is exact, but it is divided between the two as for the whole process, and
 .Fa ru_maxrss
 is that of the process.
+The sum for the process leaves out the estimated time that interrupts took
+while it ran, so it can be a little less than that of its only thread.
 The buffer to which
 .Fa rusage
 points will be filled in with

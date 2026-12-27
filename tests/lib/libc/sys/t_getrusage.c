@@ -376,9 +376,21 @@ ATF_TC_BODY(getrusage_thread, tc)
 	ATF_REQUIRE_EQ(getrusage(RUSAGE_THREAD, &me), 0);
 	ATF_CHECK_MSG(seconds(&me) >= used - 2e-6, "%f < %f", seconds(&me),
 	    used);
+	ATF_REQUIRE_EQ(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts), 0);
+	used = (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+	ATF_CHECK_MSG(seconds(&me) <= used + 2e-6, "%f > %f", seconds(&me),
+	    used);
+
+	/*
+	 * That of the process may be less than its thread's: it leaves
+	 * out the share of the clock ticks that hit an interrupt.
+	 */
 	ATF_REQUIRE_EQ(getrusage(RUSAGE_SELF, &self), 0);
-	ATF_CHECK_MSG(seconds(&self) >= seconds(&me) - 2e-6, "%f < %f",
-	    seconds(&self), seconds(&me));
+	ATF_REQUIRE_EQ(clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts), 0);
+	used = (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+	ATF_CHECK_MSG(seconds(&self) <= used + 2e-6, "%f > %f",
+	    seconds(&self), used);
+	ATF_CHECK_MSG(seconds(&self) > 0, "%f", seconds(&self));
 
 	/* The other one has done next to nothing. */
 	ATF_CHECK_MSG(seconds(&other) < 0.1, "%f", seconds(&other));
