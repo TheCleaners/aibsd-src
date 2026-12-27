@@ -120,7 +120,8 @@ struct folio {
  * of a Linux file and is shared by every UVM map entry that maps it (an
  * entry split by munmap/mprotect, a copy made by fork): its addresses
  * are relative to the mapping -- vm_start is 0, vm_end its size -- so
- * they stay valid however UVM moves or splits the entries.
+ * they stay valid however UVM moves or splits the entries.  (Only for
+ * files whose offsets are addresses, FMODE_NB_VADDR, they are real ones.)
  */
 #define	mm_struct	vmspace
 
@@ -148,7 +149,7 @@ struct vm_operations_struct {
 };
 
 struct vm_area_struct {
-	unsigned long			vm_start;	/* 0 */
+	unsigned long			vm_start;	/* 0, or an address */
 	unsigned long			vm_end;		/* the size */
 	struct mm_struct		*vm_mm;
 	pgprot_t			vm_page_prot;

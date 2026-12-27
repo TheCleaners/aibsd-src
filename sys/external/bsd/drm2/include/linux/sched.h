@@ -113,6 +113,7 @@ struct task_struct {
 	size_t			t_ioctl_len;
 	struct list_head	t_fd_reserved;	/* see linux_kfile.c */
 	void			*t_vmfault;	/* see linux_mmap.c */
+	struct vm_area_struct	*t_vma;		/* find_vma_intersection */
 	kmutex_t		t_sleep_lock;	/* __state; spin */
 	kcondvar_t		t_sleep_cv;
 	bool			t_static;	/* never freed */

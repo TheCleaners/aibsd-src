@@ -56,6 +56,7 @@
 #include <linux/gfp.h>
 #include <linux/kdev_t.h>
 #include <linux/types.h>
+#include <linux/rbtree.h>
 #include <linux/rcupdate.h>
 #include <linux/sysctl.h>
 #include <linux/wait_bit.h>
@@ -100,6 +101,12 @@ typedef unsigned int fop_flags_t;
 #define	FMODE_LSEEK	0x4
 #define	FMODE_PREAD	0x8
 #define	FMODE_PWRITE	0x10
+/*
+ * NetBSD only: offsets into the file are addresses of the process that
+ * maps it, and each page can be mapped only there.  To be set when the
+ * file is opened; see linux_mmap.c.
+ */
+#define	FMODE_NB_VADDR	0x10000
 
 #define	FOP_UNSIGNED_OFFSET	0x1	/* fop_flags */
 
@@ -119,8 +126,19 @@ struct address_space {
 	struct uvm_object	*a_obj;		/* shmem: the pages */
 	gfp_t			a_gfp;		/* mapping_gfp_mask */
 	unsigned long		a_flags;	/* AS_* */
-	LIST_HEAD(, linux_vma)	a_vmas;		/* mmaps; linux_mmap.c */
+	/* mmaps; linux_mmap.c */
+	LIST_HEAD(, linux_vma)	a_vmas;
+	struct rb_root_cached	a_vaddr_vmas;	/* FMODE_NB_VADDR */
 };
+
+/* For an address_space that a driver allocates itself.  */
+static inline void
+address_space_init_once(struct address_space *mapping)
+{
+	memset(mapping, 0, sizeof(*mapping));
+	LIST_INIT(&mapping->a_vmas);
+	mapping->a_vaddr_vmas = RB_ROOT_CACHED;
+}
 
 struct inode {
 	volatile unsigned	i_count;

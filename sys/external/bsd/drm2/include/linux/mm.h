@@ -474,6 +474,8 @@ vma_get_page_prot(const struct vm_area_struct *vma)
 #define	vmf_insert_pfn_prot	linux_vmf_insert_pfn_prot
 #define	vmf_insert_page		linux_vmf_insert_page
 #define	vmf_insert_mixed	vmf_insert_pfn	/* no page is counted */
+#define	vm_insert_page		linux_vm_insert_page
+#define	find_vma_intersection	linux_find_vma_intersection
 #define	remap_pfn_range		linux_remap_pfn_range
 #define	mmap_read_lock		linux_mmap_read_lock
 #define	mmap_read_trylock	linux_mmap_read_trylock
@@ -487,6 +489,8 @@ vm_fault_t	vmf_insert_pfn(struct vm_area_struct *, unsigned long,
 vm_fault_t	vmf_insert_pfn_prot(struct vm_area_struct *, unsigned long,
 		    unsigned long, pgprot_t);
 vm_fault_t	vmf_insert_page(struct vm_area_struct *, unsigned long,
+		    struct page *);
+int		vm_insert_page(struct vm_area_struct *, unsigned long,
 		    struct page *);
 int		remap_pfn_range(struct vm_area_struct *, unsigned long,
 		    unsigned long, unsigned long, pgprot_t);
@@ -583,6 +587,15 @@ DEFINE_FREE(kvfree, void *, if (_T != NULL) kvfree(_T))
  */
 #define	FOLL_WRITE	0x01
 #define	FOLL_LONGTERM	0x100
+
+/*
+ * The first VMA of mm that overlaps [start, end), or NULL: what is
+ * mapped, by whomever.  mm must be locked.  The result is good until the
+ * lock is dropped or this thread asks again.
+ */
+struct vm_area_struct *
+	find_vma_intersection(struct mm_struct *, unsigned long,
+	    unsigned long);
 
 static inline struct vm_area_struct *
 find_vma(struct mm_struct *mm, unsigned long addr)

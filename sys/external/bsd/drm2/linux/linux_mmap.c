@@ -84,6 +84,32 @@
  *
  * Copy-on-write (private, writable) mappings: the handlers refuse them,
  * as on Linux; a fault in one is SIGBUS.
+ *
+ * Offsets that are addresses.  A driver that shares a process's address
+ * space with a device (nvidia-uvm) wants a mapping of its file at address
+ * a to have offset a, uses VMA addresses as real ones, and enters and
+ * removes pages outside faults, holding locks of its own.  Files opened
+ * with FMODE_NB_VADDR work so:
+ *
+ *	- vm_start is the offset, thus the address, and vm_end its end.
+ *	  Where UVM puts the mapping is not known when the handler runs,
+ *	  so it cannot be refused then: elsewhere (no MAP_FIXED, or moved
+ *	  by mremap), every fault is SIGBUS.
+ *	- Each such VMA belongs to one address space for all its life,
+ *	  because fork does not copy it (VM_DONTCOPY, below), so vm_mm
+ *	  stays valid until ->close has returned.
+ *	- So unmap_mapping_range needs no spans and, more important, not
+ *	  the lock of the map: it removes the range from vm_mm's pmap.
+ *	  The driver calls it with locks held that its fault handler
+ *	  takes, under that map's lock, and often with the map's lock held
+ *	  for reading: taking it here would be a deadlock.  Part of the
+ *	  range may be mapped by something else by now (after munmap of a
+ *	  part, which UVM does not tell us): that only faults again.
+ *	- vm_insert_page enters a page at once, given the map's lock, if
+ *	  the VMA is still mapped at the address.
+ *
+ * Fork.  UVM copies shared map entries to the child.  For a VMA with
+ * VM_DONTCOPY, a fork hook removes the copies before the child runs.
  */
 
 #include <sys/cdefs.h>
@@ -105,6 +131,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <uvm/uvm_fault_i.h>
 
 #include <linux/fs.h>
+#include <linux/interval_tree.h>
 #include <linux/mm.h>
 #include <linux/mm_types.h>
 #include <linux/sched.h>
@@ -135,11 +162,15 @@ struct linux_vma_span {
 struct linux_vma {
 	struct uvm_object		lv_uobj;	/* first */
 	struct vm_area_struct		lv_vma;
+	bool				lv_vaddr;	/* FMODE_NB_VADDR */
+	bool				lv_dontcopy;	/* VM_DONTCOPY */
+	bool				lv_mmapped;	/* ->mmap is done */
 
 	/* linux_vma_lock */
 	rb_tree_t			lv_remaps;	/* linux_vma_remap */
 	struct address_space		*lv_mapping;	/* registered on */
 	LIST_ENTRY(linux_vma)		lv_list;	/* a_vmas */
+	struct interval_tree_node	lv_itree;	/* a_vaddr_vmas */
 	SLIST_HEAD(, linux_vma_span)	lv_spans;
 };
 
@@ -170,17 +201,24 @@ static const rb_tree_ops_t linux_vma_remap_ops = {
 	.rbto_node_offset = offsetof(struct linux_vma_remap, lr_node),
 };
 
+static volatile unsigned linux_vma_ndontcopy;	/* VMAs with lv_dontcopy */
+static void *linux_mmap_forkhook;
+
+static void	linux_mmap_fork(struct proc *, struct proc *);
+
 void
 linux_mmap_init(void)
 {
 
 	mutex_init(&linux_vma_lock, MUTEX_DEFAULT, IPL_NONE);
+	linux_mmap_forkhook = forkhook_establish(linux_mmap_fork);
 }
 
 void
 linux_mmap_fini(void)
 {
 
+	forkhook_disestablish(linux_mmap_forkhook);
 	mutex_destroy(&linux_vma_lock);
 }
 
@@ -210,6 +248,43 @@ uobj_to_lv(struct uvm_object *uobj)
 
 	KASSERT(uobj->pgops == &linux_vma_pagerops);
 	return container_of(uobj, struct linux_vma, lv_uobj);
+}
+
+/* Have unmap_mapping_range(mapping, ...) find lv.  */
+static void
+linux_vma_register(struct linux_vma *lv, struct address_space *mapping)
+{
+
+	KASSERT(lv->lv_mapping == NULL);
+	if (mapping == NULL)
+		return;
+	mutex_enter(&linux_vma_lock);
+	lv->lv_mapping = mapping;
+	if (lv->lv_vaddr) {
+		lv->lv_itree.start = lv->lv_vma.vm_start;
+		lv->lv_itree.last = lv->lv_vma.vm_end - 1;
+		interval_tree_insert(&lv->lv_itree, &mapping->a_vaddr_vmas);
+	} else {
+		LIST_INSERT_HEAD(&mapping->a_vmas, lv, lv_list);
+	}
+	mutex_exit(&linux_vma_lock);
+}
+
+static void
+linux_vma_unregister(struct linux_vma *lv)
+{
+
+	if (lv->lv_mapping == NULL)
+		return;
+	mutex_enter(&linux_vma_lock);
+	if (lv->lv_vaddr) {
+		interval_tree_remove(&lv->lv_itree,
+		    &lv->lv_mapping->a_vaddr_vmas);
+	} else {
+		LIST_REMOVE(lv, lv_list);
+	}
+	lv->lv_mapping = NULL;
+	mutex_exit(&linux_vma_lock);
 }
 
 /*
@@ -244,14 +319,21 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 		flags |= VM_SHARED | VM_MAYSHARE;
 	if ((flags & VM_WRITE) && !(flags & VM_MAYWRITE))
 		return EACCES;
+	if (file->f_mode & FMODE_NB_VADDR) {
+		if (size > VM_MAXUSER_ADDRESS ||
+		    *offp > VM_MAXUSER_ADDRESS - round_page(size))
+			return EINVAL;
+		flags |= VM_DONTCOPY;
+	}
 
 	lv = kmem_zalloc(sizeof(*lv), KM_SLEEP);
 	uvm_obj_init(&lv->lv_uobj, &linux_vma_pagerops, true, 1);
 	rb_tree_init(&lv->lv_remaps, &linux_vma_remap_ops);
 	SLIST_INIT(&lv->lv_spans);
 	vma = &lv->lv_vma;
-	vma->vm_start = 0;
-	vma->vm_end = round_page(size);
+	lv->lv_vaddr = (file->f_mode & FMODE_NB_VADDR) != 0;
+	vma->vm_start = lv->lv_vaddr ? *offp : 0;
+	vma->vm_end = vma->vm_start + round_page(size);
 	vma->vm_mm = curproc->p_vmspace;
 	vma->vm_flags = flags;
 	vma->vm_page_prot = vm_get_page_prot(flags);
@@ -259,6 +341,11 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 	vma->vm_file = get_file(file);
 	vma->vm_nb = lv;
 
+	/*
+	 * Register first: what the handler enters may be revoked as soon
+	 * as it drops the driver's locks.
+	 */
+	linux_vma_register(lv, file->f_mapping);
 	error = -(*file->f_op->mmap)(file, vma);
 	if (error) {
 		vma->vm_ops = NULL;	/* a failed mmap is never closed */
@@ -266,12 +353,16 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 		return error;
 	}
 
-	/* The handler may have switched the file (dma-buf): register now.  */
-	if (vma->vm_file->f_mapping != NULL) {
-		mutex_enter(&linux_vma_lock);
-		lv->lv_mapping = vma->vm_file->f_mapping;
-		LIST_INSERT_HEAD(&lv->lv_mapping->a_vmas, lv, lv_list);
-		mutex_exit(&linux_vma_lock);
+	/* The handler may have switched the file (dma-buf).  */
+	if (vma->vm_file->f_mapping != lv->lv_mapping) {
+		KASSERT(!lv->lv_vaddr);
+		linux_vma_unregister(lv);
+		linux_vma_register(lv, vma->vm_file->f_mapping);
+	}
+	lv->lv_mmapped = true;
+	if (lv->lv_vaddr || (vma->vm_flags & VM_DONTCOPY)) {
+		lv->lv_dontcopy = true;
+		atomic_inc_uint(&linux_vma_ndontcopy);
 	}
 
 	*offp = 0;			/* object offsets = mapping offsets */
@@ -305,11 +396,9 @@ linux_vma_detach(struct uvm_object *uobj)
 	 */
 	if (lv->lv_vma.vm_ops != NULL && lv->lv_vma.vm_ops->close != NULL)
 		(*lv->lv_vma.vm_ops->close)(&lv->lv_vma);
-	if (lv->lv_mapping != NULL) {
-		mutex_enter(&linux_vma_lock);
-		LIST_REMOVE(lv, lv_list);
-		mutex_exit(&linux_vma_lock);
-	}
+	linux_vma_unregister(lv);
+	if (lv->lv_dontcopy)
+		atomic_dec_uint(&linux_vma_ndontcopy);
 	while ((ls = SLIST_FIRST(&lv->lv_spans)) != NULL) {
 		SLIST_REMOVE_HEAD(&lv->lv_spans, ls_next);
 		kmem_free(ls, sizeof(*ls));
@@ -321,6 +410,43 @@ linux_vma_detach(struct uvm_object *uobj)
 	fput(lv->lv_vma.vm_file);
 	uvm_obj_destroy(uobj, true);
 	kmem_free(lv, sizeof(*lv));
+}
+
+/*
+ * Fork hook: p2 has a copy of p1's address space, and does not run yet.
+ * Remove the mappings that are not to be copied.  The VMAs live on in p1.
+ */
+static void
+linux_mmap_fork(struct proc *p2, struct proc *p1)
+{
+	struct vm_map *map = &p2->p_vmspace->vm_map;
+	struct vm_map_entry *entry;
+	vaddr_t start, end = 0;
+	bool found;
+
+	if (p2->p_vmspace == p1->p_vmspace ||
+	    atomic_load_relaxed(&linux_vma_ndontcopy) == 0)
+		return;
+	do {
+		found = false;
+		vm_map_lock_read(map);
+		if (!uvm_map_lookup_entry(map, end, &entry))
+			entry = entry->next;
+		for (; entry != &map->header; entry = entry->next) {
+			if (!UVM_ET_ISOBJ(entry) ||
+			    entry->object.uvm_obj->pgops !=
+			    &linux_vma_pagerops ||
+			    !uobj_to_lv(entry->object.uvm_obj)->lv_dontcopy)
+				continue;
+			start = entry->start;
+			end = entry->end;
+			found = true;
+			break;
+		}
+		vm_map_unlock_read(map);
+		if (found)
+			uvm_unmap(map, start, end);
+	} while (found);
 }
 
 /*
@@ -475,6 +601,72 @@ vmf_insert_page(struct vm_area_struct *vma, unsigned long addr,
 {
 	return vmf_insert_pfn_prot(vma, addr, page_to_pfn(page),
 	    vma->vm_page_prot);
+}
+
+/* The entry that maps address addr of a FMODE_NB_VADDR file's VMA there.  */
+static struct vm_map_entry *
+linux_vma_vaddr_entry(struct linux_vma *lv, struct vm_map *map, vaddr_t addr)
+{
+	struct vm_map_entry *entry;
+
+	KASSERT(lv->lv_vaddr);
+	if (!uvm_map_lookup_entry(map, addr, &entry) ||
+	    !UVM_ET_ISOBJ(entry) ||
+	    entry->object.uvm_obj != &lv->lv_uobj ||
+	    lv->lv_vma.vm_start + entry->offset != entry->start)
+		return NULL;
+	return entry;
+}
+
+/*
+ * vm_insert_page(vma, addr, page)
+ *
+ *	Map page at addr, with vma->vm_page_prot: in the VMA's mmap
+ *	handler, or later, for a FMODE_NB_VADDR file's VMA, with
+ *	vma->vm_mm locked.  The driver keeps the page until it has
+ *	revoked it (unmap_mapping_range) or the VMA is closed: there is
+ *	no reference for the mapping.
+ *
+ *	If the process has unmapped the address, or taken away its
+ *	access, nothing is entered.  That is no error: the next access,
+ *	if there can be one, faults.
+ */
+int
+vm_insert_page(struct vm_area_struct *vma, unsigned long addr,
+    struct page *page)
+{
+	struct linux_vma *lv = vma->vm_nb;
+	struct linux_vmfault *lf;
+	struct vm_map *map;
+	struct vm_map_entry *entry;
+	vm_prot_t prot;
+
+	if ((addr & (PAGE_SIZE - 1)) != 0 || addr < vma->vm_start ||
+	    addr >= vma->vm_end)
+		return -EFAULT;
+	if (!lv->lv_mmapped) {
+		vm_flags_set(vma, VM_MIXEDMAP);
+		return linux_vma_remap(lv, addr - vma->vm_start, PAGE_SIZE,
+		    page_to_pfn(page), vma->vm_page_prot);
+	}
+
+	KASSERTMSG(lv->lv_vaddr, "vm_insert_page after mmap");
+	map = &vma->vm_mm->vm_map;
+	KASSERT(rw_lock_held(&map->lock));
+	if ((entry = linux_vma_vaddr_entry(lv, map, addr)) == NULL)
+		return 0;
+	prot = vma->vm_page_prot & VM_PROT_ALL & entry->protection;
+	if (prot == VM_PROT_NONE)
+		return 0;
+	if (pmap_enter(map->pmap, addr, page_to_phys(page), prot,
+	    PMAP_CANFAIL | prot | (vma->vm_page_prot & PMAP_CACHE_MASK)) != 0)
+		return -ENOMEM;
+	lf = linux_vmfault_current();
+	if (lf != NULL && lf->lf_vmf.vma == vma)
+		lf->lf_entered = true;	/* updated once, after the fault */
+	else
+		pmap_update(map->pmap);
+	return 0;
 }
 
 /*
@@ -670,14 +862,23 @@ linux_vma_fault(struct uvm_faultinfo *ufi, vaddr_t vaddr,
 		uvmfault_unlockall(ufi, ufi->entry->aref.ar_amap, NULL);
 		return EINVAL;			/* SIGBUS */
 	}
-	if (ufi->orig_map != &curproc->p_vmspace->vm_map) {
-		uvmfault_unlockall(ufi, ufi->entry->aref.ar_amap, NULL);
-		return EFAULT;			/* another process's map */
-	}
-	linux_vma_record(lv, ufi->entry);
-
 	off = ufi->entry->offset +
 	    (vaddr + ptoa(centeridx) - ufi->entry->start);
+	if (lv->lv_vaddr) {
+		if (ufi->orig_map != &vma->vm_mm->vm_map ||
+		    vma->vm_start + off != vaddr + ptoa(centeridx)) {
+			uvmfault_unlockall(ufi, ufi->entry->aref.ar_amap,
+			    NULL);
+			return EINVAL;		/* not where it belongs */
+		}
+	} else {
+		if (ufi->orig_map != &curproc->p_vmspace->vm_map) {
+			uvmfault_unlockall(ufi, ufi->entry->aref.ar_amap,
+			    NULL);
+			return EFAULT;		/* another process's map */
+		}
+		linux_vma_record(lv, ufi->entry);
+	}
 	memset(&lf, 0, sizeof(lf));
 	lf.lf_ufi = ufi;
 	lf.lf_vmf.vma = vma;
@@ -828,6 +1029,30 @@ linux_revoke_one(const struct linux_revoke *lr)
 	uvmspace_free(lr->lr_vm);
 }
 
+/* Remove [start, last] from the VMAs whose offsets are addresses.  */
+static void
+linux_revoke_vaddr(struct address_space *mapping, unsigned long start,
+    unsigned long last)
+{
+	struct interval_tree_node *it;
+
+	KASSERT(mutex_owned(&linux_vma_lock));
+	for (it = interval_tree_iter_first(&mapping->a_vaddr_vmas, start, last);
+	     it != NULL;
+	     it = interval_tree_iter_next(it, start, last)) {
+		struct linux_vma *lv = container_of(it, struct linux_vma,
+		    lv_itree);
+		const struct vm_area_struct *vma = &lv->lv_vma;
+		const vaddr_t lo = MAX(start, vma->vm_start);
+		const vaddr_t hi = MIN(last, vma->vm_end - 1) + 1;
+		struct pmap *pmap = vma->vm_mm->vm_map.pmap;
+
+		linux_vma_unremap(lv, lo - vma->vm_start, hi - vma->vm_start);
+		pmap_remove(pmap, lo, hi);
+		pmap_update(pmap);
+	}
+}
+
 void
 unmap_mapping_range(struct address_space *mapping, loff_t holebegin,
     loff_t holelen, int even_cows __unused)
@@ -857,6 +1082,8 @@ unmap_mapping_range(struct address_space *mapping, loff_t holebegin,
 			linux_vma_unremap(lv, ptoa(lo - vma->vm_pgoff),
 			    ptoa(hi - vma->vm_pgoff));
 	}
+	linux_revoke_vaddr(mapping, ptoa(first),
+	    last > atop(ULONG_MAX) ? ULONG_MAX : ptoa(last) - 1);
 	mutex_exit(&linux_vma_lock);
 	for (;;) {
 		mutex_enter(&linux_vma_lock);
@@ -873,4 +1100,60 @@ unmap_mapping_range(struct address_space *mapping, loff_t holebegin,
 		linux_revoke_one(&lrv[i]);
 	if (lrv != NULL)
 		kmem_free(lrv, max * sizeof(*lrv));
+}
+
+/*
+ * What is mapped
+ */
+
+struct vm_area_struct *
+find_vma_intersection(struct mm_struct *mm, unsigned long start,
+    unsigned long end)
+{
+	struct vm_map *map = &mm->vm_map;
+	struct vm_map_entry *entry;
+	struct linux_vma *lv = NULL;
+	struct vm_area_struct *vma;
+	struct task_struct *task;
+
+	KASSERT(rw_lock_held(&map->lock));
+	if (!uvm_map_lookup_entry(map, start, &entry))
+		entry = entry->next;
+	if (entry == &map->header || entry->start >= end)
+		return NULL;
+
+	if (UVM_ET_ISOBJ(entry) &&
+	    entry->object.uvm_obj->pgops == &linux_vma_pagerops)
+		lv = uobj_to_lv(entry->object.uvm_obj);
+	if (lv != NULL && lv->lv_vaddr &&
+	    linux_vma_vaddr_entry(lv, map, entry->start) != NULL)
+		return &lv->lv_vma;
+
+	/* No VMA with addresses exists for the others: describe the entry.  */
+	task = get_current();
+	if ((vma = task->t_vma) == NULL) {
+		KASSERT(!task->t_static);
+		vma = task->t_vma = kmem_alloc(sizeof(*vma), KM_SLEEP);
+	}
+	memset(vma, 0, sizeof(*vma));
+	vma->vm_start = entry->start;
+	vma->vm_end = entry->end;
+	vma->vm_mm = mm;
+	if (entry->protection & VM_PROT_READ)
+		vma->vm_flags |= VM_READ;
+	if (entry->protection & VM_PROT_WRITE)
+		vma->vm_flags |= VM_WRITE;
+	if (entry->protection & VM_PROT_EXECUTE)
+		vma->vm_flags |= VM_EXEC;
+	if (!UVM_ET_ISCOPYONWRITE(entry))
+		vma->vm_flags |= VM_SHARED;
+	if (lv != NULL) {
+		vma->vm_flags |= lv->lv_vma.vm_flags & ~VM_ACCESS_FLAGS;
+		vma->vm_pgoff = lv->lv_vma.vm_pgoff + atop(entry->offset);
+		vma->vm_file = lv->lv_vma.vm_file;
+		vma->vm_ops = lv->lv_vma.vm_ops;
+		vma->vm_private_data = lv->lv_vma.vm_private_data;
+	}
+	vma->vm_page_prot = vm_get_page_prot(vma->vm_flags);
+	return vma;
 }

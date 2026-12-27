@@ -64,6 +64,7 @@
 #include <sys/systm.h>
 
 #include <linux/irqflags.h>
+#include <linux/mm_types.h>
 #include <linux/pid.h>
 #include <linux/rcupdate.h>
 #include <linux/sched.h>
@@ -103,6 +104,8 @@ task_free_cb(struct rcu_head *rcu)
 
 	cv_destroy(&t->t_sleep_cv);
 	mutex_destroy(&t->t_sleep_lock);
+	if (t->t_vma != NULL)
+		kmem_free(t->t_vma, sizeof(*t->t_vma));
 
 	kmem_free(t, sizeof(*t));
 }
