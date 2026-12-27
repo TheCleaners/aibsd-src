@@ -51,4 +51,37 @@ kstrtouint_from_user(const char *ubuf, size_t count, unsigned base,
 	return kstrtouint(buf, base, vp);
 }
 
+static inline int
+kstrtoint_from_user(const char *ubuf, size_t count, unsigned base, int *vp)
+{
+	char buf[32];
+
+	if (count >= sizeof(buf))
+		return -EINVAL;
+	if (copy_from_user(buf, ubuf, count))
+		return -EFAULT;
+	buf[count] = '\0';
+	return kstrtoint(buf, base, vp);
+}
+
+static inline int
+kstrtobool_from_user(const char *ubuf, size_t count, bool *vp)
+{
+	char buf[8];
+
+	count = MIN(count, sizeof(buf) - 1);
+	if (copy_from_user(buf, ubuf, count))
+		return -EFAULT;
+	buf[count] = '\0';
+	return kstrtobool(buf, vp);
+}
+
+/*
+ * Page faults off around copies from user memory that must not sleep.
+ * The copies used there, the _inatomic forms in <asm/uaccess.h>, never
+ * serve a fault, so there is nothing to switch.
+ */
+#define	pagefault_disable()	__nothing
+#define	pagefault_enable()	__nothing
+
 #endif  /* _LINUX_UACCESS_H_ */

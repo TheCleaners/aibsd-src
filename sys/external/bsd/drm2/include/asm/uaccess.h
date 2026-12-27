@@ -165,33 +165,45 @@ clear_user(void __user *user_ptr, size_t size)
 	return 0;
 }
 
-#if 0
 /*
- * XXX These `inatomic' versions are a cop out, but they should do for
- * now -- they are used only in fast paths which can't fault but which
- * can fall back to slower paths that arrange things so faulting is OK.
+ * Copies between user and kernel memory that must not sleep, for fast
+ * paths that fall back to a sleeping copy when one fails: they fail
+ * where a page fault would have to be served.  The value is the number
+ * of bytes NOT copied: none or all of them, as the kernel's copies do
+ * not say how far they came.
  */
-
-static inline int
-__copy_from_user_inatomic(void *kernel_addr __unused,
-    const void *user_addr __unused, size_t len __unused)
+static inline unsigned long
+__copy_from_user_inatomic(void *kernel_addr, const void *user_addr,
+    unsigned long len)
 {
-	return -EFAULT;
+	const void *k;
+
+	if ((k = linux_ioctl_window(user_addr, len)) != NULL) {
+		memcpy(kernel_addr, k, len);
+		return 0;
+	}
+	return copyin_nofault(user_addr, kernel_addr, len) ? len : 0;
 }
 
-static inline int
-__copy_to_user_inatomic(void *user_addr __unused,
-    const void *kernel_addr __unused, size_t len __unused)
+static inline unsigned long
+__copy_to_user_inatomic(void *user_addr, const void *kernel_addr,
+    unsigned long len)
 {
-	return -EFAULT;
-}
-#endif	/* 0 */
+	void *k;
 
-static inline int
-__copy_from_user_inatomic_nocache(void *kernel_addr __unused,
-    const void *user_addr __unused, size_t len __unused)
-{
-	return -EFAULT;
+	if ((k = linux_ioctl_window(user_addr, len)) != NULL) {
+		memcpy(k, kernel_addr, len);
+		return 0;
+	}
+	return copyout_nofault(kernel_addr, user_addr, len) ? len : 0;
 }
+
+/* Bypassing the cache is an optimization, which these do without.  */
+#define	__copy_from_user_inatomic_nocache	__copy_from_user_inatomic
+#define	copy_from_user_inatomic_nontemporal	__copy_from_user_inatomic
+
+/* Linux's write-only form of user_access_begin.  */
+#define	user_write_access_begin(P, N)	user_access_begin(P, N)
+#define	user_write_access_end()		user_access_end()
 
 #endif  /* _ASM_UACCESS_H_ */
