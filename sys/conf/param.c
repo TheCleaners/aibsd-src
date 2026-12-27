@@ -107,7 +107,11 @@ __KERNEL_RCSID(0, "$NetBSD: param.c,v 1.70 2022/07/23 19:15:29 mrg Exp $");
 #endif
 
 #ifndef MAXEXEC
+#ifdef _LP64
+#define	MAXEXEC		128		/* only address space, if not used */
+#else
 #define	MAXEXEC		16
+#endif
 #endif
 
 int	hz = HZ;
