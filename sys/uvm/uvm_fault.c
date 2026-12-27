@@ -1841,10 +1841,12 @@ uvm_fault_upper_done(
 
 		uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
 		uvm_anon_dropswap(anon);
-	} else if (uvmpdpol_pageactivate_p(pg)) {
+	} else if (uvmpdpol_pageactivate_p(pg) &&
+	    !uvmpdpol_pageisactive_p(pg)) {
 		/*
-		 * avoid re-activating the page unless needed,
-		 * to avoid false sharing on multiprocessor.
+		 * avoid re-activating the page unless needed, to avoid
+		 * false sharing and the lock of the queues.  once it's
+		 * mapped the reference bit tells that it is in use.
 		 */
 
 		uvm_pagelock(pg);
@@ -3053,10 +3055,12 @@ uvm_fault_lower_done(
 			uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
 			uao_dropswap(pg->uobject, pg->offset >> PAGE_SHIFT);
 		}
-	} else if (uvmpdpol_pageactivate_p(pg)) {
+	} else if (uvmpdpol_pageactivate_p(pg) &&
+	    !uvmpdpol_pageisactive_p(pg)) {
 		/*
-		 * avoid re-activating the page unless needed,
-		 * to avoid false sharing on multiprocessor.
+		 * avoid re-activating the page unless needed, to avoid
+		 * false sharing and the lock of the queues.  once it's
+		 * mapped the reference bit tells that it is in use.
 		 */
 
 		uvm_pagelock(pg);
