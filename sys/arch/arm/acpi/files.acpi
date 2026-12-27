@@ -22,6 +22,7 @@ file	arch/arm/acpi/acpi_table.c		acpi
 
 attach	cpu at acpimadtbus with cpu_acpi
 file	arch/arm/acpi/cpu_acpi.c		cpu_acpi
+file	dev/acpi/acpi_pptt.c			cpu_acpi
 
 attach	gic at acpimadtbus with gic_acpi
 file	arch/arm/acpi/gic_acpi.c		gic_acpi

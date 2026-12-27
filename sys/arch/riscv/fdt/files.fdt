@@ -9,6 +9,7 @@ file	arch/riscv/fdt/riscv_platform.c
 
 attach	cpu at fdt with cpu_fdt
 file	arch/riscv/fdt/cpu_fdt.c		cpu_fdt
+file	dev/fdt/fdt_cpucache.c			cpu_fdt
 
 device	clint: fdt
 attach	clint at fdt with clint_fdt

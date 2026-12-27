@@ -126,6 +126,15 @@ static u_int	wake_idle = 2;	/* Look for an idle CPU at wakeup */
 static u_int	steal_near = 1;	/* Steal within the cache group at once */
 static u_int	kick_idle = 1;	/* Tell an idle CPU if an LWP has to wait */
 static u_int	spread_llc = 1;	/* Spread processes over cache groups */
+static u_int	spread_mid = 1;	/* And over smaller caches inside of them */
+#define	SPREAD_MS	20	/* For one that runs, see SchedSpread.tla */
+
+static struct evcnt	sched_ev_placed = EVCNT_INITIALIZER(EVCNT_TYPE_MISC,
+    NULL, "sched spread", "placed");
+static struct evcnt	sched_ev_spread = EVCNT_INITIALIZER(EVCNT_TYPE_MISC,
+    NULL, "sched spread", "moved while running");
+EVCNT_ATTACH_STATIC(sched_ev_placed);
+EVCNT_ATTACH_STATIC(sched_ev_spread);
 static u_int	fast_core;	/* Look for the fastest idle core */
 static u_int	fast_llc = 1;	/* What fast cores are worth in cache */
 #endif
@@ -593,7 +602,7 @@ sched_llc_fastcpu(const struct lwp *l, const struct cpu_llc *llc,
  * the LWP waits behind another, as it would have if none had been idle.
  */
 static struct cpu_info *
-sched_llc_idlecpu(const struct lwp *l, const struct cpu_llc *llc,
+sched_llc_anycpu(const struct lwp *l, const struct cpu_llc *llc,
     const struct cpu_info *ci, bool core)
 {
 	const u_int nword = howmany(llc->llc_nslot, CPU_LLC_BITS);
@@ -639,6 +648,129 @@ sched_llc_idlecpu(const struct lwp *l, const struct cpu_llc *llc,
 			w = 0;
 	}
 	return NULL;
+}
+
+/*
+ * Some cores of a cache group share a smaller cache as well.  Two programs
+ * that run on such cores slow each other down, while the next such cache may
+ * be unused.  So if "ci" has more busy neighbours than another core that is
+ * like it and idle, return that one, else "ci".  See SchedSpread.tla.
+ */
+static struct cpu_info *
+sched_llc_spread(const struct lwp *l, const struct cpu_llc *llc,
+    struct cpu_info *ci)
+{
+	const u_int nword = howmany(llc->llc_nslot, CPU_LLC_BITS);
+	const u_int start = ci->ci_llc_slot;
+	struct cpu_info *tci, *best = ci;
+	uint32_t idle, left, map, mid;
+	u_int i, w, n, least, slot, own;
+
+	/* It leaves the CPU that it runs on. */
+	own = l == curlwp && l->l_cpu->ci_llc == llc ?
+	    l->l_cpu->ci_llc_slot : llc->llc_nslot;
+
+	w = CPU_LLC_WORD(start);
+	idle = atomic_load_relaxed(&llc->llc_idle[w]);
+	if (own < llc->llc_nslot && w == CPU_LLC_WORD(own))
+		idle |= CPU_LLC_BIT(own);
+	least = popcount32(llc->llc_mid[start] & ~llc->llc_core[start] & ~idle);
+
+	/* The first word comes twice: from "start" on, and up to there. */
+	for (i = 0; i <= nword && least != 0; i++) {
+		idle = atomic_load_relaxed(&llc->llc_idle[w]);
+		if (i == 0)
+			left = idle & ~(CPU_LLC_BIT(start) - 1);
+		else if (i == nword)
+			left = idle & (CPU_LLC_BIT(start) - 1);
+		else
+			left = idle;
+		if (own < llc->llc_nslot && w == CPU_LLC_WORD(own))
+			idle |= CPU_LLC_BIT(own);
+		for (; left != 0; left &= ~mid) {
+			slot = w * CPU_LLC_BITS + ffs32(left) - 1;
+			mid = llc->llc_mid[slot];
+			n = popcount32(mid & ~idle);
+			if (n >= least)
+				continue;
+			for (map = left & mid; map != 0; map &= map - 1) {
+				slot = w * CPU_LLC_BITS + ffs32(map) - 1;
+				tci = llc->llc_cpu[slot];
+				if (cpu_is_1stclass(tci) &&
+				    (llc->llc_core[slot] & ~idle) == 0 &&
+				    atomic_load_relaxed(&llc->llc_like[slot]) ==
+				    atomic_load_relaxed(
+				    &llc->llc_like[start]) &&
+				    sched_idle_usable(l, tci)) {
+					best = tci;
+					least = n;
+					break;
+				}
+			}
+		}
+		if (++w == nword)
+			w = 0;
+	}
+	return best;
+}
+
+/*
+ * The same as sched_llc_anycpu(), but of cores that are alike one with few
+ * busy neighbours.  Its own core comes first all the same: that has its data.
+ */
+static struct cpu_info *
+sched_llc_idlecpu(const struct lwp *l, const struct cpu_llc *llc,
+    const struct cpu_info *ci, bool core)
+{
+	struct cpu_info *tci, *best;
+
+	tci = sched_llc_anycpu(l, llc, ci, core);
+	if (tci == NULL || !core || llc->llc_mid == NULL ||
+	    atomic_load_relaxed(&spread_mid) == 0 ||
+	    (ci->ci_llc == llc &&
+	    CPU_LLC_WORD(ci->ci_llc_slot) == CPU_LLC_WORD(tci->ci_llc_slot) &&
+	    (llc->llc_core[ci->ci_llc_slot] &
+	    CPU_LLC_BIT(tci->ci_llc_slot)) != 0))
+		return tci;
+	best = sched_llc_spread(l, llc, tci);
+	if (best != tci)
+		sched_ev_placed.ev_count++;
+	return best;
+}
+
+/*
+ * The programs next to one that runs for long may come and go.  So at the end
+ * of its time slice it goes to a core with fewer busy neighbours, if there is
+ * one.  Of those with the same last level cache only one does it at a time:
+ * all would see the same, and leave together.  The next one has to wait until
+ * that one has surely arrived.  Returns NULL if it is to stay.
+ */
+static struct cpu_info *
+sched_spread_running(const struct lwp *l, struct cpu_info *ci)
+{
+	struct cpu_llc * const llc = ci->ci_llc;
+	struct cpu_info *tci;
+	u_int now, last;
+
+	if (llc == NULL || llc->llc_mid == NULL ||
+	    (l->l_pflag & LP_BOUND) != 0 ||
+	    atomic_load_relaxed(&spread_mid) == 0 ||
+	    atomic_load_relaxed(&wake_idle) == 0 ||
+	    sched_llc_spread(l, llc, ci) == ci)
+		return NULL;
+
+	now = (u_int)getticks();
+	last = atomic_load_relaxed(&llc->llc_moved);
+	if (now - last < (u_int)MAX(mstohz(SPREAD_MS), 2) ||
+	    atomic_cas_uint(&llc->llc_moved, last, now) != last)
+		return NULL;
+
+	/* What it saw may have been before the last one arrived. */
+	tci = sched_llc_spread(l, llc, ci);
+	if (tci == ci)
+		return NULL;
+	sched_ev_spread.ev_count++;
+	return tci;
 }
 
 /*
@@ -1580,14 +1712,17 @@ sched_preempted(struct lwp *l)
 	 * - there is no migration pending already
 	 * - and this LWP is running on a 2nd class CPU
 	 * - or this LWP is a child of vfork() that has just done execve()
+	 * - or its core has more busy neighbours than another one
 	 */
 	if (l->l_target_cpu != NULL) {
 		/* It is sent somewhere: don't do that again later. */
 		l->l_pflag &= ~LP_TELEPORT;
 		return;
 	}
-	if (cpu_is_1stclass(ci) && (l->l_pflag & LP_TELEPORT) == 0)
+	if (cpu_is_1stclass(ci) && (l->l_pflag & LP_TELEPORT) == 0) {
+		l->l_target_cpu = sched_spread_running(l, ci);
 		return;
+	}
 
 	/*
 	 * Fast path: if the first SMT in the core is idle, send it back
@@ -1885,6 +2020,13 @@ SYSCTL_SETUP(sysctl_sched_setup, "sysctl sched setup")
 		SYSCTL_DESCR("New processes start where most CPUs that share "
 		    "a last level cache are idle"),
 		NULL, 0, &spread_llc, 0,
+		CTL_CREATE, CTL_EOL);
+	sysctl_createv(clog, 0, &node, NULL,
+		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,
+		CTLTYPE_INT, "spread_mid",
+		SYSCTL_DESCR("Start on the cores of a group that share a "
+		    "smaller cache with the fewest busy ones"),
+		NULL, 0, &spread_mid, 0,
 		CTL_CREATE, CTL_EOL);
 	sysctl_createv(clog, 0, &node, NULL,
 		CTLFLAG_PERMANENT | CTLFLAG_READWRITE,

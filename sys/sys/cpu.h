@@ -98,6 +98,7 @@ u_int	cpu_intr_count(struct cpu_info *);
 void	cpu_topology_set(struct cpu_info *, u_int, u_int, u_int, u_int);
 void	cpu_topology_setspeed(struct cpu_info *, bool);
 void	cpu_topology_setcache(struct cpu_info *, u_int, u_int);
+void	cpu_topology_setmid(struct cpu_info *, u_int, u_int);
 void	cpu_topology_setrank(const u_int *);
 void	cpu_topology_init(void);
 #endif
@@ -150,6 +151,10 @@ struct cpu_llc {
 	u_int		llc_kb;		/* size, 0 if not known */
 	struct cpu_info	**llc_cpu;	/* by slot; NULL if empty */
 	uint32_t	*llc_core;	/* by slot: the bits of its core */
+	uint32_t	*llc_mid;	/* by slot: the CPUs it shares a smaller
+					   cache with; NULL if none does */
+	u_int		*llc_like;	/* by slot: the first core like this */
+	volatile u_int	llc_moved;	/* ticks: one moved between those */
 	volatile uint32_t *llc_idle;	/* the idle CPUs, see sched_setidle() */
 	struct cpu_llc_order *llc_order; /* NULL if no core is faster */
 	bool		llc_fast;	/* others lack such fast cores */

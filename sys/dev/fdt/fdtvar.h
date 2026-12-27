@@ -101,6 +101,7 @@ int		fdtbus_get_size_cells(int);
 int		fdtbus_get_reg_shift(int, int);
 uint64_t	fdtbus_get_cells(const uint8_t *, int);
 int		fdtbus_get_phandle(int, const char *);
+void		fdtbus_cpu_caches(struct cpu_info *, int);
 int		fdtbus_get_phandle_with_data(int, const char *, const char *,
 		    int, struct fdt_phandle_data *);
 int		fdtbus_get_phandle_from_native(int);

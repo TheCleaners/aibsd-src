@@ -197,6 +197,7 @@ cpu_fdt_attach(device_t parent, device_t self, void *aux)
 {
 	struct fdt_attach_args * const faa = aux;
 	const int phandle = faa->faa_phandle;
+	struct cpu_info *ci;
 	bus_addr_t hartid;
 
 	if (fdtbus_get_reg(phandle, 0, &hartid, NULL) != 0)
@@ -204,6 +205,12 @@ cpu_fdt_attach(device_t parent, device_t self, void *aux)
 
 	/* Attach the CPU */
 	cpu_attach(self, hartid);
+	ci = device_private(self);
+	if (ci != NULL) {
+		/* Each is a core of its own as far as we know. */
+		cpu_topology_set(ci, 0, hartid, 0, 0);
+		fdtbus_cpu_caches(ci, phandle);
+	}
 
 	fdt_add_bus(self, phandle, faa);
 }

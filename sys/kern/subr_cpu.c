@@ -218,6 +218,18 @@ cpu_topology_setcache(struct cpu_info *ci, u_int llc_id, u_int kb)
 }
 
 /*
+ * The same for the cache of the level before that.  The ID is not 0.
+ */
+void
+cpu_topology_setmid(struct cpu_info *ci, u_int mid_id, u_int kb)
+{
+
+	KASSERT(mid_id != 0);
+	ci->ci_mid_id = mid_id;
+	ci->ci_mid_kb = kb;
+}
+
+/*
  * Link a CPU into the given circular list.
  */
 static void
@@ -276,6 +288,10 @@ cpu_topology_dump(void)
 		aprint_debug("%s last level cache: %u, %u KB, %u CPUs\n",
 		    cpu_name(ci), ci->ci_llc->llc_index, ci->ci_llc->llc_kb,
 		    ci->ci_llc->llc_ncpu);
+		if (ci->ci_llc->llc_mid != NULL)
+			aprint_debug("%s smaller shared cache: %u KB, "
+			    "%u CPUs\n", cpu_name(ci), ci->ci_mid_kb,
+			    popcount32(ci->ci_llc->llc_mid[ci->ci_llc_slot]));
 	}
 }
 
@@ -528,6 +544,76 @@ cpu_topology_llc_core(struct cpu_llc *llc, struct cpu_info *first)
 }
 
 /*
+ * Find the cores that are alike: equally fast, and alone or not alone with a
+ * cache of the same size.  On some processors a few fast cores have one each,
+ * while the others share one.  These can't be compared by how many use it.
+ */
+static void
+cpu_topology_like(struct cpu_llc *llc, const u_int *rank)
+{
+	const struct cpu_info *ci, *ci2;
+	u_int i, j;
+
+	for (i = 0; i < llc->llc_nslot; i++) {
+		if ((ci = llc->llc_cpu[i]) == NULL)
+			continue;
+		for (j = 0; j < i; j++) {
+			if ((ci2 = llc->llc_cpu[j]) != NULL &&
+			    ci->ci_mid_kb == ci2->ci_mid_kb &&
+			    ci->ci_is_slow == ci2->ci_is_slow &&
+			    ci->ci_nsibling[CPUREL_CORE] ==
+			    ci2->ci_nsibling[CPUREL_CORE] &&
+			    (llc->llc_mid[i] == llc->llc_core[i]) ==
+			    (llc->llc_mid[j] == llc->llc_core[j]) &&
+			    (rank == NULL ||
+			    rank[cpu_index(ci)] == rank[cpu_index(ci2)]))
+				break;
+		}
+		atomic_store_relaxed(&llc->llc_like[i], j);
+	}
+}
+
+/*
+ * Within a cache group, find the CPUs that share a smaller cache as well, so
+ * that programs can be kept from sharing one while another is unused.
+ */
+static void
+cpu_topology_mid(struct cpu_llc *llc, u_int nalloc)
+{
+	const struct cpu_info *ci, *ci2;
+	uint32_t *mid;
+	u_int i, j;
+	bool shared = false;
+
+	mid = kmem_zalloc(nalloc * sizeof(mid[0]), KM_SLEEP);
+	for (i = 0; i < llc->llc_nslot; i++) {
+		if ((ci = llc->llc_cpu[i]) == NULL)
+			continue;
+		mid[i] = llc->llc_core[i];
+		if (ci->ci_mid_id == 0)
+			continue;
+		/* Those in another word are taken for another cache. */
+		for (j = rounddown2(i, CPU_LLC_BITS); j < llc->llc_nslot &&
+		    CPU_LLC_WORD(j) == CPU_LLC_WORD(i); j++) {
+			if ((ci2 = llc->llc_cpu[j]) != NULL &&
+			    ci2->ci_mid_id == ci->ci_mid_id)
+				mid[i] |= CPU_LLC_BIT(j) | llc->llc_core[j];
+		}
+		if (mid[i] != llc->llc_core[i] &&
+		    popcount32(mid[i]) != llc->llc_ncpu)
+			shared = true;
+	}
+	if (!shared) {
+		kmem_free(mid, nalloc * sizeof(mid[0]));
+		return;
+	}
+	llc->llc_like = kmem_zalloc(nalloc * sizeof(llc->llc_like[0]),
+	    KM_SLEEP);
+	llc->llc_mid = mid;
+	cpu_topology_like(llc, NULL);
+}
+
+/*
  * Group the CPUs by last level cache.  If "one" there is no telling which
  * CPUs are close to each other, so all are in one group.
  */
@@ -589,7 +675,18 @@ cpu_topology_llc(bool one)
 			cpu_topology_llc_core(llc, ci2);
 			KASSERT(llc->llc_nslot <= n);
 		}
+		if (!one)
+			cpu_topology_mid(llc, n);
 	}
+
+	/* If one size isn't known they can't be compared. */
+	for (llc = cpu_llcs; llc->llc_kb != 0; ) {
+		if ((llc = llc->llc_next) == cpu_llcs)
+			return;
+	}
+	do {
+		llc->llc_kb = 0;
+	} while ((llc = llc->llc_next) != cpu_llcs);
 }
 
 /*
@@ -682,6 +779,8 @@ cpu_topology_setrank(const u_int *rank)
 		atomic_store_relaxed(&llc->llc_speed, top[llc->llc_index]);
 		atomic_store_relaxed(&llc->llc_fast, best != least &&
 		    top[llc->llc_index] == best);
+		if (llc->llc_mid != NULL)
+			cpu_topology_like(llc, rank);
 	} while ((llc = llc->llc_next) != cpu_llcs);
 	mutex_exit(&cpu_lock);
 

@@ -492,6 +492,14 @@ kern/SchedTrial.tla	One program where what the CPUs count doesn't always
 			tell which cache it needs: a trial decides then, and
 			if there is none, or it says nothing, the program
 			doesn't keep the large cache for ever.
+kern/SchedSpread.tla	Cores in groups that share a smaller cache.  A
+			running thread goes to a group with fewer busy
+			cores.  This comes to an end, then no group is two
+			ahead of another, and nobody goes to slower cores.
+			Fails if a difference of one is enough or three are
+			needed, if two may move at once, or if the one that
+			moves doesn't look again.  That a move is over when
+			the next may begin is assumed.
 kern/SchedPri.tla	The priority a CPU is said to run at while that of
 			the thread on it changes: it is the thread's, not
 			that of a soft interrupt that has borrowed the

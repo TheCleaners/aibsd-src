@@ -165,6 +165,8 @@ struct cpu_data {
 	u_int		cpu_llc_id;		/* last level cache: its ID */
 	u_int		cpu_llc_kb;		/* its size, 0 if not known */
 	u_int		cpu_llc_slot;		/* our place in cpu_llc */
+	u_int		cpu_mid_id;		/* a smaller shared one, or 0 */
+	u_int		cpu_mid_kb;		/* and its size */
 	struct cpu_llc	*cpu_llc;		/* the CPUs that share it */
 
 	/*
@@ -229,6 +231,8 @@ struct cpu_data {
 #define	ci_llc_id		ci_data.cpu_llc_id
 #define	ci_llc_kb		ci_data.cpu_llc_kb
 #define	ci_llc_slot		ci_data.cpu_llc_slot
+#define	ci_mid_id		ci_data.cpu_mid_id
+#define	ci_mid_kb		ci_data.cpu_mid_kb
 #define	ci_llc			ci_data.cpu_llc
 #define	ci_faultrng		ci_data.cpu_faultrng
 #define	ci_counts		ci_data.cpu_counts

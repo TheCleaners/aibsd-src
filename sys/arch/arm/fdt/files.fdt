@@ -12,6 +12,7 @@ file	arch/arm/fdt/cpus_fdt.c			arm_fdt
 
 attach	cpu at fdt with cpu_fdt
 file	arch/arm/fdt/cpu_fdt.c			cpu_fdt
+file	dev/fdt/fdt_cpucache.c			cpu_fdt
 
 device	cpufreqdt: fdt_clock, fdt_regulator
 attach	cpufreqdt at cpu with cpufreq_dt

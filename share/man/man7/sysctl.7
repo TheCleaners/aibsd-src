@@ -1461,6 +1461,14 @@ it gets the largest share of a last level cache: the size of the cache,
 divided by the number of busy CPUs that share it.
 New threads of a process start near the thread that creates them.
 If 0, both start on the first idle core of a package.
+.It Li kern.sched.spread_mid ( dynamic )
+On some processors a few cores each share a smaller cache, mostly the L2
+cache, while all of them share the last level cache.
+If not 0, which is the default, a thread whose own core is not idle takes one
+where fewer of the cores that share such a cache are busy, and at the end of
+its time slice a running thread goes to such a core.
+Only cores that are equally fast are compared.
+It makes no difference if no cores share such a cache.
 .It Li kern.sched.fast_llc ( dynamic )
 On some machines one last level cache is larger, and the CPUs that share
 another one are faster.

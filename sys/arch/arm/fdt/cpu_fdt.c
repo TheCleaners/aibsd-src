@@ -96,6 +96,8 @@ cpu_fdt_attach(device_t parent, device_t self, void *aux)
 
 	/* Attach the CPU */
 	cpu_attach(self, cpuid);
+	if (device_private(self) != NULL)
+		fdtbus_cpu_caches(device_private(self), phandle);
 
 	/* Attach CPU frequency scaling provider */
 	config_found(self, faa, NULL, CFARGS(.iattr = "cpu"));

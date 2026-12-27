@@ -82,8 +82,8 @@ static void
 x86_cpu_llc(struct cpu_info *ci)
 {
 	uint32_t leaf, descs[4];
-	u_int i, level, shift, llc_level, llc_shift;
-	uint64_t size, llc_size;
+	u_int i, level, shift, llc_level, llc_shift, mid_level, mid_shift;
+	uint64_t size, llc_size, mid_size;
 
 	switch (cpu_vendor) {
 	case CPUVENDOR_INTEL:
@@ -102,8 +102,8 @@ x86_cpu_llc(struct cpu_info *ci)
 	}
 
 	/* One cache each, until there is no more; there are not that many. */
-	llc_level = llc_shift = 0;
-	llc_size = 0;
+	llc_level = llc_shift = mid_level = mid_shift = 0;
+	llc_size = mid_size = 0;
 	for (i = 0; i < 16; i++) {
 		x86_cpuid2(leaf, i, descs);
 		switch (__SHIFTOUT(descs[0], CPUID_DCP_CACHETYPE)) {
@@ -125,6 +125,9 @@ x86_cpu_llc(struct cpu_info *ci)
 		    (__SHIFTOUT(descs[1], CPUID_DCP_PARTITIONS) + 1) *
 		    (__SHIFTOUT(descs[1], CPUID_DCP_LINESIZE) + 1) *
 		    ((uint64_t)descs[2] + 1);
+		mid_level = llc_level;
+		mid_shift = llc_shift;
+		mid_size = llc_size;
 		llc_level = level;
 		llc_shift = shift;
 		llc_size = size;
@@ -139,6 +142,10 @@ x86_cpu_llc(struct cpu_info *ci)
 	cpu_topology_setcache(ci,
 	    (llc_level << 28) | (ci->ci_initapicid >> llc_shift),
 	    (u_int)(llc_size / 1024));
+	if (mid_level != 0)
+		cpu_topology_setmid(ci,
+		    (mid_level << 28) | (ci->ci_initapicid >> mid_shift),
+		    (u_int)(mid_size / 1024));
 }
 
 void

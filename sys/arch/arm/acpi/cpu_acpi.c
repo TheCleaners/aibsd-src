@@ -46,6 +46,7 @@ __KERNEL_RCSID(0, "$NetBSD: cpu_acpi.c,v 1.18 2025/01/30 00:43:56 jmcneill Exp $
 
 #include <dev/acpi/acpireg.h>
 #include <dev/acpi/acpivar.h>
+#include <dev/acpi/acpi_pptt.h>
 #include <dev/acpi/acpi_srat.h>
 #include <external/bsd/acpica/dist/include/amlresrc.h>
 
@@ -158,6 +159,8 @@ cpu_acpi_attach(device_t parent, device_t self, void *aux)
 		/* Not configured */
 		return;
 	}
+
+	acpi_pptt_cpu_caches(ci, gicc->Uid);
 
 	/* Probe for low-power idle states. */
 	cpu_acpi_probe_lpi(self, ci);
