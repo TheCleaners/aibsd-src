@@ -36,11 +36,13 @@ __KERNEL_RCSID(0, "$NetBSD: linux_tasklet.c,v 1.12 2023/02/24 11:02:05 riastradh
 #include <sys/types.h>
 
 #include <sys/atomic.h>
+#include <sys/callout.h>
 #include <sys/cpu.h>
 #include <sys/errno.h>
 #include <sys/intr.h>
 #include <sys/kmem.h>
 #include <sys/lock.h>
+#include <sys/mutex.h>
 #include <sys/percpu.h>
 #include <sys/queue.h>
 
@@ -55,19 +57,31 @@ static bool	tasklet_enable1(struct tasklet_struct *);
 #define	TASKLET_SCHEDULED	(1UL << TASKLET_STATE_SCHED)
 #define	TASKLET_RUNNING		(1UL << TASKLET_STATE_RUN)
 
+SIMPLEQ_HEAD(tasklet_head, tasklet_struct);
+
+/*
+ * A tasklet that is scheduled while disabled waits in tq_deferred, not
+ * in the queue: a soft interrupt that queued it again for itself would
+ * never end, and never let the thread run that is to enable it if that
+ * is on the same CPU.  (Linux gives up after some rounds and leaves the
+ * rest to a thread, ksoftirqd.)  tq_callout tries them again each tick,
+ * since Linux code also enables tasklets by hand, on the count (i915);
+ * tasklet_enable and tasklet_schedule do so at once.
+ */
 struct tasklet_queue {
 	struct percpu	*tq_percpu;	/* struct tasklet_cpu * */
 	void		*tq_sih;
+	kmutex_t	tq_lock;	/* tq_deferred */
+	struct tasklet_head tq_deferred;
+	callout_t	tq_callout;
 };
-
-SIMPLEQ_HEAD(tasklet_head, tasklet_struct);
 
 struct tasklet_cpu {
 	struct tasklet_head	tc_head;
 };
 
-static struct tasklet_queue	tasklet_queue __read_mostly;
-static struct tasklet_queue	tasklet_hi_queue __read_mostly;
+static struct tasklet_queue	tasklet_queue;
+static struct tasklet_queue	tasklet_hi_queue;
 
 static void	tasklet_softintr(void *);
 static int	tasklet_queue_init(struct tasklet_queue *, unsigned);
@@ -76,6 +90,9 @@ static void	tasklet_queue_schedule(struct tasklet_queue *,
 		    struct tasklet_struct *);
 static void	tasklet_queue_enqueue(struct tasklet_queue *,
 		    struct tasklet_struct *);
+static void	tasklet_queue_defer(struct tasklet_queue *,
+		    struct tasklet_struct *);
+static void	tasklet_queue_retry(void *);
 
 /*
  * linux_tasklets_init()
@@ -162,6 +179,11 @@ tasklet_queue_init(struct tasklet_queue *tq, unsigned prio)
 		goto fail1;
 	}
 
+	mutex_init(&tq->tq_lock, MUTEX_DEFAULT, IPL_VM);
+	SIMPLEQ_INIT(&tq->tq_deferred);
+	callout_init(&tq->tq_callout, CALLOUT_MPSAFE);
+	callout_setfunc(&tq->tq_callout, tasklet_queue_retry, tq);
+
 	/* Success!  */
 	return 0;
 
@@ -185,6 +207,10 @@ static void
 tasklet_queue_fini(struct tasklet_queue *tq)
 {
 
+	callout_halt(&tq->tq_callout, NULL);
+	callout_destroy(&tq->tq_callout);
+	KASSERT(SIMPLEQ_EMPTY(&tq->tq_deferred));
+	mutex_destroy(&tq->tq_lock);
 	softint_disestablish(tq->tq_sih);
 	tq->tq_sih = NULL;
 	percpu_free(tq->tq_percpu, sizeof(struct tasklet_cpu));
@@ -251,11 +277,11 @@ tasklet_softintr(void *cookie)
 		 */
 		if (atomic_load_acquire(&tasklet->count.a_u.au_uint)) {
 			/*
-			 * Disabled: clear the RUNNING bit and, requeue
-			 * it, but keep it SCHEDULED.
+			 * Disabled: clear the RUNNING bit and put it
+			 * aside, but keep it SCHEDULED.
 			 */
 			tasklet_unlock(tasklet);
-			tasklet_queue_enqueue(tq, tasklet);
+			tasklet_queue_defer(tq, tasklet);
 			continue;
 		}
 
@@ -289,8 +315,11 @@ tasklet_queue_schedule(struct tasklet_queue *tq,
 	/* Test and set the SCHEDULED bit.  If already set, we're done.  */
 	do {
 		ostate = atomic_load_relaxed(&tasklet->state);
-		if (ostate & TASKLET_SCHEDULED)
+		if (ostate & TASKLET_SCHEDULED) {
+			/* Perhaps enabled by hand and still set aside.  */
+			tasklet_queue_retry(tq);
 			return;
+		}
 		nstate = ostate | TASKLET_SCHEDULED;
 	} while (atomic_cas_ulong(&tasklet->state, ostate, nstate)
 	    != ostate);
@@ -328,6 +357,46 @@ tasklet_queue_enqueue(struct tasklet_queue *tq, struct tasklet_struct *tasklet)
 	splx(s);
 	softint_schedule(tq->tq_sih);
 	percpu_putref(tq->tq_percpu);
+}
+
+/*
+ * tasklet_queue_defer(tq, tasklet)
+ *
+ *	Set aside a tasklet that is scheduled and disabled, until
+ *	tasklet_queue_retry.  Keeps it SCHEDULED.
+ */
+static void
+tasklet_queue_defer(struct tasklet_queue *tq, struct tasklet_struct *tasklet)
+{
+
+	KASSERT(atomic_load_relaxed(&tasklet->state) & TASKLET_SCHEDULED);
+
+	mutex_enter(&tq->tq_lock);
+	SIMPLEQ_INSERT_TAIL(&tq->tq_deferred, tasklet, tl_entry);
+	callout_schedule(&tq->tq_callout, 1);
+	mutex_exit(&tq->tq_lock);
+}
+
+/*
+ * tasklet_queue_retry(tq)
+ *
+ *	Put the tasklets set aside back on the current CPU's queue.
+ *	Those still disabled are set aside again.
+ */
+static void
+tasklet_queue_retry(void *cookie)
+{
+	struct tasklet_queue *const tq = cookie;
+	struct tasklet_struct *tasklet;
+
+	if (atomic_load_relaxed(&SIMPLEQ_FIRST(&tq->tq_deferred)) == NULL)
+		return;
+	mutex_enter(&tq->tq_lock);
+	while ((tasklet = SIMPLEQ_FIRST(&tq->tq_deferred)) != NULL) {
+		SIMPLEQ_REMOVE_HEAD(&tq->tq_deferred, tl_entry);
+		tasklet_queue_enqueue(tq, tasklet);
+	}
+	mutex_exit(&tq->tq_lock);
 }
 
 /*
@@ -600,5 +669,9 @@ tasklet_enable1(struct tasklet_struct *tasklet)
 	disablecount = atomic_dec_uint_nv(&tasklet->count.a_u.au_uint);
 	KASSERT(disablecount != UINT_MAX);
 
+	if (disablecount == 0) {
+		tasklet_queue_retry(&tasklet_hi_queue);
+		tasklet_queue_retry(&tasklet_queue);
+	}
 	return (disablecount == 0);
 }

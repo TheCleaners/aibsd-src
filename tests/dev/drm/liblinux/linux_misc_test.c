@@ -63,6 +63,7 @@
 #include <linux/static_init_netbsd.h>
 #include <linux/string.h>
 #include <linux/string_helpers.h>
+#include <linux/tasklet.h>
 #include <linux/workqueue.h>
 #include <linux/ww_mutex.h>
 
@@ -676,6 +677,72 @@ drm_linux_test_misc_hrtimer(void)
 	kpause("hrtest", false, MAX(2, hz / 10), NULL);
 	CHECK(hrt_state.fired == 4);	/* stopped */
 	hrtimer_cancel(&hrt);
+	return NULL;
+}
+
+static volatile unsigned tasklet_runs;
+
+static void
+count_tasklet(struct tasklet_struct *t)
+{
+
+	tasklet_runs++;
+}
+
+static bool
+tasklet_wait_runs(unsigned n)
+{
+	int i;
+
+	for (i = 0; i < 5 * hz && tasklet_runs < n; i++)
+		kpause("tasklet", false, 1, NULL);
+	return tasklet_runs == n;
+}
+
+/*
+ * A tasklet scheduled while disabled.  The soft interrupt looks at it
+ * now and then, which shows as the RUN bit; if it did nothing else, the
+ * bit would be seen all the time, and a thread below it on the same CPU
+ * would never run again.
+ */
+const char *
+drm_linux_test_misc_tasklet_disabled(void)
+{
+	struct tasklet_struct t;
+	unsigned i, seen = 0;
+
+	drm_linux_test_setup();
+	tasklet_setup(&t, count_tasklet);
+
+	tasklet_disable(&t);
+	tasklet_hi_schedule(&t);
+	kpause("tasklet", false, 2, NULL);
+	for (i = 0; i < 100000; i++) {
+		if (test_bit(TASKLET_STATE_RUN, &t.state))
+			seen++;
+		delay(1);
+	}
+	CHECK(tasklet_runs == 0);
+	CHECK(test_bit(TASKLET_STATE_SCHED, &t.state));
+	tasklet_enable(&t);
+	CHECK(tasklet_wait_runs(1));
+
+	/* Enabled on the count, as i915 does, with and without a kick.  */
+	atomic_inc(&t.count);
+	tasklet_hi_schedule(&t);
+	kpause("tasklet", false, 2, NULL);
+	atomic_dec(&t.count);
+	tasklet_hi_schedule(&t);
+	CHECK(tasklet_wait_runs(2));
+	atomic_inc(&t.count);
+	tasklet_hi_schedule(&t);
+	kpause("tasklet", false, 2, NULL);
+	atomic_dec(&t.count);
+	CHECK(tasklet_wait_runs(3));
+	tasklet_kill(&t);
+	CHECK(tasklet_runs == 3);
+
+	CHECK(seen < 1000);
 	return NULL;
 }
 

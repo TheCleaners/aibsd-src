@@ -38,6 +38,7 @@
 #include <sys/kthread.h>
 #include <sys/systm.h>
 
+#include <linux/tasklet.h>
 #include <linux/device.h>
 #include <linux/dma-fence.h>
 #include <linux/dma-fence-array.h>
@@ -102,6 +103,7 @@ drm_linux_test_setup(void)
 	linux_file_init();
 	linux_idr_module_init();
 	linux_irq_work_init();
+	linux_tasklets_init();
 	linux_dma_fences_init();
 	done = true;
 }
