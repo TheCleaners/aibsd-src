@@ -1503,7 +1503,9 @@ If
 .Li kern.sched.fast_core
 is not 0, they take the fastest instead of the next one, in the order of
 .Li kern.sched.llc.llc0.cores .
-The default is 0.
+The default is 1 where
+.Li kern.sched.home
+is on by default, else 0.
 A program that is moved to other CPUs by
 .Li kern.sched.home
 always gets the fastest.
@@ -1552,7 +1554,8 @@ Setting it to 1 turns on
 which can't be turned off then and stays on afterwards, and fails with
 .Er EOPNOTSUPP
 if that is not possible or all CPUs share one last level cache.
-The default is 0.
+The default is 1 where the caches differ in size and the CPU counts for how
+long programs wait for memory, else 0.
 .It Li kern.sched.pri_max ( dynamic )
 Maximal POSIX real-time priority.
 See

@@ -2046,6 +2046,21 @@ home_set(u_int on)
 }
 
 /*
+ * All CPUs run, but no program yet.  Turn this on where one cache is larger
+ * and the CPUs count how long programs wait for memory: there what is learned
+ * costs next to nothing.  With only the clock to go by it has to be asked for.
+ */
+void
+sched_home_default(void)
+{
+
+	if (cpu_nllc < 2 || !progress_memory() || home_larger(NULL) == NULL)
+		return;
+	if (home_set(1) == 0)
+		sched_prefer_fast();
+}
+
+/*
  * kern.sched.home
  */
 static int
@@ -2082,6 +2097,11 @@ SYSCTL_SETUP(sysctl_sched_home_setup, "sysctl sched home setup")
 }
 
 #else	/* !MULTIPROCESSOR */
+
+void
+sched_home_default(void)
+{
+}
 
 bool
 sched_home_active(void)

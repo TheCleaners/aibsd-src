@@ -587,6 +587,9 @@ main(void)
 	ipi_percpu_init();
 #endif
 
+	/* Learn where programs run best, if that is worth it here. */
+	sched_home_default();
+
 	futex_sys_init();
 
 	/* Now timer is working.  Enable preemption. */

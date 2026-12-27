@@ -282,8 +282,10 @@ void		sched_fetch(struct lwp *, const struct cpu_llc *, u_int *);
 
 /* Homes of programs */
 bool		sched_home_active(void);
+void		sched_home_default(void);
 void		sched_home_restricted(void);
 void		sched_home_exit(struct proc *);
+void		sched_prefer_fast(void);
 u_int		sched_home_weight(const struct proc *, u_int);
 void		sched_home_exec(struct lwp *, const struct vattr *, const char *,
 		    const char *, size_t);

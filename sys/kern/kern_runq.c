@@ -599,6 +599,16 @@ sched_llc_fastcpu(const struct lwp *l, const struct cpu_llc *llc,
 }
 
 /*
+ * Take the fastest idle core of a group from now on.
+ */
+void
+sched_prefer_fast(void)
+{
+
+	atomic_store_relaxed(&fast_core, 1);
+}
+
+/*
  * Find an idle CPU in a cache group that LWP "l", or if NULL one that is
  * in no processor set, may run on: if "core" a first class CPU whose whole
  * core is idle, else any.  Start with "ci" if it is in the group, and go on
