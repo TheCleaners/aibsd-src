@@ -48,6 +48,7 @@ hrtimer_init(struct hrtimer *hrt, clockid_t clkid, enum hrtimer_mode mode)
 	callout_init(&hrt->hrt_ch, CALLOUT_MPSAFE);
 	callout_setfunc(&hrt->hrt_ch, hrtimer_fire, hrt);
 	hrt->hrt_mode = mode;
+	hrt->hrt_armed = false;
 }
 
 /*
@@ -70,6 +71,7 @@ _hrtimer_schedule(struct hrtimer *hrt)
 		ticks = INT_MAX;
 	else
 		ticks = MAX(1, (int)howmany(left, tick_ns));
+	atomic_store_relaxed(&hrt->hrt_armed, true);
 	callout_schedule(&hrt->hrt_ch, ticks);
 }
 
@@ -78,6 +80,7 @@ hrtimer_fire(void *cookie)
 {
 	struct hrtimer *hrt = cookie;
 
+	atomic_store_relaxed(&hrt->hrt_armed, false);
 	switch ((*hrt->function)(hrt)) {
 	case HRTIMER_RESTART:
 		_hrtimer_schedule(hrt);
@@ -129,43 +132,45 @@ hrtimer_start_range_ns(struct hrtimer *hrt, ktime_t expires, uint64_t range_ns,
  * hrtimer_try_to_cancel(hrt)
  *
  *	Cancel hrt without waiting: 1 if it was pending and is now
- *	stopped, 0 if it was not scheduled, -1 if it had fired already
- *	and its callback may still be running.  (NetBSD cannot tell a
- *	running callback from a finished one here, so -1 is the
- *	conservative answer; callers loop on hrtimer_active.)
+ *	stopped, 0 if it was not, -1 if its callback is running.
  */
 int
 hrtimer_try_to_cancel(struct hrtimer *hrt)
 {
-	bool pending = callout_pending(&hrt->hrt_ch);
+	const bool pending = callout_pending(&hrt->hrt_ch);
 
-	if (callout_stop(&hrt->hrt_ch))
-		return -1;
-	return pending ? 1 : 0;
+	/*
+	 * callout_stop does not tell a timer that was pending from an
+	 * idle one, only one that has fired.  hrt_armed: the callback
+	 * armed it again after we looked.
+	 */
+	if (!callout_stop(&hrt->hrt_ch) &&
+	    (pending || atomic_load_relaxed(&hrt->hrt_armed))) {
+		atomic_store_relaxed(&hrt->hrt_armed, false);
+		return 1;
+	}
+	return callout_invoking(&hrt->hrt_ch) ? -1 : 0;
 }
 
+/*
+ * hrtimer_cancel(hrt)
+ *
+ *	Cancel hrt, and wait for its callback if that is running: 1 if
+ *	an expiry was pending -- also one the callback had just armed --
+ *	and will not happen now, else 0.  Callers do the callback's work
+ *	themselves on 1 (i915's forcewake), so a callback that has run
+ *	must not count.
+ */
 int
 hrtimer_cancel(struct hrtimer *hrt)
 {
-	bool active;
+	int stopped = hrtimer_try_to_cancel(hrt) > 0;
 
-	/*
-	 * Halt the callout and ascertain whether the hrtimer was
-	 * active when we invoked hrtimer_cancel.
-	 */
-	if (callout_halt(&hrt->hrt_ch, NULL)) {
-		/* Callout expired, meaning it was active.  */
-		active = true;
-	} else {
-		/*
-		 * Callout had not yet expired.  It will not expire
-		 * now, so callout_pending is now stable and
-		 * corresponds with whether the hrtimer was active or
-		 * not.
-		 */
-		active = callout_pending(&hrt->hrt_ch);
-	}
-	return active;
+	(void)callout_halt(&hrt->hrt_ch, NULL);
+	if (atomic_load_relaxed(&hrt->hrt_armed))
+		stopped = 1;
+	atomic_store_relaxed(&hrt->hrt_armed, false);
+	return stopped;
 }
 
 bool

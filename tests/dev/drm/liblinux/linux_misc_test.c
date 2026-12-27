@@ -680,6 +680,88 @@ drm_linux_test_misc_hrtimer(void)
 	return NULL;
 }
 
+/*
+ * Callbacks that take a while: begun says that one is running, ended
+ * how many have finished.  With rearm they arm their timer again last.
+ */
+static struct {
+	volatile unsigned	begun;
+	volatile unsigned	ended;
+	bool			rearm;
+} slow_state;
+
+#define	SLOW_US		100000
+
+static enum hrtimer_restart
+slow_hrtimer(struct hrtimer *hrt)
+{
+
+	slow_state.begun++;
+	delay(SLOW_US);
+	if (slow_state.rearm)
+		hrtimer_forward_now(hrt, ms_to_ktime(2000));
+	slow_state.ended++;
+	return slow_state.rearm ? HRTIMER_RESTART : HRTIMER_NORESTART;
+}
+
+static bool
+slow_wait_begun(unsigned n)
+{
+	int i;
+
+	for (i = 0; i < 5 * hz && slow_state.begun < n; i++)
+		kpause("slowtm", false, 1, NULL);
+	return slow_state.begun >= n;
+}
+
+/*
+ * hrtimer_cancel returns 1 exactly if an expiry was pending: i915 runs
+ * the callback itself then, to drop the forcewake the timer held.
+ */
+const char *
+drm_linux_test_misc_hrtimer_cancel(void)
+{
+	struct hrtimer hrt;
+
+	drm_linux_test_setup();
+	memset(&slow_state, 0, sizeof(slow_state));
+	hrtimer_setup(&hrt, slow_hrtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+
+	CHECK(hrtimer_cancel(&hrt) == 0);		/* never started */
+	hrtimer_start(&hrt, ms_to_ktime(5000), HRTIMER_MODE_REL);
+	CHECK(hrtimer_cancel(&hrt) == 1);		/* pending */
+	CHECK(!hrtimer_active(&hrt));
+	CHECK(hrtimer_cancel(&hrt) == 0);
+	hrtimer_start(&hrt, ms_to_ktime(5000), HRTIMER_MODE_REL);
+	CHECK(hrtimer_try_to_cancel(&hrt) == 1);
+	CHECK(hrtimer_try_to_cancel(&hrt) == 0);
+	CHECK(slow_state.begun == 0);
+
+	/* Running: wait; its work is done.  */
+	hrtimer_start(&hrt, ms_to_ktime(1), HRTIMER_MODE_REL);
+	CHECK(slow_wait_begun(1));
+	CHECK(hrtimer_try_to_cancel(&hrt) == -1);
+	CHECK(hrtimer_cancel(&hrt) == 0);
+	CHECK(slow_state.ended == 1);
+
+	/* Over long ago.  */
+	hrtimer_start(&hrt, ms_to_ktime(1), HRTIMER_MODE_REL);
+	CHECK(slow_wait_begun(2));
+	kpause("slowtm", false, MAX(2, hz / 2), NULL);
+	CHECK(slow_state.ended == 2);
+	CHECK(hrtimer_try_to_cancel(&hrt) == 0);
+	CHECK(hrtimer_cancel(&hrt) == 0);
+
+	/* Running, and arms itself again: that expiry was pending.  */
+	slow_state.rearm = true;
+	hrtimer_start(&hrt, ms_to_ktime(1), HRTIMER_MODE_REL);
+	CHECK(slow_wait_begun(3));
+	CHECK(hrtimer_cancel(&hrt) == 1);
+	CHECK(slow_state.ended == 3);
+	CHECK(!hrtimer_active(&hrt));
+	return NULL;
+}
+
 static volatile unsigned tasklet_runs;
 
 static void

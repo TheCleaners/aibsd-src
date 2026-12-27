@@ -44,6 +44,7 @@
 	X(drm_linux_test_misc_idr_null)				      \
 	X(drm_linux_test_misc_maple)					      \
 	X(drm_linux_test_misc_hrtimer)					      \
+	X(drm_linux_test_misc_hrtimer_cancel)				      \
 	X(drm_linux_test_misc_tasklet_disabled)				      \
 	X(drm_linux_test_misc_tasklet_again)				      \
 	X(drm_linux_test_misc_sg_iter)					      \

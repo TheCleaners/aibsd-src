@@ -49,6 +49,7 @@ struct hrtimer {
 	enum hrtimer_restart (*function)(struct hrtimer *);
 
 	struct callout		hrt_ch;
+	bool			hrt_armed;	/* since the callback began */
 	enum hrtimer_mode	hrt_mode;
 	struct {
 		ktime_t		expires;
