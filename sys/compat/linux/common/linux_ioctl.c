@@ -68,6 +68,53 @@ __KERNEL_RCSID(0, "$NetBSD: linux_ioctl.c,v 1.61 2026/09/20 13:43:51 riastradh E
 #define LINUX_MEGARAID_GET_AEN	_LINUX_IOW('M', 3, struct mfi_ioc_aen)
 
 /*
+ * Whether fd is a file of a driver written for Linux (sys/external/bsd/
+ * drm2/linux/linux_kfile.c).  Such a driver knows Linux's commands, all
+ * of them: which ones they are is not for us to say, and not all are made
+ * with _IO() and its group letters.
+ */
+static bool
+linux_ioctl_linux_driver(int fd)
+{
+	struct file *fp;
+	bool ret;
+
+	if ((fp = fd_getfile(fd)) == NULL)
+		return false;
+	ret = fp->f_ops->fo_name != NULL &&
+	    strcmp(fp->f_ops->fo_name, "linux") == 0;
+	fd_putfile(fd);
+	return ret;
+}
+
+/*
+ * Hand a command to a driver that knows Linux's.  Linux has the bits for
+ * in and out the other way around.  Its length has one bit more, which is
+ * our IOC_VOID: a command with neither in nor out keeps all its bits.
+ */
+static int
+linux_ioctl_passthrough(struct lwp *l, const struct linux_sys_ioctl_args *uap,
+    register_t *retval)
+{
+	struct sys_ioctl_args ua;
+	const u_long lcom = SCARG(uap, com);
+	u_long com = lcom;
+
+	if ((lcom & IOC_INOUT) != 0) {
+		com &= ~IOC_DIRMASK;
+		if (lcom & IOC_IN)
+			com |= IOC_OUT;
+		if (lcom & IOC_OUT)
+			com |= IOC_IN;
+	}
+	memset(&ua, 0, sizeof(ua));
+	SCARG(&ua, fd) = SCARG(uap, fd);
+	SCARG(&ua, com) = com;
+	SCARG(&ua, data) = SCARG(uap, data);
+	return sys_ioctl(l, (const void *)&ua, retval);
+}
+
+/*
  * Most ioctl command are just converted to their NetBSD values,
  * and passed on. The ones that take structure pointers and (flag)
  * values need some massaging.
@@ -81,6 +128,11 @@ linux_sys_ioctl(struct lwp *l, const struct linux_sys_ioctl_args *uap, register_
 		syscallarg(void *) data;
 	} */
 	int error;
+
+	/* Terminal commands include FIONBIO and such, for any file. */
+	if (LINUX_IOCGROUP(SCARG(uap, com)) != 'T' &&
+	    linux_ioctl_linux_driver(SCARG(uap, fd)))
+		return linux_ioctl_passthrough(l, uap, retval);
 
 	switch (LINUX_IOCGROUP(SCARG(uap, com))) {
 	case 'M':
@@ -117,22 +169,8 @@ linux_sys_ioctl(struct lwp *l, const struct linux_sys_ioctl_args *uap, register_
 	case 'V':	/* video4linux2 */
 	case 'd':	/* drm */
 	case 'F':	/* NVIDIA's own driver; Linux's frame buffers */
-	{
-		struct sys_ioctl_args ua;
-		u_long com = 0;
-		if (SCARG(uap, com) & IOC_IN)
-			com |= IOC_OUT;
-		if (SCARG(uap, com) & IOC_OUT)
-			com |= IOC_IN;
-		memset(&ua, 0, sizeof(ua));
-		SCARG(&ua, fd) = SCARG(uap, fd);
-		SCARG(&ua, com) = SCARG(uap, com);
-		SCARG(&ua, com) &= ~IOC_DIRMASK;
-		SCARG(&ua, com) |= com;
-		SCARG(&ua, data) = SCARG(uap, data);
-		error = sys_ioctl(l, (const void *)&ua, retval);
+		error = linux_ioctl_passthrough(l, uap, retval);
 		break;
-	}
 	case 'r': /* VFAT ioctls; not yet supported */
 		error = ENOSYS;
 		break;
