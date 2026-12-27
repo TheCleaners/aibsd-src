@@ -35,7 +35,9 @@ the "drm" style, and these as well:
     style = "drm"
     sort = true                 sources in path order, not upstream's
     extra = ["gpu/buddy.c"]     dist-relative sources listed first
-    local = "drm"               project directory mirroring the tree:
+    local = "drm"               project directory mirroring the tree
+                                (the "driver" style takes it too, for
+                                GPL-free fallbacks only):
                                 <local>/<path> replaces the upstream
                                 source (a wrapper if it #includes it),
                                 <local>/<name>_nogpl.c is a GPL-free
@@ -409,8 +411,16 @@ def _driver_sources(drv, objs, t, cl):
             raise KbuildError('%s: no source %s (an assembler or generated '
                               'source needs support here)' % (drv.name, src))
         lic, cls = _license(cl, os.path.join(drv.tree_dir, src))
-        t.sources.append(Source(drv.tree + '/' + src, nm, fl, lic, cls,
-                                ifdef=drv.ifdef.get(src, '')))
+        s = Source(drv.tree + '/' + src, nm, fl, lic, cls,
+                   ifdef=drv.ifdef.get(src, ''))
+        # A GPL-free fallback for a GPL-only source: <local>/<src>
+        # with _nogpl before .c, the local directory mirroring the tree.
+        if drv.local is not None and not s.permissive:
+            fb = os.path.join(drv.project.dir, drv.local,
+                              src[:-2] + '_nogpl.c')
+            if os.path.isfile(fb):
+                s.fallback = os.path.relpath(fb, drv.project.dir)
+        t.sources.append(s)
 
 
 def _drm_sources(project, drv, objs, t, cl, warn):

@@ -21,6 +21,7 @@ permissive are reported; gpl, gpl-syscall-note and other files fail
 the check unless allowlisted.
 """
 
+import os
 import re
 
 HEAD_LINES = 40
@@ -103,6 +104,31 @@ def read_allowlist(path):
                 if line:
                     allowed.add(line)
     return allowed
+
+
+def built_files(objdirs, under):
+    """The files a build read, from the dependency files (*.d) in the
+    object directories OBJDIRS (searched recursively): sources and the
+    headers they included, those below the directory UNDER only,
+    sorted, each once."""
+    under = os.path.realpath(under) + os.sep
+    seen = set()
+    for top in objdirs:
+        for d, _, names in os.walk(top):
+            for n in names:
+                if not n.endswith('.d'):
+                    continue
+                with open(os.path.join(d, n), errors='replace') as f:
+                    text = f.read().replace('\\\n', ' ')
+                for line in text.splitlines():
+                    _, sep, deps = line.partition(':')
+                    if not sep:
+                        continue
+                    for w in deps.split():
+                        p = os.path.realpath(os.path.join(d, w))
+                        if p.startswith(under) and os.path.isfile(p):
+                            seen.add(p)
+    return sorted(seen)
 
 
 def report(files, permissive, allowlist=None):

@@ -86,10 +86,16 @@ def files_fragment(t, lay, generator):
         else:
             out.append('file\t%s\t%s & !drm_no_gpl\t# GPL only'
                        % (_path(lay, s), t.name))
+            if s.fallback:
+                out.append('file\t%s/%s\t%s & drm_no_gpl\t# GPL-free fallback'
+                           % (lay.top, s.fallback, t.name))
     out.append('')
     for s in t.sources:
         out.append('makeoptions\t%s\t"CWARNFLAGS.%s"+="${DRM_LINUX_CWARNFLAGS}"'
                    % (t.name, s.name))
+        if s.fallback:
+            out.append('makeoptions\t%s\t"CWARNFLAGS.%s"+="${DRM_LINUX_CWARNFLAGS}"'
+                       % (t.name, s.fallback.rsplit('/', 1)[-1]))
         o = lay.copts(s.flags)
         if o:
             out.append('makeoptions\t%s\t"COPTS.%s"+="%s"'
@@ -117,12 +123,22 @@ def srcs_mk(t, lay, generator):
     for d in sorted({s.path.rsplit('/', 1)[0] for s in t.sources
                      if not s.wrapped}):
         out.append('.PATH:\t${S}/%s/%s/%s' % (lay.top, lay.dist, d))
+    fb = [s for s in t.sources if s.fallback]
+    for d in sorted({s.fallback.rsplit('/', 1)[0] for s in fb}):
+        out.append('.PATH:\t${S}/%s/%s' % (lay.top, d))
     out.append('')
     out += ['SRCS+=\t%s' % s.name for s in t.sources if s.permissive]
     out += ['', '# GPL-only upstream sources.',
             '.if ${MKDRM_GPL:Uyes} != "no"']
     out += ['SRCS+=\t%s' % s.name for s in t.sources if not s.permissive]
+    if fb:
+        out.append('.else')
+        out += ['SRCS+=\t%s\t# GPL-free fallback'
+                % s.fallback.rsplit('/', 1)[-1] for s in fb]
     out += ['.endif', '']
+    for s in fb:
+        out.append('COPTS.%s+=\t${DRM_LINUX_CWARNFLAGS}'
+                   % s.fallback.rsplit('/', 1)[-1])
     for s in t.sources:
         out.append('COPTS.%s+=\t${DRM_LINUX_CWARNFLAGS}' % s.name)
         o = lay.copts(s.flags)

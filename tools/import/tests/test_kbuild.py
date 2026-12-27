@@ -165,6 +165,26 @@ class KbuildTest(unittest.TestCase):
         self.assertEqual(sorted(w), ['d_a.c', 'd_dup.c'])
         self.assertIn('#include "../../dist/drm/d/a.c"\n', w['d_a.c'])
 
+    def test_driver_fallback(self):
+        # With local set, <local>/<tree path>_nogpl.c stands in for a
+        # GPL-only source in a build without GPL code.
+        conf = self.pdir + '/import.conf'
+        with open(conf, 'a') as f:
+            f.write('local = "."\n')
+        write(self.pdir + '/d/foo_nogpl.c', b'/* ours */\n')
+        self.project = Project(self.pdir)
+        drv, t = kbuild.read(self.project, 'd', 'x86_64', warn=lambda m: None)
+        foo = [s for s in t.sources if s.name == 'foo.c'][0]
+        self.assertEqual(foo.fallback, 'd/foo_nogpl.c')
+        lay = kernmk.Layout('ext/p', 'dist', 'd/renamed', drv.flagmap)
+        f = kernmk.files_fragment(t, lay, 'G')
+        self.assertIn('file\text/p/d/foo_nogpl.c\td & drm_no_gpl'
+                      '\t# GPL-free fallback\n', f)
+        m = kernmk.srcs_mk(t, lay, 'G')
+        self.assertIn('.PATH:\t${S}/ext/p/d\n', m)
+        self.assertIn('SRCS+=\tfoo.c\n.else\nSRCS+=\tfoo_nogpl.c'
+                      '\t# GPL-free fallback\n.endif\n', m)
+
     def test_generate(self):
         changed, notes = generate.run(self.project, check=True)
         self.assertTrue(changed)

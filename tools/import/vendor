@@ -3,7 +3,7 @@
 
 usage: vendor import -s SOURCE [-b BRANCH] [-t TAGNAME] [-m MSG] PROJECT TAG
        vendor verify [-s SOURCE | -r REV] PROJECT
-       vendor license [-s] [-a ALLOWLIST] PROJECT [FILE ...]
+       vendor license [-s] [-a ALLOWLIST] [-d OBJDIR ...] PROJECT [FILE ...]
        vendor generate [-c] PROJECT
        vendor components [-c | -l]
        vendor kbuild [-a ARCH] -l | -f | -m | -b | -g PROJECT DRIVER
@@ -70,7 +70,14 @@ def cmd_verify(args):
 
 def cmd_license(args):
     project = Project(args.project)
-    files = args.files or [line.rstrip('\n') for line in sys.stdin]
+    if args.objdir:
+        # What a build read: its sources and every header they
+        # included, from the compiler's dependency files.
+        files = [os.path.relpath(f) for f in
+                 license.built_files(args.objdir, project.dist_dir)]
+        files += args.files
+    else:
+        files = args.files or [line.rstrip('\n') for line in sys.stdin]
     lines, counts, ok = license.report(
         files, project.permissive, args.allowlist or project.allowlist)
     if args.summary:
@@ -884,6 +891,9 @@ def main():
     lc.add_argument('-s', '--summary', action='store_true',
                     help='count per class')
     lc.add_argument('-a', '--allowlist', help='allowed non-permissive files')
+    lc.add_argument('-d', '--objdir', action='append', default=[],
+                    help='take the files a build read, headers included, '
+                    'from the *.d files under this object directory')
     lc.add_argument('project')
     lc.add_argument('files', nargs='*')
     lc.set_defaults(func=cmd_license)

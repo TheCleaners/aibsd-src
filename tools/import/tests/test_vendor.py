@@ -358,6 +358,27 @@ class TestLicense(unittest.TestCase):
 
     c = license.Classifier(DEFAULT_PERMISSIVE)
 
+    def test_built_files(self):
+        # Sources and headers a build read, below dist/ only, from the
+        # dependency files, continuation lines included.
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = os.path.join(tmp, 'dist')
+            obj = os.path.join(tmp, 'obj', 'm')
+            os.makedirs(os.path.join(dist, 'inc'))
+            os.makedirs(obj)
+            for f in ('a.c', 'inc/g.h', 'inc/m.h'):
+                with open(os.path.join(dist, f), 'w') as fp:
+                    fp.write('/* x */\n')
+            with open(os.path.join(tmp, 'other.h'), 'w') as fp:
+                fp.write('/* x */\n')
+            with open(os.path.join(obj, 'a.d'), 'w') as fp:
+                fp.write('a.o: %s/a.c \\\n  %s/inc/g.h %s/other.h\n'
+                         'b.o: %s/inc/m.h %s/inc/g.h\n'
+                         % (dist, dist, tmp, dist, dist))
+            got = license.built_files([os.path.dirname(obj)], dist)
+            self.assertEqual(got, [os.path.realpath(os.path.join(dist, f))
+                                   for f in ('a.c', 'inc/g.h', 'inc/m.h')])
+
     def cls(self, text):
         return self.c.classify(license.license_of(text.encode()))
 
