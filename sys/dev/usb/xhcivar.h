@@ -143,6 +143,10 @@ struct xhci_softc {
 	struct xhci_soft_trb sc_result_trb;
 	bool sc_resultpending;
 
+	/* One look at the event ring after a while without interrupts. */
+	struct callout sc_look_callout;
+	bool sc_look_again;		/* there was one: wait once more */
+
 	bool sc_dying;
 	bool sc_suspendresume_failed;
 	struct lwp *sc_suspender;

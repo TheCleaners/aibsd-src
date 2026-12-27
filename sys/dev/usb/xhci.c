@@ -207,6 +207,9 @@ SYSCTL_SETUP(sysctl_hw_xhci_retry_setup, "sysctl hw.xhci.soft_retry setup")
 
 #define XHCI_SOFT_RETRY_MAX	3
 
+/* How long nothing may come from the controller before a look for it. */
+#define XHCI_LOOK_MS			250
+
 /*
  * Recoveries of an endpoint in a row with no transfer getting through
  * in between (stalls, which are a device's answer, not counted): from
@@ -414,6 +417,7 @@ xhci_test_attach(struct xhci_softc * const sc)
 
 static usbd_status xhci_open(struct usbd_pipe *);
 static void xhci_close_pipe(struct usbd_pipe *);
+static void xhci_look_timer(void *);
 static int xhci_intr1(struct xhci_softc * const);
 static void xhci_softintr(void *);
 static void xhci_poll(struct usbd_bus *);
@@ -931,6 +935,9 @@ xhci_detach(struct xhci_softc *sc, int flags)
 			return rv;
 		KASSERT(sc->sc_child == NULL);
 	}
+
+	callout_halt(&sc->sc_look_callout, NULL);
+	callout_destroy(&sc->sc_look_callout);
 
 	/* XXX unconfigure/free slots */
 
@@ -1998,6 +2005,8 @@ xhci_init(struct xhci_softc *sc)
 	mutex_init(&sc->sc_rhlock, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_SOFTUSB);
 	mutex_init(&sc->sc_intr_lock, MUTEX_DEFAULT, IPL_USB);
+	callout_init(&sc->sc_look_callout, CALLOUT_MPSAFE);
+	callout_setfunc(&sc->sc_look_callout, xhci_look_timer, sc);
 
 	struct xhci_erste *erst;
 	erst = KERNADDR(&sc->sc_eventst_dma, 0);
@@ -3702,6 +3711,54 @@ xhci_handle_event(struct xhci_softc * const sc,
 	}
 }
 
+/*
+ * Look at the event ring without having been interrupted.
+ *
+ * The controller sends no interrupt while it takes the driver to be busy
+ * with the last one.  Should the write that says otherwise get lost, it
+ * stays silent for good, though it goes on working and noting events.
+ * Acknowledge the interrupt and have xhci_softintr() take what is there;
+ * it ends with that write.  Harmless when nothing is wrong.
+ */
+static void
+xhci_look(struct xhci_softc * const sc)
+{
+
+	KASSERT(mutex_owned(&sc->sc_lock));
+
+	mutex_spin_enter(&sc->sc_intr_lock);
+	if (!sc->sc_dying && !xhci_polling_p(sc) &&
+	    device_has_power(sc->sc_dev)) {
+		(void)xhci_intr1(sc);
+		if (sc->sc_child)
+			usb_schedsoftintr(&sc->sc_bus);
+		else if (sc->sc_child2)
+			usb_schedsoftintr(&sc->sc_bus2);
+	}
+	mutex_spin_exit(&sc->sc_intr_lock);
+}
+
+/*
+ * Nothing has come from the controller for a while.  That is also how it
+ * looks when the last write of xhci_softintr() was lost: look once.
+ */
+static void
+xhci_look_timer(void *v)
+{
+	struct xhci_softc * const sc = v;
+
+	mutex_enter(&sc->sc_lock);
+	if (sc->sc_dying || sc->sc_suspender != NULL) {
+		/* No more looking. */
+	} else if (sc->sc_look_again) {
+		sc->sc_look_again = false;
+		callout_schedule(&sc->sc_look_callout,
+		    MAX(1, mstohz(XHCI_LOOK_MS)));
+	} else
+		xhci_look(sc);
+	mutex_exit(&sc->sc_lock);
+}
+
 static void
 xhci_softintr(void *v)
 {
@@ -3750,6 +3807,15 @@ xhci_softintr(void *v)
 			i = 0;
 			j ^= 1;
 		}
+	}
+
+	/* Look again when it has been quiet for a while, see above. */
+	if (i != er->xr_ep && !xhci_polling_p(sc)) {
+		if (callout_pending(&sc->sc_look_callout))
+			sc->sc_look_again = true;
+		else
+			callout_schedule(&sc->sc_look_callout,
+			    MAX(1, mstohz(XHCI_LOOK_MS)));
 	}
 
 	er->xr_ep = i;
@@ -4627,6 +4693,7 @@ xhci_do_command_locked(struct xhci_softc * const sc,
 {
 	struct xhci_ring * const cr = sc->sc_cr;
 	usbd_status err;
+	int left, step;
 
 	XHCIHIST_FUNC();
 	XHCIHIST_CALLARGS("input: 0x%016jx 0x%08jx 0x%08jx",
@@ -4658,13 +4725,21 @@ xhci_do_command_locked(struct xhci_softc * const sc,
 
 	xhci_db_write_4(sc, XHCI_DOORBELL(0), 0);
 
+	left = MAX(1, mstohz(timeout));
 	while (sc->sc_resultpending) {
-		if (cv_timedwait(&sc->sc_command_cv, &sc->sc_lock,
-		    MAX(1, mstohz(timeout))) == EWOULDBLOCK) {
+		step = MIN(left, MAX(1, mstohz(XHCI_LOOK_MS)));
+		if (cv_timedwait(&sc->sc_command_cv, &sc->sc_lock, step) !=
+		    EWOULDBLOCK)
+			continue;
+		if (!sc->sc_resultpending)
+			break;
+		if ((left -= step) <= 0) {
 			xhci_abort_command(sc);
 			err = USBD_TIMEOUT;
 			goto timedout;
 		}
+		xhci_look(sc);
+		xhci_db_write_4(sc, XHCI_DOORBELL(0), 0);
 	}
 
 	trb->trb_0 = sc->sc_result_trb.trb_0;

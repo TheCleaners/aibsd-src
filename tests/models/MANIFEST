@@ -404,7 +404,7 @@ dev/ReqLife.tla	sys/dev/ic/nvme.c		nvme_poll_done		94bf3ffb2f980052b5c3470db07fb
 dev/ReqLife.tla	sys/dev/ic/nvme.c		nvme_q_complete		b794feab147b17cd8a1d39c1184a15f8ec6878795b03aec654e1d108762248e7
 dev/ReqLife.tla	sys/dev/usb/xhci.c		xhci_abort_command		89ed48b888bedee90cf1e0b27ec2d3480f18f4919236da17d5ef9ecb5b2a1998
 dev/ReqLife.tla	sys/dev/usb/xhci.c		xhci_event_cmd		36b1c5e712dbac2764910bad6d1b77d8171826c828f3fabebc0e817e799531eb
-dev/ReqLife.tla	sys/dev/usb/xhci.c		xhci_detach		27fa5de133cad129ebc1833deb0c4478e6f447d9e1c1abc14a7417dbd7bf26dc
+dev/ReqLife.tla	sys/dev/usb/xhci.c		xhci_detach		b8ab8be3a4b9bfd7a130e90750d4de78ab85db77d6d140fb5905009e3861e16c
 dev/ReqLife.tla	sys/dev/ata/ata_subr.c		ata_timeout		a384c34f6caad0228c80515524424505218bde1d472995f97b122dc968f9049d
 dev/ReqLife.tla	sys/dev/ata/ata.c		ata_kill_active		e82bfe52d68834fd05153e7b4dc7971bd282c0e58fb2a183ba5d7fece71eb534
 dev/ReqLife.tla	sys/dev/ata/ata.c		ata_kill_pending		6612552798cb4b26002c946b752c275d11c527e4a49a82af05a89f25e9c0bea4
