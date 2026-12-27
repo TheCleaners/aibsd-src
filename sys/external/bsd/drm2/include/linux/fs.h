@@ -197,6 +197,8 @@ struct file {
 	 * the file was installed at (fd_install), each with a reference.
 	 */
 	volatile unsigned		f_bsdfiles;
+	struct list_head		f_chrdev;	/* open devices */
+	dev_t				f_chrdev_dev;
 	struct selinfo			f_sel;		/* poll */
 	struct wait_queue_head		*f_pollwq[LINUX_FILE_POLLWQ];
 	kmutex_t			f_lock;		/* f_pollwq */
@@ -313,6 +315,10 @@ ssize_t	kernel_write(struct file *, const void *, size_t, loff_t *);
  */
 #define	linux_chrdev_open	linux_linux_chrdev_open
 int	linux_chrdev_open(unsigned, dev_t, int);
+
+/* Before a module with the devices goes: EBUSY while files are open.  */
+int	linux_chrdev_suspend(dev_t, unsigned);
+void	linux_chrdev_resume(dev_t, unsigned);
 
 /* For NetBSD glue opening Linux character devices; linux_module.c.  */
 #define	linux_file_alloc	linux_linux_file_alloc

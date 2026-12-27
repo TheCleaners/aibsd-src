@@ -408,7 +408,18 @@ chrdev_body(void)
 	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 8), FREAD) ==
 	    EMOVEFD);
 	CHECK(chr_minor == 8);
-	CHECK(close_fd(curlwp->l_dupfd) == 0);
+
+	/* A module cannot go while its files are open, nor open more then. */
+	fd = curlwp->l_dupfd;
+	CHECK(linux_chrdev_suspend(MKDEV(TMAJOR + 1, 0), 9) == EBUSY);
+	CHECK(linux_chrdev_suspend(MKDEV(TMAJOR + 1, 0), 8) == 0);
+	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 7), FREAD) == ENXIO);
+	linux_chrdev_resume(MKDEV(TMAJOR + 1, 0), 8);
+	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 7), FREAD) == EACCES);
+	CHECK(close_fd(fd) == 0);
+	CHECK(linux_chrdev_suspend(MKDEV(TMAJOR + 1, 0), 9) == 0);
+	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 8), FREAD) == ENXIO);
+	linux_chrdev_resume(MKDEV(TMAJOR + 1, 0), 9);
 	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 9), FREAD) == ENXIO);
 	cdev_del(&cdev[0]);
 	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 7), FREAD) == ENXIO);

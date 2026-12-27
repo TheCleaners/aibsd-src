@@ -201,6 +201,7 @@ linux_file_alloc(const struct file_operations *fops, void *priv,
 	f->f_mapping = inode->i_mapping;
 	f->f_flags = flags;
 	f->f_mode = flags_to_fmode(flags);
+	INIT_LIST_HEAD(&f->f_chrdev);
 	selinit(&f->f_sel);
 	mutex_init(&f->f_lock, MUTEX_DEFAULT, IPL_NONE);
 	/* Wakeups may come from interrupt context (fence callbacks).  */
@@ -229,6 +230,8 @@ file_detach_poll(struct file *f)
 	mutex_exit(&f->f_lock);
 }
 
+static void	chrdev_file_gone(struct file *);
+
 static void
 file_release(struct file *f)
 {
@@ -238,6 +241,7 @@ file_release(struct file *f)
 	file_detach_poll(f);
 	if (f->f_op != NULL && f->f_op->release != NULL)
 		(*f->f_op->release)(f->f_inode, f);
+	chrdev_file_gone(f);	/* the driver may go now */
 	iput(f->f_inode);
 	seldestroy(&f->f_sel);
 	mutex_destroy(&f->f_sellock);
@@ -485,6 +489,8 @@ struct chrdev_region {
 static kmutex_t chrdev_lock;
 static struct list_head chrdev_regions;
 static struct list_head chrdevs;
+static struct list_head chrdev_files;		/* open ones, f_chrdev */
+static struct list_head chrdev_suspended;	/* chrdev_region */
 static unsigned chrdev_next_dynamic = 512;	/* above Linux's fixed ones */
 
 /* A region that shares a number with these, or NULL.  */
@@ -620,7 +626,7 @@ chrdev_fops(unsigned major, unsigned minor)
 	const struct file_operations *fops = NULL;
 	struct cdev *cdev;
 
-	mutex_enter(&chrdev_lock);
+	KASSERT(mutex_owned(&chrdev_lock));
 	list_for_each_entry(cdev, &chrdevs, list) {
 		if (MAJOR(cdev->dev) == major && minor >= MINOR(cdev->dev) &&
 		    minor - MINOR(cdev->dev) < cdev->count) {
@@ -628,8 +634,101 @@ chrdev_fops(unsigned major, unsigned minor)
 			break;
 		}
 	}
-	mutex_exit(&chrdev_lock);
 	return fops;
+}
+
+static bool
+chrdev_in_region(const struct chrdev_region *r, dev_t dev)
+{
+
+	return MAJOR(dev) == r->major && MINOR(dev) >= r->minor &&
+	    MINOR(dev) - r->minor < r->count;
+}
+
+/* Give a new file the operations of its device and keep account of it.  */
+static int
+chrdev_file_new(struct file *f, unsigned major, dev_t dev)
+{
+	const struct file_operations *fops;
+	struct chrdev_region *r;
+
+	mutex_enter(&chrdev_lock);
+	fops = chrdev_fops(major, MINOR(dev));
+	list_for_each_entry(r, &chrdev_suspended, link) {
+		if (chrdev_in_region(r, MKDEV(major, MINOR(dev))))
+			fops = NULL;
+	}
+	if (fops != NULL) {
+		f->f_op = fops;
+		f->f_chrdev_dev = MKDEV(major, MINOR(dev));
+		list_add(&f->f_chrdev, &chrdev_files);
+	}
+	mutex_exit(&chrdev_lock);
+	return fops == NULL ? ENXIO : 0;
+}
+
+static void
+chrdev_file_gone(struct file *f)
+{
+
+	if (list_empty(&f->f_chrdev))
+		return;
+	mutex_enter(&chrdev_lock);
+	list_del_init(&f->f_chrdev);
+	mutex_exit(&chrdev_lock);
+}
+
+/*
+ * linux_chrdev_suspend(dev, count), linux_chrdev_resume(dev, count)
+ *
+ *	For the unload routine of a module: let no more files of these
+ *	devices be opened, or fail with EBUSY if some are open.  Nothing
+ *	else keeps a module while its files are in use.  Resume when the
+ *	devices are gone, or are to stay after all.
+ */
+int
+linux_chrdev_suspend(dev_t dev, unsigned count)
+{
+	struct chrdev_region *r;
+	struct file *f;
+	int error = 0;
+
+	r = kmem_zalloc(sizeof(*r), KM_SLEEP);
+	r->major = MAJOR(dev);
+	r->minor = MINOR(dev);
+	r->count = count;
+	mutex_enter(&chrdev_lock);
+	list_for_each_entry(f, &chrdev_files, f_chrdev) {
+		if (chrdev_in_region(r, f->f_chrdev_dev)) {
+			error = EBUSY;
+			break;
+		}
+	}
+	if (error == 0)
+		list_add(&r->link, &chrdev_suspended);
+	mutex_exit(&chrdev_lock);
+	if (error)
+		kmem_free(r, sizeof(*r));
+	return error;
+}
+
+void
+linux_chrdev_resume(dev_t dev, unsigned count)
+{
+	struct chrdev_region *r, *found = NULL;
+
+	mutex_enter(&chrdev_lock);
+	list_for_each_entry(r, &chrdev_suspended, link) {
+		if (r->major == MAJOR(dev) && r->minor == MINOR(dev) &&
+		    r->count == count) {
+			found = r;
+			list_del(&r->link);
+			break;
+		}
+	}
+	mutex_exit(&chrdev_lock);
+	KASSERT(found != NULL);
+	kmem_free(found, sizeof(*found));
 }
 
 /*
@@ -1170,27 +1269,25 @@ static const struct fileops linux_fileops = {
 int
 linux_chrdev_open(unsigned linux_major, dev_t dev, int fflags)
 {
-	const struct file_operations *fops;
 	struct inode *ip;
 	struct file *f;
 	file_t *fp;
 	int fd, error, ret;
-
-	fops = chrdev_fops(linux_major, MINOR(dev));
-	if (fops == NULL)
-		return ENXIO;
 
 	ip = alloc_anon_inode(NULL);
 	if (IS_ERR(ip))
 		return ENOMEM;
 	ip->i_rdev = dev;
 	ip->i_mode = S_IFCHR | 0600;
-	f = linux_file_alloc(fops, NULL,
+	f = linux_file_alloc(NULL, NULL,
 	    OFLAGS(fflags) & (O_ACCMODE | O_NONBLOCK | O_EXCL | O_CLOEXEC),
 	    ip);
 	iput(ip);		/* the file holds its own reference */
 	if (f == NULL)
 		return ENOMEM;
+	error = chrdev_file_new(f, linux_major, dev);
+	if (error)
+		goto fail;
 
 	error = fd_allocfile(&fp, &fd);
 	if (error)
@@ -1218,6 +1315,8 @@ linux_file_init(void)
 	mutex_init(&chrdev_lock, MUTEX_DEFAULT, IPL_NONE);
 	INIT_LIST_HEAD(&chrdev_regions);
 	INIT_LIST_HEAD(&chrdevs);
+	INIT_LIST_HEAD(&chrdev_files);
+	INIT_LIST_HEAD(&chrdev_suspended);
 }
 
 void
@@ -1225,6 +1324,8 @@ linux_file_fini(void)
 {
 
 	KASSERT(list_empty(&chrdevs));
+	KASSERT(list_empty(&chrdev_files));
+	KASSERT(list_empty(&chrdev_suspended));
 	KASSERT(list_empty(&chrdev_regions));
 	mutex_destroy(&chrdev_lock);
 }
