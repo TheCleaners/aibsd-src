@@ -73,6 +73,7 @@ SRCS+=	linux_pci.c
 SRCS+=	linux_pci_driver.c
 SRCS+=	linux_auxiliary.c
 SRCS+=	linux_bus.c
+SRCS+=	linux_sysctl.c
 SRCS+=	linux_faux.c
 SRCS+=	linux_platform.c
 SRCS+=	linux_pm_runtime.c
