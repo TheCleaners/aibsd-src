@@ -81,6 +81,8 @@ TC(task_sleep, "set_current_state/schedule_timeout/wake_up_process: early "
 TC(task_wait_walk, "wait_event sleepers woken by a walk of the queue's "
     "entries, without wake_up: none lost, none left on the queue")
 TC(task_completion, "completion_done, completions on the stack")
+TC(task_rwsem, "down_write_trylock against readers and writers, held and "
+    "waiting; rwsem_is_locked")
 TC(task_pid, "a pid outlives its process: pid_task answers NULL after "
     "exit, the pid stays valid until the last put_pid")
 
@@ -93,6 +95,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, task_sleep);
 	ATF_TP_ADD_TC(tp, task_wait_walk);
 	ATF_TP_ADD_TC(tp, task_completion);
+	ATF_TP_ADD_TC(tp, task_rwsem);
 
 	return atf_no_error();
 }

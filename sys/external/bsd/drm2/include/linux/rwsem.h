@@ -49,6 +49,7 @@
 #define	down_read		linux_down_read
 #define	down_read_trylock	linux_down_read_trylock
 #define	down_write		linux_down_write
+#define	down_write_trylock	linux_down_write_trylock
 #define	downgrade_write		linux_downgrade_write
 #define	init_rwsem		linux_init_rwsem
 #define	up_read			linux_up_read
@@ -72,6 +73,7 @@ void destroy_rwsem(struct rw_semaphore *);
 void down_read(struct rw_semaphore *);
 bool down_read_trylock(struct rw_semaphore *);
 void down_write(struct rw_semaphore *);
+bool down_write_trylock(struct rw_semaphore *);
 void up_read(struct rw_semaphore *);
 void up_write(struct rw_semaphore *);
 void downgrade_write(struct rw_semaphore *);
@@ -81,6 +83,13 @@ void downgrade_write(struct rw_semaphore *);
 #define	DECLARE_RWSEM(name)						      \
 	struct rw_semaphore name					      \
 	__LINUX_STATIC_INIT(name, linux_init_rwsem, linux_destroy_rwsem)
+
+/* Whether anyone holds it, for assertions: stale once returned.  */
+static inline int
+rwsem_is_locked(struct rw_semaphore *rwsem)
+{
+	return rwsem->rws_writer != NULL || rwsem->rws_readers != 0;
+}
 
 /* Whether a writer is waiting.  */
 static inline int

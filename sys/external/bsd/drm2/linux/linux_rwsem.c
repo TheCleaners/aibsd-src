@@ -203,6 +203,28 @@ down_write(struct rw_semaphore *rwsem)
 	RWSEM_LOCKED_EX(rwsem, &owanted);
 }
 
+/* Never waits, and never overtakes a writer that does.  */
+bool
+down_write_trylock(struct rw_semaphore *rwsem)
+{
+	bool ret = false;
+
+	mutex_enter(&rwsem->rws_lock);
+	if (rwsem->rws_writer == NULL && rwsem->rws_readers == 0 &&
+	    !rwsem->rws_writewanted) {
+		rwsem->rws_writer = curlwp;
+		ret = true;
+	}
+	mutex_exit(&rwsem->rws_lock);
+
+	if (ret) {
+		RWSEM_WANTLOCK(rwsem, NULL);
+		RWSEM_LOCKED_EX(rwsem, NULL);
+	}
+
+	return ret;
+}
+
 void
 up_write(struct rw_semaphore *rwsem)
 {

@@ -44,6 +44,7 @@ SRCS+=		linux_sync_file.c
 SRCS+=		linux_wait.c
 SRCS+=		linux_kthread.c
 SRCS+=		linux_task.c
+SRCS+=		linux_rwsem.c
 SRCS+=		linux_idr.c
 SRCS+=		linux_maple_tree.c
 SRCS+=		linux_hrtimer.c

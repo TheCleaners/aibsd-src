@@ -35,6 +35,7 @@
 	X(drm_linux_test_task_sleep)					      \
 	X(drm_linux_test_task_wait_walk)				      \
 	X(drm_linux_test_task_completion)				      \
+	X(drm_linux_test_task_rwsem)					      \
 	X(drm_linux_test_misc_strings)					      \
 	X(drm_linux_test_misc_lists)					      \
 	X(drm_linux_test_misc_static)					      \

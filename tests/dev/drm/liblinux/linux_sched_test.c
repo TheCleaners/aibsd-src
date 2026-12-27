@@ -43,6 +43,7 @@
 #include <linux/kthread.h>
 #include <linux/pid.h>
 #include <linux/rcupdate.h>
+#include <linux/rwsem.h>
 #include <linux/sched.h>
 #include <linux/spinlock.h>
 
@@ -443,5 +444,63 @@ drm_linux_test_task_completion(void)
 		wait_for_completion(&c);
 		CHECK(completion_done(&c));
 	}
+	return NULL;
+}
+
+/*
+ * down_write_trylock fails against a reader, a writer, and a writer
+ * that waits.
+ */
+struct rwsemrec {
+	struct rw_semaphore	sem;
+	unsigned		got;
+	bool			trywhileheld;
+};
+
+static void
+rwsem_writer(void *cookie)
+{
+	struct rwsemrec *r = cookie;
+
+	r->trywhileheld = down_write_trylock(&r->sem);
+	down_write(&r->sem);
+	atomic_store_release(&r->got, 1);
+	up_write(&r->sem);
+	kthread_exit(0);
+}
+
+const char *
+drm_linux_test_task_rwsem(void)
+{
+	struct rwsemrec r;
+	struct lwp *l;
+
+	drm_linux_test_setup();
+
+	memset(&r, 0, sizeof(r));
+	init_rwsem(&r.sem);
+	CHECK(!rwsem_is_locked(&r.sem));
+	CHECK(down_write_trylock(&r.sem));
+	CHECK(rwsem_is_locked(&r.sem));
+	CHECK(!down_read_trylock(&r.sem));
+	downgrade_write(&r.sem);
+	CHECK(rwsem_is_locked(&r.sem));
+
+	/* A reader holds it, and soon a writer waits.  */
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+		rwsem_writer, &r, &l, "rwsemtest") == 0);
+	while (!rwsem_is_contended(&r.sem))
+		kpause("rwsemtst", false, 1, NULL);
+	CHECK(!r.trywhileheld);
+	CHECK(!down_write_trylock(&r.sem));
+	CHECK(!atomic_load_acquire(&r.got));
+	up_read(&r.sem);
+	CHECK(kthread_join(l) == 0);
+	CHECK(r.got);
+
+	CHECK(!rwsem_is_locked(&r.sem));
+	CHECK(down_write_trylock(&r.sem));
+	up_write(&r.sem);
+	destroy_rwsem(&r.sem);
 	return NULL;
 }
