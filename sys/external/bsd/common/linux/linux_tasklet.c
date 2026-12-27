@@ -40,6 +40,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_tasklet.c,v 1.12 2023/02/24 11:02:05 riastradh
 #include <sys/cpu.h>
 #include <sys/errno.h>
 #include <sys/intr.h>
+#include <sys/kernel.h>
 #include <sys/kmem.h>
 #include <sys/lock.h>
 #include <sys/mutex.h>
@@ -78,7 +79,16 @@ struct tasklet_queue {
 
 struct tasklet_cpu {
 	struct tasklet_head	tc_head;
+	int			tc_tick;	/* tick of the last round */
+	unsigned		tc_rounds;	/* rounds in that tick */
 };
+
+/*
+ * A tasklet may schedule itself again until something else has made
+ * progress (i915 while the GuC's queue is full).  Past this many rounds
+ * in one tick, the rest waits for the next, and threads get the CPU.
+ */
+#define	TASKLET_MAX_ROUNDS	1000
 
 static struct tasklet_queue	tasklet_queue;
 static struct tasklet_queue	tasklet_hi_queue;
@@ -229,6 +239,8 @@ tasklet_softintr(void *cookie)
 	struct tasklet_queue *const tq = cookie;
 	struct tasklet_head th = SIMPLEQ_HEAD_INITIALIZER(th);
 	struct tasklet_cpu **tcp, *tc;
+	const int now = getticks();
+	bool enough;
 	int s;
 
 	/*
@@ -242,6 +254,13 @@ tasklet_softintr(void *cookie)
 	s = splhigh();
 	SIMPLEQ_CONCAT(&th, &tc->tc_head);
 	splx(s);
+	if (tc->tc_tick != now) {
+		tc->tc_tick = now;
+		tc->tc_rounds = 0;
+	}
+	enough = tc->tc_rounds >= TASKLET_MAX_ROUNDS;
+	if (!enough)
+		tc->tc_rounds++;
 	percpu_putref(tq->tq_percpu);
 
 	/* Go through the queue of tasklets we grabbed.  */
@@ -254,6 +273,11 @@ tasklet_softintr(void *cookie)
 
 		KASSERT(atomic_load_relaxed(&tasklet->state) &
 		    TASKLET_SCHEDULED);
+
+		if (__predict_false(enough)) {
+			tasklet_queue_defer(tq, tasklet);
+			continue;
+		}
 
 		/*
 		 * Test and set RUNNING, in case it is already running
@@ -362,7 +386,7 @@ tasklet_queue_enqueue(struct tasklet_queue *tq, struct tasklet_struct *tasklet)
 /*
  * tasklet_queue_defer(tq, tasklet)
  *
- *	Set aside a tasklet that is scheduled and disabled, until
+ *	Set aside a tasklet that is scheduled but cannot run now, until
  *	tasklet_queue_retry.  Keeps it SCHEDULED.
  */
 static void

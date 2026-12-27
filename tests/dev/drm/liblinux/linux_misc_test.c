@@ -746,6 +746,44 @@ drm_linux_test_misc_tasklet_disabled(void)
 	return NULL;
 }
 
+static volatile bool tasklet_stop;
+
+static void
+again_tasklet(struct tasklet_struct *t)
+{
+
+	tasklet_runs++;
+	if (!tasklet_stop)
+		tasklet_hi_schedule(t);
+}
+
+/*
+ * A tasklet that schedules itself again each time: it goes on, but not
+ * without pause, or nothing else would run on that CPU.
+ */
+const char *
+drm_linux_test_misc_tasklet_again(void)
+{
+	struct tasklet_struct t;
+	int start, ticks;
+	unsigned runs;
+
+	drm_linux_test_setup();
+	tasklet_setup(&t, again_tasklet);
+	start = getticks();
+	tasklet_hi_schedule(&t);
+	kpause("tasklet", false, 10, NULL);
+	runs = tasklet_runs;
+	ticks = getticks() - start;
+	tasklet_stop = true;
+	kpause("tasklet", false, 3, NULL);
+	tasklet_kill(&t);
+	CHECK(runs > 1);
+	/* linux_tasklet.c: at most 1000 rounds each tick. */
+	CHECK(runs <= (unsigned)(ticks + 1) * 1000);
+	return NULL;
+}
+
 /*
  * A list of five entries (1, 2, 1, 3, 1 pages) whose mapping merged
  * them into two DMA entries (5 and 3 pages), as bus_dma does with

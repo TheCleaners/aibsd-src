@@ -91,6 +91,8 @@ TC(misc_printk, "Linux printf pointer extensions: V (nested format), e (errno), 
 TC(misc_hrtimer, "hrtimers: absolute expiry, forwarding, periodic restart")
 TC(misc_tasklet_disabled, "a tasklet scheduled while disabled does not keep "
     "the soft interrupt busy, and runs once enabled")
+TC(misc_tasklet_again, "a tasklet that keeps scheduling itself leaves time "
+    "to others")
 TC(misc_sg_iter, "scatterlist page walks of a mapped list whose entries were merged")
 TC(misc_work_disable, "a disabled work item is refused, not pending and "
     "does not run, also while other threads keep queueing it")
@@ -121,6 +123,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misc_maple);
 	ATF_TP_ADD_TC(tp, misc_hrtimer);
 	ATF_TP_ADD_TC(tp, misc_tasklet_disabled);
+	ATF_TP_ADD_TC(tp, misc_tasklet_again);
 	ATF_TP_ADD_TC(tp, misc_sg_iter);
 	ATF_TP_ADD_TC(tp, misc_work_disable);
 	ATF_TP_ADD_TC(tp, misc_ww_mutex);
