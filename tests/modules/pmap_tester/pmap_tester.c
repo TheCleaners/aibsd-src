@@ -169,7 +169,6 @@ op_enter(struct worker *w, struct space *s)
 	error = pmap_enter(s->s_pmap, PLACE(v), VM_PAGE_TO_PHYS(pages[g]),
 	    prot, PMAP_CANFAIL | (rnd(w, 2) ? prot : 0));
 	pmap_update(s->s_pmap);
-	rw_exit(&pages_lock);
 	if (error == 0) {
 		s->s_page[v] = g;
 	} else {
@@ -178,6 +177,7 @@ op_enter(struct worker *w, struct space *s)
 		pmap_update(s->s_pmap);
 		s->s_page[v] = -1;
 	}
+	rw_exit(&pages_lock);
 }
 
 #ifdef __HAVE_PMAP_ENTER_AROUND
@@ -227,8 +227,11 @@ op_remove(struct worker *w, struct space *s)
 	const u_int most = 1 + rnd(w, 24);
 	const u_int n = 1 + rnd(w, MIN(NPLACE - v, most));
 
+	/* As uvm_unmap_remove() does: not at once with pmap_page_protect. */
+	rw_enter(&pages_lock, RW_READER);
 	pmap_remove(s->s_pmap, PLACE(v), PLACE(v + n));
 	pmap_update(s->s_pmap);
+	rw_exit(&pages_lock);
 	memset(&s->s_page[v], -1, n);
 }
 
@@ -259,8 +262,10 @@ op_exit(struct space *s)
 {
 
 	if (!pmap_remove_all(s->s_pmap)) {
+		rw_enter(&pages_lock, RW_READER);
 		pmap_remove(s->s_pmap, PLACE(0), PLACE(NPLACE));
 		pmap_update(s->s_pmap);
+		rw_exit(&pages_lock);
 	}
 	pmap_destroy(s->s_pmap);
 	s->s_pmap = NULL;

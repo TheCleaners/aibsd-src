@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd August 16, 2020
+.Dd December 27, 2026
 .Dt PMAP 9
 .Os
 .Sh NAME
@@ -573,6 +573,15 @@ to
 .Fa eva
 may be freed or reused, and before any physical pages they were
 previously mapped to may be freed or reused.
+.Pp
+If managed pages may be mapped in the range, the caller holds the lock
+of their owner, the
+.Xr uvm 9
+object or the amap, at least as a reader.
+The caller of
+.Fn pmap_page_protect
+holds it as a writer, so the two never work on the same page at the
+same time.
 .It bool Fn "pmap_remove_all" "pmap_t pmap"
 This function is a hint to the
 .Nm pmap
