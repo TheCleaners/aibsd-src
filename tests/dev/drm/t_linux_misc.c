@@ -85,6 +85,7 @@ TC(misc_parse, "kstrto*, time64_to_tm, rate limits, bitmaps")
 TC(misc_idr, "idr_alloc with and without idr_preload")
 TC(misc_idr_null, "ids with NULL entries stay allocated; idr_for_each "
     "and idr_get_next skip them, as on Linux")
+TC(misc_div, "division: to nearest, unsigned, top bit set")
 TC(misc_maple, "the maple tree range map: gaps, trimming and splitting "
     "stores, iteration with erasure, ULONG_MAX")
 TC(misc_printk, "Linux printf pointer extensions: V (nested format), e (errno), h (hex), 4cc, ad (address)")
@@ -126,6 +127,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misc_printk);
 	ATF_TP_ADD_TC(tp, misc_idr);
 	ATF_TP_ADD_TC(tp, misc_idr_null);
+	ATF_TP_ADD_TC(tp, misc_div);
 	ATF_TP_ADD_TC(tp, misc_maple);
 	ATF_TP_ADD_TC(tp, misc_hrtimer);
 	ATF_TP_ADD_TC(tp, misc_hrtimer_cancel);

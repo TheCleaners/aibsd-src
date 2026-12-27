@@ -102,11 +102,16 @@
 #define	max3(X, Y, Z)	MAX(X, MAX(Y, Z))
 
 /*
- * Rounding to nearest.
+ * Rounding to nearest, half away from zero.  Away means down only if
+ * exactly one of the two is negative; zero is not, or 0U would wrap.
  */
-#define	DIV_ROUND_CLOSEST(N, D)						\
-	((0 < (N)) ? (((N) + ((D) / 2)) / (D))				\
-	    : (((N) - ((D) / 2)) / (D)))
+#define	DIV_ROUND_CLOSEST(N, D)	({					\
+	__typeof__(N) __drc_n = (N);					\
+	__typeof__(D) __drc_d = (D);					\
+	(__drc_n < 0) == (__drc_d < 0)					\
+	    ? (__drc_n + __drc_d / 2) / __drc_d				\
+	    : (__drc_n - __drc_d / 2) / __drc_d;			\
+})
 
 #define	DIV_ROUND_CLOSEST_ULL(N, D)	(((N) + (D)/2)/(D))
 

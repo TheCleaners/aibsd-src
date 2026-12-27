@@ -38,6 +38,7 @@
 #include <sys/systm.h>
 #include <sys/kthread.h>
 
+#include <linux/math64.h>
 #include <linux/atomic.h>
 #include <linux/compiler.h>
 #include <linux/fs.h>
@@ -1551,5 +1552,35 @@ drm_linux_test_misc_ww_mutex(void)
 	ww_mutex_destroy(&wwc.m1);
 	ww_mutex_destroy(&wwc.m2);
 
+	return NULL;
+}
+
+/*
+ * Division: to nearest with zero, unsigned and negative operands, and
+ * of numbers with the top bit set.
+ */
+const char *
+drm_linux_test_misc_div(void)
+{
+	volatile unsigned u0 = 0, u7 = 7, big = 0xffff;
+	volatile int m7 = -7, p7 = 7, m2 = -2, p2 = 2, p3 = 3, z = 0;
+	volatile uint64_t top = 0xfffffffffffffff0ULL;
+
+	CHECK(DIV_ROUND_CLOSEST(u0, big) == 0);
+	CHECK(DIV_ROUND_CLOSEST(u0, 255) == 0);
+	CHECK(DIV_ROUND_CLOSEST(u7, 2) == 4);
+	CHECK(DIV_ROUND_CLOSEST(z, p3) == 0);
+	CHECK(DIV_ROUND_CLOSEST(p7, p3) == 2);
+	CHECK(DIV_ROUND_CLOSEST(p7, p2) == 4);
+	CHECK(DIV_ROUND_CLOSEST(m7, p2) == -4);
+	CHECK(DIV_ROUND_CLOSEST(p7, m2) == -4);
+	CHECK(DIV_ROUND_CLOSEST(m7, m2) == 4);
+	CHECK(DIV_ROUND_CLOSEST(m7, p3) == -2);
+
+	CHECK(div64_u64(top, 16) == 0x0fffffffffffffffULL);
+	CHECK(div64_u64(top, top) == 1);
+	CHECK(div_u64(top, 16) == 0x0fffffffffffffffULL);
+	CHECK(mul_u64_u32_div(top, 3, 6) == 0x7ffffffffffffff8ULL);
+	CHECK(mul_u64_u32_div(1000, 7, 13) == 538);
 	return NULL;
 }

@@ -38,14 +38,14 @@
 
 #include <linux/types.h>
 
-static inline int64_t
-div64_u64(int64_t dividend, uint64_t divisor)
+static inline uint64_t
+div64_u64(uint64_t dividend, uint64_t divisor)
 {
 	return dividend / divisor;
 }
 
-static inline int64_t
-div_u64(int64_t dividend, uint32_t divisor)
+static inline uint64_t
+div_u64(uint64_t dividend, uint32_t divisor)
 {
 	return dividend / divisor;
 }
@@ -91,8 +91,8 @@ mul_u32_u32(uint32_t a, uint32_t b)
 static inline uint64_t
 mul_u64_u32_div(uint64_t a, uint32_t b, uint32_t div)
 {
-	/* XXX implement to account for overflow */
-	return (a * b) / div;
+	/* a * b need not fit in 64 bits; a % div is below 2^32.  */
+	return (a / div) * b + ((a % div) * b) / div;
 }
 
 /* return floor((a*b) / 2^c) */
