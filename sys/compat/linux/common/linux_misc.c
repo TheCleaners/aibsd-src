@@ -508,6 +508,80 @@ linux_sys_mmap2(struct lwp *l, const struct linux_sys_mmap2_args *uap, register_
 	    ((off_t)SCARG(uap, offset)) << PAGE_SHIFT);
 }
 
+/* Undo a mapping that sys_mmap put at a place of no use. */
+static void
+linux_mmap_undo(struct lwp *l, register_t addr, size_t len)
+{
+	struct sys_munmap_args ua;
+	register_t rv;
+
+	SCARG(&ua, addr) = (void *)addr;
+	SCARG(&ua, len) = len;
+	(void)sys_munmap(l, &ua, &rv);
+}
+
+/* MAP_FIXED_NOREPLACE: at the address, or fail if anything is there. */
+static int
+linux_mmap_noreplace(struct lwp *l, struct sys_mmap_args *cma,
+    register_t *retval)
+{
+	const register_t addr = (register_t)SCARG(cma, addr);
+	int error;
+
+	if (addr & PAGE_MASK)
+		return EINVAL;
+	if (addr == 0)
+		return EPERM;
+	/* MAP_TRYFIXED alone: another place if the address is taken. */
+	SCARG(cma, flags) &= ~MAP_FIXED;
+	error = sys_mmap(l, cma, retval);
+	if (error)
+		return error;
+	if (*retval != addr) {
+		linux_mmap_undo(l, *retval, SCARG(cma, len));
+		return EEXIST;
+	}
+	return 0;
+}
+
+#ifdef LINUX_MAP_32BIT
+/*
+ * MAP_32BIT: below 2 GB.  A hint near the limit makes the search go down
+ * from there; in address spaces that fill up from the bottom, one at
+ * 1 GB makes it go up.
+ */
+static int
+linux_mmap_low(struct lwp *l, struct sys_mmap_args *cma, register_t *retval)
+{
+	const vaddr_t limit = 0x80000000UL;
+	const vaddr_t want = (vaddr_t)SCARG(cma, addr);
+	const vsize_t len = SCARG(cma, len);
+	const bool topdown =
+	    (l->l_proc->p_vmspace->vm_map.flags & VM_MAP_TOPDOWN) != 0;
+	vaddr_t hint[2];
+	int error, i;
+
+	if (len == 0)
+		return EINVAL;
+	if (len > limit / 2)
+		return ENOMEM;
+	hint[0] = want;
+	hint[1] = topdown ? limit - round_page(len) : limit / 2;
+	for (i = want != 0 && want <= limit - len ? 0 : 1; i < 2; i++) {
+		SCARG(cma, addr) = (void *)hint[i];
+		error = sys_mmap(l, cma, retval);
+		if (error == ENOMEM)
+			continue;
+		if (error)
+			return error;
+		if ((vaddr_t)*retval <= limit - len)
+			return 0;
+		linux_mmap_undo(l, *retval, len);
+	}
+	return ENOMEM;
+}
+#endif
+
 /*
  * Massage arguments and call system mmap(2).
  */
@@ -546,7 +620,17 @@ linux_mmap(struct lwp *l, const struct linux_sys_mmap_args *uap, register_t *ret
 		}
 	}
 
-	error = sys_mmap(l, &cma, retval);
+#ifdef LINUX_MAP_32BIT
+	if ((SCARG(uap, flags) & (LINUX_MAP_32BIT | LINUX_MAP_FIXED |
+	    LINUX_MAP_FIXED_NOREPLACE)) == LINUX_MAP_32BIT &&
+	    (l->l_proc->p_flag & PK_32) == 0)
+		error = linux_mmap_low(l, &cma, retval);
+	else
+#endif
+	if (SCARG(uap, flags) & LINUX_MAP_FIXED_NOREPLACE)
+		error = linux_mmap_noreplace(l, &cma, retval);
+	else
+		error = sys_mmap(l, &cma, retval);
 	if (error)
 		return (error);
 

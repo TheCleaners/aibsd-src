@@ -90,6 +90,10 @@
 #error Undefined linux_mmap.h machine type.
 #endif
 
+#ifndef LINUX_MAP_FIXED_NOREPLACE
+#define LINUX_MAP_FIXED_NOREPLACE	0x100000
+#endif
+
 #ifdef _KERNEL
 /*
  * Ensure the linux_sys_mmap syscall appears to exist:
