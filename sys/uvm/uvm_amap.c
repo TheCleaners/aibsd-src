@@ -1169,6 +1169,18 @@ amap_copy(struct vm_map *map, struct vm_map_entry *entry, int flags,
 	    (amap->am_maxslot - lcv) * sizeof(struct vm_anon *));
 
 	/*
+	 * Those who share the old amap write to its pages without a fault.
+	 * From now on they need one: the copy has the same pages.  Protect
+	 * all mappings, since only we can and they do not know.  But not
+	 * wired ones, if the copy is to get its own pages at once.
+	 */
+
+	if ((srcamap->am_flags & AMAP_SHARED) != 0 &&
+	    (flags & AMAP_COPY_COWNOW) == 0) {
+		amap_share_protect(entry, VM_PROT_READ | VM_PROT_EXECUTE);
+	}
+
+	/*
 	 * Drop our reference to the old amap (srcamap) and unlock.
 	 * Since the reference count on srcamap is greater than one,
 	 * (we checked above), it cannot drop to zero while it is locked.

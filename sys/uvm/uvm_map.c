@@ -4668,8 +4668,15 @@ uvm_mapent_forkcopy(struct vm_map *new_map, struct vm_map *old_map,
 		if ((amap_flags(old_entry->aref.ar_amap) & AMAP_SHARED) != 0 ||
 		    VM_MAPENT_ISWIRED(old_entry)) {
 
-			amap_copy(new_map, new_entry,
-			    AMAP_COPY_NOCHUNK, 0, 0);
+			/*
+			 * if the amap is shared this write-protects all
+			 * mappings of its pages, ours too.
+			 */
+			protected = (amap_flags(old_entry->aref.ar_amap) &
+			    AMAP_SHARED) != 0;
+			amap_copy(new_map, new_entry, AMAP_COPY_NOCHUNK |
+			    (VM_MAPENT_ISWIRED(old_entry) ?
+			    AMAP_COPY_COWNOW : 0), 0, 0);
 			/* XXXCDC: M_WAITOK ... ok? */
 		} else if (__predict_false(amap_pinned_p(old_entry))) {
 			KASSERT(!UVM_ET_ISNEEDSCOPY(old_entry));
@@ -4710,6 +4717,10 @@ uvm_mapent_forkcopy(struct vm_map *new_map, struct vm_map *old_map,
 		 * if it is already "needs_copy" then the parent
 		 * has already been write-protected by a previous
 		 * fork operation.
+		 *
+		 * if the child has its own amap already ("protected")
+		 * the parent must keep the one it has: others share
+		 * it, or it has pinned pages.
 		 */
 		if (old_entry->aref.ar_amap &&
 		    !UVM_ET_ISNEEDSCOPY(old_entry)) {

@@ -124,6 +124,7 @@ bool		amap_swap_off
 #define	AMAP_COPY_NOWAIT	0x02	/* not allowed to sleep */
 #define	AMAP_COPY_NOCHUNK	0x04	/* not allowed to chunk */
 #define	AMAP_COPY_NOMERGE	0x08	/* not allowed to merge */
+#define	AMAP_COPY_COWNOW	0x10	/* amap_cow_now() is next */
 
 /*
  * amap_extend flags

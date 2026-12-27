@@ -38,6 +38,7 @@ __RCSID("$NetBSD: t_minherit.c,v 1.1 2014/07/18 12:34:52 christos Exp $");
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -185,6 +186,67 @@ ATF_TC_BODY(minherit_bad, tc)
 	(void)makemap(0, 666);
 }
 
+ATF_TC(minherit_share_then_copy);
+ATF_TC_HEAD(minherit_share_then_copy, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A child with a copy of memory that another child shares");
+}
+
+/* Tell the other process to go on, or wait for it to tell us. */
+static void
+turn(int fd, bool tell)
+{
+	char c = 0;
+
+	if ((tell ? write(fd, &c, 1) : read(fd, &c, 1)) != 1)
+		_exit(99);
+}
+
+ATF_TC_BODY(minherit_share_then_copy, tc)
+{
+	volatile int *p;
+	int go1[2], done1[2], go2[2], status;
+	pid_t sharer, copier;
+
+	p = mmap(NULL, page, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON, -1,
+	    0);
+	ATF_REQUIRE(p != MAP_FAILED);
+	ATF_REQUIRE(pipe(go1) == 0 && pipe(done1) == 0 && pipe(go2) == 0);
+	*p = 1;
+	ATF_REQUIRE(minherit(__UNVOLATILE(p), page, MAP_INHERIT_SHARE) == 0);
+	ATF_REQUIRE((sharer = fork()) != -1);
+	if (sharer == 0) {
+		*p = 2;			/* it is mapped for writing */
+		turn(done1[1], true);
+		turn(go1[0], false);
+		*p = 3;
+		turn(done1[1], true);
+		turn(go1[0], false);
+		_exit(*p != 4);
+	}
+	turn(done1[0], false);
+	ATF_REQUIRE_EQ(*p, 2);
+
+	ATF_REQUIRE(minherit(__UNVOLATILE(p), page, MAP_INHERIT_COPY) == 0);
+	ATF_REQUIRE((copier = fork()) != -1);
+	if (copier == 0) {
+		turn(go2[0], false);
+		_exit(*p != 2);
+	}
+	turn(go1[1], true);
+	turn(done1[0], false);
+	ATF_CHECK_EQ_MSG(*p, 3, "%d: we do not share it any more", *p);
+	*p = 4;
+	turn(go1[1], true);
+	ATF_REQUIRE_EQ(waitpid(sharer, &status, 0), sharer);
+	ATF_CHECK_EQ_MSG(status, 0, "the child that shares it does not see "
+	    "our write");
+	turn(go2[1], true);
+	ATF_REQUIRE_EQ(waitpid(copier, &status, 0), copier);
+	ATF_CHECK_EQ_MSG(status, 0, "the copy changed");
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	page = sysconf(_SC_PAGESIZE);
@@ -195,6 +257,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, minherit_none);
 	ATF_TP_ADD_TC(tp, minherit_zero);
 	ATF_TP_ADD_TC(tp, minherit_bad);
+	ATF_TP_ADD_TC(tp, minherit_share_then_copy);
 
 	return atf_no_error();
 }

@@ -731,7 +731,7 @@ uvm/UvmPin.tla	sys/uvm/uvm_pin.c		uvm_pin_anon		2ad864aa08101bf99a157fb0137b1dca
 uvm/UvmPin.tla	sys/uvm/uvm_pin.c		uvm_pin_entry		2d1ca213a1525f016c9e9d492cca9f094b587a9ad131f2193dbf58a8ae0a4747
 uvm/UvmPin.tla	sys/uvm/uvm_pin.c		uvm_pin_getpages		3b321725f17d2ba5c5b18bac50c7b01d7563553c033f7708a357a85e4c445482
 uvm/UvmPin.tla	sys/uvm/uvm_pin.c		uvm_pin		f5053e904e0e2b6e2917bcc9dbed2c0821954d3dc0827f69f386548c6c24240d
-uvm/UvmPin.tla	sys/uvm/uvm_amap.c		amap_copy		613f034a4469b9243f70f0a08ce5a9fe118c3bc9e54697dde04c6e6e56fcccb3
+uvm/UvmPin.tla	sys/uvm/uvm_amap.c		amap_copy		66ce623e120e85a2e4dc54c7b1f7954d114c1b923fdb5cb95fc59ad3c81e293e
 uvm/UvmPin.tla	sys/uvm/uvm_amap.c		amap_copy_pinned		f4e371b151f7299bff8761e0f2d3e6a45ecf9d377a8b121ef5b24c38622746f3
-uvm/UvmPin.tla	sys/uvm/uvm_map.c		uvm_mapent_forkcopy		858aa183653653bbc479bfefc4502e918965974ad87d963de8f25d3af1a219ca
+uvm/UvmPin.tla	sys/uvm/uvm_map.c		uvm_mapent_forkcopy		370c5256628fa20ecd0bf07d0b22a9252cbe4a51ff2f834557861e290802f793
 uvm/UvmPin.tla	sys/uvm/uvm_relocate.c		uvm_page_relocate		fd5b3472c1fcfb6c8d788a6396f178437192347ff34d9f5d2f13070174df4953
