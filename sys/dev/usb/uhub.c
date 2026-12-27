@@ -170,6 +170,10 @@ struct uhub_softc {
     ((sc)->sc_proto == UDPROTO_HSHUBSTT || (sc)->sc_proto == UDPROTO_HSHUBMTT)
 #define UHUB_IS_SINGLE_TT(sc) ((sc)->sc_proto == UDPROTO_HSHUBSTT)
 
+#define	UHUB_NEW_AGAIN	3	/* times a device that failed is asked again */
+#define	UHUB_NEW_WAIT	200	/* ms longer each time */
+#define	UHUB_NEW_SECS	60	/* after so long it counts from the start */
+
 #define PORTSTAT_ISSET(sc, port) \
     ((sc)->sc_status[(port) / 8] & (1 << ((port) % 8)))
 
@@ -528,6 +532,34 @@ uhub_attach(device_t parent, device_t self, void *aux)
 	config_pending_decr(self);
 }
 
+/*
+ * uhub_new_failed: the device on the port could not be set up.  One that is
+ * still starting may not answer the first requests: true if the port is to
+ * be reset and the device asked again.  That is left to the next pass, for
+ * the first one holds up the boot.
+ */
+static bool
+uhub_new_failed(struct usbd_device *dev, struct usbd_port *up)
+{
+	struct usbd_bus * const bus = dev->ud_bus;
+
+	if (time_uptime - up->up_newtime > UHUB_NEW_SECS)
+		up->up_newcnt = 0;
+	up->up_newtime = time_uptime;
+	if (up->up_newcnt >= UHUB_NEW_AGAIN)
+		return false;
+	up->up_newcnt++;
+
+	mutex_enter(bus->ub_lock);
+	up->up_reattach = USBD_REATTACH_NEW;
+	if (!bus->ub_detaching) {
+		bus->ub_needsexplore = 1;
+		cv_signal(&bus->ub_needsexplore_cv);
+	}
+	mutex_exit(bus->ub_lock);
+	return true;
+}
+
 usbd_status
 uhub_explore(struct usbd_device *dev)
 {
@@ -806,8 +838,13 @@ uhub_explore(struct usbd_device *dev)
 		DPRINTF("unit %jd dev->speed=%ju dev->depth=%ju",
 		    device_unit(sc->sc_dev), dev->ud_speed, dev->ud_depth, 0);
 
-		/* Wait for maximum device power up time. */
-		usbd_delay_ms(dev, USB_PORT_POWERUP_DELAY);
+		/*
+		 * Wait for maximum device power up time, and longer each
+		 * time for one that did not answer.
+		 */
+		usbd_delay_ms(dev, USB_PORT_POWERUP_DELAY +
+		    (reconnect == USBD_REATTACH_NEW ?
+		    UHUB_NEW_WAIT * up->up_newcnt : 0));
 
 		/* Reset port, which implies enabling it. */
 		if (usbd_reset_port(dev, port, &up->up_status)) {
@@ -836,11 +873,10 @@ uhub_explore(struct usbd_device *dev)
 		    device_unit(sc->sc_dev), port, status, change);
 
 		if (!(status & UPS_CURRENT_CONNECT_STATUS)) {
-			/* Nothing connected, just ignore it. */
-#ifdef DIAGNOSTIC
-			aprint_debug_dev(sc->sc_dev,
-			    "port %d, device disappeared after reset\n", port);
-#endif
+			/* It left: a connect change tells when it is back. */
+			aprint_normal_dev(sc->sc_dev,
+			    "port %d: nothing connected after its reset\n",
+			    port);
 			continue;
 		}
 		if (!(status & UPS_PORT_ENABLED)) {
@@ -898,26 +934,34 @@ uhub_explore(struct usbd_device *dev)
 			    KCOV_REMOTE_VHCI_ID(dev->ud_bus->ub_busnum, port));
 		}
 
-		/* XXX retry a few times? */
 		if (err) {
 			DPRINTF("uhub%jd: usbd_new_device failed, error %jd",
 			    device_unit(sc->sc_dev), err, 0, 0);
+			const bool again = uhub_new_failed(dev, up);
 			/* Avoid addressing problems by disabling. */
 			/* usbd_reset_port(dev, port, &up->status); */
 
 			/*
 			 * The unit refused to accept a new address, or had
 			 * some other serious problem.  Since we cannot leave
-			 * at 0 we have to disable the port instead.
+			 * at 0 we have to disable the port instead.  Not a
+			 * SuperSpeed port that is tried again: a reset does
+			 * not bring that back, and no other device hears
+			 * what is sent to this one.
 			 */
-			device_printf(sc->sc_dev,
-			    "device problem, disabling port %d\n", port);
-			usbd_clear_port_feature(dev, port, UHF_PORT_ENABLE);
+			if (!again)
+				device_printf(sc->sc_dev,
+				    "device problem (%s), disabling port %d\n",
+				    usbd_errstr(err), port);
+			if (!again || !USB_IS_SS(speed))
+				usbd_clear_port_feature(dev, port,
+				    UHF_PORT_ENABLE);
 		} else {
 			SDT_PROBE4(usb, hub, explore, connected,
 			    dev, port, up, speed);
 			/* The port set up succeeded, reset error count. */
 			up->up_restartcnt = 0;
+			up->up_newcnt = 0;
 
 			if (up->up_dev->ud_hub)
 				up->up_dev->ud_hub->uh_explore(up->up_dev);

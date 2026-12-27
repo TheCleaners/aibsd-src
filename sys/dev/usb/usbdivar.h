@@ -156,9 +156,12 @@ struct usbd_port {
 	uint8_t			up_reattach;	/* USBD_REATTACH_* */
 #define	USBD_REATTACH_DRIVER	1	/* its driver asked (usb_needs_reattach) */
 #define	USBD_REATTACH_LOST	2	/* its default pipe was given up */
+#define	USBD_REATTACH_NEW	3	/* it could not be set up: once more */
 	uint8_t			up_lostcnt;	/* USBD_REATTACH_LOST, close together */
 	time_t			up_losttime;	/* the last of them */
 #define	USBD_REATTACH_LOST_SECS	60
+	uint8_t			up_newcnt;	/* USBD_REATTACH_NEW, close together */
+	time_t			up_newtime;	/* the last of them */
 	struct usbd_device     *up_dev;		/* Connected device */
 	struct usbd_device     *up_parent;	/* The ports hub */
 	struct usbd_tt	       *up_tt;	/* Transaction translator (if any) */
