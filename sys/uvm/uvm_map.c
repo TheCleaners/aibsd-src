@@ -4584,12 +4584,32 @@ uvm_mapent_forkshared(struct vm_map *new_map, struct vm_map *old_map,
 	uvm_mapent_clone(new_map, old_entry, AMAP_SHARED);
 }
 
+/*
+ * write-protect the parent's mappings of an entry, for its next write to
+ * each page to fault
+ */
+static void
+uvm_mapent_forkprotect(struct vm_map *old_map, struct vm_map_entry *old_entry)
+{
+
+	if ((old_entry->max_protection & VM_PROT_WRITE) == 0)
+		return;
+#ifdef __HAVE_UNLOCKED_PMAP /* XXX temporary */
+	uvm_map_lock_entry(old_entry, RW_WRITER);
+#else
+	uvm_map_lock_entry(old_entry, RW_READER);
+#endif
+	pmap_protect(old_map->pmap, old_entry->start, old_entry->end,
+	    old_entry->protection & ~VM_PROT_WRITE);
+	uvm_map_unlock_entry(old_entry);
+}
 
 static void
 uvm_mapent_forkcopy(struct vm_map *new_map, struct vm_map *old_map,
     struct vm_map_entry *old_entry)
 {
 	struct vm_map_entry *new_entry;
+	bool protected = false;
 
 	/*
 	 * copy-on-write the mapping (using mmap's
@@ -4634,6 +4654,14 @@ uvm_mapent_forkcopy(struct vm_map *new_map, struct vm_map *old_map,
 	 *    "needs_copy" to be clear we might as well
 	 *    clear it here as well.
 	 *
+	 * 3. a driver has pinned pages of the old entry (uvm_pin).
+	 *    copying at the next write would give the parent a new
+	 *    page if it is the one that writes, and leave the
+	 *    device with the old one.  amap_copy gives the child
+	 *    copies of those pages; the others are shared.  the
+	 *    parent's other threads may be writing: protect its
+	 *    pages first, for the child to get them all as they are
+	 *    at one point in time.
 	 */
 
 	if (old_entry->aref.ar_amap != NULL) {
@@ -4643,6 +4671,13 @@ uvm_mapent_forkcopy(struct vm_map *new_map, struct vm_map *old_map,
 			amap_copy(new_map, new_entry,
 			    AMAP_COPY_NOCHUNK, 0, 0);
 			/* XXXCDC: M_WAITOK ... ok? */
+		} else if (__predict_false(amap_pinned_p(old_entry))) {
+			KASSERT(!UVM_ET_ISNEEDSCOPY(old_entry));
+			uvm_mapent_forkprotect(old_map, old_entry);
+			pmap_update(old_map->pmap);
+			protected = true;
+			amap_copy(new_map, new_entry,
+			    AMAP_COPY_NOCHUNK, 0, 0);
 		}
 	}
 
@@ -4667,7 +4702,7 @@ uvm_mapent_forkcopy(struct vm_map *new_map, struct vm_map *old_map,
 		if (old_entry->aref.ar_amap)
 			amap_cow_now(new_map, new_entry);
 
-	} else {
+	} else if (!protected) {
 		/*
 		 * setup mappings to trigger copy-on-write faults
 		 * we must write-protect the parent if it has
@@ -4678,17 +4713,7 @@ uvm_mapent_forkcopy(struct vm_map *new_map, struct vm_map *old_map,
 		 */
 		if (old_entry->aref.ar_amap &&
 		    !UVM_ET_ISNEEDSCOPY(old_entry)) {
-			if (old_entry->max_protection & VM_PROT_WRITE) {
-#ifdef __HAVE_UNLOCKED_PMAP /* XXX temporary */
-				uvm_map_lock_entry(old_entry, RW_WRITER);
-#else
-				uvm_map_lock_entry(old_entry, RW_READER);
-#endif
-				pmap_protect(old_map->pmap,
-				    old_entry->start, old_entry->end,
-				    old_entry->protection & ~VM_PROT_WRITE);
-				uvm_map_unlock_entry(old_entry);
-			}
+			uvm_mapent_forkprotect(old_map, old_entry);
 			old_entry->etype |= UVM_ET_NEEDSCOPY;
 		}
 	}

@@ -89,6 +89,8 @@ void		amap_lookups	/* lookup multiple anons */
 			 struct vm_anon **, int);
 void		amap_ref	/* add a reference to an amap */
 			(struct vm_amap *, vaddr_t, vsize_t, int);
+bool		amap_pinned_p	/* pinned pages in this entry? */
+			(struct vm_map_entry *);
 int		amap_refs	/* get number of references of amap */
 			(struct vm_amap *);
 void		amap_share_protect /* protect pages in a shared amap */
@@ -113,6 +115,7 @@ bool		amap_swap_off
 #define AMAP_SHARED	0x1	/* amap is shared */
 #define AMAP_REFALL	0x2	/* amap_ref: reference entire amap */
 #define AMAP_SWAPOFF	0x4	/* amap_swap_off() is in progress */
+#define AMAP_PINNED	0x8	/* may have pinned pages: uvm_pin(9) */
 
 /*
  * amap_copy flags

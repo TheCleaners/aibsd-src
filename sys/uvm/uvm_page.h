@@ -163,7 +163,8 @@ struct vm_page {
 						 * or uvm_pglistalloc output */
 		LIST_ENTRY(vm_page) list;	/* f: global free page queue */
 	} pageq;
-	uint32_t		pqflags;	/* i: pagedaemon flags */
+	uint16_t		pqflags;	/* i: pagedaemon flags */
+	uint16_t		pin_count;	/* i: pins, see uvm_pin(9) */
 	uint32_t		flags;		/* o: object flags */
 	paddr_t			phys_addr;	/* o: physical address of pg */
 	uint32_t		loan_count;	/* o,i: num. active loans */
@@ -379,6 +380,9 @@ void uvm_page_unbusy(struct vm_page **, int);
 struct vm_page *uvm_pagelookup(struct uvm_object *, voff_t);
 void uvm_pageunwire(struct vm_page *);
 void uvm_pagewire(struct vm_page *);
+int uvm_page_pin(struct vm_page *);
+int uvm_page_repin(struct vm_page *);
+void uvm_page_unpin(struct vm_page *);
 void uvm_pagezero(struct vm_page *);
 bool uvm_pageismanaged(paddr_t);
 bool uvm_page_owner_locked_p(struct vm_page *, bool);

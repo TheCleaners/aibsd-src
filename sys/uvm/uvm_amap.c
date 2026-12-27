@@ -813,6 +813,121 @@ amap_wipeout(struct vm_amap *amap)
 }
 
 /*
+ * amap_pinned_p: does the part of an amap that a map entry has contain
+ * pinned pages?
+ *
+ * => the map must be locked for writing, so its process pins nothing now.
+ *    those it shares the amap with may.
+ * => amap must be unlocked.
+ */
+bool
+amap_pinned_p(struct vm_map_entry *entry)
+{
+	struct vm_amap * const amap = entry->aref.ar_amap;
+	const u_int start = entry->aref.ar_pageoff;
+	const u_int end = start + atop(entry->end - entry->start);
+	bool any = false, here = false;
+	struct vm_page *pg;
+	u_int lcv, slot;
+
+	/* whoever has set it had the map locked, or has the amap shared. */
+	if ((atomic_load_relaxed(&amap->am_flags) & AMAP_PINNED) == 0)
+		return false;
+
+	amap_lock(amap, RW_WRITER);
+	for (lcv = 0; lcv < amap->am_nused && !here; lcv++) {
+		slot = amap->am_slots[lcv];
+		pg = amap->am_anon[slot]->an_page;
+		if (pg == NULL || atomic_load_relaxed(&pg->pin_count) == 0)
+			continue;
+		any = true;
+		here = slot >= start && slot < end;
+	}
+	if (!any)
+		amap->am_flags &= ~AMAP_PINNED;
+	amap_unlock(amap);
+	return here;
+}
+
+/*
+ * amap_copy_pinned: for amap_copy(), put copies of the pinned pages of
+ * srcamap into amap, which nobody else knows yet
+ *
+ * => srcamap is write locked, and amap has the same lock.
+ * => returns false, with srcamap unlocked, if there was no memory for all.
+ *    what was copied stays: call again.
+ * => the copies are not on the page daemon's queues, since swapoff does not
+ *    look at an amap that has no slots in use.
+ */
+static bool
+amap_copy_pinned(struct vm_amap *amap, struct vm_amap *srcamap, u_int off,
+    u_int slots, uint64_t *ticketp)
+{
+	struct vm_anon *anon, *nanon;
+	struct vm_page *pg, *npg;
+	u_int lcv;
+
+	KASSERT(rw_write_held(srcamap->am_lock));
+	KASSERT(amap->am_lock == srcamap->am_lock);
+	KASSERT(amap->am_nused == 0);
+
+	for (lcv = 0; lcv < slots; lcv++) {
+		if (amap->am_anon[lcv] != NULL ||
+		    (anon = srcamap->am_anon[off + lcv]) == NULL ||
+		    (pg = anon->an_page) == NULL ||
+		    atomic_load_relaxed(&pg->pin_count) == 0)
+			continue;
+		KASSERT(pg->uanon == anon);
+		KASSERT(anon->an_ref == 1);
+
+		*ticketp = uvm_wait_prepare();
+		nanon = uvm_analloc();
+		if (nanon == NULL) {
+			amap_unlock(srcamap);
+			return false;
+		}
+		nanon->an_lock = amap->am_lock;
+		npg = uvm_pagealloc(NULL, 0, nanon, 0);
+		if (npg == NULL) {
+			nanon->an_lock = NULL;
+			nanon->an_ref--;
+			uvm_anfree(nanon);
+			amap_unlock(srcamap);
+			return false;
+		}
+		uvm_pagecopy(pg, npg);
+		npg->flags &= ~(PG_BUSY|PG_FAKE);
+		UVM_PAGE_OWN(npg, NULL);
+		amap->am_anon[lcv] = nanon;
+	}
+	return true;
+}
+
+/*
+ * amap_uncopy: undo amap_copy_pinned()
+ *
+ * => amap's lock, which is that of its source, is held for writing.
+ */
+static void
+amap_uncopy(struct vm_amap *amap, u_int slots)
+{
+	struct vm_anon *anon;
+	u_int lcv;
+
+	KASSERT(rw_write_held(amap->am_lock));
+	KASSERT(amap->am_nused == 0);
+
+	for (lcv = 0; lcv < slots; lcv++) {
+		if ((anon = amap->am_anon[lcv]) == NULL)
+			continue;
+		amap->am_anon[lcv] = NULL;
+		KASSERT(anon->an_ref == 1);
+		anon->an_ref--;
+		uvm_anfree(anon);
+	}
+}
+
+/*
  * amap_copy: ensure that a map entry's "needs_copy" flag is false
  *	by copying the amap if necessary.
  *
@@ -824,6 +939,9 @@ amap_wipeout(struct vm_amap *amap)
  *     used to limit chunking (e.g. if you have a large space that you
  *     know you are going to need to allocate amaps for, there is no point
  *     in allowing that to be chunked)
+ * => pinned pages are not shared with the copy: it gets its own.  only
+ *     fork(2) meets any (see uvm_mapent_forkcopy), and if there is no memory
+ *     it waits here with the maps locked, as in amap_cow_now().
  */
 
 void
@@ -832,8 +950,11 @@ amap_copy(struct vm_map *map, struct vm_map_entry *entry, int flags,
 {
 	const int waitf = (flags & AMAP_COPY_NOWAIT) ? UVM_FLAG_NOWAIT : 0;
 	struct vm_amap *amap, *srcamap;
+	struct vm_anon *anon;
 	u_int slots, lcv;
 	krwlock_t *oldlock;
+	uint64_t ticket;
+	bool copied;
 	vsize_t len;
 
 	UVMHIST_FUNC(__func__);
@@ -968,8 +1089,38 @@ amap_copy(struct vm_map *map, struct vm_map_entry *entry, int flags,
 	mutex_exit(&amap_list_lock);
 	rw_obj_hold(amap->am_lock);
 	rw_obj_free(oldlock);
+	copied = false;
 
+ retry:
 	amap_lock(srcamap, RW_WRITER);
+
+	/*
+	 * Copy what is pinned.  This may unlock the amap, and more pages
+	 * may be pinned until it is locked again: go on until there are none,
+	 * and then do the rest without unlocking.
+	 */
+
+	if (__predict_false((srcamap->am_flags & AMAP_PINNED) != 0 &&
+	    srcamap->am_ref != 1)) {
+		if (!copied) {
+			memset(amap->am_anon, 0,
+			    amap->am_maxslot * sizeof(struct vm_anon *));
+			copied = true;
+		}
+		if (!amap_copy_pinned(amap, srcamap, entry->aref.ar_pageoff,
+		    slots, &ticket)) {
+			if (waitf == 0) {
+				uvm_wait("amapcopy", ticket);
+				goto retry;
+			}
+			amap_lock(srcamap, RW_WRITER);
+			amap_uncopy(amap, slots);
+			amap_unlock(srcamap);
+			amap->am_ref--;
+			amap_free(amap);
+			return;
+		}
+	}
 
 	/*
 	 * Re-check the reference count with the lock held.  If it has
@@ -977,6 +1128,8 @@ amap_copy(struct vm_map *map, struct vm_map_entry *entry, int flags,
 	 */
 
 	if (srcamap->am_ref == 1) {
+		if (__predict_false(copied))
+			amap_uncopy(amap, slots);
 		/* Just take over the existing amap. */
 		entry->etype &= ~UVM_ET_NEEDSCOPY;
 		amap_unlock(srcamap);
@@ -992,14 +1145,22 @@ amap_copy(struct vm_map *map, struct vm_map_entry *entry, int flags,
 
 	UVMHIST_LOG(maphist, "  copying amap now",0, 0, 0, 0);
 	for (lcv = 0 ; lcv < slots; lcv++) {
-		amap->am_anon[lcv] =
-		    srcamap->am_anon[entry->aref.ar_pageoff + lcv];
-		if (amap->am_anon[lcv] == NULL)
-			continue;
-		KASSERT(amap->am_anon[lcv]->an_lock == srcamap->am_lock);
-		KASSERT(amap->am_anon[lcv]->an_ref > 0);
+		if (__predict_false(copied && amap->am_anon[lcv] != NULL)) {
+			/* The copy of a pinned page, see above. */
+			anon = amap->am_anon[lcv];
+			uvm_pagelock(anon->an_page);
+			uvm_pageactivate(anon->an_page);
+			uvm_pageunlock(anon->an_page);
+		} else {
+			anon = srcamap->am_anon[entry->aref.ar_pageoff + lcv];
+			amap->am_anon[lcv] = anon;
+			if (anon == NULL)
+				continue;
+			KASSERT(anon->an_ref > 0);
+			anon->an_ref++;
+		}
+		KASSERT(anon->an_lock == srcamap->am_lock);
 		KASSERT(amap->am_nused < amap->am_maxslot);
-		amap->am_anon[lcv]->an_ref++;
 		amap->am_bckptr[lcv] = amap->am_nused;
 		amap->am_slots[amap->am_nused] = lcv;
 		amap->am_nused++;

@@ -724,9 +724,6 @@ uvmfault_update_stats(struct uvm_faultinfo *ufi)
 #define MASK(entry)     (UVM_ET_ISCOPYONWRITE(entry) ? \
 			 ~VM_PROT_WRITE : VM_PROT_ALL)
 
-/* fault_flag values passed from uvm_fault_wire to uvm_fault_internal */
-#define UVM_FAULT_WIRE		(1 << 0)
-#define UVM_FAULT_MAXPROT	(1 << 1)
 
 struct uvm_faultctx {
 
@@ -750,6 +747,7 @@ struct uvm_faultctx {
 				   (UVM_FAULT_WIRE or VM_MAPENT_ISWIRED) */
 	bool wire_paging;	/* request uvm_pagewire
 				   (true for UVM_FAULT_WIRE) */
+	bool pin;		/* UVM_FAULT_PIN: as cow_now, for any access */
 	bool cow_now;		/* VM_PROT_WRITE is actually requested
 				   (ie. should break COW and page loaning) */
 
@@ -868,6 +866,9 @@ uvm_fault_internal(struct vm_map *orig_map, vaddr_t vaddr,
 		/* "wire" fault causes wiring of both mapping and paging */
 		.wire_mapping = (fault_flag & UVM_FAULT_WIRE) != 0,
 		.wire_paging = (fault_flag & UVM_FAULT_WIRE) != 0,
+
+		/* before a pin, the page must be the process's own */
+		.pin = (fault_flag & UVM_FAULT_PIN) != 0,
 
 		/*
 		 * default lock type to acquire on upper & lower layer
@@ -1072,6 +1073,9 @@ uvm_fault_check(
 		flt->cow_now = (check_prot & VM_PROT_WRITE) != 0;
 	} else {
 		flt->cow_now = (flt->access_type & VM_PROT_WRITE) != 0;
+	}
+	if (flt->pin) {
+		flt->cow_now = true;
 	}
 
 	if (flt->wire_paging) {

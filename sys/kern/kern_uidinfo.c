@@ -68,6 +68,7 @@ sysctl_kern_uidinfo_cnt(SYSCTLFN_ARGS)
 		_MEM(lockcnt),
 		_MEM(semcnt),
 		_MEM(sbsize),
+		_MEM(pincnt),
 #undef _MEM
 	};
 
@@ -131,6 +132,12 @@ sysctl_kern_uidinfo_setup(void)
 		       CTLFLAG_PERMANENT,
 		       CTLTYPE_QUAD, "sbsize",
 		       SYSCTL_DESCR("Socket buffers used for the current user"),
+		       sysctl_kern_uidinfo_cnt, 0, NULL, 0,
+		       CTL_CREATE, CTL_EOL);
+	sysctl_createv(&kern_uidinfo_sysctllog, 0, &rnode, &cnode,
+		       CTLFLAG_PERMANENT,
+		       CTLTYPE_QUAD, "pincnt",
+		       SYSCTL_DESCR("Pages pinned by drivers for the current user"),
 		       sysctl_kern_uidinfo_cnt, 0, NULL, 0,
 		       CTL_CREATE, CTL_EOL);
 }
@@ -327,5 +334,23 @@ chgsbsize(struct uidinfo *uip, u_long *hiwat, u_long to, rlim_t xmax)
 		return 0;
 	}
 	*hiwat = to;
+	return 1;
+}
+
+/*
+ * Charge pages that a driver pins, or uncharge them (diff < 0), to a user.
+ * Returns 0, with nothing charged, if that were more than xmax.
+ */
+int
+chgpincnt(struct uidinfo *uip, long diff, rlim_t xmax)
+{
+	const long cnt = atomic_add_long_nv(&uip->ui_pincnt, diff);
+
+	KASSERTMSG(cnt >= 0, "uid=%d diff=%ld pincnt=%ld", uip->ui_uid, diff,
+	    cnt);
+	if (diff > 0 && (rlim_t)cnt > xmax) {
+		atomic_add_long(&uip->ui_pincnt, -diff);
+		return 0;
+	}
 	return 1;
 }

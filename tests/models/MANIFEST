@@ -722,3 +722,16 @@ net/UnixName.tla	sys/kern/uipc_usrreq.c		unp_resetlock		dd375b5d9d0a718db43915bd
 net/UnixName.tla	sys/kern/uipc_usrreq.c		unp_detach		eccff987454c1701f79be0344a2eca9ac0cbff91f25c14d9dc06b84bc8b6d5ef
 net/UnixName.tla	sys/kern/uipc_socket.c		solisten		cbabf7b7d20ec5728e0ed48e9526e62d0995009f403a80fa4aeae70b7db4f745
 net/UnixName.tla	sys/kern/uipc_socket.c		soclose		07bed2ce5439d13decfecd7922d8460b67dbc6b1e6837697bd08e3a4ef94e58d
+uvm/UvmPin.tla	sys/uvm/uvm_page.c		uvm_pagefree		02bd1af30037cf816d4d3af7112e7dbcd11c25e8af30bcfdf49c2e5da0742997
+uvm/UvmPin.tla	sys/uvm/uvm_page.c		uvm_page_leave_to_pins		16e36b4a0306cc4fa682047ddb3e01b8ba63c68feb799f76f55fd833ab5288aa
+uvm/UvmPin.tla	sys/uvm/uvm_page.c		uvm_page_pin		685f24684004e4795e4d0769be1da3a55c61c7722efa104a622ec2d98ca95cdc
+uvm/UvmPin.tla	sys/uvm/uvm_page.c		uvm_page_unpin		b210265136e62397dc14d01e03f5a5e3eb3efe74ce4f3adafab9baffec025e30
+uvm/UvmPin.tla	sys/uvm/uvm_pin.c		uvm_pin_charge		74af5c9892e2ecd8553631ae9c0b244344f17dc7dad3284e82eb39c6a0b301b0
+uvm/UvmPin.tla	sys/uvm/uvm_pin.c		uvm_pin_anon		2ad864aa08101bf99a157fb0137b1dca56de16de1e289432385048d35f2b30f9
+uvm/UvmPin.tla	sys/uvm/uvm_pin.c		uvm_pin_entry		2d1ca213a1525f016c9e9d492cca9f094b587a9ad131f2193dbf58a8ae0a4747
+uvm/UvmPin.tla	sys/uvm/uvm_pin.c		uvm_pin_getpages		3b321725f17d2ba5c5b18bac50c7b01d7563553c033f7708a357a85e4c445482
+uvm/UvmPin.tla	sys/uvm/uvm_pin.c		uvm_pin		f5053e904e0e2b6e2917bcc9dbed2c0821954d3dc0827f69f386548c6c24240d
+uvm/UvmPin.tla	sys/uvm/uvm_amap.c		amap_copy		613f034a4469b9243f70f0a08ce5a9fe118c3bc9e54697dde04c6e6e56fcccb3
+uvm/UvmPin.tla	sys/uvm/uvm_amap.c		amap_copy_pinned		f4e371b151f7299bff8761e0f2d3e6a45ecf9d377a8b121ef5b24c38622746f3
+uvm/UvmPin.tla	sys/uvm/uvm_map.c		uvm_mapent_forkcopy		858aa183653653bbc479bfefc4502e918965974ad87d963de8f25d3af1a219ca
+uvm/UvmPin.tla	sys/uvm/uvm_relocate.c		uvm_page_relocate		fd5b3472c1fcfb6c8d788a6396f178437192347ff34d9f5d2f13070174df4953

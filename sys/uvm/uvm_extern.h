@@ -709,6 +709,12 @@ void			ubc_purge(struct uvm_object *);
 /* uvm_fault.c */
 #define uvm_fault(m, a, p) uvm_fault_internal(m, a, p, 0)
 int		uvm_fault_internal(struct vm_map *, vaddr_t, vm_prot_t, int);
+
+/* flags for uvm_fault_internal() */
+#define	UVM_FAULT_WIRE		0x1	/* from uvm_fault_wire() */
+#define	UVM_FAULT_MAXPROT	0x2	/* the same, by max_protection */
+#define	UVM_FAULT_PIN		0x4	/* break COW and loans, whatever the
+					   access: from uvm_pin_getpages() */
 void		uvm_fault_init(void);
 struct vm_map_entry;
 bool		uvm_large_wanted(const struct vm_map_entry *);

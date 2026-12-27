@@ -49,6 +49,7 @@ struct uidinfo {
 	u_long	ui_sbsize;	/* Socket buffer size */
 	u_long	ui_inotifycnt;	/* Number of inotify descriptors */
 	u_long	ui_inotifywatchcnt; /* Number of inotify watches */
+	u_long	ui_pincnt;	/* Pages pinned by drivers, uvm_pin(9) */
 };
 
 int	chgproccnt(uid_t, int);
@@ -56,6 +57,7 @@ int	chglwpcnt(uid_t, int);
 int	chgsemcnt(uid_t, int);
 int	chginotifycnt(uid_t, int);
 int	chginotifywatchcnt(uid_t, int);
+int	chgpincnt(struct uidinfo *, long, rlim_t);
 int	chgsbsize(struct uidinfo *, u_long *, u_long, rlim_t);
 struct uidinfo *uid_find(uid_t);
 void	uid_init(void);

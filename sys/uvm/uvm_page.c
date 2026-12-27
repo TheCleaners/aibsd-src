@@ -1449,10 +1449,66 @@ uvm_pagerealloc(struct vm_page *pg, struct uvm_object *newobj, voff_t newoff)
 }
 
 /*
+ * Pages that are only there for their pins; vm.pin.orphaned
+ */
+u_long uvm_pin_orphaned;
+
+/*
+ * uvm_page_leave_to_pins: the owner gives a page up that is pinned
+ *
+ * => owner must be locked, and the page out of the object's tree already.
+ * => returns false if there are no pins any more: it is the caller's to free.
+ * => otherwise the page has no identity now.  nobody else can find it, and
+ *    the last uvm_page_unpin() frees it.
+ */
+static bool
+uvm_page_leave_to_pins(struct vm_page *pg)
+{
+
+	uvm_pagelock(pg);
+	if (pg->pin_count == 0) {
+		/* the last one went before we had the lock. */
+		uvm_pageunlock(pg);
+		return false;
+	}
+	KASSERT(pg->loan_count == 0);
+	KASSERT(pg->wire_count > 0);
+	KASSERT(!uvmpdpol_pageisqueued_p(pg));
+
+	if (pg->uobject != NULL) {
+		uvm_pageremove_object(pg->uobject, pg);
+		pg->flags &= ~(PG_FILE|PG_AOBJ);
+	} else {
+		const unsigned int status = uvm_pagegetdirty(pg);
+
+		KASSERT(pg->uanon != NULL);
+		pg->flags &= ~PG_ANON;
+		pg->uanon->an_page = NULL;
+		pg->uanon = NULL;
+		cpu_count(CPU_COUNT_ANONUNKNOWN + status, -1);
+	}
+	KASSERT((pg->flags & PG_STAT) == 0);
+	if ((pg->pqflags & PQ_WANTED) != 0) {
+		pg->pqflags &= ~PQ_WANTED;
+		wakeup(pg);
+	}
+	pg->flags &= ~(PG_BUSY|PG_RELEASED|PG_PAGER1);
+#ifdef UVM_PAGE_TRKOWN
+	pg->owner_tag = NULL;
+#endif
+
+	/* whoever else had it wired is gone; the pins have one wiring. */
+	pg->wire_count = 1;
+	atomic_inc_ulong(&uvm_pin_orphaned);
+	uvm_pageunlock(pg);
+	return true;
+}
+
+/*
  * uvm_pagefree: free page
  *
  * => erase page's identity (i.e. remove from object)
- * => put page on free list
+ * => put page on free list, or leave it to its pins if it has any
  * => caller must lock owning object (either anon or uvm_object)
  * => assumes all valid mappings of pg are gone
  */
@@ -1480,14 +1536,6 @@ uvm_pagefree(struct vm_page *pg)
 	KASSERT(pg->uobject != NULL || pg->uanon == NULL ||
 		rw_write_held(pg->uanon->an_lock));
 
-#ifdef PMAP_PAGE_FREE
-	/*
-	 * let the pmap restore machine-dependent state of the page, such
-	 * as a cache mode, before the page is reused.
-	 */
-	PMAP_PAGE_FREE(pg);
-#endif
-
 	/*
 	 * remove the page from the object's tree before acquiring any page
 	 * interlocks: this can acquire locks to free radixtree nodes.
@@ -1495,6 +1543,24 @@ uvm_pagefree(struct vm_page *pg)
 	if (pg->uobject != NULL) {
 		uvm_pageremove_tree(pg->uobject, pg);
 	}
+
+	/*
+	 * a pinned page is left to those who pinned it.  a page gets its
+	 * first pin only with the owner's lock, which we have: if there is
+	 * none now there will be none.
+	 */
+	if (__predict_false(atomic_load_relaxed(&pg->pin_count) != 0) &&
+	    uvm_page_leave_to_pins(pg)) {
+		return;
+	}
+
+#ifdef PMAP_PAGE_FREE
+	/*
+	 * let the pmap restore machine-dependent state of the page, such
+	 * as a cache mode, before the page is reused.
+	 */
+	PMAP_PAGE_FREE(pg);
+#endif
 
 	/*
 	 * if the page is loaned, resolve the loan instead of freeing.
@@ -1855,6 +1921,110 @@ uvm_pageunwire(struct vm_page *pg)
 }
 
 /*
+ * uvm_page_pin: keep the page and its contents where they are, whatever
+ * becomes of its owner, until uvm_page_unpin()
+ *
+ * => caller must have locked the owner for writing.
+ * => the page must not be busy or loaned, and an anon's must not be shared
+ *    copy-on-write: see uvm_pin.c.
+ * => all pins of a page have one wiring together, so the page daemon,
+ *    relocation and loans leave it alone.
+ * => fails with EBUSY if there are too many pins to count.
+ */
+int
+uvm_page_pin(struct vm_page *pg)
+{
+	int error = 0;
+
+	KASSERT(pg->uobject != NULL || pg->uanon != NULL);
+	KASSERT(uvm_page_owner_locked_p(pg, true));
+	KASSERT((pg->flags &
+	    (PG_BUSY|PG_RELEASED|PG_PAGEOUT|PG_FAKE|PG_FREE)) == 0);
+	KASSERT(pg->uanon == NULL || pg->uanon->an_ref == 1);
+
+	uvm_pagelock(pg);
+	KASSERT(pg->loan_count == 0);
+	if (pg->pin_count == UINT16_MAX) {
+		error = EBUSY;
+	} else if (pg->pin_count++ == 0) {
+		uvm_pagewire(pg);
+	}
+	uvm_pageunlock(pg);
+	return error;
+}
+
+/*
+ * uvm_page_repin: one more pin for a page that has one
+ *
+ * => the caller sees to it that the pin there is stays meanwhile.
+ * => fails with EBUSY if there are too many to count.
+ */
+int
+uvm_page_repin(struct vm_page *pg)
+{
+	int error = 0;
+
+	mutex_enter(&pg->interlock);
+	KASSERT(pg->pin_count > 0);
+	KASSERT(pg->wire_count > 0);
+	if (pg->pin_count == UINT16_MAX) {
+		error = EBUSY;
+	} else {
+		pg->pin_count++;
+	}
+	mutex_exit(&pg->interlock);
+	return error;
+}
+
+/*
+ * uvm_page_unpin: undo one uvm_page_pin() or uvm_page_repin()
+ *
+ * => the page is freed if its owner gave it up meanwhile.
+ * => the owner need not be locked, and there may be none.
+ * => may take adaptive locks: not from a hard interrupt.
+ */
+void
+uvm_page_unpin(struct vm_page *pg)
+{
+	bool orphan;
+
+	KASSERT(!cpu_intr_p());
+
+	uvm_pagelock(pg);
+	KASSERTMSG(pg->pin_count > 0, "page %p is not pinned", pg);
+	KASSERT(pg->wire_count > 0);
+	KASSERT(pg->loan_count == 0);
+	KASSERT(!uvmpdpol_pageisqueued_p(pg));
+	if (--pg->pin_count > 0) {
+		uvm_pageunlock(pg);
+		return;
+	}
+	orphan = pg->uobject == NULL && pg->uanon == NULL;
+	pg->wire_count--;
+	if (pg->wire_count == 0) {
+		KASSERT(uvmexp.wired != 0);
+		atomic_dec_uint(&uvmexp.wired);
+		if (!orphan) {
+			/*
+			 * back to the page daemon.  uvm_pageactivate() wants
+			 * the owner locked, so that the page has one; this
+			 * one does, and to give it up takes the interlock.
+			 */
+			uvmpdpol_set_intent(pg, PQ_INTENT_A);
+		}
+	}
+	KASSERT(!orphan || pg->wire_count == 0);
+	uvm_pageunlock(pg);
+
+	if (orphan) {
+		/* nobody else knows of it. */
+		KASSERT(atomic_load_relaxed(&uvm_pin_orphaned) != 0);
+		atomic_dec_ulong(&uvm_pin_orphaned);
+		uvm_pagefree(pg);
+	}
+}
+
+/*
  * uvm_pagedeactivate: deactivate page
  *
  * => caller must lock objects
@@ -2191,8 +2361,9 @@ uvm_page_printit(struct vm_page *pg, bool full,
 	(*pr)("  pqflags=%s\n", pgbuf);
 	(*pr)("  uobject=%p, uanon=%p, offset=0x%llx\n",
 	    pg->uobject, pg->uanon, (long long)pg->offset);
-	(*pr)("  loan_count=%d wire_count=%d bucket=%d freelist=%d\n",
-	    pg->loan_count, pg->wire_count, uvm_page_get_bucket(pg),
+	(*pr)("  loan_count=%d wire_count=%d pin_count=%d bucket=%d "
+	    "freelist=%d\n", pg->loan_count, pg->wire_count, pg->pin_count,
+	    uvm_page_get_bucket(pg),
 	    uvm_page_get_freelist(pg));
 	(*pr)("  pa=0x%lx\n", (long)VM_PAGE_TO_PHYS(pg));
 #if defined(UVM_PAGE_TRKOWN)
