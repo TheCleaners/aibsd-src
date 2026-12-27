@@ -1481,6 +1481,9 @@ If
 is not 0, they take the fastest instead of the next one, in the order of
 .Li kern.sched.llc.llc0.cores .
 The default is 0.
+A program that is moved to other CPUs by
+.Li kern.sched.home
+always gets the fastest.
 .It Li kern.sched.home ( dynamic )
 If 1, find out which last level cache each program runs best with.
 One that has run for a while and keeps no more than a few CPUs busy is

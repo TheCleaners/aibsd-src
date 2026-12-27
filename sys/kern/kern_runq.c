@@ -1236,13 +1236,13 @@ out:	spc_unlock(ci);
 static struct cpu_info *
 sched_llc_nextcore(const struct lwp *l, const struct cpu_llc *llc, u_int *next)
 {
-	const struct cpu_llc_order *lo = NULL;
+	const struct cpu_llc_order *lo;
 	struct cpu_info *ci;
 	uint32_t core, idle;
 	u_int i, slot;
 
-	if (atomic_load_relaxed(&fast_core) != 0)
-		lo = atomic_load_consume(&llc->llc_order);
+	/* It has nothing in the caches of any: begin with the fastest. */
+	lo = atomic_load_consume(&llc->llc_order);
 	while ((i = *next) < (lo != NULL ? lo->lo_ncore : llc->llc_nslot)) {
 		(*next)++;
 		slot = lo != NULL ? lo->lo_slot[i] : i;
