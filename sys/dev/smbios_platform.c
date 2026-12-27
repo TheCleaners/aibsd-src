@@ -102,6 +102,12 @@ platform_init(void)
 		platform_add(smbios, "system-version", psys->version);
 		platform_add(smbios, "system-serial", psys->serial);
 		platform_add_uuid(smbios, "system-uuid", psys->uuid);
+		/* SMBIOS 2.4 and later, by the structure's length.  */
+		if (smbios->hdr->size >= sizeof(struct smbtblhdr) +
+		    offsetof(struct smbios_sys, family) + 1) {
+			platform_add(smbios, "system-sku", psys->sku);
+			platform_add(smbios, "system-family", psys->family);
+		}
 	}
 
 	smbios->cookie = 0;
