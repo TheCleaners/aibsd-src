@@ -4365,6 +4365,27 @@ pmap_protect(pmap_t pm, vaddr_t sva, vaddr_t eva, vm_prot_t prot)
 					pmap_tlb_flush_SE(pm, sva, f);
 #endif
 				}
+			} else if (opte != 0) {
+				/*
+				 * Not written to yet, or not since it was
+				 * cleaned.  pmap_fault_fixup() goes by what
+				 * is noted for the page: take it out there.
+				 */
+				const paddr_t pa = l2pte_pa(opte);
+				struct vm_page * const pg =
+				    PHYS_TO_VM_PAGE(pa);
+
+				if (pg != NULL) {
+					struct vm_page_md *md =
+					    VM_PAGE_TO_MD(pg);
+
+					pmap_acquire_page_lock(md);
+					if (pmap_modify_pv(md, pa, pm, sva,
+					    PVF_WRITE, 0) & PVF_WRITE)
+						pmap_vac_me_harder(md, pa, pm,
+						    sva);
+					pmap_release_page_lock(md);
+				}
 			}
 
 			sva += PAGE_SIZE;
