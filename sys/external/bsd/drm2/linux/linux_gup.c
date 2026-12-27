@@ -169,6 +169,8 @@ linux_gup(unsigned long start, unsigned long nr, unsigned int gup_flags,
 	if (nr == 0)
 		return 0;
 
+	/* A fault has the map locked.  */
+	KASSERT(current->t_vmfault == NULL);
 	if (current->mm == NULL)	/* a kernel thread */
 		return -EFAULT;
 
@@ -193,6 +195,12 @@ linux_gup(unsigned long start, unsigned long nr, unsigned int gup_flags,
  * be brought in, and an entry of the map changed for that, which cannot be
  * done with the map locked: give the lock up meanwhile, as Linux itself does
  * where it is allowed to (FOLL_UNLOCKABLE).
+ *
+ * A driver may have buffers reserved here and wait for the map lock, behind
+ * a writer that waits for a fault.  So no fault may wait for a reservation
+ * with the map locked; none does, since linux_mmap.c lets every fault retry
+ * (FAULT_FLAG_ALLOW_RETRY without FAULT_FLAG_TRIED), and drivers unlock
+ * the map before they wait then.
  */
 long
 pin_user_pages(unsigned long start, unsigned long nr_pages,
