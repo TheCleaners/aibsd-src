@@ -14,6 +14,7 @@ TESTS_SH+=	t_process
 TESTS_SH+=	t_procfs
 TESTS_SH+=	t_sockopt
 TESTS_SH+=	t_termios
+TESTS_SH+=	t_unixname
 
 TC_PROGS=	h_inotify_init
 TC_PROGS+=	h_inotify_directory
@@ -29,6 +30,7 @@ TC_PROGS+=	h_process
 TC_PROGS+=	h_procfs
 TC_PROGS+=	h_sockopt
 TC_PROGS+=	h_termios
+TC_PROGS+=	h_unixname
 
 .PATH: ${.CURDIR}/arch/${MACHINE_ARCH}
 

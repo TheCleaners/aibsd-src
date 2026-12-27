@@ -28,6 +28,7 @@ rumplinux_syscall_intern(struct proc *p)
 
 struct emul emul_rump_sys_linux = {
 	.e_name = "linux-rump",
+	.e_flags = EMUL_ZEROSUNNAME,
 	.e_sysent = rump_linux_sysent,
 	.e_nomodbits = rump_linux_sysent_nomodbits,
 #ifndef __HAVE_MINIMAL_EMUL

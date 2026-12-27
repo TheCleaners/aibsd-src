@@ -53,6 +53,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_socket.c,v 1.164 2026/10/17 14:59:45 alnsn Exp
 #include <sys/socket.h>
 #include <sys/socketvar.h>
 #include <sys/un.h>
+#include <sys/unpcb.h>
 #include <sys/domain.h>
 #include <net/if.h>
 #include <net/if_dl.h>
@@ -123,7 +124,10 @@ int linux_getifconf(struct lwp *, register_t *, void *);
 int linux_getifhwaddr(struct lwp *, register_t *, u_int, void *);
 static int linux_get_sa(struct lwp *, int, struct sockaddr_big *,
 		const struct osockaddr *, socklen_t);
-static int linux_sa_put(struct osockaddr *osa);
+static int linux_getsock_domain(int, int *);
+static int linux_autobind(struct lwp *, int, bool);
+static int linux_copyout_name(struct osockaddr *, int *, socklen_t *,
+    struct sockaddr_big *);
 static int linux_to_bsd_msg_flags(int);
 static int linux_send_flags(int, int, int *);
 static int bsd_to_linux_msg_flags(int);
@@ -418,6 +422,10 @@ linux_sys_sendto(struct lwp *l, const struct linux_sys_sendto_args *uap, registe
 	msg.msg_name = NULL;
 	msg.msg_control = NULL;
 
+	error = linux_autobind(l, SCARG(uap, s), true);
+	if (error)
+		return error;
+
 	if (SCARG(uap, tolen)) {
 		/* Read in and convert the sockaddr */
 		error = linux_get_sa(l, SCARG(uap, s), &nam, SCARG(uap, to),
@@ -477,8 +485,8 @@ bsd_to_linux_msghdr(const struct msghdr *bmsg, struct linux_msghdr *lmsg)
 	/*
 	 * Assert no truncation on the way out.
 	 *
-	 * - msg_namelen should have been preserved or shortened by
-	 *   copyout_sockname.
+	 * - msg_namelen should have been preserved or set to the length
+	 *   of an address by linux_copyout_from.
 	 * - msg_iovlen should have been preserved and previously
 	 *   confirmed by linux_to_bsd_msghdr to lie in [0,UIO_MAXIOV].
 	 * - msg_controllen can always be faithfully converted from BSD
@@ -725,6 +733,10 @@ linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
 
 	msg->msg_flags = MSG_IOVUSRSPACE;
 
+	error = linux_autobind(l, s, true);
+	if (error)
+		return error;
+
 	if (msg->msg_name != NULL) {
 		error = linux_get_sa(l, s, &nam, msg->msg_name,
 		    msg->msg_namelen);
@@ -961,6 +973,29 @@ linux_sys_sendmsg(struct lwp *l, const struct linux_sys_sendmsg_args *uap, regis
 	return do_sys_sendmsg(l, SCARG(uap, s), &msg, bflags, retval);
 }
 
+/*
+ * Copy out where a message came from, and free it.  Without a name, and that
+ * goes for a local socket that isn't bound too, the length is 0.
+ */
+static int
+linux_copyout_from(struct osockaddr *name, int *ulen, socklen_t *klen,
+    struct mbuf *from)
+{
+	struct sockaddr_big sb;
+
+	sb.sb_len = 0;
+	if (from != NULL) {
+		memcpy(&sb, mtod(from, void *), MIN(from->m_len, sizeof(sb)));
+		m_freem(from);
+		if (sb.sb_family == AF_LOCAL &&
+		    sb.sb_len <= offsetof(struct sockaddr_un, sun_path))
+			sb.sb_len = 0;
+	}
+	if (name == NULL)
+		return 0;
+	return linux_copyout_name(name, ulen, klen, &sb);
+}
+
 int
 linux_sys_recvfrom(struct lwp *l, const struct linux_sys_recvfrom_args *uap, register_t *retval)
 {
@@ -974,7 +1009,9 @@ linux_sys_recvfrom(struct lwp *l, const struct linux_sys_recvfrom_args *uap, reg
 	} */
 	int		error;
 	int		bflags;
-	struct sys_recvfrom_args bra;
+	struct msghdr	msg = {0};
+	struct iovec	aiov;
+	struct mbuf	*from;
 
 	/*
 	 * Translate message flags.
@@ -983,21 +1020,18 @@ linux_sys_recvfrom(struct lwp *l, const struct linux_sys_recvfrom_args *uap, reg
 	if (error)
 		return error;
 
-	memset(&bra, 0, sizeof(bra));
-	SCARG(&bra, s) = SCARG(uap, s);
-	SCARG(&bra, buf) = SCARG(uap, buf);
-	SCARG(&bra, len) = SCARG(uap, len);
-	SCARG(&bra, flags) = bflags;
-	SCARG(&bra, from) = (struct sockaddr *) SCARG(uap, from);
-	SCARG(&bra, fromlenaddr) = (socklen_t *)SCARG(uap, fromlenaddr);
+	msg.msg_iov = &aiov;
+	msg.msg_iovlen = 1;
+	aiov.iov_base = SCARG(uap, buf);
+	aiov.iov_len = SCARG(uap, len);
+	msg.msg_flags = bflags & MSG_USERFLAGS;
 
-	if ((error = sys_recvfrom(l, &bra, retval)))
-		return (error);
+	error = do_sys_recvmsg(l, SCARG(uap, s), &msg, &from, NULL, retval);
+	if (error)
+		return error;
 
-	if (SCARG(uap, from) && (error = linux_sa_put(SCARG(uap, from))))
-		return (error);
-
-	return (0);
+	return linux_copyout_from(SCARG(uap, from), SCARG(uap, fromlenaddr),
+	    NULL, from);
 }
 
 static int
@@ -1108,16 +1142,11 @@ linux_sys_recvmsg(struct lwp *l, const struct linux_sys_recvmsg_args *uap, regis
 	if (msg.msg_control != NULL)
 		error = linux_copyout_msg_control(l, &msg, control);
 
-	if (error == 0 && from != 0) {
-		mtod(from, struct osockaddr *)->sa_family =
-		    bsd_to_linux_domain(mtod(from, struct sockaddr *)->sa_family);
-		error = copyout_sockname(msg.msg_name, &msg.msg_namelen, 0,
-			from);
-	} else
-		msg.msg_namelen = 0;
-
-	if (from != NULL)
-		m_free(from);
+	if (error == 0)
+		error = linux_copyout_from(msg.msg_name, NULL,
+		    &msg.msg_namelen, from);
+	else
+		m_freem(from);
 
 	if (error == 0) {
 		msg.msg_flags = linux_received_flags(msg.msg_flags);
@@ -2000,6 +2029,79 @@ linux_ioctl_socket(struct lwp *l, const struct linux_sys_ioctl_args *uap, regist
 	return error;
 }
 
+static int
+linux_getsock_domain(int s, int *domain)
+{
+	struct socket *so;
+	int error;
+
+	/* fd_getsock() will use the descriptor for us */
+	if ((error = fd_getsock(s, &so)) != 0)
+		return error;
+	*domain = so->so_proto->pr_domain->dom_family;
+	fd_putfile(s);
+	return 0;
+}
+
+/*
+ * Give a local socket the automatic name that Linux gives one that wants
+ * credentials, so that the other side can tell who it is: when it connects,
+ * or when it sends and isn't a stream.
+ */
+static int
+linux_autobind(struct lwp *l, int s, bool sending)
+{
+	struct sockaddr sa = {
+		.sa_len = offsetof(struct sockaddr_un, sun_path),
+		.sa_family = AF_LOCAL,
+	};
+	struct socket *so;
+	struct unpcb *unp;
+	bool want = false;
+	int error;
+
+	if ((error = fd_getsock(s, &so)) != 0)
+		return error;
+	if (so->so_proto->pr_domain->dom_family == AF_LOCAL &&
+	    !(sending && so->so_type == SOCK_STREAM)) {
+		solock(so);
+		unp = sotounpcb(so);
+		want = unp != NULL && unp->unp_addr == NULL &&
+		    (unp->unp_flags & (UNP_WANTCRED | UNP_BUSY)) ==
+		    UNP_WANTCRED;
+		sounlock(so);
+	}
+	fd_putfile(s);
+	return want ? do_sys_bind(l, s, &sa) : 0;
+}
+
+/*
+ * Connecting a local datagram socket to an address of no family ends its
+ * connection.  Returns false if that isn't what is asked.
+ */
+static bool
+linux_undo_connect(int s, const struct osockaddr *name, int namelen,
+    int *errorp)
+{
+	struct socket *so;
+	uint16_t family;
+
+	if (namelen < (int)sizeof(family) ||
+	    copyin(name, &family, sizeof(family)) != 0 ||
+	    family != LINUX_AF_UNSPEC || fd_getsock(s, &so) != 0)
+		return false;
+	if (so->so_proto->pr_domain->dom_family != AF_LOCAL ||
+	    so->so_type != SOCK_DGRAM) {
+		fd_putfile(s);
+		return false;
+	}
+	solock(so);
+	*errorp = (so->so_state & SS_ISCONNECTED) != 0 ? sodisconnect(so) : 0;
+	sounlock(so);
+	fd_putfile(s);
+	return true;
+}
+
 int
 linux_sys_connect(struct lwp *l, const struct linux_sys_connect_args *uap, register_t *retval)
 {
@@ -2011,10 +2113,18 @@ linux_sys_connect(struct lwp *l, const struct linux_sys_connect_args *uap, regis
 	int		error;
 	struct sockaddr_big sb;
 
+	if (linux_undo_connect(SCARG(uap, s), SCARG(uap, name),
+	    SCARG(uap, namelen), &error))
+		return error;
+
 	error = linux_get_sa(l, SCARG(uap, s), &sb, SCARG(uap, name),
 	    SCARG(uap, namelen));
 	if (error)
 		return (error);
+
+	error = linux_autobind(l, SCARG(uap, s), false);
+	if (error)
+		return error;
 
 	error = do_sys_connect(l, SCARG(uap, s), (struct sockaddr *)&sb);
 
@@ -2055,6 +2165,23 @@ linux_sys_bind(struct lwp *l, const struct linux_sys_bind_args *uap, register_t 
 	} */
 	int		error;
 	struct sockaddr_big sb;
+	uint16_t	family;
+	int		domain;
+
+	/* A local socket and nothing but the family: choose a name. */
+	if (SCARG(uap, namelen) == sizeof(family)) {
+		error = linux_getsock_domain(SCARG(uap, s), &domain);
+		if (error)
+			return error;
+		error = copyin(SCARG(uap, name), &family, sizeof(family));
+		if (error)
+			return error;
+		if (domain != AF_LOCAL || family != LINUX_AF_UNIX)
+			return EINVAL;
+		sb.sb_len = offsetof(struct sockaddr_un, sun_path);
+		sb.sb_family = AF_LOCAL;
+		return do_sys_bind(l, SCARG(uap, s), (struct sockaddr *)&sb);
+	}
 
 	error = linux_get_sa(l, SCARG(uap, s), &sb, SCARG(uap, name),
 	    SCARG(uap, namelen));
@@ -2072,15 +2199,16 @@ linux_sys_getsockname(struct lwp *l, const struct linux_sys_getsockname_args *ua
 		syscallarg(void *) asa;
 		syscallarg(int *) alen;
 	} */
+	struct sockaddr_big sb;
 	int error;
 
-	if ((error = sys_getsockname(l, (const void *)uap, retval)) != 0)
-		return (error);
+	sb.sb_len = UCHAR_MAX;
+	error = do_sys_getsockname(SCARG(uap, fdec), (struct sockaddr *)&sb);
+	if (error)
+		return error;
 
-	if ((error = linux_sa_put((struct osockaddr *)SCARG(uap, asa))))
-		return (error);
-
-	return (0);
+	return linux_copyout_name((struct osockaddr *)SCARG(uap, asa),
+	    (int *)SCARG(uap, alen), NULL, &sb);
 }
 
 int
@@ -2091,15 +2219,16 @@ linux_sys_getpeername(struct lwp *l, const struct linux_sys_getpeername_args *ua
 		syscallarg(void *) asa;
 		syscallarg(int *) alen;
 	} */
+	struct sockaddr_big sb;
 	int error;
 
-	if ((error = sys_getpeername(l, (const void *)uap, retval)) != 0)
-		return (error);
+	sb.sb_len = UCHAR_MAX;
+	error = do_sys_getpeername(SCARG(uap, fdes), (struct sockaddr *)&sb);
+	if (error)
+		return error;
 
-	if ((error = linux_sa_put((struct osockaddr *)SCARG(uap, asa))))
-		return (error);
-
-	return (0);
+	return linux_copyout_name((struct osockaddr *)SCARG(uap, asa),
+	    (int *)SCARG(uap, alen), NULL, &sb);
 }
 
 /*
@@ -2120,7 +2249,8 @@ linux_get_sa(struct lwp *l, int s, struct sockaddr_big *sb,
 	if (error)
 		return error;
 
-	bdom = linux_to_bsd_domain(sb->sb_family);
+	/* The family has 16 bits there, where we have a length and 8. */
+	bdom = linux_to_bsd_domain(((struct osockaddr *)sb)->sa_family);
 	if (bdom == -1)
 		return EINVAL;
 
@@ -2129,14 +2259,13 @@ linux_get_sa(struct lwp *l, int s, struct sockaddr_big *sb,
 	 * This avoid triggering strict family checks in netinet/in_pcb.c et.al.
 	 */
 	if (bdom == AF_UNSPEC) {
-		struct socket *so;
-
-		/* fd_getsock() will use the descriptor for us */
-		if ((error = fd_getsock(s, &so)) != 0)
+		error = linux_getsock_domain(s, &bdom);
+		if (error)
 			return error;
 
-		bdom = so->so_proto->pr_domain->dom_family;
-		fd_putfile(s);
+		/* Local sockets do insist on it. */
+		if (bdom == AF_LOCAL)
+			return EINVAL;
 	}
 
 	/*
@@ -2181,6 +2310,18 @@ linux_get_sa(struct lwp *l, int s, struct sockaddr_big *sb,
 	case AF_INET6:
 		namelen = MIN(namelen, sizeof(struct sockaddr_in6));
 		break;
+	case AF_LOCAL:
+		/*
+		 * A path ends at the first zero.  A name that begins with
+		 * one is no path, and all of its bytes count.
+		 */
+		if (namelen > LINUX_SOCKADDR_UN_MAX)
+			return EINVAL;
+		if (sb->sb_data[0] != '\0')
+			namelen = offsetof(struct sockaddr_big, sb_data) +
+			    strnlen(sb->sb_data, namelen -
+			    offsetof(struct sockaddr_big, sb_data));
+		break;
 	}
 
 	sb->sb_family = bdom;
@@ -2189,35 +2330,52 @@ linux_get_sa(struct lwp *l, int s, struct sockaddr_big *sb,
 	return 0;
 }
 
+/*
+ * Copy out an address and its length, which is at ulen for the program or at
+ * klen for us.  As much of the address is copied as fits, but the length is
+ * always that of the whole address.
+ */
 static int
-linux_sa_put(struct osockaddr *osa)
+linux_copyout_name(struct osockaddr *name, int *ulen, socklen_t *klen,
+    struct sockaddr_big *sb)
 {
-	struct sockaddr sa;
-	struct osockaddr *kosa;
-	int error, bdom, len;
+	const size_t hdrlen = offsetof(struct sockaddr_big, sb_data);
+	int error, len, buflen, ldom;
 
-	/*
-	 * Only read/write the sockaddr family and length part, the rest is
-	 * not changed.
-	 */
-	len = sizeof(sa.sa_len) + sizeof(sa.sa_family);
+	if (ulen != NULL || klen == NULL) {
+		error = copyin(ulen, &buflen, sizeof(buflen));
+		if (error)
+			return error;
+	} else
+		buflen = *klen;
+	if (buflen < 0)
+		return EINVAL;
 
-	error = copyin(osa, &sa, len);
-	if (error)
-		return (error);
-
-	bdom = bsd_to_linux_domain(sa.sa_family);
-	if (bdom == -1)
-		return (EINVAL);
-
-	/* Note: we convert from sockaddr to osockaddr here, too */
-	kosa = (struct osockaddr *) &sa;
-	kosa->sa_family = bdom;
-	error = copyout(kosa, osa, len);
-	if (error)
-		return (error);
-
-	return (0);
+	len = sb->sb_len;
+	if (len >= hdrlen) {
+		ktrkuser("mbsoname", sb, len);
+		ldom = bsd_to_linux_domain(sb->sb_family);
+		if (ldom == -1)
+			return EINVAL;
+		if (sb->sb_family == AF_LOCAL && len > hdrlen &&
+		    sb->sb_data[0] != '\0') {
+			/* A path has a zero at the end, and it counts. */
+			len = MIN(len, sizeof(*sb) - 1);
+			len = hdrlen + strnlen(sb->sb_data, len - hdrlen);
+			((char *)sb)[len++] = '\0';
+		}
+		((struct osockaddr *)sb)->sa_family = ldom;
+	}
+	if (MIN(len, buflen) > 0) {
+		error = copyout(sb, name, MIN(len, buflen));
+		if (error)
+			return error;
+	}
+	if (ulen == NULL) {
+		*klen = len;
+		return 0;
+	}
+	return copyout(&len, ulen, sizeof(len));
 }
 
 #if !defined(__aarch64__) && !defined(__amd64__)
@@ -2266,6 +2424,28 @@ linux_sys_send(struct lwp *l, const struct linux_sys_send_args *uap, register_t 
 }
 #endif
 
+static int
+linux_accept(struct lwp *l, int s, struct osockaddr *uname, int *ulen,
+    int flags, register_t *retval)
+{
+	struct sockaddr_big name;
+	int error, fd;
+
+	name.sb_len = UCHAR_MAX;
+	error = do_sys_accept(l, s, (struct sockaddr *)&name, retval, NULL,
+	    flags, 0);
+	if (error != 0 || uname == NULL)
+		return error;
+
+	error = linux_copyout_name(uname, ulen, NULL, &name);
+	if (error != 0) {
+		fd = (int)*retval;
+		if (fd_getfile(fd) != NULL)
+			(void)fd_close(fd);
+	}
+	return error;
+}
+
 int
 linux_sys_accept(struct lwp *l, const struct linux_sys_accept_args *uap, register_t *retval)
 {
@@ -2274,21 +2454,9 @@ linux_sys_accept(struct lwp *l, const struct linux_sys_accept_args *uap, registe
 		syscallarg(struct osockaddr *) name;
 		syscallarg(int *) anamelen;
 	} */
-	int error;
-	struct sys_accept_args baa;
 
-	memset(&baa, 0, sizeof(baa));
-	SCARG(&baa, s)		= SCARG(uap, s);
-	SCARG(&baa, name)	= (struct sockaddr *) SCARG(uap, name);
-	SCARG(&baa, anamelen)	= (unsigned int *) SCARG(uap, anamelen);
-
-	if ((error = sys_accept(l, &baa, retval)))
-		return (error);
-
-	if (SCARG(uap, name) && (error = linux_sa_put(SCARG(uap, name))))
-		return (error);
-
-	return (0);
+	return linux_accept(l, SCARG(uap, s), SCARG(uap, name),
+	    (int *)SCARG(uap, anamelen), 0, retval);
 }
 
 int
@@ -2300,30 +2468,13 @@ linux_sys_accept4(struct lwp *l, const struct linux_sys_accept4_args *uap, regis
 		syscallarg(int *) anamelen;
 		syscallarg(int) flags;
 	} */
-	int error, flags;
-	struct sockaddr_big name;
+	int flags;
 
 	if ((flags = linux_to_bsd_type(SCARG(uap, flags))) == -1)
 		return EINVAL;
 
-	name.sb_len = UCHAR_MAX;
-	error = do_sys_accept(l, SCARG(uap, s), (struct sockaddr *)&name,
-	    retval, NULL, flags, 0);
-	if (error != 0)
-		return error;
-
-	error = copyout_sockname_sb((struct sockaddr *)SCARG(uap, name),
-	    SCARG(uap, anamelen), MSG_LENUSRSPACE, &name);
-	if (error != 0) {
-		int fd = (int)*retval;
-		if (fd_getfile(fd) != NULL)
-			(void)fd_close(fd);
-		return error;
-	}
-	if (SCARG(uap, name) && (error = linux_sa_put(SCARG(uap, name))))
-		return error;
-
-	return 0;
+	return linux_accept(l, SCARG(uap, s), SCARG(uap, name),
+	    (int *)SCARG(uap, anamelen), flags, retval);
 }
 
 int
@@ -2478,16 +2629,11 @@ linux_sys_recvmmsg(struct lwp *l, const struct linux_sys_recvmmsg_args *uap,
 		if (error)
 			break;
 
-		if (from != NULL) {
-			mtod(from, struct osockaddr *)->sa_family =
-			    bsd_to_linux_domain(mtod(from,
-			    struct sockaddr *)->sa_family);
-			error = copyout_sockname(msg->msg_name,
-			    &msg->msg_namelen, 0, from);
-			if (error)
-				break;
-		} else
-			msg->msg_namelen = 0;
+		error = linux_copyout_from(msg->msg_name, NULL,
+		    &msg->msg_namelen, from);
+		from = NULL;
+		if (error)
+			break;
 
 		lmsg.msg_len = *retval;
 		ktrkuser("msghdr", msg, sizeof(*msg));

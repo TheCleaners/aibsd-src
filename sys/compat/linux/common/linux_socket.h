@@ -188,6 +188,9 @@ struct linux_in_pktinfo {
 	struct in_addr	lipi_addr;
 };
 
+/* The largest struct sockaddr_un, with a path of 108 bytes. */
+#define LINUX_SOCKADDR_UN_MAX	110
+
 struct linux_msghdr {
 	void		*msg_name;
 	int		msg_namelen;
