@@ -69,6 +69,9 @@ struct pmap	*pmap_create(void);
 #ifndef pmap_destroy
 void		pmap_destroy(struct pmap *);
 #endif
+#ifndef pmap_remove_all
+bool		pmap_remove_all(struct pmap *);
+#endif
 
 #define	NPMAP	3
 #define	NPLACE	80
