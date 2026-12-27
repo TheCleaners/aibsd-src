@@ -47,6 +47,19 @@ numa_node_id(void)
 	return 0;
 }
 
+/* The nearest node with memory.  */
+static inline int
+numa_mem_id(void)
+{
+	return 0;
+}
+
+/* As firmware tables have it: 10 is a node's own memory.  */
+#define	LOCAL_DISTANCE		10
+#define	REMOTE_DISTANCE		20
+#define	node_distance(a, b)						      \
+	((a) == (b) ? LOCAL_DISTANCE : REMOTE_DISTANCE)
+
 #define	num_online_nodes()	1
 #define	num_possible_nodes()	1
 
