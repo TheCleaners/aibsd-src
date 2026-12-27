@@ -134,6 +134,31 @@ debug_dl(char *str, size_t len, const struct sockaddr_dl *sdl)
 }
 #endif
 
+/*
+ * What to show of a local address: a path up to its end; or a name that is
+ * not a file, which begins with a NUL and may have more of them, with '@'
+ * for each NUL, and '?' for what is not printable.  Nothing but NULs is no
+ * address.
+ */
+static void
+local_addr(char *str, size_t len, const char *path, size_t pathlen)
+{
+	size_t i, n;
+
+	n = MIN(len - 1, pathlen);
+	for (i = 0; i < n && path[i] == '\0'; i++)
+		continue;
+	if (i == 0 || i == n) {
+		n = strnlen(path, n);
+		(void)memcpy(str, path, n);
+	} else {
+		for (i = 0; i < n; i++)
+			str[i] = path[i] == '\0' ? '@' :
+			    path[i] >= ' ' && path[i] <= '~' ? path[i] : '?';
+	}
+	str[n] = '\0';
+}
+
 int
 sockaddr_snprintf(char * const sbuf, const size_t len, const char * const fmt,
     const struct sockaddr * const sa)
@@ -177,22 +202,16 @@ sockaddr_snprintf(char * const sbuf, const size_t len, const char * const fmt,
 		(void)snprintf(port = pbuf, sizeof(pbuf), "%d", p);
 		break;
 #endif
-	case AF_LOCAL: {
-		size_t pathlen;
-
+	case AF_LOCAL:
 		sun = ((const struct sockaddr_un *)(const void *)sa);
 		if (sun->sun_len < offsetof(struct sockaddr_un, sun_path)) {
 			errno = EINVAL;
 			return -1;
 		}
 		salen = sun->sun_len;
-		pathlen = strnlen(sun->sun_path,
+		local_addr(addr = abuf, sizeof(abuf), sun->sun_path,
 		    salen - offsetof(struct sockaddr_un, sun_path));
-		pathlen = MIN(sizeof(abuf) - 1, pathlen); /* paranoia */
-		(void)memcpy(addr = abuf, sun->sun_path, pathlen);
-		addr[pathlen] = '\0';
 		break;
-	}
 	case AF_INET:
 		salen = sizeof(*sin4);
 		sin4 = ((const struct sockaddr_in *)(const void *)sa);

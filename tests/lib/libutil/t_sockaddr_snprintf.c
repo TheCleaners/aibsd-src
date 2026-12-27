@@ -353,6 +353,42 @@ ATF_TC_BODY(sockaddr_snprintf_generic, tc)
 	}
 }
 
+ATF_TC(sockaddr_snprintf_un_name);
+ATF_TC_HEAD(sockaddr_snprintf_un_name, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Checks sockaddr_snprintf(3) with "
+	    "names of local sockets that are not files");
+}
+ATF_TC_BODY(sockaddr_snprintf_un_name, tc)
+{
+	static const struct {
+		const char *bytes;
+		size_t len;
+		const char *text;
+	} t[] = {
+		{ "", 0, "" },
+		{ "\0name", 5, "@name" },
+		{ "\0name", 4, "@nam" },
+		{ "\0a\0b\0", 5, "@a@b@" },
+		{ "\0\0a", 3, "@@a" },
+		{ "\0a\033[2J\377", 7, "@a?[2J?" },
+		{ "\0\0\0", 3, "" },		/* a path forgotten */
+		{ "/a\0b", 4, "/a" },
+	};
+	char buf[256];
+	struct sockaddr_un sun;
+
+	for (size_t i = 0; i < __arraycount(t); i++) {
+		memset(&sun, 'x', sizeof(sun));
+		sun.sun_family = AF_LOCAL;
+		sun.sun_len = offsetof(struct sockaddr_un, sun_path) + t[i].len;
+		memcpy(sun.sun_path, t[i].bytes, t[i].len);
+		ATF_CHECK_EQ(sockaddr_snprintf(buf, sizeof(buf), "%a",
+		    (struct sockaddr *)&sun), (int)strlen(t[i].text));
+		ATF_CHECK_STREQ(buf, t[i].text);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -361,6 +397,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, sockaddr_snprintf_un);
 	ATF_TP_ADD_TC(tp, sockaddr_snprintf_un_short);
 	ATF_TP_ADD_TC(tp, sockaddr_snprintf_un_long);
+	ATF_TP_ADD_TC(tp, sockaddr_snprintf_un_name);
 	ATF_TP_ADD_TC(tp, sockaddr_snprintf_at);
 	ATF_TP_ADD_TC(tp, sockaddr_snprintf_dl);
 	ATF_TP_ADD_TC(tp, sockaddr_snprintf_generic);

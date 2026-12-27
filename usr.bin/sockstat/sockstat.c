@@ -442,7 +442,8 @@ islistening(struct kinfo_pcb *kp)
 		break;
 #endif
 	case PF_LOCAL:
-		if (satosun(&kp->ki_src)->sun_path[0] != '\0')
+		if (satosun(&kp->ki_src)->sun_len >
+		    offsetof(struct sockaddr_un, sun_path))
 			return (1);
 		break;
 	default:
@@ -688,8 +689,11 @@ print_addr(int l, int t, int f, struct sockaddr *sa)
 	}
 #endif
 	case PF_LOCAL: {
-		struct sockaddr_un *sun = satosun(sa);
-		r = printf("%s", sun->sun_path);
+		char path[256];
+
+		if (sockaddr_snprintf(path, sizeof(path), "%a", sa) == -1)
+			path[0] = '\0';
+		r = printf("%s", path);
 		if (r == 0)
 			r = printf("-");
 		break;

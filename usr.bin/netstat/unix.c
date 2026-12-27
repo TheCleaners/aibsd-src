@@ -61,6 +61,7 @@ __RCSID("$NetBSD: unix.c,v 1.37 2022/09/02 06:25:43 msaitoh Exp $");
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <util.h>
 #include <kvm.h>
 #include <err.h>
 #include "netstat.h"
@@ -94,10 +95,14 @@ unixdomainpr0(u_long so_pcb, u_long so_type, u_long rcvq, u_long sndq,
 	printf("%8lx %-6.6s %6ld %6ld %8lx %8lx %8lx %8lx",
 	    so_pcb, socktype[so_type], rcvq, sndq, inode, conn, refs,
 	    nextref);
-	if (addr || remote)
-		printf((remote ? " -> %.*s" : " %.*s"),
-		    (int)(sun->sun_len - (sizeof(*sun) - sizeof(sun->sun_path))),
-		    sun->sun_path);
+	if (addr || remote) {
+		char buf[sizeof(struct sockaddr_storage) + 1];
+
+		if (sockaddr_snprintf(buf, sizeof(buf), "%a",
+		    (struct sockaddr *)sun) == -1)
+			buf[0] = '\0';
+		printf("%s%s", remote ? " -> " : " ", buf);
+	}
 	putchar('\n');
 }
 
@@ -121,7 +126,7 @@ unixdomainpr(struct socket *so, void *soaddr)
 		    kread((u_long)unp.unp_conn, (char *)&runp, sizeof (runp)) == 0 &&
 		    runp.unp_addr &&
 		    kread((u_long)runp.unp_addr, (char *)&rsun, sizeof (rsun)) == 0 &&
-		    rsun.sun_path[0] != '\0')
+		    rsun.sun_len > offsetof(struct sockaddr_un, sun_path))
 			remote = 1;
 	}
 
@@ -190,7 +195,8 @@ unixpr(u_long off)
 				}
 
 				sun = (struct sockaddr_un *)&ki->ki_dst;
-				if (sun->sun_path[0] != '\0') {
+				if (sun->sun_len >
+				    offsetof(struct sockaddr_un, sun_path)) {
 					remote = 1;
 				} else {
 					sun = (struct sockaddr_un *)&ki->ki_src;

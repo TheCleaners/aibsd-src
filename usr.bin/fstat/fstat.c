@@ -1227,8 +1227,14 @@ again:
 					    unpcb.unp_addr);
 					free(sun);
 				} else {
+					char path[256];
+
+					if (sockaddr_snprintf(path,
+					    sizeof(path), "%a",
+					    (struct sockaddr *)sun) == -1)
+						path[0] = '\0';
 					snprintf(fbuf, sizeof(fbuf), " %s %s %s",
-					    shoconn, sun->sun_path,
+					    shoconn, path,
 					    p == 0 ? "[creat]" : "[using]");
 					free(sun);
 					break;

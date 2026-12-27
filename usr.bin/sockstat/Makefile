@@ -16,4 +16,7 @@ SANITIZER_RENAME_SYMBOL.rump+=	sysctlgetmibinfo sysctlnametomib
 CPPFLAGS+=-DINET6
 .endif
 
+LDADD+=	-lutil
+DPADD+=	${LIBUTIL}
+
 .include <bsd.prog.mk>

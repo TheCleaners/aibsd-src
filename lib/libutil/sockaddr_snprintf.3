@@ -88,7 +88,15 @@ For
 .Dv AF_LOCAL
 .Pq Dv AF_UNIX
 the address is printed as:
-.Dq socket-path
+.Dq socket-path ,
+or for a name that is not a file
+.Pq see Xr unix 4
+with
+.Sq @
+for each NUL character in it and
+.Sq \&?
+for each other that is not printable
+.Pq Dq @name .
 For
 .Dv AF_LINK
 the address is printed as:
