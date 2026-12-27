@@ -29,7 +29,7 @@
 .\"
 .\"     from: @(#)getty.8	8.1 (Berkeley) 6/4/93
 .\"
-.Dd December 3, 2026
+.Dd December 27, 2026
 .Dt GETTY 8
 .Os
 .Sh NAME
@@ -53,6 +53,13 @@ The devices on which to run
 .Nm
 are normally determined by
 .Xr ttys 5 .
+.Pp
+On
+.Dv SIGWINCH ,
+which tells that the terminal has changed its size or lost what was on
+the screen,
+.Nm
+writes the prompt again, with what has been typed so far.
 .Pp
 The
 .Nm

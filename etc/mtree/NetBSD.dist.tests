@@ -125,6 +125,7 @@
 ./usr/libdata/debug/usr/tests/lib/semaphore
 ./usr/libdata/debug/usr/tests/lib/semaphore/pthread
 ./usr/libdata/debug/usr/tests/libexec
+./usr/libdata/debug/usr/tests/libexec/getty
 ./usr/libdata/debug/usr/tests/libexec/ld.elf_so
 ./usr/libdata/debug/usr/tests/libexec/ld.elf_so/h_helper_symver_dso0
 ./usr/libdata/debug/usr/tests/libexec/ld.elf_so/h_helper_symver_dso1
@@ -331,6 +332,7 @@
 ./usr/tests/lib/semaphore
 ./usr/tests/lib/semaphore/pthread
 ./usr/tests/libexec
+./usr/tests/libexec/getty
 ./usr/tests/libexec/ld.elf_so
 ./usr/tests/libexec/ld.elf_so/data
 ./usr/tests/libexec/ld.elf_so/h_helper_symver_dso0

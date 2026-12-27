@@ -57,6 +57,7 @@ __RCSID("$NetBSD: main.c,v 1.68 2021/10/12 23:40:38 jmcneill Exp $");
 #include <fcntl.h>
 #include <limits.h>
 #include <paths.h>
+#include <poll.h>
 #include <pwd.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -105,6 +106,9 @@ char	dev[] = _PATH_DEV;
 char	ttyn[32];
 uid_t	ttyowner = 0;
 char	*rawttyn;
+
+#define	SETTLE_NSEC	200000000	/* before drawing the prompt again */
+#define	SETTLE_MAX	10
 
 #define	OBUFSIZ		128
 #define	TABBUFSIZ	512
@@ -174,7 +178,21 @@ timeoverrun(int signo)
 	exit(1);
 }
 
+/*
+ * The screen has changed its size, or lost what was on it.
+ */
+static volatile sig_atomic_t redraw;
+
+static void
+/*ARGSUSED*/
+winch(int signo)
+{
+
+	redraw = 1;
+}
+
 static int	getname(void);
+static bool	waitinput(void);
 static void	oflush(void);
 static void	prompt(void);
 static int	putchr(int);
@@ -403,6 +421,41 @@ main(int argc, char *argv[], char *envp[])
 	}
 }
 
+/*
+ * Wait for input: true.  False if the prompt is to be drawn again
+ * first.  The signal for that gets through only during the wait, so
+ * that none is missed between looking and waiting.
+ */
+static bool
+waitinput(void)
+{
+	struct pollfd pfd = { .fd = STDIN_FILENO, .events = POLLIN };
+	const struct timespec settle = { .tv_nsec = SETTLE_NSEC };
+	sigset_t set, oset;
+	bool input;
+	int i;
+
+	(void)sigemptyset(&set);
+	(void)sigaddset(&set, SIGWINCH);
+	(void)sigprocmask(SIG_BLOCK, &set, &oset);
+	while (!redraw) {
+		if (ppoll(&pfd, 1, NULL, &oset) != -1 || errno != EINTR)
+			break;
+	}
+	input = !redraw;
+	/*
+	 * Changes of size come in bunches, and a new screen with messages
+	 * of the kernel: wait until it is quiet, but not for ever.
+	 */
+	for (i = 0; redraw && i < SETTLE_MAX; i++) {
+		redraw = 0;
+		(void)ppoll(&pfd, 1, &settle, &oset);
+	}
+	redraw = 0;
+	(void)sigprocmask(SIG_SETMASK, &oset, NULL);
+	return input;
+}
+
 static int
 getname(void)
 {
@@ -419,6 +472,8 @@ getname(void)
 		return (0);
 	}
 	(void)signal(SIGINT, interrupt);
+	(void)signal(SIGWINCH, winch);
+	redraw = 0;
 	setflags(1);
 	prompt();
 	if (PF > 0) {
@@ -435,6 +490,13 @@ getname(void)
 	np = name;
 	for (;;) {
 		oflush();
+		if (!waitinput()) {
+			*np = '\0';
+			putf("\r\n");
+			prompt();
+			xputs(name);
+			continue;
+		}
 		if (read(STDIN_FILENO, &cs, 1) <= 0)
 			exit(0);
 		if ((c = cs&0177) == 0)

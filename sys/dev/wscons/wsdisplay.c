@@ -807,11 +807,13 @@ wsdisplay_adopt(struct wsdisplay_softc *sc)
 			ws = tp->t_winsize;
 			ws.ws_row = scr->scr_dconf->scrdata->nrows;
 			ws.ws_col = scr->scr_dconf->scrdata->ncols;
+			/*
+			 * Even if the size is the same: what the programs
+			 * have drawn is gone, and this has them redraw.
+			 */
 			mutex_spin_enter(&tty_lock);
-			if (memcmp(&tp->t_winsize, &ws, sizeof(ws)) != 0) {
-				tp->t_winsize = ws;
-				ttysig(tp, TTYSIG_PG1, SIGWINCH);
-			}
+			tp->t_winsize = ws;
+			ttysig(tp, TTYSIG_PG1, SIGWINCH);
 			mutex_spin_exit(&tty_lock);
 		}
 		/* Draw what was written meanwhile.  */
