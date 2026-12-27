@@ -548,9 +548,7 @@ pcppi0		at isa?
 sysbeep0	at pcppi?
 
 # DRMKMS drivers
-# Not yet ported to Linux DRM 7.3 (see the roadmap):
-#i915drmkms*	at pci? dev ? function ?
-#intelfb*	at intelfbbus?
+#i915drmkms*	at pci? dev ? function ?	# Intel; module only for now
 
 radeon* 	at pci? dev ? function ?	# AMD/ATI R100 to GCN 1.1
 

@@ -368,6 +368,10 @@ SUBDIR+=	viac7temp
 .if ${MKDRM_AMDGPU:Uyes} != "no"
 SUBDIR+=	amdgpu
 .endif
+.if ${MKDRM_I915:Uyes} != "no" && \
+    (${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "x86_64")
+SUBDIR+=	i915drmkms
+.endif
 .if ${MKDRM_GPL:Uyes} != "no"
 SUBDIR+=	astdrm		# GPL only (ast_dp.c, ast_dp501.c)
 SUBDIR+=	bochsdrm	# GPL only
@@ -397,7 +401,6 @@ SUBDIR+=	drmkms_ttm
 .if ${MACHINE_ARCH} == "i386" || \
     ${MACHINE_ARCH} == "x86_64"
 SUBDIR+=	compat_linux
-#SUBDIR+=	i915drmkms	# not yet ported to Linux DRM 7.3
 #
 # ISA modules
 #

@@ -1615,6 +1615,8 @@ MKFIRMWARE.sparc64=		yes
 
 # Only install the GPU firmware on DRM-happy systems.
 MKAMDGPUFIRMWARE.x86_64=	yes
+MKI915FIRMWARE.i386=		yes
+MKI915FIRMWARE.x86_64=		yes
 MKNOUVEAUFIRMWARE.aarch64=	yes
 MKNOUVEAUFIRMWARE.i386=		yes
 MKNOUVEAUFIRMWARE.x86_64=	yes
@@ -1677,7 +1679,7 @@ MKSLJIT.x86_64=		yes
 # submodule): without it, it is not built unless asked for, and
 # external/linux-firmware says so; release sets then stop.
 .if !exists(${FIRMWARESRCDIR}/WHENCE)
-.for _v in MKAMDGPUFIRMWARE MKNOUVEAUFIRMWARE MKRADEONFIRMWARE
+.for _v in MKAMDGPUFIRMWARE MKI915FIRMWARE MKNOUVEAUFIRMWARE MKRADEONFIRMWARE
 .if !defined(${_v}) && ${${_v}.${MACHINE_ARCH}:Uno} != "no"
 # Off for want of the source, not by choice: release sets refuse this
 # (distrib/sets, check_FIRMWARE).
@@ -1713,6 +1715,7 @@ _MKVARS.no= \
 	MKGCCLTO \
 	MKGROFFHTMLDOC \
 	MKHOSTOBJ \
+	MKI915FIRMWARE \
 	MKKYUA \
 	MKLIBCXX \
 	MKLINT \

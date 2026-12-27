@@ -1,4 +1,4 @@
-/*	$NetBSD: intel_gtt_subr.c,v 1.3 2021/12/19 12:37:36 riastradh Exp $	*/
+/*	$NetBSD$	*/
 
 /*-
  * Copyright (c) 2014 The NetBSD Foundation, Inc.
@@ -29,27 +29,44 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
-/* Intel GTT stubs */
+/*
+ * What Linux's x86 platform code and its intel-gtt driver give i915:
+ *
+ * - intel_graphics_stolen_res, the memory the firmware set aside for
+ *   the GPU ("stolen"), found from the host bridge's and the GPU's PCI
+ *   configuration, by GPU id, before i915 probes the GPU
+ *   (intel_graphics_stolen_init, called by the attachment);
+ *
+ * - the GTT of the GMCH chipsets (gen2 to gen5), which i915 programs
+ *   through intel_gmch_*: here through agp(4)'s agp_i810, which owns
+ *   the GTT on those chipsets.
+ */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: intel_gtt_subr.c,v 1.3 2021/12/19 12:37:36 riastradh Exp $");
+__KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/types.h>
+#include <sys/agpio.h>
 #include <sys/bus.h>
 #include <sys/errno.h>
 #include <sys/systm.h>
-
-#include <machine/vmparam.h>
 
 #include <dev/pci/pcivar.h>		/* XXX agpvar.h needs...  */
 #include <dev/pci/agpvar.h>
 #include <dev/pci/agp_i810var.h>
 
+#include <linux/agp_backend.h>
+#include <linux/ioport.h>
 #include <linux/pci.h>
 #include <linux/scatterlist.h>
 
-#include "drm/i915_drm.h"
-#include "drm/intel-gtt.h"
+#include <drm/intel/i915_drm.h>
+#include <drm/intel/intel-gtt.h>
+#include <drm/intel/pciids.h>
+
+#include "i915_netbsd.h"
+
+struct resource intel_graphics_stolen_res;
 
 static uint8_t
 pci_conf_read8(pci_chipset_tag_t pc, pcitag_t tag, bus_size_t reg)
@@ -89,14 +106,11 @@ pci_read16(pci_chipset_tag_t pc, int bus, int dev, int func, bus_size_t reg)
 	return pci_conf_read16(pc, tag, reg);
 }
 
-/* Access to this should be single-threaded.  */
-static struct {
-	bus_dma_segment_t	scratch_seg;
-	bus_dmamap_t		scratch_map;
-} intel_gtt;
-
-/* XXX This logic should be merged with agp_i810.c.  */
-struct resource intel_graphics_stolen_res;
+/*
+ * Stolen memory: its size from the graphics control register (of the
+ * host bridge before gen6, of the GPU since), its base from the top of
+ * memory (gen2) or the GPU's base of stolen memory register.
+ */
 
 static bus_size_t
 i830_tseg_size(pci_chipset_tag_t pc)
@@ -297,7 +311,7 @@ gen3_stolen_base(pci_chipset_tag_t pc, pcitag_t tag, bus_size_t stolen_size)
 static bus_addr_t
 gen11_stolen_base(pci_chipset_tag_t pc, pcitag_t tag, bus_size_t stolen_size)
 {
-	uint32_t bsm;
+	uint64_t bsm;
 
 	bsm = pci_conf_read(pc, tag, INTEL_GEN11_BSM_DW0) & INTEL_BSM_MASK;
 	bsm |= (uint64_t)pci_conf_read(pc, tag, INTEL_GEN11_BSM_DW1) << 32;
@@ -360,88 +374,165 @@ static const struct intel_stolen_ops gen11_stolen_ops = {
 	.base = gen11_stolen_base,
 };
 
-static const struct pci_device_id intel_stolen_ids[] = {
-	INTEL_I830_IDS(&i830_stolen_ops),
-	INTEL_I845G_IDS(&i845_stolen_ops),
-	INTEL_I85X_IDS(&i85x_stolen_ops),
-	INTEL_I865G_IDS(&i865_stolen_ops),
-	INTEL_I915G_IDS(&gen3_stolen_ops),
-	INTEL_I915GM_IDS(&gen3_stolen_ops),
-	INTEL_I945G_IDS(&gen3_stolen_ops),
-	INTEL_I945GM_IDS(&gen3_stolen_ops),
-	INTEL_VLV_IDS(&gen6_stolen_ops),
-	INTEL_PINEVIEW_G_IDS(&gen3_stolen_ops),
-	INTEL_PINEVIEW_M_IDS(&gen3_stolen_ops),
-	INTEL_I965G_IDS(&gen3_stolen_ops),
-	INTEL_G33_IDS(&gen3_stolen_ops),
-	INTEL_I965GM_IDS(&gen3_stolen_ops),
-	INTEL_GM45_IDS(&gen3_stolen_ops),
-	INTEL_G45_IDS(&gen3_stolen_ops),
-	INTEL_IRONLAKE_D_IDS(&gen3_stolen_ops),
-	INTEL_IRONLAKE_M_IDS(&gen3_stolen_ops),
-	INTEL_SNB_D_IDS(&gen6_stolen_ops),
-	INTEL_SNB_M_IDS(&gen6_stolen_ops),
-	INTEL_IVB_M_IDS(&gen6_stolen_ops),
-	INTEL_IVB_D_IDS(&gen6_stolen_ops),
-	INTEL_HSW_IDS(&gen6_stolen_ops),
-	INTEL_BDW_IDS(&gen8_stolen_ops),
-	INTEL_CHV_IDS(&chv_stolen_ops),
-	INTEL_SKL_IDS(&gen9_stolen_ops),
-	INTEL_BXT_IDS(&gen9_stolen_ops),
-	INTEL_KBL_IDS(&gen9_stolen_ops),
-	INTEL_CFL_IDS(&gen9_stolen_ops),
-	INTEL_GLK_IDS(&gen9_stolen_ops),
-	INTEL_CNL_IDS(&gen9_stolen_ops),
-	INTEL_ICL_11_IDS(&gen11_stolen_ops),
-	INTEL_EHL_IDS(&gen11_stolen_ops),
-	INTEL_TGL_12_IDS(&gen11_stolen_ops),
+/*
+ * The GPUs whose stolen memory the system reports this way: the
+ * integrated ones up to gen12.  Later ones (Meteor Lake on) have i915
+ * find it itself.
+ */
+struct intel_stolen_id {
+	uint16_t			device;
+	const struct intel_stolen_ops	*ops;
+};
+#define	INTEL_STOLEN(id, ops)	{ (id), (ops) }
+
+static const struct intel_stolen_id intel_stolen_ids[] = {
+	INTEL_I830_IDS(INTEL_STOLEN, &i830_stolen_ops),
+	INTEL_I845G_IDS(INTEL_STOLEN, &i845_stolen_ops),
+	INTEL_I85X_IDS(INTEL_STOLEN, &i85x_stolen_ops),
+	INTEL_I865G_IDS(INTEL_STOLEN, &i865_stolen_ops),
+	INTEL_I915G_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_I915GM_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_I945G_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_I945GM_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_VLV_IDS(INTEL_STOLEN, &gen6_stolen_ops),
+	INTEL_PNV_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_I965G_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_G33_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_I965GM_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_GM45_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_G45_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_ILK_IDS(INTEL_STOLEN, &gen3_stolen_ops),
+	INTEL_SNB_IDS(INTEL_STOLEN, &gen6_stolen_ops),
+	INTEL_IVB_IDS(INTEL_STOLEN, &gen6_stolen_ops),
+	INTEL_HSW_IDS(INTEL_STOLEN, &gen6_stolen_ops),
+	INTEL_BDW_IDS(INTEL_STOLEN, &gen8_stolen_ops),
+	INTEL_CHV_IDS(INTEL_STOLEN, &chv_stolen_ops),
+	INTEL_SKL_IDS(INTEL_STOLEN, &gen9_stolen_ops),
+	INTEL_BXT_IDS(INTEL_STOLEN, &gen9_stolen_ops),
+	INTEL_KBL_IDS(INTEL_STOLEN, &gen9_stolen_ops),
+	INTEL_CFL_IDS(INTEL_STOLEN, &gen9_stolen_ops),
+	INTEL_WHL_IDS(INTEL_STOLEN, &gen9_stolen_ops),
+	INTEL_CML_IDS(INTEL_STOLEN, &gen9_stolen_ops),
+	INTEL_GLK_IDS(INTEL_STOLEN, &gen9_stolen_ops),
+	INTEL_CNL_IDS(INTEL_STOLEN, &gen9_stolen_ops),
+	INTEL_ICL_IDS(INTEL_STOLEN, &gen11_stolen_ops),
+	INTEL_EHL_IDS(INTEL_STOLEN, &gen11_stolen_ops),
+	INTEL_JSL_IDS(INTEL_STOLEN, &gen11_stolen_ops),
+	INTEL_TGL_IDS(INTEL_STOLEN, &gen11_stolen_ops),
+	INTEL_RKL_IDS(INTEL_STOLEN, &gen11_stolen_ops),
+	INTEL_ADLS_IDS(INTEL_STOLEN, &gen11_stolen_ops),
+	INTEL_ADLP_IDS(INTEL_STOLEN, &gen11_stolen_ops),
+	INTEL_ADLN_IDS(INTEL_STOLEN, &gen11_stolen_ops),
+	INTEL_RPLS_IDS(INTEL_STOLEN, &gen11_stolen_ops),
+	INTEL_RPLU_IDS(INTEL_STOLEN, &gen11_stolen_ops),
+	INTEL_RPLP_IDS(INTEL_STOLEN, &gen11_stolen_ops),
 };
 
+/*
+ * Set intel_graphics_stolen_res for the Intel GPU pa attaches, before
+ * i915 probes it.  Left empty (i915 then goes without stolen memory)
+ * for other devices and where the registers report none.
+ */
 void
-intel_gtt_get(uint64_t *va_size, bus_addr_t *aper_base,
-    resource_size_t *aper_size)
+intel_graphics_stolen_init(const struct pci_attach_args *pa)
 {
-	struct agp_softc *sc;
-	pci_chipset_tag_t pc;
-	pcitag_t tag;
-	struct agp_i810_softc *isc;
 	const struct intel_stolen_ops *ops;
-	bus_addr_t stolen_base;
-	bus_size_t stolen_size;
+	bus_size_t size;
+	bus_addr_t base;
 	unsigned i;
 
-	if ((sc = agp_i810_sc) == NULL) {
-		*va_size = 0;
-		*aper_base = 0;
-		*aper_size = 0;
+	intel_graphics_stolen_res = DEFINE_RES_MEM(0, 0);
+	intel_graphics_stolen_res.name = "Graphics Stolen Memory";
+	if (PCI_VENDOR(pa->pa_id) != PCI_VENDOR_INTEL)
+		return;
+	/*
+	 * boot -x: the registers this reads (graphics control, base of
+	 * stolen memory, the 64-bit base of gen11 on).
+	 */
+	aprint_debug("i915: GMCH_CTRL 0x%04x BSM 0x%08x BSM64 0x%08x%08x\n",
+	    pci_conf_read16(pa->pa_pc, pa->pa_tag, SNB_GMCH_CTRL),
+	    pci_conf_read(pa->pa_pc, pa->pa_tag, INTEL_BSM),
+	    pci_conf_read(pa->pa_pc, pa->pa_tag, INTEL_GEN11_BSM_DW1),
+	    pci_conf_read(pa->pa_pc, pa->pa_tag, INTEL_GEN11_BSM_DW0));
+	for (i = 0; i < __arraycount(intel_stolen_ids); i++) {
+		if (intel_stolen_ids[i].device == PCI_PRODUCT(pa->pa_id))
+			break;
+	}
+	if (i == __arraycount(intel_stolen_ids)) {
+		aprint_debug("i915: device 0x%04x: stolen memory left to i915\n",
+		    PCI_PRODUCT(pa->pa_id));
 		return;
 	}
-
-	pc = sc->as_pc;
-	tag = sc->as_tag;
-
-	isc = sc->as_chipc;
-	*va_size = ((size_t)(isc->gtt_size/sizeof(uint32_t)) << PAGE_SHIFT);
-	*aper_base = sc->as_apaddr;
-	*aper_size = sc->as_apsize;
-
-	for (i = 0; i < __arraycount(intel_stolen_ids); i++) {
-		if (intel_stolen_ids[i].device == PCI_PRODUCT(sc->as_id)) {
-			ops = (const struct intel_stolen_ops *)
-			    intel_stolen_ids[i].driver_data;
-			stolen_size = (*ops->size)(pc, tag);
-			stolen_base = (*ops->base)(pc, tag, stolen_size);
-			intel_graphics_stolen_res.start = stolen_base;
-			intel_graphics_stolen_res.end =
-			    stolen_base + stolen_size - 1;
-			break;
-		}
+	ops = intel_stolen_ids[i].ops;
+	size = (*ops->size)(pa->pa_pc, pa->pa_tag);
+	base = size == 0 ? 0 : (*ops->base)(pa->pa_pc, pa->pa_tag, size);
+	if (size == 0 || base == 0) {
+		aprint_debug("i915: no stolen memory (base 0x%"PRIxMAX
+		    ", %"PRIuMAX" bytes)\n", (uintmax_t)base, (uintmax_t)size);
+		return;
 	}
+	intel_graphics_stolen_res =
+	    DEFINE_RES_MEM((resource_size_t)base, (resource_size_t)size);
+	intel_graphics_stolen_res.name = "Graphics Stolen Memory";
+	aprint_debug("i915: stolen memory 0x%"PRIxMAX", %"PRIuMAX" MB\n",
+	    (uintmax_t)base, (uintmax_t)size >> 20);
+}
+
+/*
+ * The GMCH GTT, through agp_i810.
+ */
+
+/*
+ * The entry at off, as agp_i810_write_gtt_entry wrote it: the bus
+ * address it maps, and its flags (AGP_I810_GTT_*) in *flagsp.
+ */
+static bus_addr_t
+intel_gtt_read_pte(struct agp_i810_softc *isc, off_t off, int *flagsp)
+{
+	uint32_t pte;
+	bus_addr_t addr;
+
+	pte = bus_space_read_4(isc->gtt_bst, isc->gtt_bsh,
+	    4*(off >> AGP_PAGE_SHIFT));
+	*flagsp = pte & 0x7;
+	addr = pte & ~(uint32_t)0xfff;
+	if (sizeof(bus_addr_t) > sizeof(uint32_t) &&
+	    (isc->chiptype == CHIP_I965 ||
+		isc->chiptype == CHIP_G33 ||
+		isc->chiptype == CHIP_PINEVIEW ||
+		isc->chiptype == CHIP_G4X))
+		addr |= (bus_addr_t)(pte & 0xf0) << 28;
+	return addr;
+}
+
+/* Access to this should be single-threaded.  */
+static struct {
+	bus_dma_segment_t	scratch_seg;
+	bus_dmamap_t		scratch_map;
+} intel_gtt;
+
+void
+intel_gmch_gtt_get(u64 *gtt_total, phys_addr_t *mappable_base,
+    resource_size_t *mappable_end)
+{
+	struct agp_softc *const sc = agp_i810_sc;
+	struct agp_i810_softc *isc;
+
+	if (sc == NULL) {
+		*gtt_total = 0;
+		*mappable_base = 0;
+		*mappable_end = 0;
+		return;
+	}
+	isc = sc->as_chipc;
+	*gtt_total = (u64)(isc->gtt_size / sizeof(uint32_t)) << PAGE_SHIFT;
+	*mappable_base = sc->as_apaddr;
+	*mappable_end = sc->as_apsize;
 }
 
 int
-intel_gmch_probe(struct pci_dev *bridge_pci __unused,
-    struct pci_dev *gpu __unused, struct agp_bridge_data *bridge_agp __unused)
+intel_gmch_probe(struct pci_dev *bridge_pdev __unused,
+    struct pci_dev *gpu_pdev __unused, struct agp_bridge_data *bridge __unused)
 {
 	struct agp_softc *const sc = agp_i810_sc;
 	int nsegs;
@@ -469,8 +560,6 @@ intel_gmch_probe(struct pci_dev *bridge_pci __unused,
 	/* Success!  */
 	return 1;
 
-fail3: __unused
-	bus_dmamap_unload(sc->as_dmat, intel_gtt.scratch_map);
 fail2:	bus_dmamap_destroy(sc->as_dmat, intel_gtt.scratch_map);
 fail1:	bus_dmamem_free(sc->as_dmat, &intel_gtt.scratch_seg, 1);
 fail0:	KASSERT(error);
@@ -488,20 +577,18 @@ intel_gmch_remove(void)
 }
 
 bool
-intel_enable_gtt(void)
+intel_gmch_enable_gtt(void)
 {
-	struct agp_softc *sc = agp_i810_sc;
-	struct agp_i810_softc *isc;
+	struct agp_softc *const sc = agp_i810_sc;
 
 	if (sc == NULL)
 		return false;
-	isc = sc->as_chipc;
-	agp_i810_reset(isc);
+	agp_i810_reset(sc->as_chipc);
 	return true;
 }
 
 void
-intel_gtt_chipset_flush(void)
+intel_gmch_gtt_flush(void)
 {
 
 	KASSERT(agp_i810_sc != NULL);
@@ -513,7 +600,7 @@ intel_gtt_flags(unsigned flags)
 {
 	int gtt_flags = AGP_I810_GTT_VALID;
 
-	switch (flags) {
+	switch (flags & ~AGP_USER_CACHED_MEMORY_GFDT) {
 	case AGP_USER_MEMORY:
 		break;
 	case AGP_USER_CACHED_MEMORY:
@@ -526,80 +613,83 @@ intel_gtt_flags(unsigned flags)
 	return gtt_flags;
 }
 
-void
-intel_gtt_insert_page(bus_addr_t addr, unsigned va_page, unsigned flags)
+static void
+intel_gtt_write(struct agp_i810_softc *isc, off_t va, bus_addr_t addr,
+    int gtt_flags)
 {
-	struct agp_i810_softc *const isc = agp_i810_sc->as_chipc;
-	off_t va = (off_t)va_page << PAGE_SHIFT;
-	int gtt_flags = intel_gtt_flags(flags);
 	int error;
 
 	error = agp_i810_write_gtt_entry(isc, va, addr, gtt_flags);
 	if (error)
 		device_printf(agp_i810_sc->as_dev,
-		    "write gtt entry"
-		    " %"PRIxMAX" -> %"PRIxMAX" (flags=%x) failed: %d\n",
-		    (uintmax_t)va, (uintmax_t)addr, flags,
-		    error);
-	agp_i810_post_gtt_entry(isc, va);
-	intel_gtt_chipset_flush();
+		    "write gtt entry %"PRIxMAX" -> %"PRIxMAX
+		    " (flags=%x) failed: %d\n",
+		    (uintmax_t)va, (uintmax_t)addr, gtt_flags, error);
 }
 
 void
-intel_gtt_insert_sg_entries(struct sg_table *sg, unsigned va_page,
-    unsigned flags)
+intel_gmch_gtt_insert_page(dma_addr_t addr, unsigned int pg,
+    unsigned int flags)
 {
-	bus_dmamap_t dmamap = sg->sgl[0].sg_dmamap;
 	struct agp_i810_softc *const isc = agp_i810_sc->as_chipc;
-	off_t va = (off_t)va_page << PAGE_SHIFT;
-	unsigned seg;
-	int gtt_flags = intel_gtt_flags(flags);
-	int error;
+	const off_t va = (off_t)pg << PAGE_SHIFT;
 
-	KASSERT(0 <= va);
-	KASSERT((va >> PAGE_SHIFT) == va_page);
-	KASSERT(0 < dmamap->dm_nsegs);
+	intel_gtt_write(isc, va, addr, intel_gtt_flags(flags));
+	agp_i810_post_gtt_entry(isc, va);
+	intel_gmch_gtt_flush();
+}
 
-	for (seg = 0; seg < dmamap->dm_nsegs; seg++) {
-		const bus_addr_t addr = dmamap->dm_segs[seg].ds_addr;
+void
+intel_gmch_gtt_insert_sg_entries(struct sg_table *st, unsigned int pg_start,
+    unsigned int flags)
+{
+	struct agp_i810_softc *const isc = agp_i810_sc->as_chipc;
+	const int gtt_flags = intel_gtt_flags(flags);
+	off_t va = (off_t)pg_start << PAGE_SHIFT;
+	struct scatterlist *sg;
+	unsigned i;
+
+	for_each_sg(st->sgl, sg, st->nents, i) {
+		bus_addr_t addr = sg_dma_address(sg);
 		bus_size_t len;
 
-		for (len = dmamap->dm_segs[seg].ds_len;
-		     len >= PAGE_SIZE;
-		     len -= PAGE_SIZE, va += PAGE_SIZE) {
-			error = agp_i810_write_gtt_entry(isc, va, addr,
-			    gtt_flags);
-			if (error)
-				device_printf(agp_i810_sc->as_dev,
-				    "write gtt entry"
-				    " %"PRIxMAX" -> %"PRIxMAX" (flags=%x)"
-				    " failed: %d\n",
-				    (uintmax_t)va, (uintmax_t)addr, flags,
-				    error);
-		}
-		KASSERTMSG(len == 0,
+		KASSERTMSG((sg_dma_len(sg) & (PAGE_SIZE - 1)) == 0,
 		    "segment length not divisible by PAGE_SIZE: %jx",
-		    (uintmax_t)dmamap->dm_segs[seg].ds_len);
+		    (uintmax_t)sg_dma_len(sg));
+		for (len = sg_dma_len(sg); len >= PAGE_SIZE;
+		     len -= PAGE_SIZE, addr += PAGE_SIZE, va += PAGE_SIZE)
+			intel_gtt_write(isc, va, addr, gtt_flags);
 	}
-	agp_i810_post_gtt_entry(isc, (va - PAGE_SIZE));
-	intel_gtt_chipset_flush();
+	if (va != (off_t)pg_start << PAGE_SHIFT)
+		agp_i810_post_gtt_entry(isc, va - PAGE_SIZE);
+	intel_gmch_gtt_flush();
 }
 
 void
-intel_gtt_clear_range(unsigned va_page, unsigned npages)
+intel_gmch_gtt_clear_range(unsigned int first_entry, unsigned int num_entries)
 {
 	struct agp_i810_softc *const isc = agp_i810_sc->as_chipc;
 	const bus_addr_t addr = intel_gtt.scratch_map->dm_segs[0].ds_addr;
-	const int gtt_flags = AGP_I810_GTT_VALID;
-	off_t va = (va_page << PAGE_SHIFT);
+	off_t va = (off_t)first_entry << PAGE_SHIFT;
 
-	KASSERT(0 <= va);
-	KASSERT((va >> PAGE_SHIFT) == va_page);
-	KASSERT(0 < npages);
-
-	while (npages--) {
-		agp_i810_write_gtt_entry(isc, va, addr, gtt_flags);
+	if (num_entries == 0)
+		return;
+	while (num_entries--) {
+		intel_gtt_write(isc, va, addr, AGP_I810_GTT_VALID);
 		va += PAGE_SIZE;
 	}
 	agp_i810_post_gtt_entry(isc, va - PAGE_SIZE);
+}
+
+dma_addr_t
+intel_gmch_gtt_read_entry(unsigned int pg, bool *is_present, bool *is_local)
+{
+	struct agp_i810_softc *const isc = agp_i810_sc->as_chipc;
+	bus_addr_t addr;
+	int flags;
+
+	addr = intel_gtt_read_pte(isc, (off_t)pg << PAGE_SHIFT, &flags);
+	*is_present = (flags & AGP_I810_GTT_VALID) != 0;
+	*is_local = (flags & AGP_I810_GTT_CACHED) == AGP_I810_GTT_I810_DCACHE;
+	return addr;
 }

@@ -13,7 +13,7 @@ dist/		Pristine Linux sources, byte-identical to the imported tag,
 linux/, include/linux/
 		The Linux kernel API compatibility layer, implemented on
 		NetBSD kernel facilities.
-drm/, pci/, i2c/, ttm/, amdgpu/, i915drm/, nouveau/, radeon/, vmwgfx/
+drm/, pci/, i2c/, ttm/, amdgpu/, i915/, nouveau/, radeon/, vmwgfx/
 		NetBSD glue: autoconf attachment, cdevsw, mmap/UVM, config(5)
 		files lists.
 import.conf	What is imported from where; read by tools/import/vendor

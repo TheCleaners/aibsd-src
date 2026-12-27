@@ -26,6 +26,13 @@ presets = ["desktop"]
 modules = ["radeon"]
 follow = ["MKRADEONFIRMWARE"]
 
+[MKDRM_I915]
+description = "i915, for Intel GPUs up to Arrow Lake, and its firmware"
+needs = ["MKDRM"]
+presets = ["desktop"]
+modules = ["i915drmkms"]
+follow = ["MKI915FIRMWARE"]
+
 [MKDRM_NOUVEAU]
 description = "nouveau, for NVIDIA GPUs, and its firmware"
 needs = ["MKDRM"]

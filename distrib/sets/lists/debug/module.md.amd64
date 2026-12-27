@@ -170,8 +170,8 @@
 ./usr/libdata/debug/@MODULEDIR@/hpqlb/hpqlb.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/i915drm			base-obsolete		obsolete
 ./usr/libdata/debug/@MODULEDIR@/i915drm/i915drm.kmod.debug	base-obsolete		obsolete
-./usr/libdata/debug/@MODULEDIR@/i915drmkms			base-obsolete	obsolete
-./usr/libdata/debug/@MODULEDIR@/i915drmkms/i915drmkms.kmod.debug	base-obsolete	obsolete
+./usr/libdata/debug/@MODULEDIR@/i915drmkms			modules-base-kernel	kmod,debug,drm_i915
+./usr/libdata/debug/@MODULEDIR@/i915drmkms/i915drmkms.kmod.debug	modules-base-kernel	kmod,debug,drm_i915
 ./usr/libdata/debug/@MODULEDIR@/ichsmb				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/ichsmb/ichsmb.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/if_iavf				modules-base-kernel	kmod,debug
@@ -252,6 +252,8 @@
 ./usr/libdata/debug/@MODULEDIR@/zl10353/zl10353.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/usr/tests/modules/cacheattr_tester	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/cacheattr_tester/cacheattr_tester.kmod.debug	tests-sys-debug	debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/linux_acpi_tester	tests-sys-debug	debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/linux_acpi_tester/linux_acpi_tester.kmod.debug	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/linux_mm_tester	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/linux_mm_tester/linux_mm_tester.kmod.debug	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/msi_tester	tests-sys-debug	debug,atf,rump

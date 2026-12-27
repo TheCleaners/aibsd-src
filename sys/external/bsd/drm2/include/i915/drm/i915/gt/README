@@ -1,0 +1,4 @@
+This directory only exists to be named with -I: i915's gt/intel_rps.c
+includes "../../../platform/x86/intel_ips.h" (Linux's
+drivers/platform/x86, outside the imported tree), which the compiler
+then finds as ../../../platform/x86/intel_ips.h from here.

@@ -950,6 +950,33 @@ it needs
 .DFLT
 .Dq yes
 .
+.It Sy MKDRM_I915
+.YorN
+Indicates whether the
+.Xr i915drmkms 4
+kernel module (Intel GPUs) is built and installed, on
+.Sy i386
+and
+.Sy x86_64 .
+A component (see
+.Sy PRESET ) ;
+it needs
+.Sy MKDRM .
+When it is
+.Dq no ,
+.Sy MKI915FIRMWARE
+defaults to
+.Dq no
+too, except on platforms whose standard kernel
+.Pq Sy GENERIC
+compiles the driver in.
+A kernel of another configuration with the driver compiled in still
+needs the firmware: set
+.Sy MKI915FIRMWARE
+explicitly.
+.DFLT
+.Dq yes
+.
 .It Sy MKDRM_NOUVEAU
 .YorN
 Indicates whether the
@@ -1296,6 +1323,23 @@ Indicates whether the HTML manual pages are created and installed.
 on
 .Sy m68000 ;
 .Dq yes
+on other platforms.
+.
+.It Sy MKI915FIRMWARE
+.YorN
+Indicates whether to install the
+.Pa /libdata/firmware/i915
+directory: the GuC, HuC, GSC and display microcontroller (DMC)
+firmware the
+.Xr i915drmkms 4
+Intel GPU driver loads.
+.DFLT
+.Dq yes
+on
+.Sy i386
+and
+.Sy x86_64 ;
+.Dq no
 on other platforms.
 .
 .It Sy MKIEEEFP
