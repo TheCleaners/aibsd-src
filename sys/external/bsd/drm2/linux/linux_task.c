@@ -435,10 +435,19 @@ schedule_timeout(long timeout)
 	return timeout - MIN((unsigned long)timeout, elapsed);
 }
 
+/*
+ * A task that is not about to sleep lets others run.  Loops that wait for
+ * hardware count on that: what they wait for may need this CPU.
+ */
 void
 schedule(void)
 {
 
+	KASSERTMSG(!current->t_static, "no task to let others run");
+	if (current->__state == TASK_RUNNING && !cold) {
+		yield();
+		return;
+	}
 	(void)schedule_timeout(MAX_SCHEDULE_TIMEOUT);
 }
 
