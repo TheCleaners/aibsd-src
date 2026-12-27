@@ -581,9 +581,7 @@ pfn_to_nid(unsigned long pfn)
 DEFINE_FREE(kvfree, void *, if (_T != NULL) kvfree(_T))
 
 /*
- * Pinning a process's pages for a device (GPU buffers on user memory,
- * "userptr") needs core change 3 (see the Backlog): until then the
- * lookups fail cleanly and drivers refuse such buffers.
+ * Pages of the current process for a device (linux_gup.c).
  */
 #define	FOLL_WRITE	0x01
 #define	FOLL_LONGTERM	0x100
@@ -596,6 +594,28 @@ DEFINE_FREE(kvfree, void *, if (_T != NULL) kvfree(_T))
 struct vm_area_struct *
 	find_vma_intersection(struct mm_struct *, unsigned long,
 	    unsigned long);
+
+#define	get_user_pages		linux_get_user_pages
+#define	get_user_pages_fast	linux_get_user_pages_fast
+#define	pin_user_pages		linux_pin_user_pages
+#define	pin_user_pages_fast	linux_pin_user_pages_fast
+#define	unpin_user_page		linux_unpin_user_page
+#define	unpin_user_pages	linux_unpin_user_pages
+#define	unpin_user_pages_dirty_lock	linux_unpin_user_pages_dirty_lock
+
+long	get_user_pages(unsigned long, unsigned long, unsigned int,
+	    struct page **);
+int	get_user_pages_fast(unsigned long, int, unsigned int, struct page **);
+long	pin_user_pages(unsigned long, unsigned long, unsigned int,
+	    struct page **);
+int	pin_user_pages_fast(unsigned long, int, unsigned int, struct page **);
+void	unpin_user_page(struct page *);
+void	unpin_user_pages(struct page **, unsigned long);
+void	unpin_user_pages_dirty_lock(struct page **, unsigned long, bool);
+
+void	linux_gup_again(struct page *);
+void	linux_gup_init(void);
+void	linux_gup_fini(void);
 
 static inline struct vm_area_struct *
 find_vma(struct mm_struct *mm, unsigned long addr)
@@ -623,14 +643,6 @@ vma_find(struct vma_iterator *vmi, unsigned long max)
 }
 #define	for_each_vma_range(vmi, vma, end)				      \
 	while (((vma) = vma_find(&(vmi), (end))) != NULL)
-
-static inline long
-get_user_pages(unsigned long start, unsigned long nr_pages,
-    unsigned int gup_flags, struct page **pages)
-{
-	(void)start; (void)nr_pages; (void)gup_flags; (void)pages;
-	return -EOPNOTSUPP;
-}
 
 static inline void
 release_pages(struct page **pages, int nr)

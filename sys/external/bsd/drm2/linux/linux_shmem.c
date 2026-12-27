@@ -54,6 +54,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
 #include <sys/types.h>
+#include <sys/atomic.h>
 #include <sys/fcntl.h>
 #include <sys/rwlock.h>
 #include <sys/systm.h>
@@ -159,6 +160,18 @@ static const struct file_operations linux_shmem_fops = {
 	.write_iter = linux_shmem_write_iter,
 };
 
+/*
+ * Whether it is a page of a process, from get_user_pages.  The caller holds
+ * the page, so that does not change; pages of our own objects are never
+ * pinned.
+ */
+static bool
+folio_is_user(struct folio *folio)
+{
+
+	return atomic_load_relaxed(&folio->page.p_vmp.pin_count) != 0;
+}
+
 static struct uvm_object *
 folio_object(struct folio *folio)
 {
@@ -172,9 +185,16 @@ folio_object(struct folio *folio)
 void
 folio_get(struct folio *folio)
 {
-	struct uvm_object *uobj = folio_object(folio);
-	const voff_t off = folio->page.p_vmp.offset;
+	struct uvm_object *uobj;
+	voff_t off;
 	int error;
+
+	if (folio_is_user(folio)) {
+		linux_gup_again(&folio->page);
+		return;
+	}
+	uobj = folio_object(folio);
+	off = folio->page.p_vmp.offset;
 
 	/* Resident and wired already: this only counts one more.  */
 	error = uvm_obj_wirepages(uobj, off, off + PAGE_SIZE, NULL);
@@ -184,9 +204,15 @@ folio_get(struct folio *folio)
 void
 folio_put(struct folio *folio)
 {
-	struct uvm_object *uobj = folio_object(folio);
-	const voff_t off = folio->page.p_vmp.offset;
+	struct uvm_object *uobj;
+	voff_t off;
 
+	if (folio_is_user(folio)) {
+		unpin_user_page(&folio->page);
+		return;
+	}
+	uobj = folio_object(folio);
+	off = folio->page.p_vmp.offset;
 	uvm_obj_unwirepages(uobj, off, off + PAGE_SIZE);
 }
 
@@ -221,9 +247,12 @@ bool
 folio_mark_dirty(struct folio *folio)
 {
 	struct vm_page *pg = &folio->page.p_vmp;
-	struct uvm_object *uobj = pg->uobject;
+	struct uvm_object *uobj;
 	bool was;
 
+	if (folio_is_user(folio))	/* dirty all the time it is pinned */
+		return false;
+	uobj = pg->uobject;
 	if (uobj == NULL)		/* not file-backed: nothing to track */
 		return false;
 	rw_enter(uobj->vmobjlock, RW_WRITER);

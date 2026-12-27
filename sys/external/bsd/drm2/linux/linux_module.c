@@ -148,6 +148,7 @@ linux_init(void)
 	linux_dma_fences_init();
 	linux_file_init();
 	linux_page_init();
+	linux_gup_init();
 	linux_mmap_init();
 	linux_backlight_init();
 	linux_wait_init();
@@ -201,6 +202,7 @@ linux_fini(void)
 	linux_backlight_fini();
 	linux_irq_fini();
 	linux_mmap_fini();
+	linux_gup_fini();
 	linux_page_fini();
 	linux_file_fini();
 	linux_dma_fences_fini();

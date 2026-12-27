@@ -73,6 +73,7 @@ __KERNEL_RCSID(0, "$NetBSD: vm.c,v 1.203 2026/08/24 20:47:01 riastradh Exp $");
 #include <uvm/uvm.h>
 #include <uvm/uvm_ddb.h>
 #include <uvm/uvm_pdpolicy.h>
+#include <uvm/uvm_pin.h>
 #include <uvm/uvm_prot.h>
 #include <uvm/uvm_readahead.h>
 #include <uvm/uvm_device.h>
@@ -791,6 +792,44 @@ uvm_loanuobjpages(struct uvm_object *uobj, voff_t pgoff, int orignpages,
 {
 
 	return EBUSY;
+}
+
+/* There are no processes with memory of their own here to pin.  */
+int
+uvm_pin_charge(u_long npages, struct uidinfo **uipp)
+{
+
+	return EOPNOTSUPP;
+}
+
+void
+uvm_pin_uncharge(struct uidinfo *uip, u_long npages)
+{
+
+	panic("%s: unimplemented", __func__);
+}
+
+int
+uvm_pin_getpages(struct vmspace *vm, vaddr_t va, u_long npages, int flags,
+    struct vm_page **pgs, u_long *donep)
+{
+
+	*donep = 0;
+	return EOPNOTSUPP;
+}
+
+int
+uvm_page_repin(struct vm_page *pg)
+{
+
+	panic("%s: unimplemented", __func__);
+}
+
+void
+uvm_page_unpin(struct vm_page *pg)
+{
+
+	panic("%s: unimplemented", __func__);
 }
 
 struct vm_page *
