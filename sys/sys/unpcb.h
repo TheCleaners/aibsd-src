@@ -36,6 +36,7 @@
 
 #include <sys/un.h>
 #include <sys/mutex.h>
+#include <sys/queue.h>
 
 /*
  * Protocol control block for an active
@@ -45,6 +46,10 @@
  * file system.  If so, the unp_vnode pointer holds
  * a reference count to this vnode, which should be irele'd
  * when the socket goes away.
+ *
+ * Or it has a name that is not a file: unp_nameroot is then the root
+ * directory of the process that bound it, with a reference, and the
+ * socket is in the table of such names.
  *
  * A socket may be connected to another socket, in which
  * case the control block of the socket to which it is connected
@@ -83,6 +88,9 @@ struct	unpcb {
 	struct	timespec unp_ctime;	/* holds creation time */
 	int	unp_flags;		/* misc flags; see below*/
 	struct	unpcbid unp_connid; 	/* pid and eids of peer */
+	struct	vnode *unp_nameroot;	/* where a name that is no file holds */
+	uint32_t unp_namehash;		/* hash of that name */
+	LIST_ENTRY(unpcb) unp_namelink;	/* others with this hash */
 };
 
 /*

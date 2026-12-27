@@ -68,8 +68,8 @@ struct uvm_object *emul_linux32_object;
 struct emul emul_linux32 = {
 	.e_name =		"linux32",
 	.e_path =		"/emul/linux32",
+	.e_flags =		EMUL_ZEROSUNNAME,
 #ifndef __HAVE_MINIMAL_EMUL
-	.e_flags =		0,
 	.e_errno =		NULL,
 	.e_nosys =		LINUX32_SYS_syscall,
 	.e_nsysent =		LINUX32_SYS_NSYSENT,

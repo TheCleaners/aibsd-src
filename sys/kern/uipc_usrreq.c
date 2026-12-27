@@ -107,9 +107,11 @@ __KERNEL_RCSID(0, "$NetBSD: uipc_usrreq.c,v 1.212 2026/10/02 01:33:44 riastradh 
 
 #include <sys/atomic.h>
 #include <sys/compat_stub.h>
+#include <sys/cprng.h>
 #include <sys/domain.h>
 #include <sys/file.h>
 #include <sys/filedesc.h>
+#include <sys/hash.h>
 #include <sys/kauth.h>
 #include <sys/kernel.h>
 #include <sys/kmem.h>
@@ -204,6 +206,26 @@ static void   unp_thread_kick(void);
 
 static kmutex_t *uipc_lock;
 
+/*
+ * Names that are not files: the first byte of sun_path is 0, and the name
+ * is all bytes up to the end of the address, further zeros included.  A
+ * name exists for as long as the socket that bound it.  Each root directory
+ * has its own names, as it has its own files, and each type of socket has.
+ *
+ * unp_name_lock protects the table and changes of unp_nameroot.  A socket
+ * in the table cannot go away while the lock is held: unp_detach takes it
+ * out first.  Lock order: unp_name_lock, then a socket's lock.
+ */
+#define	UNP_NAMEHASHSIZE	1024
+static LIST_HEAD(unp_namehead, unpcb) *unp_names;
+static u_long unp_namemask;
+static uint32_t unp_nameseed;
+static kmutex_t unp_name_lock;
+
+/* Automatic names are five hexadecimal digits, as on Linux. */
+#define	UNP_AUTOBITS		20
+#define	UNP_AUTOLEN		(offsetof(struct sockaddr_un, sun_path) + 6)
+
 static kcondvar_t unp_thread_cv;
 static lwp_t *unp_thread_lwp;
 static SLIST_HEAD(,file) unp_thread_discard;
@@ -236,6 +258,8 @@ uipc_init(void)
 	unp_sysctl_create();
 
 	uipc_lock = mutex_obj_alloc(MUTEX_DEFAULT, IPL_NONE);
+	mutex_init(&unp_name_lock, MUTEX_DEFAULT, IPL_NONE);
+	unp_names = hashinit(UNP_NAMEHASHSIZE, HASH_LIST, true, &unp_namemask);
 	cv_init(&unp_thread_cv, "unpgc");
 
 	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE, NULL, unp_thread,
@@ -798,6 +822,15 @@ unp_detach(struct socket *so)
 		solock(so);
 		unp->unp_vnode = NULL;
 	}
+	if ((vp = unp->unp_nameroot) != NULL) {
+		sounlock(so);
+		mutex_enter(&unp_name_lock);
+		LIST_REMOVE(unp, unp_namelink);
+		unp->unp_nameroot = NULL;
+		mutex_exit(&unp_name_lock);
+		vrele(vp);
+		solock(so);
+	}
 	if (unp->unp_conn)
 		unp_disconnect1(unp);
 	while (unp->unp_refs) {
@@ -973,6 +1006,113 @@ makeun_sb(struct sockaddr *nam, size_t *addrlen)
 	return sun;
 }
 
+/* Whether the address is a name that is not a file. */
+static bool
+unp_isname(const struct sockaddr_un *sun, struct lwp *l)
+{
+	const size_t len = sun->sun_len - offsetof(struct sockaddr_un, sun_path);
+
+	if (len == 0 || sun->sun_path[0] != '\0')
+		return false;
+	if ((l->l_proc->p_emul->e_flags & EMUL_ZEROSUNNAME) != 0)
+		return true;
+	/* Nothing but zeros is a path that was forgotten. */
+	for (size_t i = 1; i < len; i++) {
+		if (sun->sun_path[i] != '\0')
+			return true;
+	}
+	return false;
+}
+
+/* The root directory of the process, with a reference. */
+static vnode_t *
+unp_getroot(struct lwp *l)
+{
+	struct cwdinfo *cwdi = l->l_proc->p_cwdi;
+	vnode_t *vp;
+
+	rw_enter(&cwdi->cwdi_lock, RW_READER);
+	if ((vp = cwdi->cwdi_rdir) == NULL)
+		vp = rootvnode;
+	vref(vp);
+	rw_exit(&cwdi->cwdi_lock);
+	return vp;
+}
+
+/* The hash of a name, and the socket that has it or NULL. */
+static struct unpcb *
+unp_name_find(const struct sockaddr_un *sun, short type, const vnode_t *root,
+    uint32_t *hashp)
+{
+	const size_t len = sun->sun_len - offsetof(struct sockaddr_un, sun_path);
+	struct unpcb *unp;
+	uint32_t hash;
+
+	KASSERT(mutex_owned(&unp_name_lock));
+	hash = hash32_buf(sun->sun_path, len, unp_nameseed);
+	hash = hash32_buf(&root, sizeof(root), hash + type);
+	LIST_FOREACH(unp, &unp_names[hash & unp_namemask], unp_namelink) {
+		if (unp->unp_namehash == hash &&
+		    unp->unp_nameroot == root &&
+		    unp->unp_socket->so_type == type &&
+		    unp->unp_addr->sun_len == sun->sun_len &&
+		    memcmp(unp->unp_addr->sun_path, sun->sun_path, len) == 0)
+			break;
+	}
+	*hashp = hash;
+	return unp;
+}
+
+/*
+ * Give the socket the name in sun, or with automatic a free one that is put
+ * there.  On success the socket is locked and owns sun.
+ */
+static int
+unp_bindname(struct socket *so, struct sockaddr_un *sun, size_t addrlen,
+    bool automatic, struct lwp *l)
+{
+	struct unpcb *unp = sotounpcb(so);
+	vnode_t *root = unp_getroot(l);
+	uint32_t hash, first, n;
+	int error;
+
+	mutex_enter(&unp_name_lock);
+	if (__predict_false(unp_nameseed == 0))
+		unp_nameseed = cprng_fast32() | 1;
+	if (automatic) {
+		first = cprng_fast32();
+		for (n = 0; n < __BIT(UNP_AUTOBITS); n++) {
+			snprintf(&sun->sun_path[1], 6, "%05x", (unsigned)
+			    ((first + n) & __BITS(UNP_AUTOBITS - 1, 0)));
+			if (unp_name_find(sun, so->so_type, root, &hash) ==
+			    NULL)
+				break;
+		}
+		error = n < __BIT(UNP_AUTOBITS) ? 0 : SET_ERROR(ENOSPC);
+	} else {
+		error = unp_name_find(sun, so->so_type, root, &hash) == NULL ?
+		    0 : SET_ERROR(EADDRINUSE);
+	}
+	if (error) {
+		mutex_exit(&unp_name_lock);
+		vrele(root);
+		return error;
+	}
+	solock(so);
+	unp->unp_addrlen = addrlen;
+	unp->unp_addr = sun;
+	unp->unp_nameroot = root;
+	unp->unp_namehash = hash;
+	LIST_INSERT_HEAD(&unp_names[hash & unp_namemask], unp, unp_namelink);
+	unp->unp_flags &= ~UNP_BUSY;
+	mutex_exit(&unp_name_lock);
+	return 0;
+}
+
+/*
+ * An address without a path, which only emulations pass, asks for an
+ * automatic name.
+ */
 static int
 unp_bind(struct socket *so, struct sockaddr *nam, struct lwp *l)
 {
@@ -985,6 +1125,7 @@ unp_bind(struct socket *so, struct sockaddr *nam, struct lwp *l)
 	struct pathbuf *pb;
 	struct nameidata nd;
 	proc_t *p;
+	bool automatic;
 
 	unp = sotounpcb(so);
 
@@ -992,7 +1133,10 @@ unp_bind(struct socket *so, struct sockaddr *nam, struct lwp *l)
 	KASSERT(unp != NULL);
 	KASSERT(nam != NULL);
 
-	if (unp->unp_vnode != NULL)
+	automatic = nam->sa_len == offsetof(struct sockaddr_un, sun_path);
+	if (automatic && unp->unp_addr != NULL)
+		return 0;
+	if (unp->unp_vnode != NULL || unp->unp_nameroot != NULL)
 		return SET_ERROR(EINVAL);
 	if ((unp->unp_flags & UNP_BUSY) != 0) {
 		/*
@@ -1005,7 +1149,18 @@ unp_bind(struct socket *so, struct sockaddr *nam, struct lwp *l)
 	sounlock(so);
 
 	p = l->l_proc;
-	sun = makeun_sb(nam, &addrlen);
+	if (automatic) {
+		addrlen = UNP_AUTOLEN + 1;
+		sun = malloc(addrlen, M_SONAME, M_WAITOK | M_ZERO);
+		sun->sun_len = UNP_AUTOLEN;
+		sun->sun_family = AF_LOCAL;
+	} else
+		sun = makeun_sb(nam, &addrlen);
+	if (automatic || unp_isname(sun, l)) {
+		if ((error = unp_bindname(so, sun, addrlen, automatic, l)) != 0)
+			goto bad;
+		return 0;
+	}
 
 	pb = pathbuf_create(sun->sun_path);
 	if (pb == NULL) {
@@ -1073,7 +1228,7 @@ unp_listen(struct socket *so, struct lwp *l)
 	 * locked by uipc_lock.
 	 */
 	unp_resetlock(so);
-	if (unp->unp_vnode == NULL)
+	if (unp->unp_vnode == NULL && unp->unp_nameroot == NULL)
 		return SET_ERROR(EINVAL);
 
 	unp_connid(l, unp, UNP_EIDSBIND);
@@ -1170,6 +1325,8 @@ unp_connect(struct socket *so, struct sockaddr *nam, struct lwp *l)
 {
 	struct sockaddr_un *sun;
 	vnode_t *vp;
+	kmutex_t *namelock = NULL;
+	uint32_t hash;
 	struct socket *so2, *so3;
 	struct unpcb *unp, *unp2, *unp3;
 	size_t addrlen;
@@ -1189,6 +1346,14 @@ unp_connect(struct socket *so, struct sockaddr *nam, struct lwp *l)
 	sounlock(so);
 
 	sun = makeun_sb(nam, &addrlen);
+	if (unp_isname(sun, l)) {
+		vp = unp_getroot(l);
+		namelock = &unp_name_lock;
+		mutex_enter(namelock);
+		unp2 = unp_name_find(sun, so->so_type, vp, &hash);
+		so2 = unp2 == NULL ? NULL : unp2->unp_socket;
+		goto found;
+	}
 	pb = pathbuf_create(sun->sun_path);
 	if (pb == NULL) {
 		error = SET_ERROR(ENOMEM);
@@ -1210,15 +1375,17 @@ unp_connect(struct socket *so, struct sockaddr *nam, struct lwp *l)
 	if ((error = VOP_ACCESS(vp, VWRITE, l->l_cred)) != 0)
 		goto bad;
 	/* Acquire v_interlock to protect against unp_detach(). */
-	mutex_enter(vp->v_interlock);
+	namelock = vp->v_interlock;
+	mutex_enter(namelock);
 	so2 = vp->v_socket;
+ found:
 	if (so2 == NULL) {
-		mutex_exit(vp->v_interlock);
+		mutex_exit(namelock);
 		error = SET_ERROR(ECONNREFUSED);
 		goto bad;
 	}
 	if (so->so_type != so2->so_type) {
-		mutex_exit(vp->v_interlock);
+		mutex_exit(namelock);
 		error = SET_ERROR(EPROTOTYPE);
 		goto bad;
 	}
@@ -1231,14 +1398,14 @@ unp_connect(struct socket *so, struct sockaddr *nam, struct lwp *l)
 	if ((so->so_proto->pr_flags & PR_CONNREQUIRED) != 0 &&
 	    (so2->so_lock != uipc_lock ||
 	    (so2->so_options & SO_ACCEPTCONN) == 0)) {
-		mutex_exit(vp->v_interlock);
+		mutex_exit(namelock);
 		error = SET_ERROR(ECONNREFUSED);
 		sounlock(so);
 		goto bad;
 	}
 	/* From here on so2 stays because uipc_lock is its lock too. */
 	KASSERT(so2->so_lock == uipc_lock);
-	mutex_exit(vp->v_interlock);
+	mutex_exit(namelock);
 	if ((so->so_proto->pr_flags & PR_CONNREQUIRED) != 0) {
 		if ((so3 = sonewconn(so2, false)) == NULL) {
 			error = SET_ERROR(ECONNREFUSED);
@@ -1307,7 +1474,10 @@ unp_connect(struct socket *so, struct sockaddr *nam, struct lwp *l)
 	}
 	sounlock(so);
  bad:
-	vput(vp);
+	if (namelock == &unp_name_lock)
+		vrele(vp);
+	else
+		vput(vp);
  bad2:
 	free(sun, M_SONAME);
 	solock(so);

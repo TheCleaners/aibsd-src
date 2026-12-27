@@ -7,6 +7,7 @@ TESTSDIR=	${TESTSBASE}/net/net
 
 TESTS_C=	t_bind
 TESTS_C+=	t_unix
+TESTS_C+=	t_unixname
 TESTS_C+=	t_mapped
 TESTS_C+=	t_tcp
 TESTS_C+=	t_udp
@@ -40,5 +41,6 @@ LDADD.t_ip_reass+=	-lrumpdev_bpf -lrumpdev -lrumpnet_netinet -lrumpnet_net
 LDADD.t_ip_reass+=	-lrumpnet_local -lrumpnet ${LIBRUMPBASE}
 
 LDADD.t_mapped+=	-lutil
+LDADD.t_unixname+=	-lpthread
 
 .include <bsd.test.mk>

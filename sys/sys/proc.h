@@ -207,6 +207,7 @@ struct emul {
  */
 #define	EMUL_HAS_SYS___syscall	0x001	/* Has SYS___syscall */
 #define	EMUL_KUSERPAGE		0x002	/* Gets the page of kuserpage.h */
+#define	EMUL_ZEROSUNNAME	0x004	/* A sun_path of zeros only is a name */
 
 /*
  * Description of a process.

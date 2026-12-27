@@ -4783,6 +4783,7 @@
 ./usr/tests/net/net/t_tcp				tests-net-tests		compattestfile,atf
 ./usr/tests/net/net/t_udp				tests-net-tests		compattestfile,atf
 ./usr/tests/net/net/t_unix				tests-net-tests		compattestfile,atf
+./usr/tests/net/net/t_unixname			tests-net-tests		compattestfile,atf
 ./usr/tests/net/net80211				tests-net-tests		compattestfile,atf
 ./usr/tests/net/net80211/Atffile			tests-net-tests		atf,rump
 ./usr/tests/net/net80211/Kyuafile			tests-net-tests		atf,rump,kyua

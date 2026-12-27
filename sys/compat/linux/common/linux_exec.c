@@ -86,8 +86,8 @@ struct uvm_object *emul_linux_object;
 struct emul emul_linux = {
 	.e_name =		"linux",
 	.e_path =		"/emul/linux",
+	.e_flags =		EMUL_ZEROSUNNAME,
 #ifndef __HAVE_MINIMAL_EMUL
-	.e_flags =		0,
 	.e_errno =		native_to_linux_errno,
 	.e_nosys =		LINUX_SYS_syscall,
 	.e_nsysent =		LINUX_SYS_NSYSENT,
