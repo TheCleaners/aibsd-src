@@ -189,6 +189,9 @@ uvm_init(void)
 	 */
 
 	uvm_anon_init();
+#ifdef __HAVE_PMAP_ENTER_BLOCK
+	uvm_fault_init();
+#endif
 
 	uvm_uarea_init();
 

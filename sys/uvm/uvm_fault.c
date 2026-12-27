@@ -2652,6 +2652,18 @@ struct uvm_fault_block {
 	struct vm_anon *anons[FAULT_BLOCK_NPAGES];
 };
 
+/* Too large for kmem(9) to cache: each would be mapped and unmapped again. */
+static struct pool_cache uvm_fault_block_cache;
+
+void
+uvm_fault_init(void)
+{
+
+	pool_cache_bootstrap(&uvm_fault_block_cache,
+	    sizeof(struct uvm_fault_block), 0, 0, 0, "faultblk", NULL,
+	    IPL_NONE, NULL, NULL, NULL);
+}
+
 static void
 uvm_fault_block_free(struct uvm_fault_block *block)
 {
@@ -2661,7 +2673,7 @@ uvm_fault_block_free(struct uvm_fault_block *block)
 		block->anons[i]->an_ref--;
 		uvm_anfree(block->anons[i]);
 	}
-	kmem_free(block, sizeof(*block));
+	pool_cache_put(&uvm_fault_block_cache, block);
 	uvm_fault_block_ev[4].ev_count++;
 }
 
@@ -2680,7 +2692,7 @@ uvm_fault_block_make(struct pglist *list, u_int first)
 	struct vm_page *pg;
 	u_int i;
 
-	block = kmem_alloc(sizeof(*block), KM_NOSLEEP);
+	block = pool_cache_get(&uvm_fault_block_cache, PR_NOWAIT);
 	if (block == NULL)
 		goto out;
 	for (i = 0; i < FAULT_BLOCK_NPAGES; i++) {
@@ -2689,7 +2701,7 @@ uvm_fault_block_make(struct pglist *list, u_int first)
 				block->anons[i]->an_ref--;
 				uvm_anfree(block->anons[i]);
 			}
-			kmem_free(block, sizeof(*block));
+			pool_cache_put(&uvm_fault_block_cache, block);
 			goto out;
 		}
 	}
@@ -2806,7 +2818,7 @@ uvm_fault_zero_block(struct uvm_faultinfo *ufi, struct uvm_faultctx *flt,
 	uvmfault_unlockall(ufi, amap, uobj);
 	cpu_count(CPU_COUNT_FLT_PRZERO, npgs);
 	uvm_fault_block_ev[mapped ? 0 : 3].ev_count++;
-	kmem_free(block, sizeof(*block));
+	pool_cache_put(&uvm_fault_block_cache, block);
 	*errorp = mapped ? 0 : ERESTART;
 	return true;
 }

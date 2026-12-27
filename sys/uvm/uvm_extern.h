@@ -709,6 +709,7 @@ void			ubc_purge(struct uvm_object *);
 /* uvm_fault.c */
 #define uvm_fault(m, a, p) uvm_fault_internal(m, a, p, 0)
 int		uvm_fault_internal(struct vm_map *, vaddr_t, vm_prot_t, int);
+void		uvm_fault_init(void);
 struct vm_map_entry;
 bool		uvm_large_wanted(const struct vm_map_entry *);
 extern int	uvm_large_pages;
