@@ -847,27 +847,14 @@ ATF_TC_HEAD(truncate_grow_lazy, tc)
 ATF_TC_BODY(truncate_grow_lazy, tc)
 {
 	size_t pg = (size_t)sysconf(_SC_PAGESIZE);
-	int64_t maxbytes, used;
-	size_t len;
 	uint64_t before, after;
 	struct stat st;
 	off_t big;
 	char c = 1;
 	int fd;
 
-	/*
-	 * As big as the memfd limit leaves room for, up to 512 MiB: large
-	 * enough that allocating it would show in the free page count.
-	 */
-	len = sizeof(maxbytes);
-	RL(sysctlbyname("kern.posix.shm_maxbytes", &maxbytes, &len, NULL, 0));
-	len = sizeof(used);
-	RL(sysctlbyname("kern.posix.shm_bytes", &used, &len, NULL, 0));
-	big = MIN((off_t)512 << 20, (off_t)(maxbytes - used) / 2);
-	big = big / (off_t)pg * (off_t)pg;
-	if (big < (off_t)16 << 20)
-		atf_tc_skip("room for only %jd bytes of memfd memory",
-		    (intmax_t)big);
+	/* Large enough that allocating it would show in the free pages. */
+	big = (off_t)512 << 20;
 
 	RL(fd = memfd_create("lazy", 0));
 	RL(write(fd, "abc", 3));

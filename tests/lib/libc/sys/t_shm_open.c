@@ -40,12 +40,17 @@
 #include <sys/sysctl.h>
 #include <sys/wait.h>
 
+#include <uvm/uvm_extern.h>
+
 #include <atf-c.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
+#include <setjmp.h>
 #include <signal.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -581,9 +586,9 @@ ATF_TC(accounting);
 ATF_TC_HEAD(accounting, tc)
 {
 	atf_tc_set_md_var(tc, "descr",
-	    "An object counts, in whole pages, from creation until it is "
-	    "freed, after its name is gone; a memfd counts its pages but "
-	    "is no named object");
+	    "An object counts from creation until it is freed, after its "
+	    "name is gone, and its pages count from their first use, not "
+	    "its size; a memfd counts its pages but is no named object");
 	atf_tc_set_md_var(tc, "is.exclusive", "true");
 }
 
@@ -604,10 +609,14 @@ ATF_TC_BODY(accounting, tc)
 	ATF_CHECK_EQ(shmctl_get("shm_objects"), objects + 1);
 	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes);
 
-	RL(ftruncate(fd, 1));
-	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + pg);
 	RL(ftruncate(fd, 3 * pg + 1));
-	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + 4 * pg);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes);
+	ATF_REQUIRE_EQ(pwrite(fd, "x", 1, 3 * pg), 1);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + pg);
+	ATF_REQUIRE_EQ(pwrite(fd, "xy", 2, pg - 1), 2);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + 3 * pg);
+	ATF_REQUIRE_EQ(pwrite(fd, "z", 1, pg), 1);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + 3 * pg);
 	RL(ftruncate(fd, 2 * pg));
 	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + 2 * pg);
 
@@ -617,7 +626,7 @@ ATF_TC_BODY(accounting, tc)
 	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + 2 * pg);
 
 	RL(mfd = memfd_create("acct", 0));
-	RL(ftruncate(mfd, 8 * pg));
+	ATF_REQUIRE_EQ(posix_fallocate(mfd, 0, 8 * pg), 0);
 	ATF_CHECK_EQ(shmctl_get("shm_objects"), objects + 1);
 	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes + 10 * pg);
 	RL(close(mfd));
@@ -628,86 +637,27 @@ ATF_TC_BODY(accounting, tc)
 	ATF_CHECK_EQ(shmctl_get("shm_bytes"), bytes);
 }
 
-ATF_TC_WITH_CLEANUP(limits);
-ATF_TC_HEAD(limits, tc)
+/*
+ * Tests that change the limits keep the old ones in a file for the cleanup,
+ * which runs whatever becomes of the body.
+ */
+static void
+limits_save(void)
 {
-	atf_tc_set_md_var(tc, "descr",
-	    "Past the limits shm_open, ftruncate and posix_fallocate fail "
-	    "with ENOSPC and a write fills what fits");
-	atf_tc_set_md_var(tc, "require.user", "root");
-	atf_tc_set_md_var(tc, "is.exclusive", "true");
-}
-
-ATF_TC_BODY(limits, tc)
-{
-	const long pg = sysconf(_SC_PAGESIZE);
-	int64_t maxbytes, maxobjects;
-	char *buf;
 	FILE *f;
-	int fd, fd2;
 
-	maxbytes = shmctl_get("shm_maxbytes");
-	maxobjects = shmctl_get("shm_maxobjects");
 	ATF_REQUIRE((f = fopen("saved", "w")) != NULL);
-	fprintf(f, "%lld %lld\n", (long long)maxbytes,
-	    (long long)maxobjects);
+	fprintf(f, "%lld %lld\n", (long long)shmctl_get("shm_maxbytes"),
+	    (long long)shmctl_get("shm_maxobjects"));
 	ATF_REQUIRE(fclose(f) == 0);
-
-	/* Room for 4 more pages and 1 more object. */
-	shmctl_set("shm_maxbytes", shmctl_get("shm_bytes") + 4 * pg);
-	shmctl_set("shm_maxobjects", shmctl_get("shm_objects") + 1);
-
-	RL(fd = shm_open(nm("l"), O_RDWR | O_CREAT | O_EXCL, 0600));
-	ATF_CHECK_ERRNO(ENOSPC,
-	    shm_open(nm("l2"), O_RDWR | O_CREAT, 0600) == -1);
-	/* Opening an existing name takes no new object. */
-	RL(fd2 = shm_open(nm("l"), O_RDWR, 0));
-	RL(close(fd2));
-
-	ATF_CHECK_ERRNO(ENOSPC, ftruncate(fd, 5 * pg) == -1);
-	ATF_CHECK_EQ(posix_fallocate(fd, 0, 5 * pg), ENOSPC);
-	RL(ftruncate(fd, 3 * pg));
-
-	/* No room up to the offset: ENOSPC, and nothing grows. */
-	{
-		int64_t b = shmctl_get("shm_bytes");
-		struct stat st;
-		char c = 'c';
-
-		ATF_CHECK_ERRNO(ENOSPC, pwrite(fd, &c, 1, 10 * pg) == -1);
-		RL(fstat(fd, &st));
-		ATF_CHECK_EQ(st.st_size, 3 * pg);
-		ATF_CHECK_EQ(shmctl_get("shm_bytes"), b);
-	}
-
-	/* 3 pages asked for at 2: only the 2 pages up to the limit. */
-	buf = calloc(3, pg);
-	ATF_REQUIRE(buf != NULL);
-	ATF_CHECK_EQ(pwrite(fd, buf, 3 * pg, 2 * pg), 2 * pg);
-	ATF_CHECK_ERRNO(ENOSPC, pwrite(fd, buf, 1, 4 * pg) == -1);
-	/* Within the size there is always room. */
-	ATF_CHECK_EQ(pwrite(fd, buf, pg, 0), pg);
-	free(buf);
-
-	RL(shm_unlink(nm("l")));
-	RL(close(fd));
-	/* Freed: its object and pages are back. */
-	RL(fd = shm_open(nm("l2"), O_RDWR | O_CREAT | O_EXCL, 0600));
-	RL(ftruncate(fd, 4 * pg));
-	RL(shm_unlink(nm("l2")));
-	RL(close(fd));
-
-	shmctl_set("shm_maxbytes", maxbytes);
-	shmctl_set("shm_maxobjects", maxobjects);
 }
 
-ATF_TC_CLEANUP(limits, tc)
+static void
+limits_restore(void)
 {
 	long long maxbytes, maxobjects;
 	FILE *f;
 
-	(void)shm_unlink(nm("l"));
-	(void)shm_unlink(nm("l2"));
 	if ((f = fopen("saved", "r")) == NULL)
 		return;
 	if (fscanf(f, "%lld %lld", &maxbytes, &maxobjects) == 2) {
@@ -719,6 +669,538 @@ ATF_TC_CLEANUP(limits, tc)
 		    &o, sizeof(o));
 	}
 	(void)fclose(f);
+}
+
+/* Leave room for so many pages more. */
+static void
+limit_room(int64_t pages)
+{
+
+	shmctl_set("shm_maxbytes", shmctl_get("shm_bytes") +
+	    pages * sysconf(_SC_PAGESIZE));
+}
+
+static void
+limit_head(atf_tc_t *tc, const char *descr)
+{
+
+	atf_tc_set_md_var(tc, "descr", "%s", descr);
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "is.exclusive", "true");
+}
+
+static int64_t
+blocks(int fd)
+{
+	struct stat st;
+
+	RL(fstat(fd, &st));
+	return (int64_t)st.st_blocks * 512;
+}
+
+ATF_TC_WITH_CLEANUP(limits);
+ATF_TC_HEAD(limits, tc)
+{
+	limit_head(tc,
+	    "Past the limits shm_open and posix_fallocate fail with ENOSPC, "
+	    "a write fills what fits, and a size alone needs no room");
+}
+
+ATF_TC_BODY(limits, tc)
+{
+	const long pg = sysconf(_SC_PAGESIZE);
+	struct stat st;
+	int64_t b;
+	char *buf;
+	int fd, fd2;
+
+	limits_save();
+	/* Room for 4 more pages and 1 more object. */
+	b = shmctl_get("shm_bytes");
+	limit_room(4);
+	shmctl_set("shm_maxobjects", shmctl_get("shm_objects") + 1);
+
+	RL(fd = shm_open(nm("l"), O_RDWR | O_CREAT | O_EXCL, 0600));
+	ATF_CHECK_ERRNO(ENOSPC,
+	    shm_open(nm("l2"), O_RDWR | O_CREAT, 0600) == -1);
+	/* Opening an existing name takes no new object. */
+	RL(fd2 = shm_open(nm("l"), O_RDWR, 0));
+	RL(close(fd2));
+
+	/* All or nothing. */
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, 5 * pg), ENOSPC);
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ(st.st_size, 0);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b);
+
+	/* A write past the end grows the object by what it wrote. */
+	ATF_REQUIRE((buf = calloc(8, pg)) != NULL);
+	memset(buf, 'w', 8 * pg);
+	ATF_CHECK_EQ(pwrite(fd, buf, 6 * pg, 10 * pg), 4 * pg);
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ(st.st_size, 14 * pg);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + 4 * pg);
+
+	/* Full: nothing new anywhere, and no change of the size. */
+	ATF_CHECK_ERRNO(ENOSPC, pwrite(fd, buf, 1, 14 * pg) == -1);
+	ATF_CHECK_ERRNO(ENOSPC, pwrite(fd, buf, 1, 0) == -1);
+	RL(fstat(fd, &st));
+	ATF_CHECK_EQ(st.st_size, 14 * pg);
+	/* What is there can be written again, up to where it ends. */
+	ATF_CHECK_EQ(pwrite(fd, buf, 4 * pg, 10 * pg), 4 * pg);
+	ATF_CHECK_EQ(pwrite(fd, buf, 3 * pg, 13 * pg + 1), pg - 1);
+	/* The size is free, and holes are read without room. */
+	RL(ftruncate(fd, 1000 * pg));
+	ATF_CHECK_EQ(pread(fd, buf, 8 * pg, 8 * pg), 8 * pg);
+	ATF_CHECK_EQ(buf[0], 0);
+	ATF_CHECK_EQ(buf[2 * pg - 1], 0);
+	ATF_CHECK_EQ(buf[2 * pg], 'w');
+	ATF_CHECK_EQ(buf[6 * pg - 1], 'w');
+	ATF_CHECK_EQ(buf[6 * pg], 0);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + 4 * pg);
+	/* An end inside a hole or a page: nothing to pay for either. */
+	RL(ftruncate(fd, 500 * pg + 1));
+	RL(ftruncate(fd, 600 * pg));
+	RL(ftruncate(fd, 12 * pg + 1));
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + 3 * pg);
+	free(buf);
+
+	RL(shm_unlink(nm("l")));
+	RL(close(fd));
+	/* Freed: its object and pages are back. */
+	RL(fd = shm_open(nm("l2"), O_RDWR | O_CREAT | O_EXCL, 0600));
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, 4 * pg), 0);
+	RL(shm_unlink(nm("l2")));
+	RL(close(fd));
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b);
+	limits_restore();
+}
+
+ATF_TC_CLEANUP(limits, tc)
+{
+
+	(void)shm_unlink(nm("l"));
+	(void)shm_unlink(nm("l2"));
+	limits_restore();
+}
+
+ATF_TC(sparse);
+ATF_TC_HEAD(sparse, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "objects can be much larger than the limit; only the pages "
+	    "touched count, in shm_bytes and in st_blocks");
+	atf_tc_set_md_var(tc, "is.exclusive", "true");
+}
+ATF_TC_BODY(sparse, tc)
+{
+	const long pg = sysconf(_SC_PAGESIZE);
+	/* 2^31 pages: past what an int can count. */
+	const off_t far = (off_t)pg << 31;
+	const int64_t base = shmctl_get("shm_bytes");
+	const off_t big = (off_t)shmctl_get("shm_maxbytes") * 4;
+	const size_t win = 64 * pg;
+	char c, *p, *q;
+	int fd[4], i;
+
+	/* As a graphics driver does: several large ones, little used. */
+	for (i = 0; i < 4; i++) {
+		RL(fd[i] = memfd_create("sparse", 0));
+		RL(ftruncate(fd[i], big));
+	}
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), base);
+
+	REQUIRE_LIBC(p = mmap(NULL, win, PROT_READ | PROT_WRITE, MAP_SHARED,
+	    fd[0], big / 2 / pg * pg), MAP_FAILED);
+	p[0] = p[7 * pg] = p[63 * pg] = 'x';
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), base + 3 * pg);
+	ATF_CHECK_EQ(blocks(fd[0]), 3 * pg);
+	p[1] = p[7 * pg + 1] = 'y';
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), base + 3 * pg);
+
+	/* Reading a hole with read(2) makes no page. */
+	c = 'c';
+	ATF_CHECK_EQ(pread(fd[0], &c, 1, big - 1), 1);
+	ATF_CHECK_EQ(c, 0);
+	ATF_CHECK_EQ(blocks(fd[0]), 3 * pg);
+
+	RL(ftruncate(fd[1], far + pg));
+	ATF_REQUIRE_EQ(pwrite(fd[1], "near", 4, 0), 4);
+	ATF_REQUIRE_EQ(pwrite(fd[1], "far!", 4, far), 4);
+	REQUIRE_LIBC(q = mmap(NULL, pg, PROT_READ, MAP_SHARED, fd[1], 0),
+	    MAP_FAILED);
+	ATF_CHECK(memcmp(q, "near", 4) == 0);
+	RL(munmap(q, pg));
+	REQUIRE_LIBC(q = mmap(NULL, pg, PROT_READ, MAP_SHARED, fd[1], far),
+	    MAP_FAILED);
+	ATF_CHECK(memcmp(q, "far!", 4) == 0);
+	RL(munmap(q, pg));
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), base + 5 * pg);
+
+	RL(munmap(p, win));
+	for (i = 0; i < 4; i++)
+		RL(close(fd[i]));
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), base);
+}
+
+static volatile sig_atomic_t bus_code;
+static void * volatile bus_addr;
+static sigjmp_buf bus_env;
+
+static void
+on_bus(int signo, siginfo_t *si, void *ctx)
+{
+
+	bus_code = si->si_code;
+	bus_addr = si->si_addr;
+	siglongjmp(bus_env, 1);
+}
+
+static void
+catch_bus(void)
+{
+	struct sigaction sa;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_sigaction = on_bus;
+	sa.sa_flags = SA_SIGINFO;
+	RL(sigaction(SIGBUS, &sa, NULL));
+}
+
+/* Store to *p: false if that gave a SIGBUS. */
+static bool
+store(volatile char *p, char c)
+{
+
+	if (sigsetjmp(bus_env, 1) != 0)
+		return false;
+	*p = c;
+	return true;
+}
+
+ATF_TC_WITH_CLEANUP(fault_past_limit);
+ATF_TC_HEAD(fault_past_limit, tc)
+{
+	limit_head(tc,
+	    "touching a new page past the limit gives SIGBUS, a system call "
+	    "that does so fails, and the object goes on working");
+}
+ATF_TC_BODY(fault_past_limit, tc)
+{
+	const long pg = sysconf(_SC_PAGESIZE);
+	int fd, fds[2];
+	char *p;
+
+	limits_save();
+	limit_room(2);
+	catch_bus();
+	RL(fd = memfd_create("bus", 0));
+	RL(ftruncate(fd, 10 * pg));
+	REQUIRE_LIBC(p = mmap(NULL, 10 * pg, PROT_READ | PROT_WRITE,
+	    MAP_SHARED, fd, 0), MAP_FAILED);
+	ATF_REQUIRE(store(p, 'a'));
+	ATF_REQUIRE(store(p + 5 * pg, 'b'));
+
+	ATF_REQUIRE(!store(p + 7 * pg + 3, 'c'));
+	ATF_CHECK_EQ_MSG(bus_code, BUS_ADRERR, "si_code %d", (int)bus_code);
+	ATF_CHECK_EQ_MSG(bus_addr, p + 7 * pg + 3, "si_addr %p, not %p",
+	    bus_addr, p + 7 * pg + 3);
+
+	/* The kernel touches one: an error, no signal, no hang. */
+	RL(pipe(fds));
+	ATF_REQUIRE_EQ(write(fds[1], "data", 4), 4);
+	ATF_CHECK_EQ(read(fds[0], p + 8 * pg, 4), -1);
+	ATF_CHECK_EQ(write(fds[1], p + 8 * pg, 4), -1);
+
+	/* No harm done. */
+	ATF_CHECK_EQ(blocks(fd), 2 * pg);
+	ATF_CHECK(p[0] == 'a' && p[5 * pg] == 'b');
+	ATF_CHECK(store(p + 1, 'd'));
+
+	/* Give a page back, and there is room for another. */
+	RL(ftruncate(fd, 5 * pg));
+	RL(ftruncate(fd, 10 * pg));
+	ATF_CHECK(store(p + 7 * pg, 'e'));
+	ATF_CHECK(!store(p + 5 * pg, 'f'));
+	RL(munmap(p, 10 * pg));
+	RL(close(fd));
+	limits_restore();
+}
+ATF_TC_CLEANUP(fault_past_limit, tc)
+{
+
+	limits_restore();
+}
+
+ATF_TC_WITH_CLEANUP(fallocate_reserves);
+ATF_TC_HEAD(fallocate_reserves, tc)
+{
+	limit_head(tc,
+	    "after posix_fallocate no store or write in the range fails, "
+	    "whatever others use; without room for all of it nothing "
+	    "changes");
+}
+ATF_TC_BODY(fallocate_reserves, tc)
+{
+	const long pg = sysconf(_SC_PAGESIZE);
+	int64_t b;
+	int fd, fd2, i;
+	char c, *p;
+
+	limits_save();
+	b = shmctl_get("shm_bytes");
+	limit_room(8);
+	catch_bus();
+	RL(fd = memfd_create("reserve", 0));
+	RL(fd2 = memfd_create("other", 0));
+	RL(ftruncate(fd, 20 * pg));
+	RL(ftruncate(fd2, 20 * pg));
+	REQUIRE_LIBC(p = mmap(NULL, 20 * pg, PROT_READ | PROT_WRITE,
+	    MAP_SHARED, fd, 0), MAP_FAILED);
+
+	/* One page written, one only read, both in the range. */
+	ATF_REQUIRE(store(p + 3 * pg, 'x'));
+	c = *(volatile char *)(p + 4 * pg);
+	ATF_CHECK_EQ(c, 0);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + 2 * pg);
+
+	/* 9 pages are too many, though 2 of them are there. */
+	ATF_CHECK_EQ(posix_fallocate(fd, 2 * pg, 9 * pg), ENOSPC);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + 2 * pg);
+	/* So is a range larger than any memory. */
+	ATF_CHECK_EQ(posix_fallocate(fd, 0, (off_t)1 << 60), ENOSPC);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + 2 * pg);
+
+	/* From the last byte of page 2 to the first of page 7. */
+	ATF_REQUIRE_EQ(posix_fallocate(fd, 3 * pg - 1, 4 * pg + 2), 0);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + 6 * pg);
+	ATF_CHECK_EQ(p[3 * pg], 'x');
+
+	/* Somebody else takes the rest. */
+	while (pwrite(fd2, "o", 1, lseek(fd2, pg, SEEK_CUR)) == 1)
+		continue;
+	ATF_CHECK_EQ(errno, ENOSPC);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + 8 * pg);
+
+	for (i = 2; i <= 7; i++)
+		ATF_CHECK_MSG(store(p + i * pg + 1, 'r'), "page %d", i);
+	ATF_CHECK_EQ(pwrite(fd, "w", 1, 6 * pg), 1);
+	ATF_CHECK(!store(p + pg, 'r'));
+	ATF_CHECK(!store(p + 8 * pg, 'r'));
+	/* A second time there is nothing left to do. */
+	ATF_CHECK_EQ(posix_fallocate(fd, 2 * pg, 6 * pg), 0);
+
+	RL(munmap(p, 20 * pg));
+	RL(close(fd));
+	RL(close(fd2));
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b);
+	limits_restore();
+}
+ATF_TC_CLEANUP(fallocate_reserves, tc)
+{
+
+	limits_restore();
+}
+
+#define	PPROCS		16
+#define	PPAGES		32
+
+ATF_TC_WITH_CLEANUP(limit_parallel);
+ATF_TC_HEAD(limit_parallel, tc)
+{
+	limit_head(tc,
+	    "processes that touch pages of one object at once get exactly "
+	    "as many as the limit has room for");
+}
+ATF_TC_BODY(limit_parallel, tc)
+{
+	const long pg = sysconf(_SC_PAGESIZE);
+	const int room = PPROCS * PPAGES / 3;
+	int64_t b;
+	pid_t pid[PPROCS];
+	int fd, i, n, round, status, total;
+	char *p;
+
+	limits_save();
+	b = shmctl_get("shm_bytes");
+	catch_bus();
+	RL(fd = memfd_create("parallel", 0));
+	for (round = 0; round < 50; round++) {
+		RL(ftruncate(fd, (off_t)PPROCS * PPAGES * pg));
+		limit_room(room);
+		REQUIRE_LIBC(p = mmap(NULL, PPROCS * PPAGES * pg,
+		    PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0), MAP_FAILED);
+		for (i = 0; i < PPROCS; i++) {
+			RL(pid[i] = fork());
+			if (pid[i] != 0)
+				continue;
+			for (n = 0; n < PPAGES; n++)
+				(void)store(p + (n * PPROCS + i) * pg, 1);
+			_exit(0);
+		}
+		for (i = 0; i < PPROCS; i++) {
+			RL(waitpid(pid[i], &status, 0));
+			ATF_REQUIRE_EQ(status, 0);
+		}
+		ATF_REQUIRE_EQ(blocks(fd), room * pg);
+		ATF_REQUIRE_EQ(shmctl_get("shm_bytes"), b + room * pg);
+		for (n = total = 0; n < PPROCS * PPAGES; n++) {
+			char c;
+
+			ATF_REQUIRE_EQ(pread(fd, &c, 1, n * pg), 1);
+			total += c;
+		}
+		ATF_REQUIRE_EQ(total, room);
+		RL(munmap(p, PPROCS * PPAGES * pg));
+		RL(ftruncate(fd, 0));
+		ATF_REQUIRE_EQ(shmctl_get("shm_bytes"), b);
+	}
+	RL(close(fd));
+	limits_restore();
+}
+ATF_TC_CLEANUP(limit_parallel, tc)
+{
+
+	limits_restore();
+}
+
+ATF_TC(count_parallel);
+ATF_TC_HEAD(count_parallel, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "faults, writes, posix_fallocate, reads and truncations of the "
+	    "same objects from many processes leave the count right");
+	atf_tc_set_md_var(tc, "is.exclusive", "true");
+}
+ATF_TC_BODY(count_parallel, tc)
+{
+	const long pg = sysconf(_SC_PAGESIZE);
+	const int64_t base = shmctl_get("shm_bytes");
+	pid_t pid[PPROCS];
+	int fd[2], i, n, status;
+	char *p;
+
+	catch_bus();		/* past the end, after a truncation */
+	for (i = 0; i < 2; i++)
+		RL(fd[i] = memfd_create("count", 0));
+	for (i = 0; i < PPROCS; i++) {
+		RL(pid[i] = fork());
+		if (pid[i] != 0)
+			continue;
+		p = mmap(NULL, 256 * pg, PROT_READ | PROT_WRITE, MAP_SHARED,
+		    fd[i % 2], 0);
+		if (p == MAP_FAILED)
+			_exit(1);
+		srandom(i);
+		for (n = 0; n < 5000; n++) {
+			const int f = fd[random() % 2];
+			const off_t at = random() % (256 * pg);
+			char buf[3000];
+
+			switch (random() % 8) {
+			case 0:
+				(void)ftruncate(f, at);
+				break;
+			case 1:
+				(void)posix_fallocate(f, at, 5 * pg);
+				break;
+			case 2:
+				memset(buf, 'b', sizeof(buf));
+				(void)pwrite(f, buf, sizeof(buf), at);
+				break;
+			case 3:
+				(void)pread(f, buf, sizeof(buf), at);
+				break;
+			default:
+				(void)store(p + at, 's');
+				break;
+			}
+		}
+		_exit(0);
+	}
+	for (i = 0; i < PPROCS; i++) {
+		RL(waitpid(pid[i], &status, 0));
+		ATF_CHECK_EQ_MSG(status, 0, "status %#x", status);
+	}
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), base + blocks(fd[0]) +
+	    blocks(fd[1]));
+	RL(ftruncate(fd[0], 0));
+	ATF_CHECK_EQ(blocks(fd[0]), 0);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), base + blocks(fd[1]));
+	RL(close(fd[0]));
+	RL(close(fd[1]));
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), base);
+}
+
+static struct uvmexp_sysctl
+uvmexp2(void)
+{
+	struct uvmexp_sysctl u;
+	size_t len = sizeof(u);
+
+	RL(sysctlbyname("vm.uvmexp2", &u, &len, NULL, 0));
+	return u;
+}
+
+ATF_TC_WITH_CLEANUP(swap);
+ATF_TC_HEAD(swap, tc)
+{
+	limit_head(tc,
+	    "pages count the same in memory, in swap and back in memory "
+	    "(needs swap and at most 4 GB of memory)");
+	atf_tc_set_md_var(tc, "timeout", "1200");
+}
+ATF_TC_BODY(swap, tc)
+{
+	const long pg = sysconf(_SC_PAGESIZE);
+	struct uvmexp_sysctl u;
+	int64_t b, npages, i, out;
+	int64_t v;
+	int fd;
+
+	u = uvmexp2();
+	/* All that is not in use, and 64 MB: so much has to go out. */
+	npages = u.free + u.filepages + u.execpages + (64 << 20) / pg;
+	if (u.npages > ((int64_t)4 << 30) / pg)
+		atf_tc_skip("too much memory to fill");
+	if (u.swpages - u.swpginuse < npages / 2 + (64 << 20) / pg)
+		atf_tc_skip("needs %jd MB of free swap",
+		    (intmax_t)(npages / 2 * pg >> 20) + 64);
+
+	limits_save();
+	b = shmctl_get("shm_bytes");
+	shmctl_set("shm_maxbytes", b + npages * pg);
+	RL(fd = memfd_create("swap", 0));
+	for (i = 0; i < npages; i++)
+		ATF_REQUIRE_EQ(pwrite(fd, &i, sizeof(i), i * pg),
+		    (ssize_t)sizeof(i));
+	out = uvmexp2().swpgonly - u.swpgonly;
+	ATF_CHECK_MSG(out > 0, "nothing went to swap");
+	ATF_CHECK_EQ(blocks(fd), npages * pg);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + npages * pg);
+	ATF_CHECK_ERRNO(ENOSPC, pwrite(fd, &i, 1, npages * pg) == -1);
+
+	/* Back in, which sends others out. */
+	for (i = 0; i < npages; i++) {
+		ATF_REQUIRE_EQ(pread(fd, &v, sizeof(v), i * pg),
+		    (ssize_t)sizeof(v));
+		ATF_REQUIRE_EQ(v, i);
+	}
+	ATF_CHECK_EQ(blocks(fd), npages * pg);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + npages * pg);
+
+	/* Pages in memory and in swap are given back alike. */
+	RL(ftruncate(fd, npages / 2 * pg));
+	ATF_CHECK_EQ(blocks(fd), npages / 2 * pg);
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b + npages / 2 * pg);
+	RL(close(fd));
+	ATF_CHECK_EQ(shmctl_get("shm_bytes"), b);
+	limits_restore();
+}
+ATF_TC_CLEANUP(swap, tc)
+{
+
+	limits_restore();
 }
 
 ATF_TC(file_size_limit);
@@ -834,7 +1316,7 @@ ATF_TC_HEAD(max_size, tc)
 {
 	atf_tc_set_md_var(tc, "descr",
 	    "a size past the largest an object can have fails with EFBIG "
-	    "and leaves the data alone");
+	    "and leaves the data alone; the largest does not");
 }
 ATF_TC_BODY(max_size, tc)
 {
@@ -846,6 +1328,11 @@ ATF_TC_BODY(max_size, tc)
 	ATF_CHECK_ERRNO(EFBIG, ftruncate(fd, INT64_MAX) == -1);
 	ATF_CHECK_ERRNO(EFBIG, ftruncate(fd, INT64_MAX - 100) == -1);
 	ATF_CHECK_ERRNO(EFBIG, pwrite(fd, "x", 1, INT64_MAX - 1) == -1);
+	ATF_REQUIRE_EQ(pread(fd, buf, 4, 0), 4);
+	ATF_CHECK(memcmp(buf, "data", 4) == 0);
+	/* The largest there is needs no memory. */
+	RL(ftruncate(fd, INT64_MAX - 2 * (off_t)sysconf(_SC_PAGESIZE)));
+	RL(ftruncate(fd, 4));
 	ATF_REQUIRE_EQ(pread(fd, buf, 4, 0), 4);
 	ATF_CHECK(memcmp(buf, "data", 4) == 0);
 	RL(close(fd));
@@ -963,6 +1450,12 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, excl_race);
 	ATF_TP_ADD_TC(tp, accounting);
 	ATF_TP_ADD_TC(tp, limits);
+	ATF_TP_ADD_TC(tp, sparse);
+	ATF_TP_ADD_TC(tp, fault_past_limit);
+	ATF_TP_ADD_TC(tp, fallocate_reserves);
+	ATF_TP_ADD_TC(tp, limit_parallel);
+	ATF_TP_ADD_TC(tp, count_parallel);
+	ATF_TP_ADD_TC(tp, swap);
 	ATF_TP_ADD_TC(tp, file_size_limit);
 	ATF_TP_ADD_TC(tp, fsize_below_size);
 	ATF_TP_ADD_TC(tp, failed_write_keeps_size);
