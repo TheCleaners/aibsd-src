@@ -107,6 +107,7 @@ vcalloc(size_t n, size_t size)
  */
 #define	VM_MAP		0x0004
 #define	VM_IOREMAP	0x0001
+#define	VM_USERMAP	0x0008	/* may be mapped by users: no difference */
 #define	VM_MAP_PUT_PAGES 0x0200
 
 #define	vmap		linux_vmap

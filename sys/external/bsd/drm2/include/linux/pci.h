@@ -100,6 +100,10 @@ CTASSERT(PCI_CLASS_DISPLAY_OTHER == 0x0380);
 	((PCI_CLASS_DISPLAY << 8) | PCI_SUBCLASS_DISPLAY_3D)
 CTASSERT(PCI_CLASS_DISPLAY_3D == 0x0302);
 
+#define	PCI_CLASS_BRIDGE_OTHER						\
+	((PCI_CLASS_BRIDGE << 8) | PCI_SUBCLASS_BRIDGE_MISC)
+CTASSERT(PCI_CLASS_BRIDGE_OTHER == 0x0680);
+
 #define	PCI_CLASS_BRIDGE_ISA						\
 	((PCI_CLASS_BRIDGE << 8) | PCI_SUBCLASS_BRIDGE_ISA)
 CTASSERT(PCI_CLASS_BRIDGE_ISA == 0x0601);
@@ -732,7 +736,8 @@ unsigned	pcie_bandwidth_available(struct pci_dev *dev,
 					 enum pci_bus_speed *speed,
 					 enum pcie_link_width *width);
 
-extern const struct bus_type linux_pci_bus_type;
+#define	pci_bus_type		linux_pci_bus_type
+extern const struct bus_type pci_bus_type;
 
 static inline bool
 dev_is_pci(const struct device *dev)

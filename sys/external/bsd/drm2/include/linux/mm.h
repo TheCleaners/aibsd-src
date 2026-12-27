@@ -473,6 +473,7 @@ vma_get_page_prot(const struct vm_area_struct *vma)
 #define	vmf_insert_pfn		linux_vmf_insert_pfn
 #define	vmf_insert_pfn_prot	linux_vmf_insert_pfn_prot
 #define	vmf_insert_page		linux_vmf_insert_page
+#define	vmf_insert_mixed	vmf_insert_pfn	/* no page is counted */
 #define	remap_pfn_range		linux_remap_pfn_range
 #define	mmap_read_lock		linux_mmap_read_lock
 #define	mmap_read_trylock	linux_mmap_read_trylock

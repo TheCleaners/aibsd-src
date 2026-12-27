@@ -85,4 +85,24 @@ typedef int suspend_state_t;
 #define	pm_hibernate_is_recovering()	false
 #define	pm_hibernation_mode_is_suspend() false
 
+/*
+ * Whether the console must leave a device's display for system sleep.
+ * wscons does not switch screens then: drivers suspend and resume their
+ * displays themselves (fb_set_suspend).
+ */
+struct device;
+
+static inline void
+pm_vt_switch_required(struct device *dev, bool required)
+{
+	(void)dev;
+	(void)required;
+}
+
+static inline void
+pm_vt_switch_unregister(struct device *dev)
+{
+	(void)dev;
+}
+
 #endif  /* _LINUX_SUSPEND_H_ */
