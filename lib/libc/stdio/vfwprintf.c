@@ -796,6 +796,8 @@ WDECL(__vf,printf_unlocked_l)(FILE *fp, locale_t loc, const CHAR_T *fmt0, va_lis
 	int nextarg;		/* 1-based argument index */
 	va_list orgap;		/* original argument pointer */
 	CHAR_T *convbuf;	/* multibyte to wide conversion result */
+	const int serrno = errno; /* for %m */
+	char ebuf[NL_TEXTMAX];	/* message of %m */
 
 	/*
 	 * Choose PADSIZE to trade efficiency vs. size.  If larger printf
@@ -1369,6 +1371,22 @@ fp_common:
 			}
 			break;
 #endif /* !NO_FLOATING_POINT */
+		case 'm':
+			/* The message for errno as it was at the call. */
+			(void)_strerror_lr(serrno, ebuf, sizeof(ebuf), loc);
+#ifdef NARROW
+			result = ebuf;
+#else
+			if (convbuf != NULL)
+				free(convbuf);
+			convbuf = SCONV(ebuf, prec, loc);
+			if (convbuf == NULL) {
+				fp->_flags |= __SERR;
+				goto error;
+			}
+			result = convbuf;
+#endif
+			goto string;
 		case 'n':
 			/*
 			 * Assignment-like behavior is specified if the
@@ -1439,7 +1457,7 @@ fp_common:
 					result = convbuf;
 				}
 			}
-
+string:
 			if (prec >= 0) {
 				/*
 				 * can't use STRLEN; can only look for the

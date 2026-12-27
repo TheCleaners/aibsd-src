@@ -33,7 +33,7 @@
 .\"
 .\"     @(#)printf.3	8.1 (Berkeley) 6/4/93
 .\"
-.Dd December 21, 2026
+.Dd December 27, 2026
 .Dt PRINTF 3
 .Os
 .Sh NAME
@@ -777,6 +777,18 @@ integer indicated by the
 .Vt "int *"
 (or variant) pointer argument.
 No argument is converted.
+.It Cm m
+The message that
+.Xr strerror 3
+gives for the value
+.Va errno
+had when the function was called is written as if by
+.Cm s .
+No argument is converted.
+This conversion is an extension; other systems have it too, but it is not in
+.St -isoC
+or
+.St -p1003.1 .
 .It Cm %
 A
 .Ql %

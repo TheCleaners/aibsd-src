@@ -437,6 +437,71 @@ ATF_TC_BODY(printf_eoverflow, tc)
 	ATF_CHECK_STREQ(buf, "21");
 }
 
+ATF_TC(percent_m);
+ATF_TC_HEAD(percent_m, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr", "%%m writes the message for errno");
+}
+
+/* Not literals: the compiler may know %m only for syslog(3).  */
+static const char *volatile m_plain = "<%m>";
+static const char *volatile m_args = "%d %m %s";
+static const char *volatile m_width = "[%60m][%-60m][%.3m]";
+static const char *volatile m_pos = "%2$s %m %1$d";
+
+ATF_TC_BODY(percent_m, tc)
+{
+	char got[512], want[512];
+	const char *msg;
+	int n;
+
+	msg = strerror(ENOENT);
+	errno = ENOENT;
+	n = snprintf(got, sizeof(got), m_plain);
+	snprintf(want, sizeof(want), "<%s>", msg);
+	ATF_CHECK_STREQ(got, want);
+	ATF_CHECK_EQ(n, (int)strlen(want));
+
+	errno = ENOENT;
+	snprintf(got, sizeof(got), m_args, 7, "end");
+	snprintf(want, sizeof(want), "%d %s %s", 7, msg, "end");
+	ATF_CHECK_STREQ(got, want);
+
+	errno = ENOENT;
+	snprintf(got, sizeof(got), m_width);
+	snprintf(want, sizeof(want), "[%60s][%-60s][%.3s]", msg, msg, msg);
+	ATF_CHECK_STREQ(got, want);
+
+	errno = ENOENT;
+	snprintf(got, sizeof(got), m_pos, 7, "first");
+	snprintf(want, sizeof(want), "first %s 7", msg);
+	ATF_CHECK_STREQ(got, want);
+
+	errno = 12345;
+	snprintf(got, sizeof(got), m_plain);
+	snprintf(want, sizeof(want), "<%s>", strerror(12345));
+	ATF_CHECK_STREQ(got, want);
+}
+
+ATF_TC(percent_m_wide);
+ATF_TC_HEAD(percent_m_wide, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr", "%%m in the wide functions");
+}
+
+ATF_TC_BODY(percent_m_wide, tc)
+{
+	wchar_t got[256], want[256];
+
+	errno = EACCES;
+	ATF_REQUIRE(swprintf(got, __arraycount(got), L"%d <%m> %.4m", 7) > 0);
+	ATF_REQUIRE(swprintf(want, __arraycount(want), L"%d <%s> %.4s", 7,
+	    strerror(EACCES), strerror(EACCES)) > 0);
+	ATF_CHECK(wcscmp(got, want) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -455,6 +520,8 @@ ATF_TP_ADD_TCS(tp)
 #endif
 
 	ATF_TP_ADD_TC(tp, nan_sign);
+	ATF_TP_ADD_TC(tp, percent_m);
+	ATF_TP_ADD_TC(tp, percent_m_wide);
 	ATF_TP_ADD_TC(tp, printf_eoverflow);
 
 	return atf_no_error();
