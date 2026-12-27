@@ -204,15 +204,19 @@ bitmap_complement(unsigned long *dst, const unsigned long *src, size_t nbits)
  *	allocated to have nbits bits.  Yes, this modifies bits past
  *	nbits.  Any pair of {dst, src1, src2} may be aliases.
  */
-static inline void
+static inline bool
 bitmap_and(unsigned long *dst, const unsigned long *src1,
     const unsigned long *src2, size_t nbits)
 {
 	const size_t bpl = NBBY * sizeof(unsigned long);
-	size_t n = howmany(nbits, bpl);
+	unsigned long any = 0;
 
-	while (n --> 0)
-		*dst++ = *src1++ & *src2++;
+	for (; nbits >= bpl; nbits -= bpl)
+		any |= *dst++ = *src1++ & *src2++;
+	if (nbits)
+		any |= (*dst = *src1 & *src2) & ~(~0UL << nbits);
+
+	return any != 0;
 }
 
 /*
@@ -222,15 +226,19 @@ bitmap_and(unsigned long *dst, const unsigned long *src1,
  *	allocated to have nbits bits.  Yes, this modifies bits past
  *	nbits.  Any pair of {dst, src1, src2} may be aliases.
  */
-static inline void
+static inline bool
 bitmap_andnot(unsigned long *dst, const unsigned long *src1,
     const unsigned long *src2, size_t nbits)
 {
 	const size_t bpl = NBBY * sizeof(unsigned long);
-	size_t n = howmany(nbits, bpl);
+	unsigned long any = 0;
 
-	while (n --> 0)
-		*dst++ = *src1++ & ~*src2++;
+	for (; nbits >= bpl; nbits -= bpl)
+		any |= *dst++ = *src1++ & ~*src2++;
+	if (nbits)
+		any |= (*dst = *src1 & ~*src2) & ~(~0UL << nbits);
+
+	return any != 0;
 }
 
 /*
@@ -249,6 +257,37 @@ bitmap_or(unsigned long *dst, const unsigned long *src1,
 
 	while (n --> 0)
 		*dst++ = *src1++ | *src2++;
+}
+
+/*
+ * bitmap_xor(dst, src1, src2, nbits)
+ *
+ *	Set dst to be the bitwise XOR of src1 and src2, all bitmaps
+ *	allocated to have nbits bits.  Modifies bits past nbits.  Any
+ *	pair of {dst, src1, src2} may be aliases.
+ */
+static inline void
+bitmap_xor(unsigned long *dst, const unsigned long *src1,
+    const unsigned long *src2, size_t nbits)
+{
+	const size_t bpl = NBBY * sizeof(unsigned long);
+	size_t n = howmany(nbits, bpl);
+
+	while (n --> 0)
+		*dst++ = *src1++ ^ *src2++;
+}
+
+/* Whether the first nbits bits of a and b are the same.  */
+static inline bool
+bitmap_equal(const unsigned long *a, const unsigned long *b, size_t nbits)
+{
+	const size_t bpl = NBBY * sizeof(*a);
+
+	for (; nbits >= bpl; nbits -= bpl) {
+		if (*a++ != *b++)
+			return false;
+	}
+	return nbits == 0 || ((*a ^ *b) & ~(~0UL << nbits)) == 0;
 }
 
 static inline unsigned long *
@@ -388,6 +427,35 @@ bitmap_shift_right(unsigned long *dst, const unsigned long *src,
 		__linux_bitmap_assign(dst, i, i + shift < nbits &&
 		    __linux_bitmap_test(src, i + shift));
 	}
+}
+
+/*
+ * bitmap_shift_left(dst, src, shift, nbits)
+ *
+ *	Bit i of src becomes bit i + shift of dst; the low shift bits of
+ *	dst are zero, and so are those past nbits.  dst may be src.
+ */
+static inline void
+bitmap_shift_left(unsigned long *dst, const unsigned long *src,
+    unsigned shift, size_t nbits)
+{
+	const size_t bpl = NBBY * sizeof(*dst);
+	const size_t words = shift / bpl;
+	const unsigned bits = shift % bpl;
+	size_t i;
+
+	for (i = howmany(nbits, bpl); i --> 0;) {
+		unsigned long v = 0;
+
+		if (i >= words) {
+			v = src[i - words] << bits;
+			if (bits != 0 && i > words)
+				v |= src[i - words - 1] >> (bpl - bits);
+		}
+		dst[i] = v;
+	}
+	if (nbits % bpl)
+		dst[nbits / bpl] &= ~(~0UL << (nbits % bpl));
 }
 
 /*

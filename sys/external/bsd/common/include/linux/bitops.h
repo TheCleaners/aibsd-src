@@ -116,6 +116,9 @@ hweight64(uint64_t n)
 	return popcount64(n);
 }
 
+#define	hweight_long(n)							      \
+	(sizeof(unsigned long) == 8 ? hweight64(n) : hweight32(n))
+
 static inline int64_t
 sign_extend64(uint64_t x, unsigned n)
 {
@@ -301,6 +304,28 @@ find_first_zero_bit(const unsigned long *ptr, unsigned long nbits)
 	for ((BIT) = find_first_zero_bit((PTR), (NBITS));		      \
 	     (BIT) < (NBITS);						      \
 	     (BIT) = find_next_zero_bit((PTR), (NBITS), (BIT) + 1))
+
+#define	for_each_clear_bit_from(BIT, PTR, NBITS)			      \
+	for ((BIT) = find_next_zero_bit((PTR), (NBITS), (BIT));		      \
+	     (BIT) < (NBITS);						      \
+	     (BIT) = find_next_zero_bit((PTR), (NBITS), (BIT) + 1))
+
+/* The last bit set among the first nbits, or nbits if none is.  */
+static inline unsigned long
+find_last_bit(const unsigned long *ptr, unsigned long nbits)
+{
+	const unsigned long bpl = CHAR_BIT * sizeof(*ptr);
+	unsigned long i = howmany(nbits, bpl), v;
+
+	while (i --> 0) {
+		v = ptr[i];
+		if (i == nbits / bpl)
+			v &= ~(~0UL << (nbits % bpl));
+		if (v != 0)
+			return i * bpl + (bpl - 1 - __builtin_clzl(v));
+	}
+	return nbits;
+}
 
 static inline void
 set_bit(unsigned int bit, volatile unsigned long *ptr)

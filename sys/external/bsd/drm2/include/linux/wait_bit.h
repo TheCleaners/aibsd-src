@@ -34,13 +34,17 @@
 
 #define	clear_and_wake_up_bit	linux_clear_and_wake_up_bit
 #define	wait_on_bit		linux_wait_on_bit
+#define	wait_on_bit_lock	linux_wait_on_bit_lock
 #define	wait_on_bit_timeout	linux_wait_on_bit_timeout
+#define	wake_up_bit		linux_wake_up_bit
 
 int	linux_wait_bit_init(void);
 void	linux_wait_bit_fini(void);
 
 void	clear_and_wake_up_bit(int, volatile unsigned long *);
 int	wait_on_bit(const volatile unsigned long *, unsigned, int);
+int	wait_on_bit_lock(volatile unsigned long *, unsigned, int);
+void	wake_up_bit(const volatile unsigned long *, int);
 int	wait_on_bit_timeout(const volatile unsigned long *, unsigned, int,
 	    unsigned long);
 

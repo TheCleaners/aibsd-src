@@ -165,6 +165,50 @@ out:	KASSERT(test_bit(bit, bitmap) == 0 || ret != 0);
 }
 
 /*
+ * wake_up_bit(bitmap, bit)
+ *
+ *	Wake whoever waits for the bit, which the caller has cleared.
+ */
+void
+wake_up_bit(const volatile unsigned long *bitmap, int bit)
+{
+	struct waitbitentry *wbe;
+
+	wbe = wait_bit_enter(bitmap, bit);
+	cv_broadcast(&wbe->cv);
+	wait_bit_exit(wbe);
+}
+
+/*
+ * wait_on_bit_lock(bitmap, bit, flags)
+ *
+ *	Wait for the specified bit in bitmap to be cleared, and set it:
+ *	of several waiters one gets it.  Returns 0 on success, -EINTR on
+ *	signal, unless flags has TASK_UNINTERRUPTIBLE set.
+ */
+int
+wait_on_bit_lock(volatile unsigned long *bitmap, unsigned bit, int flags)
+{
+	struct waitbitentry *wbe;
+	int ret = 0;
+
+	if (!test_and_set_bit(bit, bitmap))
+		return 0;
+
+	wbe = wait_bit_enter(bitmap, bit);
+	while (test_and_set_bit(bit, bitmap)) {
+		if (flags & TASK_UNINTERRUPTIBLE) {
+			cv_wait(&wbe->cv, &wbe->lock);
+		} else if (cv_wait_sig(&wbe->cv, &wbe->lock) != 0) {
+			ret = -EINTR;
+			break;
+		}
+	}
+	wait_bit_exit(wbe);
+	return ret;
+}
+
+/*
  * wait_on_bit_timeout(bitmap, bit, flags, timeout)
  *
  *	Wait for the specified bit in bitmap to be cleared.  Returns 0
