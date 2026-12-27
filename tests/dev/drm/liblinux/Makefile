@@ -29,6 +29,7 @@ SRCS+=		linux_dma_fence_array.c
 SRCS+=		linux_dma_fence_chain.c
 SRCS+=		linux_dma_fence_unwrap.c
 SRCS+=		linux_dma_resv.c
+SRCS+=		linux_bus.c
 SRCS+=		linux_device.c
 SRCS+=		linux_platform.c
 SRCS+=		linux_pm_runtime.c

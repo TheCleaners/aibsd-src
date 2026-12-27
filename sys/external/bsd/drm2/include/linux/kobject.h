@@ -161,4 +161,22 @@ kobject_uevent_env(struct kobject *kobj, enum kobject_action action,
 	return 0;
 }
 
+/*
+ * The environment of a uevent, the message Linux sends user space when
+ * a device comes or goes.  NetBSD announces devices itself (drvctl(4),
+ * devpubd(8)); a bus's uevent method fills it and nothing reads it.
+ */
+#define	UEVENT_NUM_ENVP		64
+#define	UEVENT_BUFFER_SIZE	2048
+
+struct kobj_uevent_env {
+	char	*envp[UEVENT_NUM_ENVP];
+	int	envp_idx;
+	char	buf[UEVENT_BUFFER_SIZE];
+	int	buflen;
+};
+
+int	add_uevent_var(struct kobj_uevent_env *, const char *, ...)
+	    __printflike(2, 3);
+
 #endif  /* _LINUX_KOBJECT_H_ */

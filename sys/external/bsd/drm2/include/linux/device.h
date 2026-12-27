@@ -90,8 +90,19 @@ struct device_type {
 	const struct dev_pm_ops		*pm;
 };
 
+struct kobj_uevent_env;
+
+/*
+ * A bus: devices added with dev->bus set are bound to the bus's
+ * drivers (driver_register) that match, as in Linux (linux_bus.c).
+ */
 struct bus_type {
 	const char			*name;
+	int	(*match)(struct device *, const struct device_driver *);
+	int	(*uevent)(const struct device *, struct kobj_uevent_env *);
+	int	(*probe)(struct device *);
+	void	(*remove)(struct device *);
+	void	(*shutdown)(struct device *);
 	const struct dev_pm_ops		*pm;
 };
 
@@ -101,6 +112,12 @@ struct device_driver {
 	struct module			*owner;
 	const struct of_device_id	*of_match_table;
 	const struct dev_pm_ops		*pm;
+	int	(*probe)(struct device *);
+	int	(*remove)(struct device *);
+	void	(*shutdown)(struct device *);
+
+	/* NetBSD */
+	struct list_head		nbsd_bus_entry;	/* its bus's drivers */
 };
 
 struct class {
@@ -160,6 +177,8 @@ struct device {
 	struct linux_dma		*dma_nb;	/* DMA tags; linux_dma.c */
 	spinlock_t			devres_lock;
 	struct list_head		devres_head;
+	struct list_head		nbsd_entry;	/* all added devices */
+	struct list_head		nbsd_bus_entry;	/* its bus's devices */
 };
 
 static inline struct device *
@@ -264,6 +283,18 @@ device_remove_file(struct device *dev, const struct device_attribute *attr)
 }
 
 static inline int
+device_create_bin_file(struct device *dev, const struct bin_attribute *attr)
+{
+	return sysfs_create_bin_file(&dev->kobj, attr);
+}
+
+static inline void
+device_remove_bin_file(struct device *dev, const struct bin_attribute *attr)
+{
+	sysfs_remove_bin_file(&dev->kobj, attr);
+}
+
+static inline int
 device_add_group(struct device *dev, const struct attribute_group *grp)
 {
 	return 0;
@@ -331,6 +362,7 @@ void	linux_dev_printf(enum linux_dev_level, const struct device *,
 #define	dev_warn_ratelimited	dev_warn
 #define	dev_err_ratelimited	dev_err
 #define	dev_info_ratelimited	dev_info
+#define	dev_notice_ratelimited	dev_notice
 #define	dev_dbg_ratelimited	dev_dbg
 
 /* Print at most once per call site.  */
@@ -525,5 +557,42 @@ __devm_request_region(struct device *dev, resource_size_t start,
 	__devm_request_region((dev), (start), (n), (name), IORESOURCE_IO)
 #define	devm_request_mem_region(dev, start, n, name)			      \
 	__devm_request_region((dev), (start), (n), (name), IORESOURCE_MEM)
+
+/*
+ * Whether an IOMMU translates the device's DMA.  NetBSD has no DMA
+ * remapping on these machines: bus addresses are physical.
+ */
+static inline bool
+device_iommu_mapped(struct device *dev)
+{
+	(void)dev;
+	return false;
+}
+
+
+#define	device_set_node			linux_device_set_node
+#define	bus_register			linux_bus_register
+#define	bus_unregister			linux_bus_unregister
+#define	driver_register			linux_driver_register
+#define	driver_unregister		linux_driver_unregister
+#define	bus_find_device_by_of_node	linux_bus_find_device_by_of_node
+#define	device_for_each_child		linux_device_for_each_child
+
+void	device_set_node(struct device *, struct fwnode_handle *);
+int	bus_register(const struct bus_type *);
+void	bus_unregister(const struct bus_type *);
+int	driver_register(struct device_driver *);
+void	driver_unregister(struct device_driver *);
+struct device *
+	bus_find_device_by_of_node(const struct bus_type *,
+	    const struct device_node *);
+int	device_for_each_child(struct device *, void *,
+	    int (*)(struct device *, void *));
+
+/* linux_bus.c, for device_add and device_del */
+int	linux_bus_add_device(struct device *);
+void	linux_bus_del_device(struct device *);
+void	linux_bus_init(void);
+void	linux_bus_fini(void);
 
 #endif  /* _LINUX_DEVICE_H_ */

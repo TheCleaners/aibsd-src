@@ -38,6 +38,7 @@
 #include <sys/kthread.h>
 #include <sys/systm.h>
 
+#include <linux/device.h>
 #include <linux/dma-fence.h>
 #include <linux/dma-fence-array.h>
 #include <linux/dma-fence-chain.h>
@@ -95,6 +96,7 @@ drm_linux_test_setup(void)
 		return;
 	LINUX_STATIC_INIT_RUN();	/* first, as linux_module.c does */
 	linux_rcu_gc_init();
+	linux_bus_init();
 	linux_workqueue_init();
 	linux_sched_init();
 	linux_file_init();

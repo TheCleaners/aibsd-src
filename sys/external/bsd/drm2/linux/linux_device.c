@@ -336,6 +336,8 @@ device_initialize(struct device *dev)
 	dev->bsddev = bsddev;
 	spin_lock_init(&dev->devres_lock);
 	INIT_LIST_HEAD(&dev->devres_head);
+	INIT_LIST_HEAD(&dev->nbsd_entry);
+	INIT_LIST_HEAD(&dev->nbsd_bus_entry);
 }
 
 int
@@ -373,6 +375,13 @@ device_add(struct device *dev)
 		return ret;
 	/* Keep the parent alive as long as we are added.  */
 	get_device(dev->parent);
+	/* On its bus, bound to a driver if one takes it.  */
+	ret = linux_bus_add_device(dev);
+	if (ret) {
+		kobject_del(&dev->kobj);
+		put_device(dev->parent);
+		return ret;
+	}
 	return 0;
 }
 
@@ -391,6 +400,7 @@ device_del(struct device *dev)
 
 	if (!device_is_registered(dev))
 		return;
+	linux_bus_del_device(dev);
 	kobject_del(&dev->kobj);
 	put_device(parent);
 }

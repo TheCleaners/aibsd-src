@@ -56,6 +56,8 @@ struct component_master_ops {
 };
 
 #define	component_add			linux_component_add
+#define	component_add_typed		linux_component_add_typed
+#define	component_match_add_typed	linux_component_match_add_typed
 #define	component_del			linux_component_del
 #define	component_master_add_with_match	linux_component_master_add_with_match
 #define	component_master_del		linux_component_master_del
@@ -67,6 +69,10 @@ struct component_master_ops {
 #define	component_release_of		linux_component_release_of
 
 int	component_add(struct device *, const struct component_ops *);
+int	component_add_typed(struct device *, const struct component_ops *,
+	    int);
+void	component_match_add_typed(struct device *, struct component_match **,
+	    int (*)(struct device *, int, void *), void *);
 void	component_del(struct device *, const struct component_ops *);
 int	component_master_add_with_match(struct device *,
 	    const struct component_master_ops *, struct component_match *);

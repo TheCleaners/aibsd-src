@@ -37,6 +37,7 @@
 #include <sys/stdbool.h>
 
 #include <linux/device_netbsd.h>
+#include <linux/device.h>
 #include <linux/notifier.h>
 
 struct device;
@@ -118,5 +119,15 @@ uint64_t pm_runtime_autosuspend_expiration(struct device *);
 
 void	linux_pm_runtime_init(struct device *);	/* device can */
 void	linux_pm_runtime_fini(struct device *);	/* device released */
+
+/*
+ * The device's runtime PM is bookkeeping only: its driver's runtime
+ * callbacks are not called (a sub-device whose power is its parent's).
+ */
+static inline void
+pm_runtime_no_callbacks(struct device *dev)
+{
+	dev->power.no_callbacks = true;
+}
 
 #endif  /* _LINUX_PM_RUNTIME_H_ */

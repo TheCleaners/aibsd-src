@@ -38,6 +38,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #endif
 
 #include <linux/acpi.h>
+#include <linux/auxiliary_bus.h>
 #include <linux/backlight.h>
 #include <linux/interrupt.h>
 #include <asm/processor.h>
@@ -57,6 +58,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/mutex.h>
 #include <linux/rcupdate.h>
 #include <linux/tasklet.h>
+#include <linux/wait.h>
 #include <linux/wait_bit.h>
 #include <linux/workqueue.h>
 #include <linux/xarray.h>
@@ -73,6 +75,7 @@ linux_init(void)
 	 * Their XArrays allocate no nodes before they are used.
 	 */
 	linux_xa_init();
+	linux_bus_init();
 	LINUX_STATIC_INIT_RUN();
 
 #if defined(__i386__) || defined(__x86_64__)
@@ -147,9 +150,12 @@ linux_init(void)
 	linux_page_init();
 	linux_mmap_init();
 	linux_backlight_init();
+	linux_wait_init();
+	linux_auxiliary_init();
 #ifdef LINUX_ACPI
 	linux_acpi_init();
 #endif
+	aprint_debug("linux: initialized\n");
 
 	return 0;
 
@@ -166,6 +172,7 @@ fail2:	linux_kmap_fini();
 fail1:	linux_idr_module_fini();
 fail0:	LINUX_STATIC_FINI_RUN();
 	linux_xa_fini();
+	linux_bus_fini();
 	return error;
 }
 
@@ -189,6 +196,8 @@ linux_fini(void)
 #ifdef LINUX_ACPI
 	linux_acpi_fini();
 #endif
+	linux_auxiliary_fini();
+	linux_wait_fini();
 	linux_backlight_fini();
 	linux_irq_fini();
 	linux_mmap_fini();
@@ -209,6 +218,7 @@ linux_fini(void)
 	linux_idr_module_fini();
 	LINUX_STATIC_FINI_RUN();
 	linux_xa_fini();
+	linux_bus_fini();
 }
 
 static int

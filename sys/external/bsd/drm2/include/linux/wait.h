@@ -96,6 +96,7 @@ typedef struct wait_queue_entry {
 } wait_queue_entry_t;
 
 #define	WQ_FLAG_EXCLUSIVE	0x01
+#define	WQ_FLAG_WOKEN		0x02	/* woken_wake_function ran */
 
 static inline void
 init_waitqueue_func_entry(wait_queue_entry_t *e, wait_queue_func_t func)
@@ -191,6 +192,9 @@ void	finish_wait(wait_queue_head_t *, wait_queue_entry_t *);
 #define	DEFINE_WAIT(name)	DEFINE_WAIT_FUNC(name, autoremove_wake_function)
 
 #define	init_waitqueue_head	linux_init_waitqueue_head
+/* The name and lock class are lockdep's.  */
+#define	__init_waitqueue_head(wq, name, key)				      \
+	((void)(name), (void)(key), init_waitqueue_head(wq))
 #define	__wake_up_all		linux___wake_up_all
 #define	__wake_up_all_locked	linux___wake_up_all_locked
 #define	__waitqueue_gen		linux___waitqueue_gen
@@ -278,21 +282,60 @@ waitqueue_active(wait_queue_head_t *wq)
 #define	wait_event_killable_timeout(wq, cond, timeout)			      \
 	wait_event_interruptible_timeout(wq, cond, timeout)
 
-/* Caller holds LOCK (a spinlock_t) while evaluating cond.  */
+/*
+ * Caller holds LOCK while evaluating cond: a spinlock_t, or the spin
+ * mutex that stands for one inside another structure (an xarray's
+ * xa_lock).  A spinlock_t is nothing but its mutex.
+ */
+#define	__wait_event_lockp(lock)					      \
+	_Generic(&(lock),						      \
+	    spinlock_t *: (spinlock_t *)(void *)&(lock),		      \
+	    kmutex_t *: container_of((kmutex_t *)(void *)&(lock),	      \
+		spinlock_t, sl_lock))
 #define	wait_event_lock_irq(wq, cond, lock)				      \
-	((void)__wait_event(&(wq), cond, false, -1L, &(lock), false))
+	((void)__wait_event(&(wq), cond, false, -1L,			      \
+	    __wait_event_lockp(lock), false))
 #define	wait_event_lock_irq_timeout(wq, cond, lock, timeout)		      \
-	__wait_event(&(wq), cond, false, (long)(timeout), &(lock), false)
+	__wait_event(&(wq), cond, false, (long)(timeout),		      \
+	    __wait_event_lockp(lock), false)
 #define	wait_event_interruptible_lock_irq(wq, cond, lock)		      \
-	({ int __wei_ret = __wait_event(&(wq), cond, true, -1L, &(lock), false); __wei_ret; })
+	({ int __wei_ret = __wait_event(&(wq), cond, true, -1L,	      \
+	       __wait_event_lockp(lock), false); __wei_ret; })
 #define	wait_event_interruptible_lock_irq_timeout(wq, cond, lock, timeout)  \
-	__wait_event(&(wq), cond, true, (long)(timeout), &(lock), false)
+	__wait_event(&(wq), cond, true, (long)(timeout),		      \
+	    __wait_event_lockp(lock), false)
 
 /* Caller holds wq.lock while evaluating cond.  */
 #define	wait_event_interruptible_locked(wq, cond)			      \
 	({ int __wei_ret = __wait_event(&(wq), cond, true, -1L, NULL, true); __wei_ret; })
 #define	wait_event_interruptible_locked_irq(wq, cond)			      \
 	wait_event_interruptible_locked(wq, cond)
+
+/*
+ * Waiting on a variable; see linux_wait.c.  A state other than
+ * TASK_UNINTERRUPTIBLE lets a signal end the wait (-ERESTARTSYS).
+ */
+#define	woken_wake_function		linux_woken_wake_function
+#define	__var_waitqueue			linux___var_waitqueue
+#define	wake_up_var			linux_wake_up_var
+
+int	woken_wake_function(wait_queue_entry_t *, unsigned int, int, void *);
+wait_queue_head_t *__var_waitqueue(void *);
+void	wake_up_var(void *);
+void	linux_wait_init(void);
+void	linux_wait_fini(void);
+
+#define	___wait_var_event(var, cond, state, exclusive, ret, cmd)	      \
+	({ int __wve_ret = __wait_event(__var_waitqueue(var), cond,	      \
+		(state) != TASK_UNINTERRUPTIBLE, -1L, NULL, false);	      \
+	   __wve_ret; })
+#define	wait_var_event(var, cond)					      \
+	((void)___wait_var_event(var, cond, TASK_UNINTERRUPTIBLE, 0, 0,	      \
+	    schedule()))
+#define	wait_var_event_killable(var, cond)				      \
+	___wait_var_event(var, cond, TASK_KILLABLE, 0, 0, schedule())
+#define	wait_var_event_interruptible(var, cond)				      \
+	___wait_var_event(var, cond, TASK_INTERRUPTIBLE, 0, 0, schedule())
 
 /*
  * Notify the poll and kqueue waiters of the Linux file whose selinfo a

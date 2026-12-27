@@ -76,6 +76,20 @@ struct platform_device {
 	unsigned		pd_tried_gen;	/* platform_gen of that probe */
 };
 
+/* A device to register, with all it has (platform_device_register_full).  */
+struct platform_device_info {
+	struct device		*parent;
+	struct fwnode_handle	*fwnode;
+	const char		*name;
+	int			id;
+	const struct resource	*res;
+	unsigned int		num_res;
+	const void		*data;
+	size_t			size_data;
+	u64			dma_mask;
+	const struct property_entry *properties;
+};
+
 struct platform_driver {
 	int	(*probe)(struct platform_device *);
 	void	(*remove)(struct platform_device *);
@@ -90,6 +104,7 @@ struct platform_driver {
 #define	platform_bus_type			linux_platform_bus_type
 #define	platform_device_register_data		linux_platform_device_register_data
 #define	platform_device_register_resndata	linux_platform_device_register_resndata
+#define	platform_device_register_full		linux_platform_device_register_full
 #define	platform_device_unregister		linux_platform_device_unregister
 #define	__platform_driver_register		linux___platform_driver_register
 #define	platform_driver_unregister		linux_platform_driver_unregister
@@ -139,6 +154,8 @@ struct resource *
 	    const char *);
 struct platform_device *
 	platform_device_alloc(const char *, int);
+struct platform_device *
+	platform_device_register_full(const struct platform_device_info *);
 int	platform_device_add_resources(struct platform_device *,
 	    const struct resource *, unsigned int);
 int	platform_device_add_data(struct platform_device *, const void *,

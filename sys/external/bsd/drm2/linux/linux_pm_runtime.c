@@ -94,7 +94,8 @@ rpm_callback(struct device *dev, bool resume)
 {
 	const struct dev_pm_ops *pm;
 
-	if (dev->driver == NULL || (pm = dev->driver->pm) == NULL)
+	if (dev->power.no_callbacks ||
+	    dev->driver == NULL || (pm = dev->driver->pm) == NULL)
 		return 0;
 	if (resume)
 		return pm->runtime_resume ? (*pm->runtime_resume)(dev) : 0;

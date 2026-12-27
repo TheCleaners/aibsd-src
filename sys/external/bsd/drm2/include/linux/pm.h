@@ -56,6 +56,7 @@ struct dev_pm_info {
 	bool		runtime_auto;
 	int		runtime_status;
 	unsigned int	disable_depth;	/* runtime PM disabled */
+	bool		no_callbacks;	/* the driver's are not called */
 	struct linux_rpm *rpm;		/* its state, from first enable */
 };
 
@@ -151,5 +152,27 @@ struct dev_pm_ops {
 /* CONFIG_PM and CONFIG_PM_SLEEP are on.  */
 #define	pm_ptr(p)		(p)
 #define	pm_sleep_ptr(p)		(p)
+
+/* The name of the sysfs group of a device's power attributes.  */
+static const char power_group_name[] __unused = "power";
+
+/* A bus's PM operations that hand on to its device's driver's own.  */
+#define	pm_generic_runtime_suspend	linux_pm_generic_runtime_suspend
+#define	pm_generic_runtime_resume	linux_pm_generic_runtime_resume
+#define	pm_generic_suspend	linux_pm_generic_suspend
+#define	pm_generic_resume	linux_pm_generic_resume
+#define	pm_generic_freeze	linux_pm_generic_freeze
+#define	pm_generic_thaw	linux_pm_generic_thaw
+#define	pm_generic_poweroff	linux_pm_generic_poweroff
+#define	pm_generic_restore	linux_pm_generic_restore
+
+int	pm_generic_runtime_suspend(struct device *);
+int	pm_generic_runtime_resume(struct device *);
+int	pm_generic_suspend(struct device *);
+int	pm_generic_resume(struct device *);
+int	pm_generic_freeze(struct device *);
+int	pm_generic_thaw(struct device *);
+int	pm_generic_poweroff(struct device *);
+int	pm_generic_restore(struct device *);
 
 #endif  /* _LINUX_PM_H_ */

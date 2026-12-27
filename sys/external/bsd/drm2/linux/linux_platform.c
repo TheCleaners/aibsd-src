@@ -381,6 +381,37 @@ platform_device_register_resndata(struct device *parent, const char *name,
 	return pdev;
 }
 
+/*
+ * As platform_device_register_resndata, with a DMA mask; firmware nodes
+ * and properties are not supported (none exist here).
+ */
+struct platform_device *
+platform_device_register_full(const struct platform_device_info *info)
+{
+	struct platform_device *pdev;
+	int error;
+
+	if (info->fwnode != NULL || info->properties != NULL)
+		return ERR_PTR(-EOPNOTSUPP);
+	if ((pdev = platform_device_alloc(info->name, info->id)) == NULL)
+		return ERR_PTR(-ENOMEM);
+	pdev->dev.parent = info->parent;
+	if (info->dma_mask) {
+		pdev->platform_dma_mask = info->dma_mask;
+		pdev->dev.dma_mask = &pdev->platform_dma_mask;
+		pdev->dev.coherent_dma_mask = info->dma_mask;
+	}
+	if ((error = platform_device_add_resources(pdev, info->res,
+		    info->num_res)) != 0 ||
+	    (error = platform_device_add_data(pdev, info->data,
+		    info->size_data)) != 0 ||
+	    (error = platform_device_add(pdev)) != 0) {
+		platform_device_put(pdev);
+		return ERR_PTR(error);
+	}
+	return pdev;
+}
+
 struct platform_device *
 platform_device_register_data(struct device *parent, const char *name,
     int id, const void *data, size_t size)

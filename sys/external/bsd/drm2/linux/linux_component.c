@@ -58,10 +58,13 @@ struct component {
 	bool			c_bound;
 	const struct component_ops *c_ops;
 	struct device		*c_dev;
+	int			c_subcomponent;	/* 0: not typed */
 };
 
 struct component_match_entry {
 	int			(*cme_compare)(struct device *, void *);
+	int			(*cme_compare_typed)(struct device *, int,
+				    void *);
 	void			(*cme_release)(struct device *, void *);
 	void			*cme_data;
 	struct component	*cme_comp;
@@ -127,10 +130,11 @@ component_match_devm_free(void *cookie)
 	component_match_free(cookie);
 }
 
-void
-component_match_add_release(struct device *parent,
+static void
+component_match_add1(struct device *parent,
     struct component_match **matchp, void (*release)(struct device *, void *),
-    int (*compare)(struct device *, void *), void *data)
+    int (*compare)(struct device *, void *),
+    int (*compare_typed)(struct device *, int, void *), void *data)
 {
 	struct component_match *match = *matchp;
 	struct component_match_entry *e;
@@ -162,9 +166,32 @@ component_match_add_release(struct device *parent,
 	}
 	e = &match->cm_e[match->cm_n++];
 	e->cme_compare = compare;
+	e->cme_compare_typed = compare_typed;
 	e->cme_release = release;
 	e->cme_data = data;
 	e->cme_comp = NULL;
+}
+
+void
+component_match_add_release(struct device *parent,
+    struct component_match **matchp, void (*release)(struct device *, void *),
+    int (*compare)(struct device *, void *), void *data)
+{
+
+	component_match_add1(parent, matchp, release, compare, NULL, data);
+}
+
+/*
+ * An entry for a typed component: compare_typed also gets the
+ * subcomponent the component was added with.
+ */
+void
+component_match_add_typed(struct device *parent,
+    struct component_match **matchp,
+    int (*compare_typed)(struct device *, int, void *), void *data)
+{
+
+	component_match_add1(parent, matchp, NULL, NULL, compare_typed, data);
 }
 
 int
@@ -220,7 +247,14 @@ aggregate_find_components(struct aggregate *agg)
 		TAILQ_FOREACH(c, &components, c_list) {
 			if (c->c_agg != NULL && c->c_agg != agg)
 				continue;
-			if ((*e->cme_compare)(c->c_dev, e->cme_data))
+			/* Typed entries take typed components only.  */
+			if (e->cme_compare_typed != NULL) {
+				if (c->c_subcomponent != 0 &&
+				    (*e->cme_compare_typed)(c->c_dev,
+					c->c_subcomponent, e->cme_data))
+					break;
+			} else if (c->c_subcomponent == 0 &&
+			    (*e->cme_compare)(c->c_dev, e->cme_data))
 				break;
 		}
 		if (c == NULL)
@@ -326,8 +360,9 @@ component_master_del(struct device *parent,
 
 /* Components.  */
 
-int
-component_add(struct device *dev, const struct component_ops *ops)
+static int
+component_add1(struct device *dev, const struct component_ops *ops,
+    int subcomponent)
 {
 	struct component *c;
 	struct aggregate *agg;
@@ -336,6 +371,7 @@ component_add(struct device *dev, const struct component_ops *ops)
 	c = kmem_zalloc(sizeof(*c), KM_SLEEP);
 	c->c_ops = ops;
 	c->c_dev = dev;
+	c->c_subcomponent = subcomponent;
 
 	component_lock_enter();
 	TAILQ_INSERT_TAIL(&components, c, c_list);
@@ -352,6 +388,27 @@ component_add(struct device *dev, const struct component_ops *ops)
 	if (error)
 		kmem_free(c, sizeof(*c));
 	return error;
+}
+
+int
+component_add(struct device *dev, const struct component_ops *ops)
+{
+
+	return component_add1(dev, ops, 0);
+}
+
+/*
+ * A component of a kind, which the aggregate's driver names in its
+ * match (component_match_add_typed); subcomponent is not 0.
+ */
+int
+component_add_typed(struct device *dev, const struct component_ops *ops,
+    int subcomponent)
+{
+
+	if (subcomponent == 0)
+		return -EINVAL;
+	return component_add1(dev, ops, subcomponent);
 }
 
 void

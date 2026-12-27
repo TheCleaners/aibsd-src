@@ -76,6 +76,9 @@ linux_static_fini_run(const void *const *start, const void *const *end)
 	}
 }
 
+/* Orders init calls as they run, for undoing them in reverse.  */
+static unsigned linux_initcall_seq;
+
 /* Every entry if modname is NULL, else only that module's.  */
 static bool
 initcall_match(const struct linux_initcall *li, const char *modname)
@@ -115,6 +118,8 @@ linux_initcalls_run(const char *modname, const void *const *start,
 			    !initcall_match(li, modname) ||
 			    *li->li_ran)
 				continue;
+			/* boot -x: the last init call reached.  */
+			aprint_debug("%s: %s\n", li->li_modname, li->li_name);
 			error = (*li->li_init)();
 			if (error) {
 				printf("%s: %s failed: %d\n",
@@ -130,33 +135,72 @@ linux_initcalls_run(const char *modname, const void *const *start,
 			}
 			*li->li_ran = true;
 			li->li_unit->liu_ran = true;
+			li->li_unit->liu_seq = ++linux_initcall_seq;
 		}
 	}
 	return 0;
 }
 
 /*
- * Run the exit calls of module modname (NULL: all), in reverse link order: each
- * only if its translation unit had no init calls, or they ran and none
- * failed.  Then forget, so the module can be loaded again.
+ * Run the exit calls of module modname (NULL: all) in the reverse of
+ * the order their units' init calls ran in, the latest first, and then
+ * those of units without init calls (reverse link order): each only if
+ * its unit had no init calls, or they ran and none failed.  So a
+ * failed load (from linux_initcalls_run) undoes exactly the inits that
+ * succeeded.  Then forget, so the module can be loaded again.
  */
 void
 linux_exitcalls_run(const char *modname, const void *const *start,
     const void *const *end)
 {
-	const void *const *p;
+	const void *const *p, *const *next;
+	unsigned seq, done = UINT_MAX;
 
-	for (p = end; p-- > start;) {
+	for (;;) {
+		/* The undone exit whose unit's init ran last.  */
+		next = NULL;
+		seq = 0;
+		for (p = end; p-- > start;) {
+			const struct linux_initcall *li = *p;
+			const struct linux_initcall_unit *u;
+
+			if (*p == linux_link_set_anchor)
+				continue;
+			u = li->li_unit;
+			if (li->li_exit == NULL || !initcall_match(li, modname))
+				continue;
+			if (u->liu_has_init && (!u->liu_ran || u->liu_failed))
+				continue;
+			if (!u->liu_has_init || u->liu_seq >= done)
+				continue;
+			if (next == NULL || u->liu_seq > seq) {
+				next = p;
+				seq = u->liu_seq;
+			}
+		}
+		if (next == NULL)
+			break;
+		done = seq;
+		for (p = end; p-- > start;) {	/* that unit's exits */
+			const struct linux_initcall *li = *p;
+
+			if (*p == linux_link_set_anchor || li->li_exit == NULL ||
+			    !initcall_match(li, modname) ||
+			    li->li_unit != ((const struct linux_initcall *)
+				*next)->li_unit)
+				continue;
+			aprint_debug("%s: exit %s\n", li->li_modname,
+			    li->li_name);
+			(*li->li_exit)();
+		}
+	}
+	for (p = end; p-- > start;) {	/* units without init calls */
 		const struct linux_initcall *li = *p;
-		const struct linux_initcall_unit *u;
 
-		if (*p == linux_link_set_anchor)
+		if (*p == linux_link_set_anchor || li->li_exit == NULL ||
+		    !initcall_match(li, modname) || li->li_unit->liu_has_init)
 			continue;
-		u = li->li_unit;
-		if (li->li_exit == NULL || !initcall_match(li, modname))
-			continue;
-		if (u->liu_has_init && (!u->liu_ran || u->liu_failed))
-			continue;
+		aprint_debug("%s: exit %s\n", li->li_modname, li->li_name);
 		(*li->li_exit)();
 	}
 	for (p = start; p < end; p++) {
@@ -170,5 +214,6 @@ linux_exitcalls_run(const char *modname, const void *const *start,
 		li->li_unit->liu_has_init = false;
 		li->li_unit->liu_ran = false;
 		li->li_unit->liu_failed = false;
+		li->li_unit->liu_seq = 0;
 	}
 }

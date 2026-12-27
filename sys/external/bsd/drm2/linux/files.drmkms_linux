@@ -42,6 +42,8 @@ file	external/bsd/drm2/linux/linux_module.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_notifier.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_pci.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_pci_driver.c	drmkms_linux
+file	external/bsd/drm2/linux/linux_auxiliary.c	drmkms_linux
+file	external/bsd/drm2/linux/linux_bus.c	drmkms_linux
 file	external/bsd/drm2/linux/linux_faux.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_platform.c		drmkms_linux
 file	external/bsd/drm2/linux/linux_pm_runtime.c	drmkms_linux

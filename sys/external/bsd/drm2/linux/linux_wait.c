@@ -29,6 +29,7 @@
 #include <sys/cdefs.h>
 
 #include <sys/param.h>
+#include <sys/atomic.h>
 #include <sys/condvar.h>
 #include <sys/kernel.h>
 #include <sys/mutex.h>
@@ -219,4 +220,68 @@ linux_finish_wait(wait_queue_head_t *wq, wait_queue_entry_t *e)
 	if (!list_empty(&e->entry))
 		list_del_init(&e->entry);
 	spin_unlock_irqrestore(&wq->lock, flags);
+}
+
+/*
+ * Waking a waiter that checks a flag of its own entry (Linux's
+ * wait_woken): the entry is marked before the task is woken, so a
+ * wakeup that comes before the waiter sleeps is not lost.
+ */
+int
+linux_woken_wake_function(wait_queue_entry_t *e, unsigned int mode,
+    int sync __unused, void *key __unused)
+{
+
+	/* Pairs with the waiter's set_current_state, which is a barrier. */
+	membar_producer();
+	e->flags |= WQ_FLAG_WOKEN;
+	membar_sync();
+	return wake_up_state(e->private, mode);
+}
+
+/*
+ * Waiting on a variable (wait_var_event, wake_up_var): the queue is
+ * one of a table's, found by the variable's address, so that the
+ * variable needs no queue of its own.  Unrelated variables may share a
+ * queue; waiters test their own condition after every wakeup.
+ */
+#define	LINUX_VAR_WAITQ_BITS	8
+static wait_queue_head_t linux_var_waitq[1 << LINUX_VAR_WAITQ_BITS];
+
+void
+linux_wait_init(void)
+{
+	unsigned i;
+
+	for (i = 0; i < __arraycount(linux_var_waitq); i++)
+		init_waitqueue_head(&linux_var_waitq[i]);
+}
+
+void
+linux_wait_fini(void)
+{
+	unsigned i;
+
+	for (i = 0; i < __arraycount(linux_var_waitq); i++) {
+		KASSERT(list_empty(&linux_var_waitq[i].head));
+		cv_destroy(&linux_var_waitq[i].cv);
+		mutex_destroy(&linux_var_waitq[i].lock.sl_lock);
+	}
+}
+
+wait_queue_head_t *
+linux___var_waitqueue(void *var)
+{
+	const uintptr_t v = (uintptr_t)var / CACHE_LINE_SIZE;
+
+	return &linux_var_waitq[(v ^ (v >> LINUX_VAR_WAITQ_BITS) ^
+		(v >> (2 * LINUX_VAR_WAITQ_BITS))) &
+	    (__arraycount(linux_var_waitq) - 1)];
+}
+
+void
+linux_wake_up_var(void *var)
+{
+
+	wake_up_all(linux___var_waitqueue(var));
 }

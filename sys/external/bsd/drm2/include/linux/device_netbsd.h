@@ -44,6 +44,22 @@
  */
 
 #include <sys/device.h>
+#include <sys/systm.h>
+
+/*
+ * Two more names of NetBSD's that drivers define for themselves:
+ * QUIET, the autoconfiguration print functions' value (0 for those
+ * that need it here), and hexdump, reached as netbsd_hexdump.
+ */
+#undef	QUIET
+
+static inline void
+netbsd_hexdump(void (*pr)(const char *, ...) __printflike(1, 2),
+    const char *msg, const void *ptr, size_t len)
+{
+	hexdump(pr, msg, ptr, len);
+}
+#define	hexdump	linux_driver_hexdump
 
 #define	device	linux_device
 
