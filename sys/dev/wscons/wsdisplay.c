@@ -48,6 +48,7 @@ __KERNEL_RCSID(0, "$NetBSD: wsdisplay.c,v 1.169 2026/11/10 03:05:01 thorpej Exp 
 #include <sys/ioctl.h>
 #include <sys/poll.h>
 #include <sys/kernel.h>
+#include <sys/kmem.h>
 #include <sys/proc.h>
 #include <sys/malloc.h>
 #include <sys/syslog.h>
@@ -254,17 +255,23 @@ static struct wsscreen_internal wsdisplay_console_conf;
  * wait here, with the sessions on them, for the next console display:
  * it takes them over under the same unit, so /dev/ttyE* and the open
  * files on them stay valid.  Meanwhile reads, writes and tty ioctls go
- * on; output stays queued until the new display draws it.
+ * on.  There may never be a new display, so nobody waits for one: output
+ * counts as written, and its last part is kept for the new display to
+ * draw.
  */
 #define WSDISPLAY_EMULNAMELEN	16
+#define WSDISPLAY_PARKED_TEXT	4096	/* a screen, more or less */
 static struct {
 	int	unit;			/* -1: nothing parked */
 	struct tty *tty[WSDISPLAY_MAXSCREEN];
 	char	emul[WSDISPLAY_MAXSCREEN][WSDISPLAY_EMULNAMELEN];
+	u_char	*text[WSDISPLAY_MAXSCREEN];
+	size_t	textlen[WSDISPLAY_MAXSCREEN];
 	int	focusidx;
 } wsdisplay_parked = { .unit = -1 };
 
 static struct tty *wsdisplay_parked_tty(dev_t);
+static void wsdisplay_parked_output(int, struct tty *);
 static bool wsdisplay_park(struct wsdisplay_softc *);
 static void wsdisplay_adopt(struct wsdisplay_softc *);
 static void wsdisplay_unpark_all(void);
@@ -733,11 +740,16 @@ static bool
 wsdisplay_park(struct wsdisplay_softc *sc)
 {
 	struct wsscreen *scr;
+	struct tty *tp;
 	bool console = false;
+	u_char *text[WSDISPLAY_MAXSCREEN];
 	int i, s;
 
 	/* Terminals parked before and never adopted: let them go.  */
 	wsdisplay_unpark_all();
+
+	for (i = 0; i < WSDISPLAY_MAXSCREEN; i++)
+		text[i] = kmem_alloc(WSDISPLAY_PARKED_TEXT, KM_SLEEP);
 
 	s = spltty();
 	wsdisplay_parked.unit = device_unit(sc->sc_dev);
@@ -748,7 +760,11 @@ wsdisplay_park(struct wsdisplay_softc *sc)
 		if (scr == NULL || !WSSCREEN_HAS_TTY(scr) ||
 		    (scr->scr_flags & SCR_OPEN) == 0)
 			continue;
-		wsdisplay_parked.tty[i] = scr->scr_tty;
+		tp = scr->scr_tty;
+		wsdisplay_parked.tty[i] = tp;
+		wsdisplay_parked.text[i] = text[i];
+		wsdisplay_parked.textlen[i] = 0;
+		text[i] = NULL;
 		strlcpy(wsdisplay_parked.emul[i], WSSCREEN_HAS_EMULATOR(scr) ?
 		    scr->scr_dconf->wsemul->name : "",
 		    sizeof(wsdisplay_parked.emul[i]));
@@ -756,8 +772,19 @@ wsdisplay_park(struct wsdisplay_softc *sc)
 		scr->scr_flags &= ~SCR_OPEN;
 		if (scr->scr_dconf == &wsdisplay_console_conf)
 			console = true;
+		/* Nobody is left to end the hold of this screen. */
+		if (scr->scr_hold_screen)
+			tp->t_state &= ~TS_TIMEOUT;
 	}
 	splx(s);
+
+	for (i = 0; i < WSDISPLAY_MAXSCREEN; i++) {
+		if (text[i] != NULL)
+			kmem_free(text[i], WSDISPLAY_PARKED_TEXT);
+		/* Somebody may be waiting for output to drain. */
+		if ((tp = wsdisplay_parked.tty[i]) != NULL)
+			(*tp->t_oproc)(tp);
+	}
 	return console;
 }
 
@@ -774,6 +801,8 @@ wsdisplay_adopt(struct wsdisplay_softc *sc)
 	struct tty *tp, *otp;
 	struct winsize ws;
 	const char *emul;
+	u_char *text;
+	size_t textlen;
 	int i, s, n = 0;
 
 	if (wsdisplay_parked.unit != device_unit(sc->sc_dev)) {
@@ -799,6 +828,9 @@ wsdisplay_adopt(struct wsdisplay_softc *sc)
 		if (tp->t_state & TS_ISOPEN)
 			scr->scr_flags |= SCR_OPEN;
 		wsdisplay_parked.tty[i] = NULL;
+		text = wsdisplay_parked.text[i];
+		textlen = wsdisplay_parked.textlen[i];
+		wsdisplay_parked.text[i] = NULL;
 		splx(s);
 		tty_detach(otp);
 		tty_free(otp);
@@ -817,6 +849,11 @@ wsdisplay_adopt(struct wsdisplay_softc *sc)
 			mutex_spin_exit(&tty_lock);
 		}
 		/* Draw what was written meanwhile.  */
+		if (textlen > 0 && WSSCREEN_HAS_EMULATOR(scr) &&
+		    !(scr->scr_flags & SCR_GRAPHICS))
+			(*scr->scr_dconf->wsemul->output)(
+			    scr->scr_dconf->wsemulcookie, text, textlen, 0);
+		kmem_free(text, WSDISPLAY_PARKED_TEXT);
 		(*tp->t_oproc)(tp);
 		n++;
 	}
@@ -863,8 +900,39 @@ wsdisplay_hangup_tty(int i)
 	s = spltty();
 	wsdisplay_parked.tty[i] = NULL;
 	splx(s);
+	kmem_free(wsdisplay_parked.text[i], WSDISPLAY_PARKED_TEXT);
+	wsdisplay_parked.text[i] = NULL;
 	tty_detach(tp);
 	tty_free(tp);
+}
+
+/*
+ * Take the queued output of parked tty i.  When there is more than fits,
+ * the oldest lines go; what is left starts with a whole line, so that no
+ * second half of an escape sequence is drawn.
+ */
+static void
+wsdisplay_parked_output(int i, struct tty *tp)
+{
+	u_char *const text = wsdisplay_parked.text[i], *p;
+	size_t len = wsdisplay_parked.textlen[i], drop;
+	int n, skip;
+
+	while ((n = ndqb(&tp->t_outq, 0)) > 0) {
+		skip = MAX(n - WSDISPLAY_PARKED_TEXT, 0);
+		if (len + (n - skip) > WSDISPLAY_PARKED_TEXT) {
+			drop = len + (n - skip) - WSDISPLAY_PARKED_TEXT;
+			if (drop < len && (p = memchr(text + drop, '\n',
+			    len - drop)) != NULL)
+				drop = p + 1 - text;
+			len -= drop;
+			memmove(text, text + drop, len);
+		}
+		memcpy(text + len, tp->t_outq.c_cf + skip, n - skip);
+		len += n - skip;
+		ndflush(&tp->t_outq, n);
+	}
+	wsdisplay_parked.textlen[i] = len;
 }
 
 /* The parked tty of dev, if it waits for a display. */
@@ -2178,8 +2246,13 @@ wsdisplaystart(struct tty *tp)
 		return;
 	}
 	sc = device_lookup_private(&wsdisplay_cd, WSDISPLAYUNIT(tp->t_dev));
-	if (sc == NULL || wsdisplay_parked_tty(tp->t_dev) == tp) {
-		/* Parked: the output waits for the next display.  */
+	if (wsdisplay_parked_tty(tp->t_dev) == tp) {
+		wsdisplay_parked_output(WSDISPLAYSCREEN(tp->t_dev), tp);
+		(void)ttypull(tp);
+		splx(s);
+		return;
+	}
+	if (sc == NULL) {
 		splx(s);
 		return;
 	}
