@@ -130,6 +130,7 @@ typedef struct vnode_impl vnode_impl_t;
 #define VIMPL_TO_VNODE(vip)	(&(vip)->vi_vnode)
 #define VNODE_TO_VIMPL(vp)	container_of((vp), struct vnode_impl, vi_vnode)
 
+#ifdef _KERNEL
 /*
  * Changes to the names in a directory, or to who may search it, for those
  * that read without a lock.  Only one at a time: vi_nc_lock is held, or
@@ -169,6 +170,8 @@ vnode_nc_same(struct vnode *vp, uint32_t seq)
 	membar_consumer();
 	return atomic_load_relaxed(&VNODE_TO_VIMPL(vp)->vi_nc_seq) == seq;
 }
+
+#endif /* _KERNEL */
 
 /*
  * The vnode that the vnode_klist of a vnode belongs to: the lowest one of
