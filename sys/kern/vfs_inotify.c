@@ -100,7 +100,6 @@ struct inotify_softc {
 	kcondvar_t		is_cv;		/* readers */
 	struct selinfo		is_sel;
 	STAILQ_HEAD(, inotify_record) is_pending;
-	struct inotify_record	is_overflow;	/* for lack of anything else */
 	bool			is_overflowed;	/* it is in the queue */
 	u_int			is_restarts;	/* calls of fo_restart */
 	u_int			is_npending;	/* events in the queue */
@@ -111,6 +110,9 @@ struct inotify_softc {
 	uid_t			is_uid;		/* who is charged */
 	uint64_t		is_ino;
 	struct timespec		is_btime;
+
+	/* For lack of anything else.  Last, since a name can follow.  */
+	struct inotify_record	is_overflow;
 };
 
 struct inotify_watch {
