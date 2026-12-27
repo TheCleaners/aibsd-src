@@ -115,9 +115,33 @@ TC(shrinker_reclaim, "shrinkers on UVM reclaim hooks: batches, "
 TC(backlight_brightness, "panel brightness for wscons: 0-255 scaling, "
     "clamping, key steps, the first backlight registered")
 
+TC(node_numbers, "memory nodes: numbers, sets, walks and table indices "
+    "agree with each other")
+TC(node_zero_size, "kmalloc(0) is ZERO_SIZE_PTR, which kfree, ksize and "
+    "krealloc take")
+TC(node_sysctl_names, "module parameters with names too long for a sysctl "
+    "node")
+
+ATF_TC(node_schedule);
+ATF_TC_HEAD(node_schedule, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "schedule lets another thread run on "
+	    "the only CPU");
+}
+ATF_TC_BODY(node_schedule, tc)
+{
+
+	setenv("RUMP_NCPU", "1", 1);
+	run(rumpns_drm_linux_test_node_schedule);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
+	ATF_TP_ADD_TC(tp, node_numbers);
+	ATF_TP_ADD_TC(tp, node_zero_size);
+	ATF_TP_ADD_TC(tp, node_schedule);
+	ATF_TP_ADD_TC(tp, node_sysctl_names);
 	ATF_TP_ADD_TC(tp, misc_strings);
 	ATF_TP_ADD_TC(tp, misc_lists);
 	ATF_TP_ADD_TC(tp, misc_static);

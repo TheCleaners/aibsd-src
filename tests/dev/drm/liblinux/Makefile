@@ -11,6 +11,7 @@ RUMPTOP=	${NETBSDSRCDIR}/sys/rump
 CPPFLAGS+=	-D_RUMPKERNEL
 .PATH:		${NETBSDSRCDIR}/sys/external/bsd/drm2/linux
 .PATH:		${NETBSDSRCDIR}/sys/external/bsd/common/linux
+.PATH:		${NETBSDSRCDIR}/sys/external/bsd/drm2/drm
 
 LIB=		rumpdev_drm_linux
 LIBISPRIVATE=	yes
@@ -54,6 +55,7 @@ SRCS+=		linux_tasklet.c
 SRCS+=		linux_pci_driver.c
 SRCS+=		linux_shrinker.c
 SRCS+=		linux_backlight.c
+SRCS+=		drm_sysctl.c
 
 # Kernel-side test code (see drm_linux_tests.h).
 SRCS+=		linux_xarray_test.c
@@ -71,6 +73,7 @@ SRCS+=		linux_device_test.c
 SRCS+=		linux_file_test.c
 SRCS+=		linux_dma_buf_test.c
 SRCS+=		linux_backlight_test.c
+SRCS+=		linux_node_test.c
 SRCS+=		linux_srcu.c
 
 # Same include order as files.drmkms_linux.

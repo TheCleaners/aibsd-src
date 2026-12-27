@@ -73,7 +73,11 @@
 	X(drm_linux_test_shrinker_list_lru)				      \
 	X(drm_linux_test_shrinker_reclaim)				      \
 	X(drm_linux_test_dmabuf_basic)					      \
-	X(drm_linux_test_backlight_brightness)
+	X(drm_linux_test_backlight_brightness)				      \
+	X(drm_linux_test_node_numbers)					      \
+	X(drm_linux_test_node_zero_size)				      \
+	X(drm_linux_test_node_schedule)					      \
+	X(drm_linux_test_node_sysctl_names)
 
 /* Kernel side: the functions; ATF side: their rump names.  */
 #ifdef _KERNEL
