@@ -116,6 +116,8 @@ static const struct urndis_interface {
 } urndis_interfaces[] = {
 	{ UICLASS_WIRELESS, UISUBCLASS_RF, UIPROTO_RNDIS },
 	{ UICLASS_MISC, UISUBCLASS_MISC_RNDIS, UIPROTO_MISC_RNDIS_ETHERNET },
+	/* Linux's USB gadgets: a vendor's kind of modem control */
+	{ UICLASS_CDC, UISUBCLASS_ABSTRACT_CONTROL_MODEL, UIPROTO_CDC_VENDOR },
 };
 
 static const struct urndis_interface *

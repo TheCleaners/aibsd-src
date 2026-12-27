@@ -676,6 +676,7 @@ typedef struct {
 #define  UIPROTO_CDC_NOCLASS			0 /* no class specific
 						     protocol required */
 #define  UIPROTO_CDC_AT				1
+#define  UIPROTO_CDC_VENDOR			0xff
 
 #define UICLASS_HID		0x03
 #define  UISUBCLASS_BOOT	1
