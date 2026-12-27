@@ -129,6 +129,10 @@ TC(swap_sync, 15, "a synchronous swap write completes once and the "
     "slots read back what was written")
 TC(vmalloc, 13, "vmalloc: page-aligned, recognized, walked page by page; "
     "kvmalloc/kvrealloc/kvfree across the kmalloc/vmalloc boundary")
+TC(vmap_owned, 16, "is_vmalloc_addr knows vmap and ioremap addresses; "
+    "vfree of a VM_MAP_PUT_PAGES mapping puts its pages")
+TC(bh_disable, 17, "no tasklet runs on the CPU between local_bh_disable "
+    "and local_bh_enable, nested too; irqs_disabled")
 
 /*
  * mmap of Linux files: the module's test file (see linux_mm_tester.c)
@@ -501,6 +505,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, shmem_loaned);
 	ATF_TP_ADD_TC(tp, swap_sync);
 	ATF_TP_ADD_TC(tp, vmalloc);
+	ATF_TP_ADD_TC(tp, vmap_owned);
+	ATF_TP_ADD_TC(tp, bh_disable);
 	ATF_TP_ADD_TC(tp, mmap_fault);
 	ATF_TP_ADD_TC(tp, mmap_sigbus);
 	ATF_TP_ADD_TC(tp, mmap_split_fork);

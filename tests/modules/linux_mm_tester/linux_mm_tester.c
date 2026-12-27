@@ -67,6 +67,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <dev/mm.h>
 #include <dev/pci/pcivar.h>
 
+#include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/gfp.h>
 #include <linux/highmem.h>
@@ -74,7 +75,10 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/fs.h>
 #include <linux/io.h>
 #include <linux/mm.h>
+#include <linux/interrupt.h>
+#include <linux/irqflags.h>
 #include <linux/shmem_fs.h>
+#include <linux/spinlock.h>
 #include <linux/vmalloc.h>
 
 #include <asm/pgtable.h>
@@ -1045,6 +1049,128 @@ out:	vfree(v);
 	kvfree(kv);
 }
 
+/*
+ * 16. Any address in a vmap or ioremap mapping is a vmalloc address, by
+ * which i915 decides whether to vunmap.  A mapping made with
+ * VM_MAP_PUT_PAGES owns the array and the page references: vfree puts
+ * them.
+ */
+static void
+test_vmap_owned(void)
+{
+	struct file *f;
+	struct page **pgs = NULL, *mine[3] = { NULL, NULL, NULL };
+	volatile char *io;
+	char *va;
+	bool known;
+	unsigned i;
+
+	f = shmem_file_setup("vmap_owned", ptoa(3), EMPTY_VMA_FLAGS);
+	if (IS_ERR(f)) {
+		strlcpy(result, "no shmem file", sizeof(result));
+		return;
+	}
+	pgs = kvmalloc_array(3, sizeof(pgs[0]), GFP_KERNEL);
+	CHECK(pgs != NULL);
+	for (i = 0; i < 3; i++) {
+		struct page *pg = shmem_read_mapping_page(f->f_mapping, i);
+
+		CHECK(!IS_ERR(pg));
+		pgs[i] = mine[i] = pg;
+	}
+	va = vmap(pgs, 3, VM_MAP, PAGE_KERNEL);
+	CHECK(va != NULL);
+	known = is_vmalloc_addr(va) && is_vmalloc_addr(va + ptoa(3) - 1);
+	vunmap(va);
+	CHECK(known);
+	CHECK(!is_vmalloc_addr(va));
+
+	io = ioremap(IOAPIC_PA, PAGE_SIZE);
+	CHECK(io != NULL);
+	known = is_vmalloc_addr(__UNVOLATILE(io));
+	iounmap(io);
+	CHECK(known);
+
+	/* A second reference each, for the mapping to own.  */
+	for (i = 0; i < 3; i++)
+		get_page(mine[i]);
+	va = vmap(pgs, 3, VM_MAP_PUT_PAGES, PAGE_KERNEL);
+	CHECK(va != NULL);
+	pgs = NULL;		/* the mapping's now */
+	memset(va, 0, ptoa(3));
+	for (i = 0; i < 3; i++)
+		CHECK(mine[i]->p_vmp.wire_count == 2);
+	vfree(va);
+	for (i = 0; i < 3; i++)
+		CHECK(mine[i]->p_vmp.wire_count == 1);
+	strlcpy(result, "ok", sizeof(result));
+out:	kvfree(pgs);
+	for (i = 0; i < 3; i++)
+		if (mine[i] != NULL)
+			put_page(mine[i]);
+	fput(f);
+}
+
+/*
+ * 17. A thread holding a tasklet's lock with bottom halves off is not
+ * preempted by that tasklet on its CPU, where it would spin for the
+ * lock forever.
+ */
+static volatile unsigned bh_ran;
+
+static void
+bh_tasklet(struct tasklet_struct *t __unused)
+{
+
+	atomic_inc_uint(&bh_ran);
+}
+
+static void
+test_bh_disable(void)
+{
+	static struct tasklet_struct t;
+	static spinlock_t lock;
+	unsigned during, i;
+	bool locked, off;
+
+	bh_ran = 0;
+	tasklet_setup(&t, bh_tasklet);
+	spin_lock_init(&lock);
+
+	for (i = 0; i < 100; i++) {
+		local_bh_disable();
+		local_bh_disable();
+		locked = tasklet_trylock(&t);
+		tasklet_hi_schedule(&t);
+		local_bh_enable();
+		udelay(10);
+		during = bh_ran;
+		if (locked)
+			tasklet_unlock(&t);
+		local_bh_enable();	/* it runs here */
+		CHECK(locked);
+		CHECK(during == i);
+		CHECK(bh_ran == i + 1);
+	}
+
+	CHECK(!irqs_disabled());
+	local_bh_disable();
+	off = irqs_disabled();
+	local_bh_enable();
+	CHECK(!off);
+	spin_lock(&lock);
+	off = irqs_disabled();
+	spin_unlock(&lock);
+	CHECK(off);
+	local_irq_disable();
+	off = irqs_disabled();
+	local_irq_enable();
+	CHECK(off);
+	CHECK(!irqs_disabled());
+	strlcpy(result, "ok", sizeof(result));
+out:	tasklet_kill(&t);
+}
+
 static int
 run_test(int n)
 {
@@ -1066,6 +1192,8 @@ run_test(int n)
 	case 13: test_vmalloc();	break;
 	case 14: test_shmem_loaned();	break;
 	case 15: test_swap_sync();	break;
+	case 16: test_vmap_owned();	break;
+	case 17: test_bh_disable();	break;
 	default: return EINVAL;
 	}
 	return 0;

@@ -229,6 +229,7 @@ struct linux_kva {
 	vaddr_t		lk_va;		/* page-aligned start */
 	vsize_t		lk_size;
 	bool		lk_vmalloc;	/* vmalloc memory, not a mapping */
+	struct page	**lk_pages;	/* vfree puts these (VM_MAP_PUT_PAGES) */
 };
 
 static kmutex_t linux_kva_lock;
@@ -290,6 +291,7 @@ linux_kva_alloc(vsize_t size)
 	lk = kmem_alloc(sizeof(*lk), KM_SLEEP);
 	lk->lk_size = size;
 	lk->lk_vmalloc = false;
+	lk->lk_pages = NULL;
 	lk->lk_va = uvm_km_alloc(kernel_map, size, 0,
 	    UVM_KMF_VAONLY | UVM_KMF_WAITVA);
 	if (lk->lk_va == 0) {
@@ -338,7 +340,7 @@ linux_kva_unmap(const volatile void *addr)
 /*
  * vmalloc: wired, page-aligned kernel memory, virtually contiguous only,
  * as Linux's.  Recorded with the mappings, so that is_vmalloc_addr tells
- * it from kmalloc memory (callers walk vmalloc memory page by page,
+ * both from kmalloc memory (callers walk vmalloc memory page by page,
  * vmalloc_to_page) and so that unload catches leaks.
  *
  * The size may come from outside: NULL if the machine cannot have it, or
@@ -358,6 +360,7 @@ vmalloc_gfp(unsigned long size, gfp_t gfp)
 		return NULL;
 	lk->lk_size = round_page(size);
 	lk->lk_vmalloc = true;
+	lk->lk_pages = NULL;
 	flags = UVM_KMF_WIRED |
 	    (sleep ? UVM_KMF_WAITVA | UVM_KMF_CANFAIL : UVM_KMF_NOWAIT);
 	if (gfp & __GFP_ZERO)
@@ -374,7 +377,11 @@ vmalloc_gfp(unsigned long size, gfp_t gfp)
 	return (void *)lk->lk_va;
 }
 
-/* The vmalloc area addr is in, or NULL.  Caller holds linux_kva_lock.  */
+/*
+ * The area addr is in, or NULL: vmalloc memory or, as on Linux, whose
+ * vmalloc range holds them too, a mapping by vmap or ioremap (i915
+ * vunmaps only what is_vmalloc_addr knows).  Caller holds linux_kva_lock.
+ */
 static struct linux_kva *
 linux_vmalloc_area(const void *addr)
 {
@@ -383,7 +390,7 @@ linux_vmalloc_area(const void *addr)
 
 	KASSERT(mutex_owned(&linux_kva_lock));
 	lk = rb_tree_find_node_leq(&linux_kva_tree, &va);
-	if (lk == NULL || !lk->lk_vmalloc || va - lk->lk_va >= lk->lk_size)
+	if (lk == NULL || va - lk->lk_va >= lk->lk_size)
 		return NULL;
 	return lk;
 }
@@ -425,8 +432,22 @@ vfree(const void *addr)
 		return;
 	mutex_enter(&linux_kva_lock);
 	lk = rb_tree_find_node(&linux_kva_tree, &va);
-	KASSERTMSG(lk != NULL && lk->lk_vmalloc, "vfree(%p): not vmalloc",
-	    addr);
+	KASSERTMSG(lk != NULL, "vfree(%p): neither vmalloc nor vmap", addr);
+	if (!lk->lk_vmalloc) {
+		/* From vmap; maybe the pages came with it.  */
+		struct page **const pages = lk->lk_pages;
+		const size_t n = atop(lk->lk_size);
+		size_t i;
+
+		mutex_exit(&linux_kva_lock);
+		vunmap(addr);
+		if (pages != NULL) {
+			for (i = 0; i < n; i++)
+				put_page(pages[i]);
+			kvfree(pages);
+		}
+		return;
+	}
 	rb_tree_remove_node(&linux_kva_tree, lk);
 	mutex_exit(&linux_kva_lock);
 	LOCKDEBUG_MEM_RELEASE(addr, lk->lk_size);
@@ -524,8 +545,12 @@ linux_map_flags(paddr_t pa, u_int cachemode)
 
 /* vmap */
 
+/*
+ * With VM_MAP_PUT_PAGES, the array (from kvmalloc) and a reference to
+ * each page belong to the mapping, and vfree gives them up.
+ */
 void *
-vmap(struct page **pages, unsigned int count, unsigned long flags __unused,
+vmap(struct page **pages, unsigned int count, unsigned long flags,
     pgprot_t prot)
 {
 	const vm_prot_t vmprot = prot & VM_PROT_ALL;
@@ -544,6 +569,8 @@ vmap(struct page **pages, unsigned int count, unsigned long flags __unused,
 		pmap_kenter_pa(lk->lk_va + ptoa(i), pa, vmprot,
 		    linux_map_flags(pa, cachemode));
 	}
+	if (flags & VM_MAP_PUT_PAGES)
+		lk->lk_pages = pages;
 	return linux_kva_commit(lk);
 }
 
