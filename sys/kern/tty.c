@@ -1764,6 +1764,9 @@ ttywait_timo(struct tty *tp, int timo)
 	while ((tp->t_outq.c_cc || ISSET(tp->t_state, TS_BUSY)) &&
 	    CONNECTED(tp) && tp->t_oproc) {
 		(*tp->t_oproc)(tp);
+		/* A driver may be done at once; no wakeup is to come then. */
+		if (tp->t_outq.c_cc == 0 && !ISSET(tp->t_state, TS_BUSY))
+			break;
 		error = ttysleep(tp, &tp->t_outcv, true, timo);
 		if (error == EWOULDBLOCK)
 			ttyflush(tp, FWRITE);
