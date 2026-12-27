@@ -47,6 +47,7 @@ SRCS+=		linux_task.c
 SRCS+=		linux_idr.c
 SRCS+=		linux_maple_tree.c
 SRCS+=		linux_hrtimer.c
+SRCS+=		linux_radixtree.c
 SRCS+=		linux_tasklet.c
 SRCS+=		linux_pci_driver.c
 SRCS+=		linux_shrinker.c

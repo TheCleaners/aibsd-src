@@ -45,6 +45,7 @@
 #include <linux/idr.h>
 #include <linux/printk.h>
 #include <linux/kfifo.h>
+#include <linux/radix-tree.h>
 #include <linux/ratelimit.h>
 #include <linux/bitmap.h>
 #include <linux/time.h>
@@ -67,6 +68,7 @@
 #include <linux/timer.h>
 #include <linux/workqueue.h>
 #include <linux/ww_mutex.h>
+#include <linux/xarray.h>
 
 #include "drm_linux_tests.h"
 
@@ -905,6 +907,55 @@ drm_linux_test_misc_tasklet_again(void)
 	CHECK(runs > 1);
 	/* linux_tasklet.c: at most 1000 rounds each tick. */
 	CHECK(runs <= (unsigned)(ticks + 1) * 1000);
+	return NULL;
+}
+
+/* Walks as i915's lut_close, which leaves some entries in place.  */
+const char *
+drm_linux_test_misc_radix_walk(void)
+{
+	static const unsigned long keys[] = { 0, 1, 2, 7, 100000, ULONG_MAX };
+	struct radix_tree_root root;
+	struct radix_tree_iter iter;
+	void **slot;
+	unsigned n;
+
+	drm_linux_test_setup();
+	INIT_RADIX_TREE(&root, GFP_KERNEL);
+	for (n = 0; n < __arraycount(keys); n++)
+		CHECK(radix_tree_insert(&root, keys[n],
+		    xa_mk_value(keys[n] & 0xffff)) == 0);
+
+	n = 0;
+	radix_tree_for_each_slot(slot, &root, &iter, 0) {
+		CHECK(n < __arraycount(keys));
+		CHECK(iter.index == keys[n]);
+		CHECK(*slot == xa_mk_value(keys[n] & 0xffff));
+		n++;
+	}
+	CHECK(n == __arraycount(keys));
+
+	/* Delete every other entry on the way.  */
+	n = 0;
+	rcu_read_lock();
+	radix_tree_for_each_slot(slot, &root, &iter, 0) {
+		CHECK(n < __arraycount(keys));
+		CHECK(iter.index == keys[n]);
+		if (n++ % 2)
+			radix_tree_iter_delete(&root, &iter, slot);
+	}
+	rcu_read_unlock();
+	CHECK(n == __arraycount(keys));
+	CHECK(radix_tree_lookup(&root, 1) == NULL);
+	CHECK(radix_tree_lookup(&root, 2) == xa_mk_value(2));
+
+	CHECK(radix_tree_insert(&root, 2, &root) == -EEXIST);
+	CHECK(radix_tree_lookup(&root, 2) == xa_mk_value(2));
+
+	radix_tree_for_each_slot(slot, &root, &iter, 0)
+		radix_tree_delete(&root, iter.index);
+	CHECK(radix_tree_empty(&root));
+	rcu_barrier();
 	return NULL;
 }
 

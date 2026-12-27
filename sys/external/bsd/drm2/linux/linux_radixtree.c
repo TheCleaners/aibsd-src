@@ -69,9 +69,15 @@ radix_tree_insert(struct radix_tree_root *root, unsigned long key, void *datum)
 	kludge->k_key = key;
 	kludge->k_datum = datum;
 
+	/* NetBSD's tree does not check for an entry that is there.  */
 	__cpu_simple_lock(&root->rtr_lock);
-	error = radix_tree_insert_node(&root->rtr_tree, key, kludge);
+	if (radix_tree_lookup_node(&root->rtr_tree, key) != NULL)
+		error = EEXIST;
+	else
+		error = radix_tree_insert_node(&root->rtr_tree, key, kludge);
 	__cpu_simple_unlock(&root->rtr_lock);
+	if (error)
+		kfree(kludge);
 
 	/* XXX errno NetBSD->Linux */
 	return -error;
@@ -134,6 +140,7 @@ radix_tree_iter_init(struct radix_tree_iter *I, unsigned long start)
 
 	I->index = start;
 	I->rti_tree = NULL;
+	I->rti_end = false;
 	return NULL;
 }
 
@@ -146,6 +153,8 @@ radix_tree_next_chunk(const struct radix_tree_root *root,
 	unsigned nresults;
 
 	KASSERT(flags == 0);
+	if (I->rti_end)
+		return NULL;
 	__cpu_simple_lock(__UNVOLANST(&root->rtr_lock));
 	nresults = radix_tree_gang_lookup_node(__UNVOLANST(&root->rtr_tree),
 	    I->index, &result, /*maxresults*/1, /*dense*/false);
@@ -170,12 +179,21 @@ radix_tree_next_slot(void **slot, struct radix_tree_iter *I, unsigned flags)
 
 	KASSERT(flags == 0);
 
+	/*
+	 * Go on behind this entry, whether or not the caller deleted
+	 * it; radix_tree_next_chunk goes on from there after a gap.
+	 */
 	kludge = container_of(slot, struct kludge, k_datum);
+	if (kludge->k_key == ULONG_MAX) {
+		I->rti_end = true;
+		return NULL;
+	}
+	I->index = kludge->k_key + 1;
 
 	__cpu_simple_lock(__UNVOLANST(&I->rti_tree->rtr_lock));
 	nresults = radix_tree_gang_lookup_node(
 	    __UNVOLANST(&I->rti_tree->rtr_tree),
-	    kludge->k_key, &result, /*maxresults*/1, /*dense*/true);
+	    I->index, &result, /*maxresults*/1, /*dense*/true);
 	__cpu_simple_unlock(__UNVOLANST(&I->rti_tree->rtr_lock));
 	if (nresults == 0)
 		return NULL;
@@ -200,6 +218,8 @@ radix_tree_iter_delete(struct radix_tree_root *root, struct radix_tree_iter *I,
 	__cpu_simple_unlock(&root->rtr_lock);
 
 	KASSERT(kludge0 == kludge);
+	/* radix_tree_next_slot still looks at it.  */
+	kfree_rcu(kludge, k_rcu);
 }
 
 void *

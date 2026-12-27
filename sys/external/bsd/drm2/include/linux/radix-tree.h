@@ -57,6 +57,7 @@ struct radix_tree_root {
 struct radix_tree_iter {
 	unsigned long			index;
 	const struct radix_tree_root	*rti_tree;
+	bool				rti_end;
 };
 
 void	INIT_RADIX_TREE(struct radix_tree_root *, gfp_t);

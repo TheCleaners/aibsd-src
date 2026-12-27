@@ -48,6 +48,7 @@
 	X(drm_linux_test_misc_timer_delete)				      \
 	X(drm_linux_test_misc_tasklet_disabled)				      \
 	X(drm_linux_test_misc_tasklet_again)				      \
+	X(drm_linux_test_misc_radix_walk)				      \
 	X(drm_linux_test_misc_sg_iter)					      \
 	X(drm_linux_test_misc_work_disable)				      \
 	X(drm_linux_test_misc_ww_mutex)					      \
