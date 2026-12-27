@@ -1224,17 +1224,23 @@ unp_connect(struct socket *so, struct sockaddr *nam, struct lwp *l)
 	}
 	solock(so);
 	unp_resetlock(so);
+	/*
+	 * A socket that listens has uipc_lock.  solisten sets the option
+	 * first and unp_listen changes the lock, so see both.
+	 */
+	if ((so->so_proto->pr_flags & PR_CONNREQUIRED) != 0 &&
+	    (so2->so_lock != uipc_lock ||
+	    (so2->so_options & SO_ACCEPTCONN) == 0)) {
+		mutex_exit(vp->v_interlock);
+		error = SET_ERROR(ECONNREFUSED);
+		sounlock(so);
+		goto bad;
+	}
+	/* From here on so2 stays because uipc_lock is its lock too. */
+	KASSERT(so2->so_lock == uipc_lock);
 	mutex_exit(vp->v_interlock);
 	if ((so->so_proto->pr_flags & PR_CONNREQUIRED) != 0) {
-		/*
-		 * This may seem somewhat fragile but is OK: if we can
-		 * see SO_ACCEPTCONN set on the endpoint, then it must
-		 * be locked by the domain-wide uipc_lock.
-		 */
-		KASSERT((so2->so_options & SO_ACCEPTCONN) == 0 ||
-		    so2->so_lock == uipc_lock);
-		if ((so2->so_options & SO_ACCEPTCONN) == 0 ||
-		    (so3 = sonewconn(so2, false)) == NULL) {
+		if ((so3 = sonewconn(so2, false)) == NULL) {
 			error = SET_ERROR(ECONNREFUSED);
 			sounlock(so);
 			goto bad;
