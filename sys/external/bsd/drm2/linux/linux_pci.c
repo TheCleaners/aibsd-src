@@ -2119,6 +2119,10 @@ linux_pci_attach_real(device_t self)
 		linux_pci_fail_next_probe = 0;
 		ret = -ENXIO;	/* test hook: as if probe had failed */
 	} else {
+		/* boot -x: where a probe that never returns stopped.  */
+		const int t0 = getticks();
+
+		aprint_debug_dev(self, "%s: probe\n", drv->name);
 		pdev->dev.nbsd_attaching = true;
 		nlocks = linux_pci_unlock();
 		linux_pci_probe_enter();
@@ -2126,6 +2130,8 @@ linux_pci_attach_real(device_t self)
 		linux_pci_probe_exit();
 		linux_pci_relock(nlocks);
 		pdev->dev.nbsd_attaching = false;
+		aprint_debug_dev(self, "%s: probe returned %d after %d ms\n",
+		    drv->name, ret, (int)((getticks() - t0) * 1000 / hz));
 	}
 	if (ret) {
 		pdev->driver = NULL;
@@ -2169,6 +2175,8 @@ linux_pci_driver_attach(device_t self, const char *name,
 	linux_pci_dev_init(&sc->lps_pdev, self, device_parent(self), pa, 0);
 	sc->lps_id = pci_match_id(sc->lps_driver->id_table, &sc->lps_pdev);
 	KASSERT(sc->lps_id != NULL);
+	aprint_debug_dev(self, "%s: probe deferred until the root file "
+	    "system is mounted\n", name);
 	config_mountroot(self, linux_pci_attach_real);
 }
 

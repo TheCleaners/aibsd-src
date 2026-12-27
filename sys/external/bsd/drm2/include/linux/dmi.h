@@ -44,6 +44,8 @@ enum dmi_field {
 	DMI_PRODUCT_VERSION,
 	DMI_PRODUCT_SERIAL,
 	DMI_PRODUCT_UUID,
+	DMI_PRODUCT_SKU,
+	DMI_PRODUCT_FAMILY,
 	DMI_BOARD_VENDOR,
 	DMI_BOARD_NAME,
 	DMI_BOARD_VERSION,
@@ -66,12 +68,14 @@ struct dmi_system_id {
 	int (*callback)(const struct dmi_system_id *);
 	const char *ident;
 	struct dmi_strmatch matches[4];
+	void *driver_data;
 };
 #define DMI_MATCH(a, b)		{(a), (b)}
 #define DMI_EXACT_MATCH(a, b)	{(a), (b)}
 
 #define	dmi_check_system	linux_dmi_check_system
 #define	dmi_match		linux_dmi_match
+#define	dmi_first_match		linux_dmi_first_match
 #define	dmi_get_system_info	linux_dmi_get_system_info
 
 /* The header of each SMBIOS structure.  */
@@ -82,6 +86,7 @@ struct dmi_header {
 } __packed;
 
 int dmi_check_system(const struct dmi_system_id *list);
+const struct dmi_system_id *dmi_first_match(const struct dmi_system_id *);
 bool dmi_match(enum dmi_field, const char[]);
 const char *dmi_get_system_info(int);
 

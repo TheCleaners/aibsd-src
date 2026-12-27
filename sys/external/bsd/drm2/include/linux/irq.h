@@ -67,4 +67,36 @@ irq_set_chip_and_handler(unsigned int irq, const struct irq_chip *chip,
 	(void)irq; (void)chip; (void)handler;
 }
 
+static inline void
+irq_set_chip_and_handler_name(unsigned int irq, const struct irq_chip *chip,
+    irq_flow_handler_t handler, const char *name)
+{
+	(void)name;
+	irq_set_chip_and_handler(irq, chip, handler);
+}
+
+/* The chip's data: recorded with the chip, so not kept either.  */
+static inline int
+irq_set_chip_data(unsigned int irq, void *data)
+{
+	(void)irq; (void)data;
+	return 0;
+}
+
+/*
+ * Interrupt numbers of a driver's own, not tied to a domain: the driver
+ * hands one to a sub-device (i915 to its GSC HECI and LPE audio
+ * devices), which attaches a handler with request_irq, and calls
+ * generic_handle_irq(_safe) from its own interrupt handler when the
+ * source fires.
+ */
+#define	irq_alloc_desc			linux_irq_alloc_desc
+#define	irq_free_desc			linux_irq_free_desc
+#define	generic_handle_irq		linux_generic_handle_irq
+#define	generic_handle_irq_safe		linux_generic_handle_irq
+
+int	irq_alloc_desc(int);
+void	irq_free_desc(unsigned int);
+int	generic_handle_irq(unsigned int);
+
 #endif	/* _LINUX_IRQ_H_ */

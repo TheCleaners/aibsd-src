@@ -57,7 +57,8 @@ int
 request_firmware(const struct firmware **fwp, const char *image_name,
     struct device *dev)
 {
-	const char *drvname;
+	const char *drvname, *slash;
+	char dir[32];
 	struct firmware *fw;
 	firmware_handle_t handle;
 	void *buf;
@@ -66,9 +67,13 @@ request_firmware(const struct firmware **fwp, const char *image_name,
 	fw = kmem_alloc(sizeof(*fw), KM_SLEEP);
 
 	/*
-	 * If driver xyz(4) asks for xyz/foo/bar.bin, turn that into
-	 * just foo/bar.bin.  This leaves open the possibility of name
-	 * collisions.  Let's hope upstream is sensible about this.
+	 * Linux names firmware by its path under /lib/firmware; firmload
+	 * looks for <driver>/<name> under its own path.  If driver xyz(4)
+	 * asks for xyz/foo/bar.bin, that is foo/bar.bin of xyz; other
+	 * names are looked for in xyz's directory as they are (nouveau's
+	 * nvidia/...), and then, where the autoconf name is not Linux's
+	 * (i915drmkms asking for i915/...), as foo/bar.bin of the
+	 * directory the name starts with.
 	 */
 	KASSERT(linux_device_bsddev(dev) != NULL);
 	drvname = device_cfdriver(linux_device_bsddev(dev))->cd_name;
@@ -78,8 +83,17 @@ request_firmware(const struct firmware **fwp, const char *image_name,
 
 	/* XXX errno NetBSD->Linux */
 	ret = -firmware_open(drvname, image_name, &handle);
-	if (ret)
+	if (ret == -ENOENT && (slash = strchr(image_name, '/')) != NULL &&
+	    slash != image_name && (size_t)(slash - image_name) < sizeof(dir)) {
+		memcpy(dir, image_name, slash - image_name);
+		dir[slash - image_name] = '\0';
+		ret = -firmware_open(dir, slash + 1, &handle);
+	}
+	if (ret) {
+		aprint_debug_dev(linux_device_bsddev(dev),
+		    "firmware %s: not loaded: %d\n", image_name, -ret);
 		goto fail0;
+	}
 	fw->size = firmware_get_size(handle);
 	buf = firmware_malloc(fw->size);
 	fw->data = buf;
@@ -91,6 +105,8 @@ request_firmware(const struct firmware **fwp, const char *image_name,
 		goto fail1;
 
 	/* Success!  */
+	aprint_debug_dev(linux_device_bsddev(dev),
+	    "firmware %s: %zu bytes\n", image_name, fw->size);
 	*fwp = fw;
 	return 0;
 

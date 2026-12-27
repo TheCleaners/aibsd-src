@@ -83,6 +83,33 @@ acpi_device_handle(struct acpi_device *adev)
 	    ((struct acpi_devnode *)adev)->ad_handle;
 }
 
+#define	acpi_find_child_device		linux_acpi_find_child_device
+#define	acpi_dev_get_resources		linux_acpi_dev_get_resources
+
+struct acpi_resource;
+struct fwnode_handle;
+struct list_head;
+
+struct acpi_device *acpi_find_child_device(struct acpi_device *, uint64_t,
+    bool);
+int	acpi_dev_get_resources(struct acpi_device *, struct list_head *,
+	    int (*)(struct acpi_resource *, void *), void *);
+
+/* acpi_dev_get_resources puts nothing on the list: nothing to free.  */
+static inline void
+acpi_dev_free_resource_list(struct list_head *list)
+{
+	(void)list;
+}
+
+/* ACPI nodes have no firmware-node handles (<linux/property.h>).  */
+static inline struct fwnode_handle *
+acpi_fwnode_handle(struct acpi_device *adev)
+{
+	(void)adev;
+	return NULL;
+}
+
 #endif	/* LINUX_ACPI */
 
 #endif	/* _DRM2_COMPAT_ACPI_ACPI_BUS_H_ */

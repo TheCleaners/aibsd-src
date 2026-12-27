@@ -321,6 +321,7 @@ acpi_handle linux_acpi_handle(struct device *);
 
 void	linux_acpi_init(void);
 void	linux_acpi_fini(void);
+bool	linux_acpi_listening(void);
 
 #else	/* !LINUX_ACPI */
 

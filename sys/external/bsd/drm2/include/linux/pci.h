@@ -758,4 +758,52 @@ pci_dev_id(const struct pci_dev *pdev)
 	return (uint16_t)(pdev->bus->number << 8 | (pdev->devfn & 0xff));
 }
 
+/*
+ * The bridge control register of a PCI-PCI bridge, as Linux names it: a
+ * 16-bit register of its own.  NetBSD's name of this spelling is a mask
+ * in the 32-bit register at 0x3c; Linux code means the offset.
+ */
+#undef	PCI_BRIDGE_CONTROL
+#define	PCI_BRIDGE_CONTROL	0x3e
+#define	 PCI_BRIDGE_CTL_VGA	0x0008
+
+#define	PCI_CLASS_BRIDGE_HOST						\
+	((PCI_CLASS_BRIDGE << 8) | PCI_SUBCLASS_BRIDGE_HOST)
+CTASSERT(PCI_CLASS_BRIDGE_HOST == 0x0600);
+
+/*
+ * Whether the resizable BAR may take the size: never, as no BAR is
+ * resized here (linux_pci.c, pci_resize_resource), and the bridge
+ * windows that pci_assign_unassigned_bus_resources would lay out anew
+ * after a resize therefore stay as they are.
+ */
+static inline bool
+pci_rebar_size_supported(struct pci_dev *pdev, int bar, int size)
+{
+	(void)pdev; (void)bar; (void)size;
+	return false;
+}
+
+static inline void
+pci_assign_unassigned_bus_resources(struct pci_bus *bus)
+{
+	(void)bus;
+}
+
+/*
+ * Keep a bridge out of D3cold, or let it go there again.  NetBSD puts
+ * no device into D3cold at run time, so the bridge never goes there.
+ */
+static inline void
+pci_d3cold_disable(struct pci_dev *pdev)
+{
+	(void)pdev;
+}
+
+static inline void
+pci_d3cold_enable(struct pci_dev *pdev)
+{
+	(void)pdev;
+}
+
 #endif  /* _LINUX_PCI_H_ */

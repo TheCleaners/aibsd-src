@@ -246,20 +246,115 @@ acpi_dev_get_first_match_dev(const char *hid, const char *uid, int64_t hrv)
 }
 
 /*
+ * The child of parent whose _ADR is address, or NULL.  As Linux's, a
+ * child that is present (_STA) is preferred over one that is not when
+ * several share the address; check_children is Linux's further
+ * tie-break among those, by whether they have children.
+ */
+struct acpi_device *
+acpi_find_child_device(struct acpi_device *parent, uint64_t address,
+    bool check_children)
+{
+	struct acpi_devnode *const pad = (struct acpi_devnode *)parent;
+	struct acpi_devnode *ad, *found = NULL;
+	ACPI_DEVICE_INFO *di;
+	int score, best = -1;
+
+	if (pad == NULL)
+		return NULL;
+	SIMPLEQ_FOREACH(ad, &pad->ad_child_head, ad_child_list) {
+		di = ad->ad_devinfo;
+		if (di == NULL || (di->Valid & ACPI_VALID_ADR) == 0 ||
+		    di->Address != address)
+			continue;
+		score = 0;
+		if (acpi_device_present(ad->ad_handle))
+			score += 2;
+		if (check_children && !SIMPLEQ_EMPTY(&ad->ad_child_head))
+			score += 1;
+		if (score > best) {
+			best = score;
+			found = ad;
+		}
+	}
+	return (struct acpi_device *)found;
+}
+
+/*
+ * acpi_dev_get_resources(adev, list, preproc, data)
+ *
+ *	Call preproc on each resource of adev's _CRS.  As Linux's, a
+ *	negative value from it stops the walk and is returned, and a
+ *	positive one means it has dealt with the resource.  Linux turns
+ *	the others (zero) into entries on list; that is not done here,
+ *	and such a resource ends the walk with -EOPNOTSUPP.
+ */
+struct linux_acpi_getres {
+	int	(*preproc)(struct acpi_resource *, void *);
+	void	*data;
+	int	error;
+};
+
+static ACPI_STATUS
+linux_acpi_getres_cb(ACPI_RESOURCE *res, void *cookie)
+{
+	struct linux_acpi_getres *gr = cookie;
+	int ret;
+
+	ret = (*gr->preproc)(res, gr->data);
+	if (ret > 0)
+		return AE_OK;
+	gr->error = ret < 0 ? ret : -EOPNOTSUPP;
+	return AE_CTRL_TERMINATE;
+}
+
+int
+acpi_dev_get_resources(struct acpi_device *adev, struct list_head *list,
+    int (*preproc)(struct acpi_resource *, void *), void *data)
+{
+	struct linux_acpi_getres gr = { .preproc = preproc, .data = data };
+	ACPI_STATUS rv;
+
+	if (adev == NULL || preproc == NULL)
+		return -EINVAL;
+	rv = AcpiWalkResources(((struct acpi_devnode *)adev)->ad_handle,
+	    "_CRS", linux_acpi_getres_cb, &gr);
+	if (gr.error)
+		return gr.error;
+	if (ACPI_FAILURE(rv) && rv != AE_NOT_FOUND)
+		return -EIO;
+	return 0;
+}
+
+/*
  * The chain of register_acpi_notifier: Linux's ACPI drivers (video,
  * AC adapter, ...) pass their events to it.  Its callers evaluate ACPI
  * methods, which may sleep, so calls run under a mutex rather than in
  * a pserialize read section.
+ *
+ * The chain hears the kernel's ACPI notifies only while it has a
+ * member: the listener (acpi_notify_listen) is installed with the
+ * first notifier and removed with the last, so loading the layer, or a
+ * driver that never registers one (or fails before it does), leaves
+ * the kernel's ACPI notify path as it was.  listen_lock orders
+ * installing and removing; the listener itself takes only lock.
  */
 static struct {
-	kmutex_t		lock;
+	kmutex_t		listen_lock;	/* listener; before lock */
+	kmutex_t		lock;		/* list */
 	struct pslist_head	list;
+	unsigned		n;		/* members */
+	struct acpi_notify_listener *listener;
 } acpi_chain __cacheline_aligned;
+
+static bool	linux_acpi_notify(void *, const char *, ACPI_HANDLE,
+		    uint32_t);
 
 static int
 acpi_chain_init(void)
 {
 
+	mutex_init(&acpi_chain.listen_lock, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&acpi_chain.lock, MUTEX_DEFAULT, IPL_NONE);
 	PSLIST_INIT(&acpi_chain.list);
 	return 0;
@@ -279,9 +374,16 @@ register_acpi_notifier(struct notifier_block *nb)
 
 	acpi_chain_ensure();
 	PSLIST_ENTRY_INIT(nb, nb_entry);
+	mutex_enter(&acpi_chain.listen_lock);
 	mutex_enter(&acpi_chain.lock);
 	PSLIST_WRITER_INSERT_HEAD(&acpi_chain.list, nb, nb_entry);
+	acpi_chain.n++;
 	mutex_exit(&acpi_chain.lock);
+	if (acpi_chain.listener == NULL) {
+		acpi_chain.listener = acpi_notify_listen(linux_acpi_notify,
+		    NULL);
+	}
+	mutex_exit(&acpi_chain.listen_lock);
 	return 0;
 }
 
@@ -293,9 +395,11 @@ register_acpi_notifier(struct notifier_block *nb)
 int
 unregister_acpi_notifier(struct notifier_block *nb)
 {
+	struct acpi_notify_listener *listener = NULL;
 	struct notifier_block *it;
 
 	acpi_chain_ensure();
+	mutex_enter(&acpi_chain.listen_lock);
 	mutex_enter(&acpi_chain.lock);
 	PSLIST_WRITER_FOREACH(it, &acpi_chain.list, struct notifier_block,
 	    nb_entry) {
@@ -304,12 +408,37 @@ unregister_acpi_notifier(struct notifier_block *nb)
 	}
 	if (it == NULL) {
 		mutex_exit(&acpi_chain.lock);
+		mutex_exit(&acpi_chain.listen_lock);
 		return -ENOENT;
 	}
 	PSLIST_WRITER_REMOVE(nb, nb_entry);
+	if (--acpi_chain.n == 0) {
+		listener = acpi_chain.listener;
+		acpi_chain.listener = NULL;
+	}
 	mutex_exit(&acpi_chain.lock);
+	/*
+	 * Without lock: removing the listener waits for calls of it in
+	 * progress, which take lock.
+	 */
+	if (listener != NULL)
+		acpi_notify_unlisten(listener);
+	mutex_exit(&acpi_chain.listen_lock);
 	PSLIST_ENTRY_DESTROY(nb, nb_entry);
 	return 0;
+}
+
+/* Whether the kernel's ACPI notifies reach the chain (tests).  */
+bool
+linux_acpi_listening(void)
+{
+	bool listening;
+
+	acpi_chain_ensure();
+	mutex_enter(&acpi_chain.listen_lock);
+	listening = acpi_chain.listener != NULL;
+	mutex_exit(&acpi_chain.listen_lock);
+	return listening;
 }
 
 /*
@@ -343,23 +472,28 @@ acpi_notifier_call_chain(const char *class, const char *bus_id,
 }
 
 /*
- * The chain hears the notifies of the kernel's ACPI drivers: acpivga's
- * as the "video" class, acpiacad's as "ac_adapter", with the device's
- * name as the bus id, like Linux's video and AC drivers.  A notifier
- * that returns NOTIFY_BAD consumed the event.
+ * The listener: the chain hears the notifies of the kernel's ACPI
+ * drivers, acpivga's as the "video" class, acpiacad's as "ac_adapter",
+ * with the device's name as the bus id, like Linux's video and AC
+ * drivers.  A notifier that returns NOTIFY_BAD consumed the event.
  */
-static struct acpi_notify_listener *linux_acpi_listener;
-
 static bool
 linux_acpi_notify(void *arg __unused, const char *class, ACPI_HANDLE handle,
     uint32_t notify)
 {
 	char bus_id[5];		/* a name segment and its NUL */
 	ACPI_BUFFER buf = { .Length = sizeof(bus_id), .Pointer = bus_id };
+	bool consumed;
 
 	if (ACPI_FAILURE(AcpiGetName(handle, ACPI_SINGLE_NAME, &buf)))
 		bus_id[0] = '\0';
-	return acpi_notifier_call_chain(class, bus_id, notify, 0) != 0;
+	/* boot -x: each notify Linux drivers are given.  */
+	aprint_debug("linux acpi: %s %s notify 0x%02x\n", class, bus_id,
+	    notify);
+	consumed = acpi_notifier_call_chain(class, bus_id, notify, 0) != 0;
+	aprint_debug("linux acpi: %s %s notify 0x%02x %s\n", class, bus_id,
+	    notify, consumed ? "consumed" : "passed on");
+	return consumed;
 }
 
 void
@@ -367,13 +501,12 @@ linux_acpi_init(void)
 {
 
 	acpi_chain_ensure();
-	linux_acpi_listener = acpi_notify_listen(linux_acpi_notify, NULL);
 }
 
 void
 linux_acpi_fini(void)
 {
 
-	acpi_notify_unlisten(linux_acpi_listener);
-	linux_acpi_listener = NULL;
+	KASSERTMSG(acpi_chain.n == 0, "%u ACPI notifiers left", acpi_chain.n);
+	KASSERT(acpi_chain.listener == NULL);
 }

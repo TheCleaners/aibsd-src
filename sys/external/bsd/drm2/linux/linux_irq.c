@@ -43,6 +43,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/errno.h>
 #include <sys/atomic.h>
 #include <sys/mutex.h>
+#include <sys/reboot.h>
 #include <sys/workqueue.h>
 #include <sys/xcall.h>
 
@@ -396,6 +397,13 @@ request_threaded_irq(unsigned int irq, irq_handler_t handler,
 			error = -EINVAL;
 			goto fail1;
 		}
+		if (__predict_false(boothowto & AB_DEBUG)) {
+			char buf[PCI_INTRSTR_LEN];
+
+			printf("%s: linux irq %u at %s%s\n", name, irq,
+			    pci_intr_string(li->li_pc, ih, buf, sizeof(buf)),
+			    thread_fn != NULL ? ", threaded" : "");
+		}
 	}
 
 	mutex_enter(&linux_irq_lock);
@@ -691,6 +699,36 @@ generic_handle_domain_irq(struct irq_domain *d, irq_hw_number_t hwirq)
 {
 	struct linux_irq *li;
 	unsigned int irq = irq_find_mapping(d, hwirq);
+
+	if (irq == 0 || (li = linux_irq_lookup(irq)) == NULL)
+		return -EINVAL;
+	if (li->li_handler != NULL)
+		(void)linux_irq_intr(li);	/* and wakes its thread */
+	return 0;
+}
+
+/* A free interrupt number (node: NUMA, ignored), or a negative error.  */
+int
+irq_alloc_desc(int node __unused)
+{
+	int irq;
+
+	irq = linux_irq_alloc(NULL, NULL, 1);
+	return irq;
+}
+
+void
+irq_free_desc(unsigned int irq)
+{
+
+	linux_irq_free(irq, 1);
+}
+
+/* Run the handler attached to irq, from any context.  */
+int
+generic_handle_irq(unsigned int irq)
+{
+	struct linux_irq *li;
 
 	if (irq == 0 || (li = linux_irq_lookup(irq)) == NULL)
 		return -EINVAL;

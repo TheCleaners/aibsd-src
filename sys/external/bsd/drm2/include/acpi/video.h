@@ -82,4 +82,23 @@ acpi_video_get_edid(struct acpi_device *device, int type, int device_id,
 	return -ENODEV;
 }
 
+/*
+ * Who controls the panel's backlight.  There is no ACPI video or
+ * vendor backlight driver beside the GPU's here, so it is the GPU
+ * driver (as acpi_video_backlight_use_native says).
+ */
+enum acpi_backlight_type {
+	acpi_backlight_undef = -1,
+	acpi_backlight_none = 0,
+	acpi_backlight_video,
+	acpi_backlight_vendor,
+	acpi_backlight_native,
+};
+
+static inline enum acpi_backlight_type
+acpi_video_get_backlight_type(void)
+{
+	return acpi_backlight_native;
+}
+
 #endif  /* _DRM2_COMPAT_ACPI_VIDEO_H_ */

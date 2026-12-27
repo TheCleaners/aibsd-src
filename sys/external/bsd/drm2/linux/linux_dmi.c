@@ -67,6 +67,12 @@ dmi_lookup(enum dmi_field slot)
 	case DMI_PRODUCT_UUID:
 		p = pmf_get_platform("system-uuid");
 		break;
+	case DMI_PRODUCT_SKU:
+		p = pmf_get_platform("system-sku");
+		break;
+	case DMI_PRODUCT_FAMILY:
+		p = pmf_get_platform("system-family");
+		break;
 	case DMI_BOARD_VENDOR:
 		p = pmf_get_platform("board-vendor");
 		break;
@@ -83,10 +89,22 @@ dmi_lookup(enum dmi_field slot)
 		p = pmf_get_platform("board-asset-tag");
 		break;
 	case DMI_CHASSIS_VENDOR:
-	case DMI_CHASSIS_TYPE:
+		p = pmf_get_platform("chassis-vendor");
+		break;
 	case DMI_CHASSIS_VERSION:
+		p = pmf_get_platform("chassis-version");
+		break;
 	case DMI_CHASSIS_SERIAL:
+		p = pmf_get_platform("chassis-serial");
+		break;
 	case DMI_CHASSIS_ASSET_TAG:
+		p = pmf_get_platform("chassis-asset-tag");
+		break;
+	case DMI_CHASSIS_TYPE:
+		/*
+		 * Linux's is the type's number in decimal; the platform
+		 * dictionary has the type's name only.
+		 */
 		return NULL;
 	case DMI_STRING_MAX:
 	default:
@@ -140,4 +158,17 @@ dmi_check_system(const struct dmi_system_id *sysid)
 		}
 	}
 	return num;
+}
+
+/* The first entry of the list that matches this machine, or NULL.  */
+const struct dmi_system_id *
+dmi_first_match(const struct dmi_system_id *sysid)
+{
+	const struct dmi_system_id *dsi;
+
+	for (dsi = sysid; dsi->matches[0].slot != DMI_NONE; dsi++) {
+		if (dmi_found(dsi))
+			return dsi;
+	}
+	return NULL;
 }
