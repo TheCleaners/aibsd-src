@@ -289,44 +289,20 @@ pci_bus_get_child_devhandle(struct pci_softc *sc, pcitag_t tag)
 	return args.devhandle;
 }
 
-int
-pci_probe_device1(struct pci_softc *sc, pcitag_t tag,
-    int (*match)(void *, const struct pci_attach_args *), void *cookie,
-    struct pci_attach_args *pap)
+/*
+ * Note where the memory of a device is.  Only for a device that no driver
+ * uses yet: see pci_probe_device1().
+ */
+static void
+pci_collect_ranges(struct pci_softc *sc, pcitag_t tag, pcireg_t id,
+    pcireg_t bhlcr)
 {
 	pci_chipset_tag_t pc = sc->sc_pc;
-	struct pci_attach_args pa;
-	pcireg_t id, /* csr, */ pciclass, intr, bhlcr, bar, endbar;
-#ifdef __HAVE_PCI_MSI_MSIX
-	pcireg_t cap;
-	int off;
-#endif
-	int ret, pin, bus, device, function, i, width;
-	int locs[PCICF_NLOCS];
+	pcireg_t bar, endbar;
+	int bus, device, function, i, width;
 
 	pci_decompose_tag(pc, tag, &bus, &device, &function);
 
-	/* a driver already attached? */
-	if (sc->PCI_SC_DEVICESC(device, function).c_dev != NULL && !match)
-		return 0;
-
-	id = pci_conf_read(pc, tag, PCI_ID_REG);
-
-	/* Invalid vendor ID value? */
-	if (PCI_VENDOR(id) == PCI_VENDOR_INVALID)
-		return 0;
-	/* XXX Not invalid, but we've done this ~forever. */
-	if (PCI_VENDOR(id) == 0)
-		return 0;
-
-	bhlcr = pci_conf_read(pc, tag, PCI_BHLC_REG);
-	if (PCI_HDRTYPE_TYPE(bhlcr) > 2)
-		return 0;
-
-	/* csr = pci_conf_read(pc, tag, PCI_COMMAND_STATUS_REG); */
-	pciclass = pci_conf_read(pc, tag, PCI_CLASS_REG);
-
-	/* Collect memory range info */
 	memset(sc->PCI_SC_DEVICESC(device, function).c_range, 0,
 	    sizeof(sc->PCI_SC_DEVICESC(device, function).c_range));
 	i = 0;
@@ -384,6 +360,53 @@ pci_probe_device1(struct pci_softc *sc, pcitag_t tag,
 			}
 		}
 	}
+}
+
+int
+pci_probe_device1(struct pci_softc *sc, pcitag_t tag,
+    int (*match)(void *, const struct pci_attach_args *), void *cookie,
+    struct pci_attach_args *pap)
+{
+	pci_chipset_tag_t pc = sc->sc_pc;
+	struct pci_attach_args pa;
+	pcireg_t id, /* csr, */ pciclass, intr, bhlcr;
+#ifdef __HAVE_PCI_MSI_MSIX
+	pcireg_t cap;
+	int off;
+#endif
+	int ret, pin, bus, device, function;
+	int locs[PCICF_NLOCS];
+
+	pci_decompose_tag(pc, tag, &bus, &device, &function);
+
+	/* a driver already attached? */
+	if (sc->PCI_SC_DEVICESC(device, function).c_dev != NULL && !match)
+		return 0;
+
+	id = pci_conf_read(pc, tag, PCI_ID_REG);
+
+	/* Invalid vendor ID value? */
+	if (PCI_VENDOR(id) == PCI_VENDOR_INVALID)
+		return 0;
+	/* XXX Not invalid, but we've done this ~forever. */
+	if (PCI_VENDOR(id) == 0)
+		return 0;
+
+	bhlcr = pci_conf_read(pc, tag, PCI_BHLC_REG);
+	if (PCI_HDRTYPE_TYPE(bhlcr) > 2)
+		return 0;
+
+	/* csr = pci_conf_read(pc, tag, PCI_COMMAND_STATUS_REG); */
+	pciclass = pci_conf_read(pc, tag, PCI_CLASS_REG);
+
+	/*
+	 * A search passes over devices that are attached and at work.
+	 * Sizing a BAR turns their memory decoding off for a moment, and
+	 * what their drivers, on other CPUs, write to a register then is
+	 * lost.  Their ranges are known already.
+	 */
+	if (match == NULL)
+		pci_collect_ranges(sc, tag, id, bhlcr);
 
 	pa.pa_iot = sc->sc_iot;
 	pa.pa_memt = sc->sc_memt;
