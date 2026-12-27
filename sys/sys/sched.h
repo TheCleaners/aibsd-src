@@ -301,6 +301,8 @@ void		setrunnable(struct lwp *);
 void		sched_setrunnable(struct lwp *);
 
 struct cpu_info *sched_takecpu(struct lwp *);
+bool		sched_worth_waiting(const struct cpu_info *);
+void		sched_handover(lwpid_t);
 bool		sched_goes_to(const struct lwp *, const struct cpu_info *);
 void		sched_print_runqueue(void (*pr)(const char *, ...)
     __printflike(1, 2));

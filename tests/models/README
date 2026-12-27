@@ -492,6 +492,11 @@ kern/SchedTrial.tla	One program where what the CPUs count doesn't always
 			tell which cache it needs: a trial decides then, and
 			if there is none, or it says nothing, the program
 			doesn't keep the large cache for ever.
+kern/PipeWait.tla	One end of a pipe waits for a moment before it
+			sleeps, without the lock (pipe_await): what the
+			other end or a close (PipeWait_restart.cfg) did
+			meanwhile isn't missed.  Fails if it doesn't look
+			again, or if the close wakes it only once.
 kern/SchedPair.tla	Two threads that wake each other all the time, and
 			one that only computes.  The two get cores that
 			share a cache, nobody moves any more after that, and

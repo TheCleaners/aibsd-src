@@ -484,6 +484,12 @@ kern/SchedPair.tla	sys/kern/kern_runq.c		sched_pair		73177d61567b0270d1faee35ab3
 kern/SchedPair.tla	sys/kern/kern_runq.c		sched_paired		b4de54679058a7695b5f3d6ea45ea2e3d66200ebeb68906cab218c24eb74b085
 kern/SchedPair.tla	sys/kern/kern_runq.c		sched_paircpu		ed5897cf07e18b1176e2135826811e7dcc0fd23cebe6bd3ca770e2d7b4e95f9d
 kern/SchedPair.tla	sys/kern/kern_runq.c		sched_spread_running		ef34b46a949d468f764a53e388bfd0e305663de30f86beb418653db4b3593b8c
+kern/PipeWait.tla	sys/kern/kern_descrip.c		fd_close		0eded3965a67f4e5f014231f52cd76514985593e7bd1f1789dfd5859cf33c4a6
+kern/PipeWait.tla	sys/kern/sys_pipe.c		pipe_await		77ad0a6878f3c599d5f712db046dacca6f05016c7667c4eb337874a91a31ef1d
+kern/PipeWait.tla	sys/kern/sys_pipe.c		pipe_ready		2fa3b63e997465f8d6a7e77d5622e7663e4f69d701bb9986b3b4a58cc3912b31
+kern/PipeWait.tla	sys/kern/sys_pipe.c		pipe_read		ef4a5a943a5240d1b7d5b86c717c8d50542a6e63b1b0dcb10c8613d308a21b2c
+kern/PipeWait.tla	sys/kern/sys_pipe.c		pipe_write		a572c1532b52af53a1f4cd70c699d998ff5b490cb6cf71afae06fb5aabc5c247
+kern/PipeWait.tla	sys/kern/sys_pipe.c		pipe_restart		cfce0d7e000edd3eebc7dcc27a79d47e1e931c511f0769934f72e9095d0a52ab
 kern/SchedPri.tla	sys/kern/kern_synch.c		nextlwp		2a23033988e67a4275e1f88d9215ff88ea2735497eb05ad840f2878f80bf353c
 kern/SchedPri.tla	sys/kern/kern_synch.c		mi_switch		22e9b5ae35081e6acc52efe9c9ced2fe07f82628b791926b7f76f1fda69d57cf
 kern/SchedPri.tla	sys/kern/kern_synch.c		sched_repri		866bbb31cb5cc5a9b94e6b0c281d8beb8e5ea1a96b8147a908d0a7bc61ec8e9a

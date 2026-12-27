@@ -863,6 +863,49 @@ sched_paircpu(struct lwp *l, struct cpu_info *ci)
 }
 
 /*
+ * Thread "lid" had something for curlwp, or the other way around, and the one
+ * that needed it was waiting for that without going to sleep.  It counts like
+ * a wakeup: else those that are close enough to do so would be no pair, and
+ * be sent to different caches.  Each of the two calls this.
+ */
+void
+sched_handover(lwpid_t lid)
+{
+	struct lwp * const l = curlwp;
+	const struct cpu_llc * const llc = l->l_cpu->ci_llc;
+
+	if (llc == NULL || llc->llc_mid == NULL ||
+	    atomic_load_relaxed(&wake_pair) == 0)
+		return;
+	lwp_lock(l);
+	(void)sched_pair_count(l, lid);
+	lwp_unlock(l);
+}
+
+/*
+ * May curlwp wait for a moment for something that is to come from a thread on
+ * "ci", and not sleep?  Only while nothing else is to run here, and if they
+ * share the smallest cache that cores share: a thread that sleeps can be
+ * brought there when it is woken.
+ */
+bool
+sched_worth_waiting(const struct cpu_info *ci)
+{
+	const struct cpu_info * const own = curlwp->l_cpu;
+	const struct cpu_llc * const llc = own->ci_llc;
+
+	if (ci == NULL || ci == own || llc == NULL || ci->ci_llc != llc ||
+	    atomic_load_relaxed(&own->ci_schedstate.spc_count) != 0 ||
+	    preempt_needed())
+		return false;
+	return llc->llc_mid == NULL ||
+	    atomic_load_relaxed(&wake_pair) == 0 ||
+	    (CPU_LLC_WORD(own->ci_llc_slot) == CPU_LLC_WORD(ci->ci_llc_slot) &&
+	    (llc->llc_mid[own->ci_llc_slot] &
+	    CPU_LLC_BIT(ci->ci_llc_slot)) != 0);
+}
+
+/*
  * The programs next to one that runs for long may come and go.  So at the end
  * of its time slice it goes to a core with fewer busy neighbours, if there is
  * one.  Of those with the same last level cache only one does it at a time:
@@ -1969,6 +2012,19 @@ sched_vforkexec(struct lwp *l, bool samecpu)
 {
 
 	KASSERT(l == curlwp);
+}
+
+bool
+sched_worth_waiting(const struct cpu_info *ci)
+{
+
+	return false;
+}
+
+void
+sched_handover(lwpid_t lid)
+{
+
 }
 
 #endif	/* MULTIPROCESSOR */

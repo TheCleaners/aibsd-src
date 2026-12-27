@@ -61,6 +61,7 @@ __KERNEL_RCSID(0, "$NetBSD: sys_pipe.c,v 1.186 2026/10/06 02:02:32 riastradh Exp
 #include <sys/types.h>
 
 #include <sys/atomic.h>
+#include <sys/evcnt.h>
 #include <sys/fcntl.h>
 #include <sys/file.h>
 #include <sys/filedesc.h>
@@ -70,7 +71,9 @@ __KERNEL_RCSID(0, "$NetBSD: sys_pipe.c,v 1.186 2026/10/06 02:02:32 riastradh Exp
 #include <sys/mount.h>
 #include <sys/pipe.h>
 #include <sys/poll.h>
+#include <sys/lock.h>
 #include <sys/proc.h>
+#include <sys/sched.h>
 #include <sys/sdt.h>
 #include <sys/select.h>
 #include <sys/signalvar.h>
@@ -115,6 +118,22 @@ static const struct fileops pipeops = {
  * will not wipe the cache.
  */
 #define	MINPIPESIZE	(PIPE_SIZE / 3)
+
+/*
+ * Before one end sleeps it waits for a moment: the other one may be about to
+ * read or write, and to sleep and be woken takes longer than many a small
+ * transfer.  Only if that was enough lately, else just now and then.
+ */
+#define	PIPE_LUCK	8	/* no more than that is remembered */
+#define	PIPE_SKIP	16	/* one of so many times without luck */
+static u_int	pipe_wait = 10;	/* microseconds */
+
+static struct evcnt pipe_ev_waited = EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL,
+    "pipe", "waited instead of sleeping");
+static struct evcnt pipe_ev_vain = EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL,
+    "pipe", "waited in vain");
+EVCNT_ATTACH_STATIC(pipe_ev_waited);
+EVCNT_ATTACH_STATIC(pipe_ev_vain);
 #define	MAXPIPESIZE	(2 * PIPE_SIZE / 3)
 
 /*
@@ -377,6 +396,88 @@ pipeunlock(struct pipe *pipe)
 }
 
 /*
+ * Curlwp uses this end of a pipe, and "other" is the other one.
+ */
+static inline void
+pipe_uses(struct pipeend *end, const struct pipeend *other)
+{
+
+	end->pe_cpu = curlwp->l_cpu;
+	end->pe_lid = curlwp->l_lid;
+	/* It may be the one that is waited for. */
+	if (other->pe_waits)
+		sched_handover(other->pe_lid);
+}
+
+/*
+ * Is there something to do for the reader, or for the writer?
+ */
+static inline bool
+pipe_ready(const struct pipe *rpipe, bool reader)
+{
+	const size_t cnt = atomic_load_relaxed(&rpipe->pipe_buffer.cnt);
+
+	return (reader ? cnt > 0 : cnt < MINPIPESIZE) ||
+	    (atomic_load_relaxed(&rpipe->pipe_state) & PIPE_EOF) != 0;
+}
+
+/*
+ * One end is about to sleep: wait for a moment first.  "rpipe" is the pipe with
+ * the buffer.  Returns true if there is no need to sleep.  The lock is given up
+ * meanwhile, and what the other end or pipe_restart() does then wakes nobody,
+ * so that has to be looked at once more with the lock held.  See PipeWait.tla.
+ */
+static bool
+pipe_await(struct pipe *rpipe, bool reader)
+{
+	const struct pipe * const pipe = reader ? rpipe : rpipe->pipe_peer;
+	kmutex_t * const lock = rpipe->pipe_lock;
+	struct pipeend *end, *other;
+	const struct cpu_info *ci;
+	struct bintime start, now;
+	const uint64_t limit = MIN(atomic_load_relaxed(&pipe_wait), 1000) *
+	    (UINT64_MAX / 1000000);
+	bool ready;
+
+	KASSERT(mutex_owned(lock));
+
+	end = reader ? &rpipe->pipe_reader : &rpipe->pipe_writer;
+	other = reader ? &rpipe->pipe_writer : &rpipe->pipe_reader;
+	ci = other->pe_cpu;
+	if (limit == 0 || end->pe_waits || !sched_worth_waiting(ci) ||
+	    (pipe->pipe_state & PIPE_RESTART) != 0)
+		return false;
+	if (end->pe_luck == 0 && ++end->pe_skip < PIPE_SKIP)
+		return false;
+	end->pe_skip = 0;
+
+	end->pe_waits = true;
+	mutex_exit(lock);
+	binuptime(&start);
+	while (!(ready = pipe_ready(rpipe, reader)) &&
+	    sched_worth_waiting(ci)) {
+		SPINLOCK_BACKOFF_HOOK;
+		binuptime(&now);
+		bintime_sub(&now, &start);
+		if (now.sec != 0 || now.frac > limit)
+			break;
+	}
+	mutex_enter(lock);
+	end->pe_waits = false;
+
+	ready = pipe_ready(rpipe, reader);
+	if (ready) {
+		end->pe_luck = MIN(end->pe_luck + 1, PIPE_LUCK);
+		pipe_ev_waited.ev_count++;
+		sched_handover(other->pe_lid);
+	} else {
+		end->pe_luck /= 2;
+		pipe_ev_vain.ev_count++;
+	}
+	return ready || (pipe->pipe_state & PIPE_RESTART) != 0;
+}
+
+/*
  * pipeselwakeup(pipe, code)
  *
  *	Activity has happened on pipe's peer oncausing I/O to be
@@ -462,6 +563,7 @@ pipe_read(file_t *fp, off_t *offset, struct uio *uio, kauth_cred_t cred,
 	mutex_enter(lock);
 	++rpipe->pipe_busy;
 	ocnt = bp->cnt;
+	pipe_uses(&rpipe->pipe_reader, &rpipe->pipe_writer);
 
 again:
 	error = pipelock(rpipe, true);
@@ -550,9 +652,11 @@ again:
 		}
 
 		/* Now wait until the pipe is filled */
-		error = cv_wait_sig(&rpipe->pipe_rcv, lock);
-		if (error != 0)
-			goto unlocked_error;
+		if (!pipe_await(rpipe, true)) {
+			error = cv_wait_sig(&rpipe->pipe_rcv, lock);
+			if (error != 0)
+				goto unlocked_error;
+		}
 		wakeup_state = rpipe->pipe_state;
 		goto again;
 	}
@@ -616,6 +720,7 @@ pipe_write(file_t *fp, off_t *offset, struct uio *uio, kauth_cred_t cred,
 		return SET_ERROR(EPIPE);
 	}
 	++wpipe->pipe_busy;
+	pipe_uses(&rpipe->pipe_writer, &rpipe->pipe_reader);
 
 	/* Acquire the long-term pipe lock */
 	if ((error = pipelock(rpipe, true)) != 0) {
@@ -741,7 +846,8 @@ pipe_write(file_t *fp, off_t *offset, struct uio *uio, kauth_cred_t cred,
 			}
 
 			pipeunlock(rpipe);
-			error = cv_wait_sig(&wpipe->pipe_wcv, lock);
+			if (!pipe_await(rpipe, false))
+				error = cv_wait_sig(&wpipe->pipe_wcv, lock);
 			(void)pipelock(rpipe, false);
 			if (error != 0)
 				break;
@@ -1137,6 +1243,8 @@ pipefree(struct pipe *pipe)
 		mutex_obj_free(pipe->pipe_lock);
 	pipe->pipe_lock = NULL;
 	pipe->pipe_ino = 0;
+	memset(&pipe->pipe_reader, 0, sizeof(pipe->pipe_reader));
+	memset(&pipe->pipe_writer, 0, sizeof(pipe->pipe_writer));
 	pipe_free_kmem(pipe);
 	if (pipe->pipe_kmem != 0) {
 		pool_cache_put(pipe_rd_cache, pipe);
@@ -1329,4 +1437,11 @@ SYSCTL_SETUP(sysctl_kern_pipe_setup, "sysctl kern.pipe subtree setup")
 				    "buffers"),
 		       NULL, 0, &amountpipekva, 0,
 		       CTL_KERN, KERN_PIPE, KERN_PIPE_KVASIZE, CTL_EOL);
+	sysctl_createv(clog, 0, NULL, NULL,
+		       CTLFLAG_PERMANENT|CTLFLAG_READWRITE,
+		       CTLTYPE_INT, "wait",
+		       SYSCTL_DESCR("Microseconds to wait for the other end "
+				    "before sleeping"),
+		       NULL, 0, &pipe_wait, 0,
+		       CTL_KERN, KERN_PIPE, CTL_CREATE, CTL_EOL);
 }

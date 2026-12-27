@@ -627,6 +627,19 @@ sched_dequeue(struct lwp *l)
 	panic("sched_dequeue not implemented");
 }
 
+bool
+sched_worth_waiting(const struct cpu_info *ci)
+{
+
+	return false;
+}
+
+void
+sched_handover(lwpid_t lid)
+{
+
+}
+
 void
 preempt_point(void)
 {

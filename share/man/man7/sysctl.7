@@ -1027,6 +1027,7 @@ privilege may change the value.
 .It kern.pipe.maxkvasz	integer	yes
 .It kern.pipe.limitkva	integer	yes
 .It kern.pipe.nbigpipes	integer	yes
+.It kern.pipe.wait	integer	yes
 .El
 .Pp
 The variables are as follows:
@@ -1045,6 +1046,13 @@ Limit for direct transfers via page loan.
 Number of
 .Dq big
 pipes.
+.It Li kern.pipe.wait
+Before a process that finds the pipe empty, or full, goes to sleep it waits for
+up to so many microseconds for the one at the other end.
+It does so only if that one was on a CPU that shares a cache with its own, no
+other process is to run, and it was worth it lately.
+The default is 10.
+If 0 it sleeps at once.
 .El
 .It Li kern.pool
 Provides statistics about the

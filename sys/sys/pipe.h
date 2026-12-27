@@ -84,6 +84,17 @@ struct pipebuf {
 #define	PIPE_RESTART	0x400	/* Return ERESTART to blocked syscalls */
 
 /*
+ * Who last used one end of a pipe.
+ */
+struct pipeend {
+	const struct cpu_info *pe_cpu;	/* where that was */
+	lwpid_t	pe_lid;			/* its ID */
+	u_short	pe_luck;		/* how often waiting was enough */
+	u_short	pe_skip;		/* times it didn't wait since */
+	bool	pe_waits;		/* it waits, and doesn't sleep */
+};
+
+/*
  * Per-pipe data structure.
  * Two of these are linked together to produce bi-directional pipes.
  */
@@ -104,6 +115,8 @@ struct pipe {
 	int	pipe_busy;		/* busy flag, to handle rundown */
 	vaddr_t	pipe_kmem;		/* preallocated PIPE_SIZE buffer */
 	u_int	pipe_ino;		/* number for fstat(2), or 0 */
+	struct	pipeend pipe_reader;	/* of the data in pipe_buffer */
+	struct	pipeend pipe_writer;
 };
 
 /*
