@@ -1399,10 +1399,10 @@ sysctl_destroy(SYSCTLFN_ARGS)
 			(pnode->sysctl_clen - ni - 1) *
 			sizeof(struct sysctlnode));
 		for (; ni < pnode->sysctl_clen - 1; ni++)
-			if (SYSCTL_TYPE(pnode->sysctl_child[ni].sysctl_flags) ==
-			    CTLTYPE_NODE)
+			/* the unused slots too: the next child gets one */
+			if (pnode->sysctl_child[ni].sysctl_child != NULL)
 				for (t = 0;
-				     t < pnode->sysctl_child[ni].sysctl_clen;
+				     t < pnode->sysctl_child[ni].sysctl_csize;
 				     t++)
 					pnode->sysctl_child[ni].sysctl_child[t].
 						sysctl_parent =

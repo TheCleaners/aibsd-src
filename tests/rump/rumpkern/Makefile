@@ -17,6 +17,7 @@ TESTS_C+=	t_pool
 TESTS_C+=	t_pool_grow
 TESTS_C+=	t_recmutex
 TESTS_C+=	t_signals
+TESTS_C+=	t_sysctl_tree
 TESTS_C+=	t_taskqueue
 TESTS_C+=	t_threads
 TESTS_C+=	t_threadpool
