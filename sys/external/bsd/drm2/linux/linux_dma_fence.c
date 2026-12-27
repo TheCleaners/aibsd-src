@@ -1293,9 +1293,23 @@ dma_fence_wait(struct dma_fence *fence, bool intr)
  *	internal condvar.  If timeout is MAX_SCHEDULE_TIMEOUT, wait
  *	indefinitely.
  */
+/*
+ * A driver may signal its fences by hand, as Linux lets it (i915 does
+ * for its requests): it sets the signalled bit and calls the callbacks
+ * itself, under the fence's lock, without dma_fence_signal.  The
+ * waiter is therefore also woken through a callback of its own.
+ */
+static void
+dma_fence_default_wait_cb(struct dma_fence *fence, struct dma_fence_cb *fcb)
+{
+
+	cv_broadcast(&fence->f_cv);
+}
+
 long
 dma_fence_default_wait(struct dma_fence *fence, bool intr, long timeout)
 {
+	struct dma_fence_cb waitcb;
 	int starttime = 0, now = 0, deadline = 0; /* XXXGCC */
 	kmutex_t *lock = &FENCE_LOCK(fence)->sl_lock;
 	long ret = 0;
@@ -1330,6 +1344,9 @@ dma_fence_default_wait(struct dma_fence *fence, bool intr, long timeout)
 		starttime = now;
 		deadline = starttime + timeout;
 	}
+
+	waitcb.func = dma_fence_default_wait_cb;
+	list_add(&waitcb.node, &fence->cb_list);
 
 	/* Wait until the signalled bit is set.  */
 	while (!(fence->flags & (1u << DMA_FENCE_FLAG_SIGNALED_BIT))) {
@@ -1368,6 +1385,10 @@ dma_fence_default_wait(struct dma_fence *fence, bool intr, long timeout)
 			break;
 	}
 
+	/* Still queued unless signalling took it off the list.  */
+	if (!list_empty(&waitcb.node))
+		list_del(&waitcb.node);
+
 	/*
 	 * Massage the return code if nonzero:
 	 * - if we were interrupted, return -ERESTARTSYS;
@@ -1402,13 +1423,13 @@ out:	/* All done.  Release the lock.  */
 }
 
 /*
- * __dma_fence_signal(fence)
+ * linux_dma_fence_signal_begin(fence)
  *
  *	Set fence's signalled bit, without waking waiters yet.  Return
  *	true if it was newly set, false if it was already set.
  */
 bool
-__dma_fence_signal(struct dma_fence *fence)
+linux_dma_fence_signal_begin(struct dma_fence *fence)
 {
 
 	KASSERTMSG(fence->f_magic != FENCE_MAGIC_BAD, "fence %p", fence);
@@ -1421,14 +1442,14 @@ __dma_fence_signal(struct dma_fence *fence)
 }
 
 /*
- * __dma_fence_signal_wake(fence)
+ * linux_dma_fence_signal_wake(fence)
  *
  *	Set fence's timestamp and wake fence's waiters.  Caller must
- *	have previously called __dma_fence_signal and it must have
+ *	have previously called linux_dma_fence_signal_begin and it must have
  *	previously returned true.
  */
 void
-__dma_fence_signal_wake(struct dma_fence *fence, ktime_t timestamp)
+linux_dma_fence_signal_wake(struct dma_fence *fence, ktime_t timestamp)
 {
 
 	KASSERTMSG(fence->f_magic != FENCE_MAGIC_BAD, "fence %p", fence);

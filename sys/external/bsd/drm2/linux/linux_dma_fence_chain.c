@@ -54,8 +54,8 @@ dma_fence_chain_init(struct dma_fence_chain *chain, struct dma_fence *prev,
 	uint64_t context;
 
 	spin_lock_init(&chain->dfc_lock);
-	chain->dfc_prev = prev;	  /* consume caller's reference */
-	chain->dfc_fence = fence; /* consume caller's reference */
+	chain->prev = prev;	  /* consume caller's reference */
+	chain->fence = fence; /* consume caller's reference */
 	init_irq_work(&chain->dfc_irq_work, &dma_fence_chain_irq_work);
 
 	if (prev_chain == NULL ||
@@ -119,7 +119,7 @@ dma_fence_chain_enable_signaling(struct dma_fence *fence)
 
 	dma_fence_get(&chain->base);
 	dma_fence_chain_for_each(f, &chain->base) {
-		f1 = (chain1 = to_dma_fence_chain(f)) ? chain1->dfc_fence : f;
+		f1 = (chain1 = to_dma_fence_chain(f)) ? chain1->fence : f;
 
 		/*
 		 * Wait for the fence in the node, not for the node: the
@@ -146,7 +146,7 @@ dma_fence_chain_signaled(struct dma_fence *fence)
 	struct dma_fence *f, *f1;
 
 	dma_fence_chain_for_each(f, fence) {
-		f1 = (chain1 = to_dma_fence_chain(f)) ? chain1->dfc_fence : f;
+		f1 = (chain1 = to_dma_fence_chain(f)) ? chain1->fence : f;
 
 		if (!dma_fence_is_signaled(f1)) {
 			dma_fence_put(f);
@@ -170,7 +170,7 @@ dma_fence_chain_release(struct dma_fence *fence)
 	 * Release the previous pointer, carefully.  Caller has
 	 * exclusive access to chain, so no need for atomics here.
 	 */
-	while ((prev = chain->dfc_prev) != NULL) {
+	while ((prev = chain->prev) != NULL) {
 		/*
 		 * If anyone else still holds a reference to the
 		 * previous fence, or if it's not a chain, stop here.
@@ -186,13 +186,13 @@ dma_fence_chain_release(struct dma_fence *fence)
 		 * recursion into dma_fence_chain_release, but the
 		 * recursion is bounded to one level.
 		 */
-		chain->dfc_prev = prev_chain->dfc_prev;
-		prev_chain->dfc_prev = NULL;
+		chain->prev = prev_chain->prev;
+		prev_chain->prev = NULL;
 		dma_fence_put(prev);
 	}
 	dma_fence_put(prev);
 
-	dma_fence_put(chain->dfc_fence);
+	dma_fence_put(chain->fence);
 	spin_lock_destroy(&chain->dfc_lock);
 	dma_fence_free(&chain->base);
 }
@@ -232,7 +232,7 @@ get_prev(struct dma_fence_chain *chain)
 	struct dma_fence *prev;
 
 	rcu_read_lock();
-	prev = dma_fence_get_rcu_safe(&chain->dfc_prev);
+	prev = dma_fence_get_rcu_safe(&chain->prev);
 	rcu_read_unlock();
 
 	return prev;
@@ -258,7 +258,7 @@ dma_fence_chain_walk(struct dma_fence *fence)
 
 	while ((prev = get_prev(chain)) != NULL) {
 		if ((prev_chain = to_dma_fence_chain(prev)) != NULL) {
-			if (!dma_fence_is_signaled(prev_chain->dfc_fence))
+			if (!dma_fence_is_signaled(prev_chain->fence))
 				break;
 			splice = get_prev(prev_chain);
 		} else {
@@ -267,7 +267,7 @@ dma_fence_chain_walk(struct dma_fence *fence)
 			splice = NULL;
 		}
 		membar_release();	/* pairs with dma_fence_get_rcu_safe */
-		if (atomic_cas_ptr(&chain->dfc_prev, prev, splice) == prev)
+		if (atomic_cas_ptr(&chain->prev, prev, splice) == prev)
 			dma_fence_put(prev); /* transferred to splice */
 		else
 			dma_fence_put(splice);

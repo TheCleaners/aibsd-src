@@ -40,8 +40,8 @@ struct dma_fence_chain {
 	uint64_t		prev_seqno;
 
 	spinlock_t		dfc_lock;
-	struct dma_fence	*volatile dfc_prev;
-	struct dma_fence	*dfc_fence;
+	struct dma_fence	*volatile prev;
+	struct dma_fence	*fence;
 	struct dma_fence_cb	dfc_callback;
 	struct irq_work		dfc_irq_work;
 };
@@ -76,7 +76,13 @@ dma_fence_chain_contained(struct dma_fence *fence)
 {
 	struct dma_fence_chain *chain = to_dma_fence_chain(fence);
 
-	return chain != NULL ? chain->dfc_fence : fence;
+	return chain != NULL ? chain->fence : fence;
+}
+
+static inline bool
+dma_fence_is_chain(struct dma_fence *fence)
+{
+	return to_dma_fence_chain(fence) != NULL;
 }
 
 #endif	/* _LINUX_DMA_FENCE_CHAIN_H_ */

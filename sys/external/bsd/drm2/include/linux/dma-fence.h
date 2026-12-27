@@ -118,8 +118,6 @@ struct dma_fence_ops {
 };
 
 #define	__dma_fence_is_later		linux___dma_fence_is_later
-#define	__dma_fence_signal		linux___dma_fence_signal
-#define	__dma_fence_signal_wake		linux___dma_fence_signal_wake
 #define	dma_fence_add_callback		linux_dma_fence_add_callback
 #define	dma_fence_allocate_private_stub	linux_dma_fence_allocate_private_stub
 #define	dma_fence_check_and_signal	linux_dma_fence_check_and_signal
@@ -222,8 +220,8 @@ signed long dma_fence_wait_any_timeout(struct dma_fence **, uint32_t, bool,
 	    signed long, uint32_t *);
 
 /* i915 hacks */
-bool	__dma_fence_signal(struct dma_fence *);
-void	__dma_fence_signal_wake(struct dma_fence *, ktime_t);
+bool	linux_dma_fence_signal_begin(struct dma_fence *);
+void	linux_dma_fence_signal_wake(struct dma_fence *, ktime_t);
 
 static inline bool
 dma_fence_was_initialized(struct dma_fence *fence)

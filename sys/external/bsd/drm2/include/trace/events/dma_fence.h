@@ -39,4 +39,9 @@ trace_dma_fence_emit(struct dma_fence *fence)
 {
 }
 
+static inline void
+trace_dma_fence_signaled(struct dma_fence *fence)
+{
+}
+
 #endif	/* _LINUX_TRACE_EVENTS_DMA_FENCE_H_ */

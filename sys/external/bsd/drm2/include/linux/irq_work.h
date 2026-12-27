@@ -37,17 +37,30 @@
 /* namespace */
 #define	init_irq_work	linux_init_irq_work
 #define	irq_work_queue	linux_irq_work_queue
+#define	irq_work_sync	linux_irq_work_sync
+
+#include <linux/llist.h>
+#include <linux/tasklet.h>	/* Linux: via <linux/interrupt.h> */
 
 struct irq_work {
 	SIMPLEQ_ENTRY(irq_work)	iw_entry;
 	volatile unsigned	iw_flags;
 
 	/* Linux API */
+	/*
+	 * Linux queues the work by node.llist; a driver may link an
+	 * irq_work that is not queued into a list of its own with it
+	 * (i915's execute callbacks).  Not used for queueing here.
+	 */
+	struct {
+		struct llist_node	llist;
+	}			node;
 	void			(*func)(struct irq_work *);
 };
 
 void	init_irq_work(struct irq_work *, void (*)(struct irq_work *));
 bool	irq_work_queue(struct irq_work *);
+void	irq_work_sync(struct irq_work *);
 
 void	linux_irq_work_init(void);
 void	linux_irq_work_fini(void);

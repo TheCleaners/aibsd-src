@@ -35,8 +35,10 @@ __KERNEL_RCSID(0, "$NetBSD: linux_irq_work.c,v 1.2 2021/12/19 11:50:54 riastradh
 #include <sys/param.h>
 
 #include <sys/atomic.h>
+#include <sys/cpu.h>
 #include <sys/intr.h>
 #include <sys/kmem.h>
+#include <sys/lock.h>
 #include <sys/mutex.h>
 #include <sys/percpu.h>
 #include <sys/queue.h>
@@ -49,7 +51,8 @@ struct irq_work_cpu {
 };
 
 enum {
-	IRQ_WORK_PENDING = 1,
+	IRQ_WORK_PENDING = 1,	/* queued */
+	IRQ_WORK_BUSY = 2,	/* its function is running */
 };
 
 static struct percpu *irq_work_percpu;
@@ -70,8 +73,12 @@ irq_work_intr(void *cookie)
 	percpu_putref(irq_work_percpu);
 
 	SIMPLEQ_FOREACH_SAFE(iw, &todo, iw_entry, next) {
-		atomic_store_relaxed(&iw->iw_flags, 0);
+		/* Not pending from here on: func may queue it again.  */
+		atomic_store_release(&iw->iw_flags, IRQ_WORK_BUSY);
 		(*iw->func)(iw);
+		/* Pairs with atomic_load_acquire in irq_work_sync.  */
+		membar_release();
+		atomic_and_uint(&iw->iw_flags, ~(unsigned)IRQ_WORK_BUSY);
 	}
 }
 
@@ -126,9 +133,14 @@ irq_work_queue(struct irq_work *iw)
 {
 	struct irq_work_cpu *const *iwcp, *iwc;
 
-	if (atomic_swap_uint(&iw->iw_flags, IRQ_WORK_PENDING)
-	    & IRQ_WORK_PENDING)
-		return false;
+	unsigned flags;
+
+	do {
+		flags = atomic_load_relaxed(&iw->iw_flags);
+		if (flags & IRQ_WORK_PENDING)
+			return false;
+	} while (atomic_cas_uint(&iw->iw_flags, flags,
+		flags | IRQ_WORK_PENDING) != flags);
 
 	iwcp = percpu_getref(irq_work_percpu);
 	iwc = *iwcp;
@@ -139,4 +151,21 @@ irq_work_queue(struct irq_work *iw)
 	percpu_putref(irq_work_percpu);
 
 	return true;
+}
+
+/*
+ * irq_work_sync(iw)
+ *
+ *	Wait until iw is neither queued nor running.  It runs in a soft
+ *	interrupt, so the caller must be a thread below that level.
+ */
+void
+irq_work_sync(struct irq_work *iw)
+{
+
+	KASSERT(!cpu_intr_p());
+	KASSERT(!cpu_softintr_p());
+	while (atomic_load_acquire(&iw->iw_flags) &
+	    (IRQ_WORK_PENDING | IRQ_WORK_BUSY))
+		SPINLOCK_BACKOFF_HOOK;
 }
