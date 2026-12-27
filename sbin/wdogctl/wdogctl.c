@@ -233,12 +233,23 @@ enable_user(const char *name, u_int period, int cancel_on_close)
 	int fd, rv;
 
 	prep_wmode(&wm,
-	    (cancel_on_close) ? WDOG_MODE_UTICKLE : WDOG_MODE_ETICKLE, name,
+	    cancel_on_close ? WDOG_MODE_UTICKLE : WDOG_MODE_ETICKLE, name,
 	    period);
 
 	fd = open(_PATH_WATCHDOG, O_RDWR, 0644);
 	if (fd == -1)
 		err(EXIT_FAILURE, "open %s", _PATH_WATCHDOG);
+
+	/*
+	 * In external tickle mode nobody but the user's own calls of
+	 * wdogctl -t may feed the timer, so there is no tickler.
+	 */
+	if (!cancel_on_close) {
+		if (ioctl(fd, WDOGIOC_SMODE, &wm) == -1)
+			err(EXIT_FAILURE, "WDOGIOC_SMODE");
+		(void)close(fd);
+		return;
+	}
 
 	/* ...so we can log failures to tickle the timer. */
 	openlog("wdogctl", LOG_PERROR|LOG_PID, LOG_DAEMON);
