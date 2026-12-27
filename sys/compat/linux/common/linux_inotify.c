@@ -34,6 +34,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_inotify.c,v 1.11 2026/09/20 13:48:00 riastradh
 #include <sys/param.h>
 #include <sys/inotify.h>
 #include <sys/namei.h>
+#include <sys/syscallargs.h>
 
 #include <compat/linux/common/linux_machdep.h>
 #include <compat/linux/common/linux_inotify.h>
