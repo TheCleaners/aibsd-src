@@ -62,7 +62,9 @@
  * and the fault is restarted (ERESTART), as in Linux.
  *
  * Pages entered at mmap time (remap_pfn_range) are recorded and entered
- * at fault time, since there is no address yet.
+ * at fault time, since there is no address yet.  The records stand for
+ * Linux's page table entries, so unmap_mapping_range drops them: later
+ * faults there go to the VMA's ->fault, or are SIGBUS without one.
  *
  * Revocation.  unmap_mapping_range(mapping, ...) must remove every user
  * mapping of a range of a file's address space (TTM before it moves a
@@ -95,6 +97,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/mman.h>
 #include <sys/proc.h>
 #include <sys/queue.h>
+#include <sys/rbtree.h>
 #include <sys/systm.h>
 
 #include <uvm/uvm.h>
@@ -108,9 +111,12 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <asm/pgtable.h>
 
-/* A range of the mapping entered at mmap time (remap_pfn_range).  */
+/*
+ * A range of the mapping entered at mmap time (remap_pfn_range).  The
+ * ranges of a VMA are disjoint.
+ */
 struct linux_vma_remap {
-	SLIST_ENTRY(linux_vma_remap) lr_next;
+	struct rb_node	lr_node;
 	unsigned long	lr_start;	/* mapping offset, bytes */
 	unsigned long	lr_end;
 	unsigned long	lr_pfn;		/* at lr_start */
@@ -129,15 +135,40 @@ struct linux_vma_span {
 struct linux_vma {
 	struct uvm_object		lv_uobj;	/* first */
 	struct vm_area_struct		lv_vma;
-	SLIST_HEAD(, linux_vma_remap)	lv_remaps;
 
 	/* linux_vma_lock */
+	rb_tree_t			lv_remaps;	/* linux_vma_remap */
 	struct address_space		*lv_mapping;	/* registered on */
 	LIST_ENTRY(linux_vma)		lv_list;	/* a_vmas */
 	SLIST_HEAD(, linux_vma_span)	lv_spans;
 };
 
-static kmutex_t linux_vma_lock;	/* a_vmas lists, spans */
+static kmutex_t linux_vma_lock;	/* a_vmas lists, spans, remaps */
+
+static int
+linux_vma_remap_compare_nodes(void *cookie __unused, const void *na,
+    const void *nb)
+{
+	const struct linux_vma_remap *a = na, *b = nb;
+
+	return a->lr_start < b->lr_start ? -1 : a->lr_start > b->lr_start;
+}
+
+static int
+linux_vma_remap_compare_key(void *cookie __unused, const void *n,
+    const void *key)
+{
+	const struct linux_vma_remap *lr = n;
+	const unsigned long off = *(const unsigned long *)key;
+
+	return lr->lr_start < off ? -1 : lr->lr_start > off;
+}
+
+static const rb_tree_ops_t linux_vma_remap_ops = {
+	.rbto_compare_nodes = linux_vma_remap_compare_nodes,
+	.rbto_compare_key = linux_vma_remap_compare_key,
+	.rbto_node_offset = offsetof(struct linux_vma_remap, lr_node),
+};
 
 void
 linux_mmap_init(void)
@@ -216,7 +247,7 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 
 	lv = kmem_zalloc(sizeof(*lv), KM_SLEEP);
 	uvm_obj_init(&lv->lv_uobj, &linux_vma_pagerops, true, 1);
-	SLIST_INIT(&lv->lv_remaps);
+	rb_tree_init(&lv->lv_remaps, &linux_vma_remap_ops);
 	SLIST_INIT(&lv->lv_spans);
 	vma = &lv->lv_vma;
 	vma->vm_start = 0;
@@ -283,8 +314,8 @@ linux_vma_detach(struct uvm_object *uobj)
 		SLIST_REMOVE_HEAD(&lv->lv_spans, ls_next);
 		kmem_free(ls, sizeof(*ls));
 	}
-	while ((lr = SLIST_FIRST(&lv->lv_remaps)) != NULL) {
-		SLIST_REMOVE_HEAD(&lv->lv_remaps, lr_next);
+	while ((lr = RB_TREE_MIN(&lv->lv_remaps)) != NULL) {
+		rb_tree_remove_node(&lv->lv_remaps, lr);
 		kmem_free(lr, sizeof(*lr));
 	}
 	fput(lv->lv_vma.vm_file);
@@ -292,22 +323,87 @@ linux_vma_detach(struct uvm_object *uobj)
 	kmem_free(lv, sizeof(*lv));
 }
 
+/*
+ * Record that [start, start + size) of the mapping is the memory at pfn.
+ * Pages recorded one by one, in order, become one range.
+ */
+static int
+linux_vma_remap(struct linux_vma *lv, unsigned long start, unsigned long size,
+    unsigned long pfn, pgprot_t prot)
+{
+	struct linux_vma_remap *lr, *new;
+	const unsigned long end = start + round_page(size);
+	unsigned long key;
+	int error = 0;
+
+	new = kmem_alloc(sizeof(*new), KM_SLEEP);
+	mutex_enter(&linux_vma_lock);
+	key = end - 1;
+	lr = rb_tree_find_node_leq(&lv->lv_remaps, &key);
+	if (lr != NULL && lr->lr_end > start) {
+		error = -EBUSY;		/* something is there already */
+	} else if (lr != NULL && lr->lr_end == start && lr->lr_prot == prot &&
+	    lr->lr_pfn + atop(lr->lr_end - lr->lr_start) == pfn) {
+		lr->lr_end = end;
+	} else {
+		new->lr_start = start;
+		new->lr_end = end;
+		new->lr_pfn = pfn;
+		new->lr_prot = prot;
+		rb_tree_insert_node(&lv->lv_remaps, new);
+		new = NULL;
+	}
+	mutex_exit(&linux_vma_lock);
+	if (new != NULL)
+		kmem_free(new, sizeof(*new));
+	return error;
+}
+
+/* Drop what is recorded for [start, end) of the mapping.  */
+static void
+linux_vma_unremap(struct linux_vma *lv, unsigned long start, unsigned long end)
+{
+	struct linux_vma_remap *lr, *tail;
+	unsigned long key = end - 1;
+
+	KASSERT(mutex_owned(&linux_vma_lock));
+	KASSERT(start < end);
+	while ((lr = rb_tree_find_node_leq(&lv->lv_remaps, &key)) != NULL &&
+	    lr->lr_end > start) {
+		if (lr->lr_end > end) {
+			/* Keep what is behind the hole.  */
+			tail = kmem_alloc(sizeof(*tail), KM_SLEEP);
+			tail->lr_start = end;
+			tail->lr_end = lr->lr_end;
+			tail->lr_pfn = lr->lr_pfn + atop(end - lr->lr_start);
+			tail->lr_prot = lr->lr_prot;
+			lr->lr_end = end;
+			rb_tree_insert_node(&lv->lv_remaps, tail);
+		}
+		if (lr->lr_start < start) {
+			/* Keep what is before it.  */
+			lr->lr_end = start;
+			break;
+		}
+		rb_tree_remove_node(&lv->lv_remaps, lr);
+		kmem_free(lr, sizeof(*lr));
+	}
+}
+
 int
 remap_pfn_range(struct vm_area_struct *vma, unsigned long addr,
     unsigned long pfn, unsigned long size, pgprot_t prot)
 {
-	struct linux_vma_remap *lr;
+	int error;
 
 	KASSERT(vma->vm_nb != NULL);
 	if ((addr & (PAGE_SIZE - 1)) != 0 || addr < vma->vm_start ||
-	    addr + size > vma->vm_end || addr + size < addr)
+	    size == 0 || addr + size > vma->vm_end || addr + size < addr)
 		return -EINVAL;
-	lr = kmem_alloc(sizeof(*lr), KM_SLEEP);
-	lr->lr_start = addr - vma->vm_start;
-	lr->lr_end = lr->lr_start + round_page(size);
-	lr->lr_pfn = pfn;
-	lr->lr_prot = prot;
-	SLIST_INSERT_HEAD(&vma->vm_nb->lv_remaps, lr, lr_next);
+	error = linux_vma_remap(vma->vm_nb, addr - vma->vm_start, size, pfn,
+	    prot);
+	if (error)
+		return error;
 	vm_flags_set(vma, VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP);
 	return 0;
 }
@@ -497,21 +593,28 @@ mmap_write_unlock(struct mm_struct *mm)
 	vm_map_unlock(&mm->vm_map);
 }
 
-/* A page the mmap entered with remap_pfn_range, if any.  */
+/*
+ * Enter the page recorded at off by the mmap, if there is one.  Under
+ * linux_vma_lock, so that unmap_mapping_range, which drops the record
+ * and then removes the pages, cannot miss it.
+ */
 static bool
-linux_vma_remapped(struct linux_vma *lv, unsigned long off, paddr_t *pap,
-    pgprot_t *protp)
+linux_vma_enter_remapped(struct linux_vma *lv, struct linux_vmfault *lf,
+    unsigned long off, vm_fault_t *retp)
 {
-	struct linux_vma_remap *lr;
+	const struct linux_vma_remap *lr;
 
-	SLIST_FOREACH(lr, &lv->lv_remaps, lr_next) {
-		if (off >= lr->lr_start && off < lr->lr_end) {
-			*pap = ptoa((paddr_t)lr->lr_pfn) + (off - lr->lr_start);
-			*protp = lr->lr_prot;
-			return true;
-		}
+	mutex_enter(&linux_vma_lock);
+	lr = rb_tree_find_node_leq(&lv->lv_remaps, &off);
+	if (lr != NULL && off >= lr->lr_end)
+		lr = NULL;
+	if (lr != NULL) {
+		*retp = linux_vma_enter(lf, off,
+		    ptoa((paddr_t)lr->lr_pfn) + (off - lr->lr_start),
+		    lr->lr_prot);
 	}
-	return false;
+	mutex_exit(&linux_vma_lock);
+	return lr != NULL;
 }
 
 /* Remember that lv is mapped by entry of the current process.  */
@@ -558,8 +661,6 @@ linux_vma_fault(struct uvm_faultinfo *ufi, vaddr_t vaddr,
 	struct linux_vmfault lf;
 	unsigned long off;
 	vm_fault_t ret;
-	paddr_t pa;
-	pgprot_t prot;
 	int error;
 
 	/* Thanks, but we need no object lock: the VMA is ours.  */
@@ -591,8 +692,8 @@ linux_vma_fault(struct uvm_faultinfo *ufi, vaddr_t vaddr,
 	lf.lf_prev = task->t_vmfault;
 	task->t_vmfault = &lf;
 
-	if (linux_vma_remapped(lv, off, &pa, &prot))
-		ret = linux_vma_enter(&lf, off, pa, prot);
+	if (linux_vma_enter_remapped(lv, &lf, trunc_page(off), &ret))
+		/* done */;
 	else if (vma->vm_ops != NULL && vma->vm_ops->fault != NULL)
 		ret = (*vma->vm_ops->fault)(&lf.lf_vmf);
 	else
@@ -732,13 +833,31 @@ unmap_mapping_range(struct address_space *mapping, loff_t holebegin,
     loff_t holelen, int even_cows __unused)
 {
 	const unsigned long first = holebegin >> PAGE_SHIFT;
-	const unsigned long last = holelen == 0 ? ULONG_MAX :
+	/* No length, or one beyond any file (~0): up to the end.  */
+	const unsigned long last = holelen <= 0 ? ULONG_MAX :
 	    (unsigned long)((holebegin + holelen + PAGE_SIZE - 1) >>
 		PAGE_SHIFT);
 	struct linux_revoke *lrv = NULL;
+	struct linux_vma *lv;
 	size_t n, max = 0, i;
 
-	/* Snapshot under the lock; revoke without it (maps lock first).  */
+	if (first >= last)
+		return;
+	/*
+	 * Drop the records of pages entered at mmap time, then take a
+	 * snapshot under the lock; revoke without it (maps lock first).
+	 */
+	mutex_enter(&linux_vma_lock);
+	LIST_FOREACH(lv, &mapping->a_vmas, lv_list) {
+		const struct vm_area_struct *vma = &lv->lv_vma;
+		unsigned long lo = MAX(first, vma->vm_pgoff);
+		unsigned long hi = MIN(last, vma_end_pgoff(vma));
+
+		if (lo < hi)
+			linux_vma_unremap(lv, ptoa(lo - vma->vm_pgoff),
+			    ptoa(hi - vma->vm_pgoff));
+	}
+	mutex_exit(&linux_vma_lock);
 	for (;;) {
 		mutex_enter(&linux_vma_lock);
 		n = linux_revoke_collect(mapping, first, last, lrv, max);
