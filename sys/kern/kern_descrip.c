@@ -613,6 +613,7 @@ fd_close(unsigned fd)
 	proc_t *p;
 	lwp_t *l;
 	u_int refcnt;
+	int timo;
 
 	l = curlwp;
 	p = l->l_proc;
@@ -705,11 +706,20 @@ fd_close(unsigned fd)
 		 * in order to ensure that all pre-existing references
 		 * have been drained.  New references past this point are
 		 * of no interest.
-		 * XXX (dsl) this may need to call fo_restart() after a
-		 * timeout to guarantee that all the system calls exit.
+		 *
+		 * A call that got its reference before, but goes to sleep
+		 * only now, has missed the wakeup from fo_restart(), and
+		 * could sleep for ever.  So do that again until all are gone.
 		 */
+		timo = 1;
 		while ((ff->ff_refcnt & FR_MASK) != 0) {
-			cv_wait(&ff->ff_closing, &fdp->fd_lock);
+			if (cv_timedwait(&ff->ff_closing, &fdp->fd_lock,
+			    timo) == 0)
+				continue;
+			mutex_exit(&fdp->fd_lock);
+			(*fp->f_ops->fo_restart)(fp);
+			mutex_enter(&fdp->fd_lock);
+			timo = MIN(timo * 2, MAX(hz / 10, 1));
 		}
 		atomic_and_uint(&ff->ff_refcnt, ~FR_CLOSING);
 	} else {

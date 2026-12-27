@@ -3540,6 +3540,7 @@
 ./usr/tests/lib/libc/sys/t_clock_gettime		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_clock_nanosleep		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_clone			tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/sys/t_close			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_connect			tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/sys/t_context			tests-obsolete		obsolete
 ./usr/tests/lib/libc/sys/t_dup				tests-lib-tests		compattestfile,atf

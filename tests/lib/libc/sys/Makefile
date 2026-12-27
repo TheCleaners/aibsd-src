@@ -18,6 +18,7 @@ TESTS_C+=		t_chroot
 TESTS_C+=		t_clock_gettime
 TESTS_C+=		t_clock_nanosleep
 TESTS_C+=		t_clone
+TESTS_C+=		t_close
 TESTS_C+=		t_connect
 TESTS_C+=		t_dup
 TESTS_C+=		t_eventfd
@@ -126,6 +127,7 @@ LDADD.t_aio_lio+=	-lrt -lpthread
 
 LDADD.t_clock_gettime+=	-lpthread
 LDADD.t_clock_nanosleep+=	-lpthread
+LDADD.t_close+=		-lpthread
 LDADD.t_eventfd+=	-lpthread
 LDADD.t_shm_open+=	-lpthread
 LDADD.t_getpid+=	-lpthread
