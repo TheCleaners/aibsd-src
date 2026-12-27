@@ -217,6 +217,37 @@ drm_sysctl_module(const struct linux_module_param_info *p)
 	return p->modname;
 }
 
+/*
+ * A name too long for a sysctl node goes below a node with its beginning:
+ * uvm_perf_access_counter_migration_enable is in
+ * uvm_perf_access_counter_migration.enable.  The cut is at the last '_'
+ * that leaves a beginning that fits, so that names which begin alike end up
+ * together, but not before a digit, with which no node's name begins.  *namep becomes what goes in *node.  Loading a module still
+ * takes the whole name.
+ */
+static int
+drm_sysctl_long_name(char **namep, const struct sysctlnode **node,
+    struct sysctllog **log)
+{
+	char *name = *namep, *p;
+	int error;
+
+	while (strlen(name) >= SYSCTL_NAMELEN) {
+		for (p = &name[SYSCTL_NAMELEN - 1]; p > name; p--) {
+			if (*p == '_' && p[1] != '\0' && !isdigit(p[1]))
+				break;
+		}
+		if (p == name)
+			return ENAMETOOLONG;
+		*p++ = '\0';
+		if ((error = drm_sysctl_node(name, node, log)) != 0)
+			return error;
+		name = p;
+	}
+	*namep = name;
+	return 0;
+}
+
 void
 drm_sysctl_init(struct drm_sysctl_def *def)
 {
@@ -257,6 +288,12 @@ drm_sysctl_init(struct drm_sysctl_def *def)
 				    "for %s ignoring\n", error, n);
 				continue;
 			}
+		}
+		if ((error = drm_sysctl_long_name(&n, &cnode, &def->log))
+		    != 0) {
+			aprint_error("%s: no sysctl for it: error %d\n",
+			    p->dname, error);
+			continue;
 		}
 	        if ((error = sysctl_createv(&def->log, 0, &cnode,
 		    &cnode, (p->mode & 0200) ? CTLFLAG_READWRITE : 0,
