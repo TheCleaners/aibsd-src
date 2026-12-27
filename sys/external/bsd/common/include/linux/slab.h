@@ -118,8 +118,13 @@ kmalloc(size_t size, gfp_t gfp)
 
 	if (size > KMALLOC_MAX_SIZE)
 		return NULL;
-	if (size == 0)
-		return ZERO_SIZE_PTR;
+	if (size == 0) {
+		void *none = ZERO_SIZE_PTR;
+
+		/* Not for the compiler: it would warn of each use.  */
+		__asm("" : "+r" (none));
+		return none;
+	}
 
 	if (sizeof(*lm) + size > PAGE_SIZE)
 		return linux_kmalloc_large(size, kmflags,
