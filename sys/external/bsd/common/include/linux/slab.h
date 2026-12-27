@@ -53,10 +53,9 @@
  * Above a page it is a page-aligned run without one (linux_slab.c);
  * a header allocation is never page-aligned, so the address tells.
  * That holds because at least one byte follows the header in the
- * same pool item (LINUX_KMALLOC_TOTAL): a kmalloc(0) of the header
- * alone could end exactly at a pool page's end.
+ * same pool item: kmalloc(0) allocates nothing (ZERO_SIZE_PTR).
  */
-#define	LINUX_KMALLOC_TOTAL(lm, size)	(sizeof(*(lm)) + MAX((size), 1))
+#define	LINUX_KMALLOC_TOTAL(lm, size)	(sizeof(*(lm)) + (size))
 struct linux_malloc {
 	size_t	lm_size;
 } __aligned(ALIGNBYTES + 1);
@@ -103,6 +102,14 @@ linux_gfp_to_kmem(gfp_t gfp)
  */
 #define	KMALLOC_MAX_SIZE	((size_t)PAGE_SIZE << MAX_PAGE_ORDER)
 
+/*
+ * What kmalloc(0) returns: not NULL, for it did not fail, and not to be
+ * dereferenced.  kfree, ksize and krealloc take it.  Drivers store it
+ * themselves as `nothing, and no error', and compare with it.
+ */
+#define	ZERO_SIZE_PTR		((void *)16)
+#define	ZERO_OR_NULL_PTR(p)	((p) == NULL || (p) == ZERO_SIZE_PTR)
+
 static inline void *
 kmalloc(size_t size, gfp_t gfp)
 {
@@ -111,6 +118,8 @@ kmalloc(size_t size, gfp_t gfp)
 
 	if (size > KMALLOC_MAX_SIZE)
 		return NULL;
+	if (size == 0)
+		return ZERO_SIZE_PTR;
 
 	if (sizeof(*lm) + size > PAGE_SIZE)
 		return linux_kmalloc_large(size, kmflags,
@@ -146,13 +155,6 @@ kcalloc(size_t n, size_t size, gfp_t gfp)
 	return kmalloc_array(n, size, (gfp | __GFP_ZERO));
 }
 
-/*
- * What Linux's kmalloc(0) returns: not NULL, and not to be dereferenced
- * (kfree takes it).  Drivers store it themselves as `nothing, and no
- * error'.
- */
-#define	ZERO_SIZE_PTR		((void *)16)
-
 static inline void kfree(const void *);
 static inline size_t ksize(const void *);
 
@@ -161,9 +163,10 @@ krealloc(void *ptr, size_t size, gfp_t gfp)
 {
 	void *p;
 
+	/* Of size 0 this is a kfree, and gives ZERO_SIZE_PTR.  */
 	if ((p = kmalloc(size, gfp)) == NULL)
 		return NULL;
-	if (ptr) {
+	if (!ZERO_OR_NULL_PTR(ptr)) {
 		memcpy(p, ptr, MIN(size, ksize(ptr)));
 		kfree(ptr);
 	}
@@ -175,7 +178,7 @@ kfree(const void *ptr)
 {
 	struct linux_malloc *lm;
 
-	if (ptr == NULL || ptr == ZERO_SIZE_PTR)
+	if (ZERO_OR_NULL_PTR(ptr))
 		return;
 
 	/* Linux doesn't destroy the locks in what it frees. */
@@ -373,7 +376,7 @@ ksize(const void *p)
 {
 	const struct linux_malloc *lm;
 
-	if (p == NULL)
+	if (ZERO_OR_NULL_PTR(p))
 		return 0;
 	if (linux_kmalloc_is_run(p))
 		return linux_kmalloc_run_size(p);
@@ -386,9 +389,6 @@ ksize(const void *p)
 /* Never pointing into read-only data here: always a copy.  */
 #define	kstrdup_const(s, gfp)	kstrdup((s), (gfp))
 #define	kfree_const(p)		kfree(p)
-
-/* kmalloc(0) itself returns a distinct pointer here.  */
-#define	ZERO_OR_NULL_PTR(p)	((p) == NULL || (p) == ZERO_SIZE_PTR)
 
 
 #include <linux/cleanup.h>

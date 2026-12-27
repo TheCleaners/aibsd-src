@@ -497,7 +497,7 @@ void
 kvfree(const void *addr)
 {
 
-	if (addr == NULL)
+	if (ZERO_OR_NULL_PTR(addr))
 		return;
 	if (is_vmalloc_addr(addr))
 		vfree(addr);
@@ -511,7 +511,7 @@ kvrealloc(const void *addr, size_t size, gfp_t gfp)
 	size_t oldsize;
 	void *p;
 
-	if (addr == NULL)
+	if (ZERO_OR_NULL_PTR(addr))
 		return kvmalloc(size, gfp);
 	if (!is_vmalloc_addr(addr) && size <= PAGE_SIZE)
 		return krealloc(__UNCONST(addr), size, gfp);
