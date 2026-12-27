@@ -91,6 +91,8 @@ TC(misc_printk, "Linux printf pointer extensions: V (nested format), e (errno), 
 TC(misc_hrtimer, "hrtimers: absolute expiry, forwarding, periodic restart")
 TC(misc_hrtimer_cancel, "hrtimer_cancel says whether an expiry was pending, "
     "and waits for a running callback")
+TC(misc_timer_delete, "timer_delete_sync waits for a running callback and "
+    "stops a timer that arms itself again")
 TC(misc_tasklet_disabled, "a tasklet scheduled while disabled does not keep "
     "the soft interrupt busy, and runs once enabled")
 TC(misc_tasklet_again, "a tasklet that keeps scheduling itself leaves time "
@@ -125,6 +127,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, misc_maple);
 	ATF_TP_ADD_TC(tp, misc_hrtimer);
 	ATF_TP_ADD_TC(tp, misc_hrtimer_cancel);
+	ATF_TP_ADD_TC(tp, misc_timer_delete);
 	ATF_TP_ADD_TC(tp, misc_tasklet_disabled);
 	ATF_TP_ADD_TC(tp, misc_tasklet_again);
 	ATF_TP_ADD_TC(tp, misc_sg_iter);

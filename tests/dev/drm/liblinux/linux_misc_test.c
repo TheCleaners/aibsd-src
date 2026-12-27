@@ -64,6 +64,7 @@
 #include <linux/string.h>
 #include <linux/string_helpers.h>
 #include <linux/tasklet.h>
+#include <linux/timer.h>
 #include <linux/workqueue.h>
 #include <linux/ww_mutex.h>
 
@@ -704,6 +705,17 @@ slow_hrtimer(struct hrtimer *hrt)
 	return slow_state.rearm ? HRTIMER_RESTART : HRTIMER_NORESTART;
 }
 
+static void
+slow_timer(struct timer_list *t)
+{
+
+	slow_state.begun++;
+	delay(SLOW_US);
+	if (slow_state.rearm)
+		mod_timer(t, jiffies + 2 * hz);
+	slow_state.ended++;
+}
+
 static bool
 slow_wait_begun(unsigned n)
 {
@@ -759,6 +771,36 @@ drm_linux_test_misc_hrtimer_cancel(void)
 	CHECK(hrtimer_cancel(&hrt) == 1);
 	CHECK(slow_state.ended == 3);
 	CHECK(!hrtimer_active(&hrt));
+	return NULL;
+}
+
+/* timer_delete_sync: when it returns, the callback is not running.  */
+const char *
+drm_linux_test_misc_timer_delete(void)
+{
+	struct timer_list t;
+
+	drm_linux_test_setup();
+	memset(&slow_state, 0, sizeof(slow_state));
+	timer_setup(&t, slow_timer, 0);
+
+	CHECK(timer_delete_sync(&t) == 0);
+	CHECK(mod_timer(&t, jiffies + 5 * hz) == 0);
+	CHECK(mod_timer(&t, jiffies + 5 * hz) == 1);
+	CHECK(timer_delete_sync(&t) == 1);
+	CHECK(timer_delete_sync(&t) == 0);
+
+	mod_timer(&t, jiffies + 1);
+	CHECK(slow_wait_begun(1));
+	CHECK(timer_delete_sync(&t) == 0);
+	CHECK(slow_state.ended == 1);
+
+	slow_state.rearm = true;
+	mod_timer(&t, jiffies + 1);
+	CHECK(slow_wait_begun(2));
+	CHECK(timer_delete_sync(&t) == 1);
+	CHECK(slow_state.ended == 2);
+	CHECK(!timer_pending(&t));
 	return NULL;
 }
 
