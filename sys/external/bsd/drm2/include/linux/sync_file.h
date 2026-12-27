@@ -38,6 +38,7 @@
 #include <sys/select.h>
 
 #include <linux/dma-fence.h>
+#include <linux/dma-fence-array.h>
 
 #include <uapi/linux/sync_file.h>
 

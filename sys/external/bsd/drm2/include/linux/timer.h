@@ -41,6 +41,7 @@
 struct timer_list {
 	struct callout tl_callout;
 	bool		tl_shutdown;	/* timer_shutdown_sync: no re-arming */
+	unsigned long	expires;	/* Linux: when it was last set for */
 };
 
 #define	from_timer(V, T, F)	container_of(T, __typeof__(*(V)), F)
@@ -55,6 +56,7 @@ timer_setup(struct timer_list *timer, void (*fn)(struct timer_list *),
 
 	callout_init(&timer->tl_callout, 0);
 	timer->tl_shutdown = false;
+	timer->expires = 0;
 
 	/* XXX Super-sketchy casts!  */
 	callout_setfunc(&timer->tl_callout, (void (*)(void *))(void *)fn,
@@ -70,6 +72,7 @@ mod_timer(struct timer_list *timer, unsigned long then)
 	if (atomic_load_relaxed(&timer->tl_shutdown))
 		return 0;
 	pending = callout_pending(&timer->tl_callout);
+	timer->expires = then;
 	callout_schedule(&timer->tl_callout, (now < then? (then - now) : 0));
 	return pending;
 }
@@ -119,10 +122,10 @@ del_timer_sync(struct timer_list *timer)
 }
 
 static inline bool
-timer_pending(struct timer_list *timer)
+timer_pending(const struct timer_list *timer)
 {
 
-	return callout_pending(&timer->tl_callout);
+	return callout_pending(__UNCONST(&timer->tl_callout));
 }
 
 /*

@@ -196,6 +196,13 @@ ktime_get_raw_ns(void)
 	return ktime_to_ns(ktime_get_raw());
 }
 
+/* Usable in any context here, as the plain form is.  */
+static inline uint64_t
+ktime_get_raw_fast_ns(void)
+{
+	return ktime_get_raw_ns();
+}
+
 static inline uint64_t
 ktime_get_mono_fast_ns(void)
 {
@@ -272,6 +279,15 @@ static inline int64_t
 ktime_divns(ktime_t kt, int64_t div)
 {
 	return ktime_to_ns(kt) / div;
+}
+
+#define	KTIME_MAX	((int64_t)~((uint64_t)1 << 63))
+#define	KTIME_MIN	(-KTIME_MAX - 1)
+
+static inline ktime_t
+ktime_add_ms(ktime_t kt, uint64_t msec)
+{
+	return ktime_add_ns(kt, msec * 1000000);
 }
 
 #endif  /* _LINUX_KTIME_H_ */

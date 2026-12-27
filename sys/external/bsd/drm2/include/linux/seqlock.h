@@ -44,6 +44,43 @@ struct seqcount {
 
 typedef struct seqcount seqcount_t;
 
+/*
+ * A sequence counter whose writers are serialized by a mutex.  Linux
+ * records the lock for lockdep and for preemptible writers; here it is
+ * kept for assertions.
+ */
+struct mutex;
+typedef struct seqcount_mutex {
+	struct seqcount	seqcount;
+	struct mutex	*lock;
+} seqcount_mutex_t;
+
+/* The counter proper of either kind, as Linux's operations take both.  */
+#define	__seqcount_ptr(S)						      \
+	_Generic(*(S),							      \
+	    struct seqcount:						      \
+		(struct seqcount *)(uintptr_t)(const void *)(S),	      \
+	    struct seqcount_mutex:					      \
+		&((struct seqcount_mutex *)(uintptr_t)(const void *)(S))->seqcount)
+
+#define	write_seqcount_begin(S)	linux_sqc_write_seqcount_begin(__seqcount_ptr(S))
+#define	write_seqcount_end(S)	linux_sqc_write_seqcount_end(__seqcount_ptr(S))
+#define	__read_seqcount_begin(S)					      \
+	linux_sqc_read_seqcount_begin1(__seqcount_ptr(S))
+#define	__read_seqcount_retry(S, G)					      \
+	linux_sqc_read_seqcount_retry1(__seqcount_ptr(S), G)
+#define	read_seqcount_begin(S)	linux_sqc_read_seqcount_begin(__seqcount_ptr(S))
+#define	read_seqcount_retry(S, G)					      \
+	linux_sqc_read_seqcount_retry(__seqcount_ptr(S), G)
+#define	raw_read_seqcount(S)	linux_sqc_raw_read_seqcount(__seqcount_ptr(S))
+#define	write_seqcount_invalidate(S)					      \
+	linux_sqc_write_seqcount_invalidate(__seqcount_ptr(S))
+#define	seqcount_mutex_init(S, L)	do				      \
+{									      \
+	seqcount_init(&(S)->seqcount);					      \
+	(S)->lock = (L);						      \
+} while (0)
+
 static inline void
 seqcount_init(struct seqcount *seqcount)
 {
@@ -60,7 +97,7 @@ seqcount_destroy(struct seqcount *seqcount)
 }
 
 static inline void
-write_seqcount_begin(struct seqcount *seqcount)
+linux_sqc_write_seqcount_begin(struct seqcount *seqcount)
 {
 
 	KASSERT((seqcount->sqc_gen & 1) == 0);
@@ -69,7 +106,7 @@ write_seqcount_begin(struct seqcount *seqcount)
 }
 
 static inline void
-write_seqcount_end(struct seqcount *seqcount)
+linux_sqc_write_seqcount_end(struct seqcount *seqcount)
 {
 
 	KASSERT((seqcount->sqc_gen & 1) == 1);
@@ -78,8 +115,22 @@ write_seqcount_end(struct seqcount *seqcount)
 	seqcount->sqc_gen++;
 }
 
+/*
+ * Make readers in progress retry without a writer's critical section:
+ * the counter moves on by two.
+ */
+static inline void
+linux_sqc_write_seqcount_invalidate(struct seqcount *seqcount)
+{
+
+	KASSERT((seqcount->sqc_gen & 1) == 0);
+	membar_producer();
+	seqcount->sqc_gen += 2;
+	membar_producer();
+}
+
 static inline unsigned
-__read_seqcount_begin(const struct seqcount *seqcount)
+linux_sqc_read_seqcount_begin1(const struct seqcount *seqcount)
 {
 	unsigned gen;
 
@@ -91,7 +142,7 @@ __read_seqcount_begin(const struct seqcount *seqcount)
 }
 
 static inline bool
-__read_seqcount_retry(const struct seqcount *seqcount, unsigned gen)
+linux_sqc_read_seqcount_retry1(const struct seqcount *seqcount, unsigned gen)
 {
 
 	__insn_barrier();
@@ -99,7 +150,7 @@ __read_seqcount_retry(const struct seqcount *seqcount, unsigned gen)
 }
 
 static inline unsigned
-read_seqcount_begin(const struct seqcount *seqcount)
+linux_sqc_read_seqcount_begin(const struct seqcount *seqcount)
 {
 	unsigned gen;
 
@@ -110,7 +161,7 @@ read_seqcount_begin(const struct seqcount *seqcount)
 }
 
 static inline bool
-read_seqcount_retry(const struct seqcount *seqcount, unsigned gen)
+linux_sqc_read_seqcount_retry(const struct seqcount *seqcount, unsigned gen)
 {
 
 	membar_consumer();
@@ -123,7 +174,7 @@ read_seqcount_retry(const struct seqcount *seqcount, unsigned gen)
 #define	raw_read_seqcount_begin		read_seqcount_begin
 
 static inline unsigned
-raw_read_seqcount(const struct seqcount *seqcount)
+linux_sqc_raw_read_seqcount(const struct seqcount *seqcount)
 {
 	unsigned gen;
 

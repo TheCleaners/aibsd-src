@@ -34,4 +34,33 @@
 /* Differs only by lockdep goo.  */
 #define	list_for_each_entry_lockless	list_for_each_entry
 
+#include <linux/list.h>
+#include <linux/rcupdate.h>
+
+/*
+ * Lists that readers walk under RCU while a writer (serialized by the
+ * caller) changes them: an element is complete before the list points
+ * to it, and one taken out keeps its forward pointer for readers still
+ * on it.
+ */
+static inline void
+list_add_tail_rcu(struct list_head *new, struct list_head *head)
+{
+	struct list_head *const prev = head->prev;
+
+	new->next = head;
+	new->prev = prev;
+	rcu_assign_pointer(prev->next, new);
+	head->prev = new;
+}
+
+static inline void
+list_del_rcu(struct list_head *entry)
+{
+
+	entry->next->prev = entry->prev;
+	WRITE_ONCE(entry->prev->next, entry->next);
+	entry->prev = (void *)(uintptr_t)0x122;	/* LIST_POISON2 */
+}
+
 #endif  /* _LINUX_RCULIST_H_ */

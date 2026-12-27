@@ -35,8 +35,15 @@
  */
 #define	VGA_ATT_W	0x3c0	/* attribute controller, index/data */
 #define	VGA_MIS_W	0x3c2	/* miscellaneous output, write */
+#define	VGA_IS0_R	0x3c2	/* input status 0, read */
+#define	VGA_SEQ_I	0x3c4	/* sequencer, index */
+#define	VGA_SEQ_D	0x3c5	/* sequencer, data */
+#define	VGA_MIS_R	0x3cc	/* miscellaneous output, read */
 #define	VGA_IS1_RC	0x3da	/* input status 1, colour mode */
 
-#define	VGA_MIS_COLOR	0x01	/* misc output: colour I/O addresses */
+#define	VGA_MIS_COLOR		0x01	/* misc output: colour I/O addresses */
+#define	VGA_MIS_ENB_MEM_ACCESS	0x02	/* misc output: decode video memory */
+
+#define	VGA_SR01_SCREEN_OFF	0x20	/* sequencer 1: screen off */
 
 #endif	/* _VIDEO_VGA_H_ */

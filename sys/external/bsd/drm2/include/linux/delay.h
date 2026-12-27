@@ -77,6 +77,25 @@ msleep(unsigned int msec)
 		(void)kpause("lnxmslep", false, mstohz(msec), NULL);
 }
 
+/*
+ * Sleep for msec milliseconds unless a signal comes first; returns the
+ * milliseconds left, 0 if it slept them all.
+ */
+static inline unsigned long
+msleep_interruptible(unsigned int msec)
+{
+	const int ticks = MAX(1, mstohz(msec));
+	const int start = getticks();
+	int slept;
+
+	if (kpause("lnxmslpi", true, ticks, NULL) == EWOULDBLOCK)
+		return 0;
+	slept = getticks() - start;
+	if (slept >= ticks)
+		return 0;
+	return ((uint64_t)(ticks - slept) * 1000 + hz - 1) / hz;
+}
+
 static inline void
 ndelay(unsigned int nsec)
 {

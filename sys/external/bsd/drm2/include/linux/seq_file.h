@@ -32,7 +32,11 @@
 #ifndef _LINUX_SEQ_FILE_H_
 #define _LINUX_SEQ_FILE_H_
 
+#include <sys/types.h>
+#include <sys/errno.h>
+
 #include <linux/capability.h>
+#include <linux/types.h>
 #include <linux/string.h>
 #include <linux/string_helpers.h>
 
@@ -43,7 +47,16 @@
  */
 struct seq_file {
 	void	*private;
+	size_t	size;		/* of the buffer: none here */
 };
+
+/* Nothing is kept, so nothing overflows.  */
+static inline bool
+seq_has_overflowed(struct seq_file *m)
+{
+	(void)m;
+	return false;
+}
 
 static inline void
 seq_puts(struct seq_file *m, const char *s)
@@ -70,6 +83,51 @@ seq_printf(struct seq_file *m, const char *fmt, ...)
 }
 
 /*
+ * The file operations of a seq_file with one record.  Nothing can open
+ * such a file here (no debugfs or procfs to name it in), so these are
+ * what a driver's file_operations point at and no more.
+ */
+struct file;
+struct inode;
+
+static inline int
+single_open(struct file *file, int (*show)(struct seq_file *, void *),
+    void *data)
+{
+	(void)file; (void)show; (void)data;
+	return -ENODEV;
+}
+
+static inline int
+single_open_size(struct file *file, int (*show)(struct seq_file *, void *),
+    void *data, size_t size)
+{
+	(void)size;
+	return single_open(file, show, data);
+}
+
+static inline int
+single_release(struct inode *inode, struct file *file)
+{
+	(void)inode; (void)file;
+	return 0;
+}
+
+static inline ssize_t
+seq_read(struct file *file, char __user *buf, size_t len, loff_t *pos)
+{
+	(void)file; (void)buf; (void)len; (void)pos;
+	return -ENODEV;
+}
+
+static inline loff_t
+seq_lseek(struct file *file, loff_t off, int whence)
+{
+	(void)file; (void)off; (void)whence;
+	return -ENODEV;
+}
+
+/*
  * A debugfs file showing name##_show's output.  With no debugfs, the
  * file operations exist only to be passed to debugfs_create_file, and
  * keep name##_show referenced.
@@ -77,6 +135,14 @@ seq_printf(struct seq_file *m, const char *fmt, ...)
 #define	DEFINE_SHOW_ATTRIBUTE(name)					      \
 static int (*const name##_show_fn)(struct seq_file *, void *) __unused =      \
     name##_show;							      \
+static const struct file_operations name##_fops __unused = {}
+
+/* The same with a write function, name##_write.  */
+#define	DEFINE_SHOW_STORE_ATTRIBUTE(name)				      \
+static int (*const name##_show_fn)(struct seq_file *, void *) __unused =      \
+    name##_show;							      \
+static ssize_t (*const name##_write_fn)(struct file *, const char __user *,  \
+    size_t, loff_t *) __unused = name##_write;				      \
 static const struct file_operations name##_fops __unused = {}
 
 #endif  /* _LINUX_SEQ_FILE_H_ */

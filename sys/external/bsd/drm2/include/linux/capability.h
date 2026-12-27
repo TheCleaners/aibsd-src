@@ -51,4 +51,14 @@ capable(enum linux_capability cap)
 	}
 }
 
+/*
+ * May read performance monitoring data (Linux: CAP_PERFMON or
+ * CAP_SYS_ADMIN): here the superuser.
+ */
+static inline bool
+perfmon_capable(void)
+{
+	return capable(CAP_SYS_ADMIN);
+}
+
 #endif  /* _LINUX_CAPABILITY_H_ */

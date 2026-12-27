@@ -50,15 +50,23 @@ struct resource {
 	bus_addr_t end;		/* WARNING: Inclusive! */
 	const char *name;
 	unsigned int flags;
+	unsigned int desc;		/* IORES_DESC_* */
+	struct resource *parent;	/* the resource this is part of */
 	bus_space_tag_t r_bst;	/* This milk is not organic.  */
 	bus_space_handle_t r_bsh;
 };
 
+#define	IORES_DESC_NONE	0
+
+/* A value: an initializer or the right side of an assignment.  */
 #define	DEFINE_RES_MEM(START, SIZE)					      \
-	{ .start = (START), .end = (START) + ((SIZE) - 1) }
+	(struct resource) {						      \
+		.start = (START), .end = (START) + ((SIZE) - 1),	      \
+		.flags = IORESOURCE_MEM,				      \
+	}
 
 static inline resource_size_t
-resource_size(struct resource *resource)
+resource_size(const struct resource *resource)
 {
 	return resource->end - resource->start + 1;
 }

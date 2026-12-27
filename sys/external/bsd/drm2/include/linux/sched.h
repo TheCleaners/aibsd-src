@@ -186,6 +186,21 @@ cond_resched(void)
 	preempt_point();
 }
 
+/*
+ * Let others run if they should, dropping the spin lock meanwhile;
+ * true if it did.
+ */
+#define	cond_resched_lock(lock)	({					      \
+	bool __crl_did = false;						      \
+	if (need_resched()) {						      \
+		spin_unlock(lock);					      \
+		cond_resched();						      \
+		spin_lock(lock);					      \
+		__crl_did = true;					      \
+	}								      \
+	__crl_did;							      \
+})
+
 static inline bool
 signal_pending_state(int state, struct task_struct *p)
 {
@@ -287,5 +302,14 @@ void	linux_task_set(struct task_struct *);
 
 /* The top of a process's address space (Linux's asm/processor.h).  */
 #define	TASK_SIZE	((unsigned long)VM_MAXUSER_ADDRESS)
+
+/* A reference to task's pid of the given kind (put_pid drops it).  */
+static inline struct pid *
+get_task_pid(struct task_struct *t, enum pid_type type)
+{
+	return get_pid(type == PIDTYPE_PID ? t->t_pid : task_tgid(t));
+}
+
+#include <linux/sched/signal.h>
 
 #endif  /* _LINUX_SCHED_H_ */

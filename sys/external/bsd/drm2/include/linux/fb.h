@@ -295,12 +295,15 @@ fb_deferred_io_mmap(struct fb_info *info, struct vm_area_struct *vma)
 /*
  * fbcon's drawing and /dev/fb read/write operations, generated in
  * Linux; never called here (see above), so nothing is generated and
- * the operations stay NULL.
+ * the operations stay NULL.  The damage they would report comes from
+ * the console instead (drm_fb_netbsd.c: drm_fb_helper_damage_area).
  */
 #define	FB_GEN_DEFAULT_DEFERRED_SYSMEM_OPS(prefix, range, area)	      \
 	static const int __fb_gen_##prefix __unused = 0
 #define	FB_GEN_DEFAULT_DEFERRED_DMAMEM_OPS(prefix, range, area)	      \
 	static const int __fb_gen_##prefix __unused = 0
+#define	FB_GEN_DEFAULT_DEFERRED_IOMEM_OPS(prefix, range, area)	      \
+	static inline void __unused __fb_gen_##prefix(void) {}
 #define	FB_DEFAULT_DEFERRED_OPS(prefix)					      \
 	.fb_mmap = fb_deferred_io_mmap
 #define	__FB_DEFAULT_DEFERRED_OPS_RDWR(prefix)				      \

@@ -145,4 +145,22 @@ debugfs_create_blob(const char *name, umode_t mode, struct dentry *parent,
 	(void)name; (void)mode; (void)parent; (void)blob;
 }
 
+/* More creators that make nothing; see the comment above.  */
+#define	debugfs_create_file_unsafe	debugfs_create_file
+
+#define	__LINUX_DEBUGFS_CREATE_VALUE(NAME, TYPE)			      \
+static inline void							      \
+NAME(const char *name, umode_t mode, struct dentry *parent, TYPE *value)     \
+{									      \
+	(void)name; (void)mode; (void)parent; (void)value;		      \
+}
+__LINUX_DEBUGFS_CREATE_VALUE(debugfs_create_int, int)
+__LINUX_DEBUGFS_CREATE_VALUE(debugfs_create_uint, unsigned int)
+__LINUX_DEBUGFS_CREATE_VALUE(debugfs_create_ulong, unsigned long)
+__LINUX_DEBUGFS_CREATE_VALUE(debugfs_create_charp, char *)
+__LINUX_DEBUGFS_CREATE_VALUE(debugfs_create_str, char *)
+
+#define	DEFINE_DEBUGFS_ATTRIBUTE	DEFINE_SIMPLE_ATTRIBUTE
+#define	DEFINE_DEBUGFS_ATTRIBUTE_SIGNED	DEFINE_SIMPLE_ATTRIBUTE
+
 #endif  /* _LINUX_DEBUGFS_H_ */

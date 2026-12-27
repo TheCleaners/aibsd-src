@@ -138,4 +138,27 @@ out:	if (!ok)
 	return ok;
 }
 
+/* Events refused so far; _reset_ also starts the count again.  */
+static inline int
+ratelimit_state_get_miss(struct ratelimit_state *r)
+{
+	return atomic_load_relaxed(&r->missed);
+}
+
+static inline int
+ratelimit_state_reset_miss(struct ratelimit_state *r)
+{
+	return atomic_swap_uint((volatile unsigned *)&r->missed, 0);
+}
+
+/* WARN at a limited rate; the value is the condition's.  */
+#define	WARN_RATELIMIT(cond, fmt, ...)	({				      \
+	static DEFINE_RATELIMIT_STATE(__wrl_rs, DEFAULT_RATELIMIT_INTERVAL,  \
+	    DEFAULT_RATELIMIT_BURST);					      \
+	const bool __wrl_cond = !!(cond);				      \
+	if (__predict_false(__wrl_cond) && __ratelimit(&__wrl_rs))	      \
+		WARN(1, fmt, ##__VA_ARGS__);				      \
+	__wrl_cond;							      \
+})
+
 #endif  /* _LINUX_RATELIMIT_H_ */

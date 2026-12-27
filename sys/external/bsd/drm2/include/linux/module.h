@@ -45,6 +45,8 @@
 #include <linux/elf.h>		/* as Linux: modules are ELF objects */
 #include <linux/kmod.h>
 
+#include <linux/error-injection.h>
+
 #define	MODULE_AUTHOR(AUTHOR)
 #define	MODULE_DESCRIPTION(DESCRIPTION)
 #define	MODULE_DEVICE_TABLE(DESCRIPTION, IDLIST)
@@ -68,6 +70,14 @@
 #define	try_module_get(m)	((void)(m), true)
 #define	module_put(m)		((void)(m))
 #define	__module_get(m)		((void)(m))
+
+/*
+ * A symbol of another module, if that module is loaded.  The modules
+ * Linux code asks for this way (other subsystems' drivers) do not
+ * exist here, so the answer is always that it is not.
+ */
+#define	symbol_get(x)		((void)sizeof(&(x)), (typeof(&(x)))NULL)
+#define	symbol_put(x)		((void)sizeof(&(x)))
 
 #define	MODULE_ALIAS(ALIAS)
 #define	MODULE_IMPORT_NS(NS)		/* symbol namespaces: none */

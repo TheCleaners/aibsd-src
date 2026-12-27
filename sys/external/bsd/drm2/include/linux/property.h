@@ -90,4 +90,21 @@ device_property_present(const struct device *dev, const char *name)
 	return false;
 }
 
+/* Firmware nodes are not counted: none exist (see above).  */
+static inline struct fwnode_handle *
+fwnode_handle_get(struct fwnode_handle *fwnode)
+{
+	return fwnode;
+}
+
+/* The device's next child node after child (NULL: the first).  */
+static inline struct fwnode_handle *
+device_get_next_child_node(const struct device *dev,
+    struct fwnode_handle *child)
+{
+	(void)dev;
+	(void)child;
+	return NULL;
+}
+
 #endif	/* _LINUX_PROPERTY_H_ */

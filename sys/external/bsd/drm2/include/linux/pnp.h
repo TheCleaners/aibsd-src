@@ -32,4 +32,20 @@
 #ifndef _LINUX_PNP_H_
 #define _LINUX_PNP_H_
 
+#include <linux/types.h>
+
+/*
+ * Whether the firmware's motherboard devices (PNP0C01, PNP0C02) claim
+ * the range.  Their resources are not recorded here: the answer is
+ * `no', and a driver that asks before it places a register window the
+ * firmware left switched off (i915's MCHBAR on old chipsets) assigns
+ * new space where Linux would have kept the firmware's.
+ */
+static inline bool
+pnp_range_reserved(resource_size_t start __unused,
+    resource_size_t end __unused)
+{
+	return false;
+}
+
 #endif  /* _LINUX_PNP_H_ */

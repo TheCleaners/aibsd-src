@@ -32,4 +32,18 @@
 #ifndef _ASM_PAT_H_
 #define _ASM_PAT_H_
 
+#if defined(__i386__) || defined(__x86_64__)
+#include <asm/cpufeature.h>
+
+/*
+ * Whether mappings can be write-combining through the page attribute
+ * table: pmap uses it whenever the CPU has it.
+ */
+static inline bool
+pat_enabled(void)
+{
+	return cpu_has_pat;
+}
+#endif
+
 #endif  /* _ASM_PAT_H_ */

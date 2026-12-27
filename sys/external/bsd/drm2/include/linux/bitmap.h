@@ -300,6 +300,19 @@ bitmap_full(const unsigned long *bitmap, size_t nbits)
 	return (size_t)bitmap_weight(bitmap, nbits) == nbits;
 }
 
+/* Whether every bit set in a (among the first nbits) is set in b.  */
+static inline bool
+bitmap_subset(const unsigned long *a, const unsigned long *b, size_t nbits)
+{
+	const size_t bpl = NBBY * sizeof(*a);
+
+	for (; nbits >= bpl; nbits -= bpl, a++, b++) {
+		if (*a & ~*b)
+			return false;
+	}
+	return nbits == 0 || (*a & ~*b & ~(~0UL << nbits)) == 0;
+}
+
 /* Whether a and b have a set bit in common among the first nbits.  */
 static inline bool
 bitmap_intersects(const unsigned long *a, const unsigned long *b,
@@ -359,6 +372,57 @@ bitmap_write(unsigned long *bitmap, unsigned long value, size_t start,
 
 	for (i = 0; i < nbits; i++)
 		__linux_bitmap_assign(bitmap, start + i, (value >> i) & 1);
+}
+
+/*
+ * dst = src >> shift over nbits bits (towards bit 0), zeros coming in
+ * at the top.  dst may be src.
+ */
+static inline void
+bitmap_shift_right(unsigned long *dst, const unsigned long *src,
+    unsigned shift, size_t nbits)
+{
+	size_t i;
+
+	for (i = 0; i < nbits; i++) {
+		__linux_bitmap_assign(dst, i, i + shift < nbits &&
+		    __linux_bitmap_test(src, i + shift));
+	}
+}
+
+/*
+ * A free region of 2^order bits, aligned to its size, among the first
+ * nbits: set and its first bit returned, or -ENOMEM.  Released by
+ * bitmap_release_region with the same order.
+ */
+static inline int
+bitmap_find_free_region(unsigned long *bitmap, unsigned nbits, int order)
+{
+	const unsigned n = 1U << order;
+	unsigned pos, i;
+
+	for (pos = 0; pos + n <= nbits; pos += n) {
+		for (i = 0; i < n; i++) {
+			if (__linux_bitmap_test(bitmap, pos + i))
+				break;
+		}
+		if (i < n)
+			continue;
+		for (i = 0; i < n; i++)
+			__linux_bitmap_assign(bitmap, pos + i, true);
+		return pos;
+	}
+	return -ENOMEM;
+}
+
+static inline void
+bitmap_release_region(unsigned long *bitmap, unsigned pos, int order)
+{
+	const unsigned n = 1U << order;
+	unsigned i;
+
+	for (i = 0; i < n; i++)
+		__linux_bitmap_assign(bitmap, pos + i, false);
 }
 
 #endif  /* _LINUX_BITMAP_H_ */

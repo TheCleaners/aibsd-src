@@ -94,4 +94,18 @@ seq_buf_str(struct seq_buf *s)
 	return s->buffer;
 }
 
+static inline void
+seq_buf_clear(struct seq_buf *s)
+{
+	s->len = 0;
+	if (s->size)
+		s->buffer[0] = '\0';
+}
+
+static inline int
+seq_buf_puts(struct seq_buf *s, const char *str)
+{
+	return seq_buf_printf(s, "%s", str);
+}
+
 #endif	/* _LINUX_SEQ_BUF_H_ */

@@ -42,6 +42,27 @@ struct linux_module_param_info {
 	mode_t mode;		// writable if the owner may write (0600, 0644)
 	size_t size;		// MTYPE_string: size of the char array
 	const char *modname;	// KBUILD_MODNAME: hw.drm2.<module>.<name>
+	const struct kernel_param_ops *ops;	// MTYPE_cb: how to set and show
+};
+
+/*
+ * A parameter with functions of its own (module_param_cb): set parses
+ * the string val, get writes the value's text into a page at buffer
+ * and returns its length; both get the parameter, whose arg is the
+ * pointer given to module_param_cb.  Negative errno on failure.
+ */
+struct kernel_param;
+struct kernel_param_ops {
+	unsigned int flags;
+	int	(*set)(const char *, const struct kernel_param *);
+	int	(*get)(char *, const struct kernel_param *);
+	void	(*free)(void *);
+};
+struct kernel_param {
+	const char *name;
+	const struct kernel_param_ops *ops;
+	unsigned short perm;
+	void *arg;
 };
 
 #ifdef KBUILD_MODNAME
@@ -59,6 +80,7 @@ struct linux_module_param_info {
 #define MTYPE_hexint	6	/* an unsigned int, shown in hex in Linux */
 #define MTYPE_ullong	7
 #define MTYPE_string	8	/* a char array of .size bytes */
+#define MTYPE_cb	9	/* module_param_cb: .ops, .ptr is the arg */
 
 /*
  * In case of accidental cpp expansion, break glass to raise alarm and
@@ -92,6 +114,19 @@ static __attribute__((__used__)) struct linux_module_param_info info_ ## NAME = 
 	.size = SIZE, \
 }; \
 __link_set_add_data(linux_module_param_info, info_ ## NAME)
+
+#define	module_param_cb(NAME, OPS, ARG, MODE)				      \
+static __attribute__((__used__)) struct linux_module_param_info info_ ## NAME = { \
+	.dname = # NAME, \
+	.name = # NAME, \
+	.ptr = ARG, \
+	.type = MTYPE_cb, \
+	.mode = MODE, \
+	.modname = __LINUX_PARAM_MODNAME, \
+	.ops = OPS, \
+}; \
+__link_set_add_data(linux_module_param_info, info_ ## NAME)
+#define	module_param_cb_unsafe		module_param_cb
 
 struct linux_module_param_desc {
 	const char *name;

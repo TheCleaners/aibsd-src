@@ -52,4 +52,52 @@ sort(void *array, size_t nelem, size_t elemsize,
 	kmem_free(tmp, elemsize);
 }
 
+/*
+ * sort with an argument handed on to the comparison (and the swap,
+ * which must be NULL here: elements are moved as bytes).  Not stable.
+ */
+static inline void
+sort_r(void *array, size_t nelem, size_t elemsize,
+    int (*cmp)(const void *, const void *, const void *),
+    void (*swap)(void *, void *, int, const void *), const void *priv)
+{
+	char *const base = array;
+	char *tmp;
+	size_t i, j, k;
+
+	KASSERT(swap == NULL);
+	KASSERT(elemsize != 0);
+	if (nelem < 2)
+		return;
+	tmp = kmem_alloc(elemsize, KM_SLEEP);
+#define	__SORT_R_SWAP(a, b)	do					      \
+{									      \
+	memcpy(tmp, base + (a) * elemsize, elemsize);			      \
+	memcpy(base + (a) * elemsize, base + (b) * elemsize, elemsize);	      \
+	memcpy(base + (b) * elemsize, tmp, elemsize);			      \
+} while (0)
+#define	__SORT_R_SIFT(root, end)	do				      \
+{									      \
+	for (j = (root); (k = 2 * j + 1) < (end); j = k) {		      \
+		if (k + 1 < (end) && (*cmp)(base + k * elemsize,	      \
+			base + (k + 1) * elemsize, priv) < 0)		      \
+			k++;						      \
+		if ((*cmp)(base + j * elemsize, base + k * elemsize,	      \
+			priv) >= 0)					      \
+			break;						      \
+		__SORT_R_SWAP(j, k);					      \
+	}								      \
+} while (0)
+	/* Heap sort: make a max-heap, then move its top to the end.  */
+	for (i = nelem / 2; i-- > 0;)
+		__SORT_R_SIFT(i, nelem);
+	for (i = nelem - 1; i > 0; i--) {
+		__SORT_R_SWAP(0, i);
+		__SORT_R_SIFT(0, i);
+	}
+#undef	__SORT_R_SIFT
+#undef	__SORT_R_SWAP
+	kmem_free(tmp, elemsize);
+}
+
 #endif	/* _LINUX_SORT_H_ */

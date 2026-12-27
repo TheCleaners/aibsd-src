@@ -97,4 +97,15 @@ vga_put(struct pci_dev *pdev __unused, unsigned int rsrc __unused)
 {
 }
 
+/*
+ * Tell the arbiter which legacy ranges the card still decodes.  There
+ * is no arbiter here: nothing switches other cards' decoding off, so
+ * there is nobody to tell.
+ */
+static inline void
+vga_set_legacy_decoding(struct pci_dev *pdev __unused,
+    unsigned int decodes __unused)
+{
+}
+
 #endif  /* _LINUX_VGAARB_H_ */

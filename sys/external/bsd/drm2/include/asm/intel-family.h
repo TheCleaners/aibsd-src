@@ -43,6 +43,11 @@
 
 #define	IFM(family, model)	VFM_MAKE(X86_VENDOR_INTEL, family, model)
 
+#define	INTEL_KABYLAKE_L	IFM(6, 0x8e)
+#define	INTEL_KABYLAKE		IFM(6, 0x9e)
+#define	INTEL_COMETLAKE		IFM(6, 0xa5)
+#define	INTEL_COMETLAKE_L	IFM(6, 0xa6)
+#define	INTEL_ROCKETLAKE	IFM(6, 0xa7)
 #define	INTEL_TIGERLAKE_L	IFM(6, 0x8c)
 #define	INTEL_TIGERLAKE		IFM(6, 0x8d)
 #define	INTEL_ALDERLAKE		IFM(6, 0x97)

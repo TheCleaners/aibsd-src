@@ -45,6 +45,7 @@
 #define	X86_FEATURE_CLFLUSH	0
 #define	X86_FEATURE_PAT		1
 #define	X86_FEATURE_HYPERVISOR	2	/* running in a virtual machine */
+#define	X86_FEATURE_XMM4_1	3	/* SSE4.1 */
 
 static inline bool
 static_cpu_has(int feature)
@@ -56,12 +57,15 @@ static_cpu_has(int feature)
 		return cpu_has_pat;
 	case X86_FEATURE_HYPERVISOR:
 		return vm_guest != VM_GUEST_NO;
+	case X86_FEATURE_XMM4_1:
+		return (cpu_info_primary.ci_feat_val[1] & CPUID2_SSE41) != 0;
 	default:
 		return false;
 	}
 }
 
 #define	boot_cpu_has	static_cpu_has
+#define	cpu_feature_enabled	static_cpu_has
 
 static inline size_t
 cache_line_size(void)

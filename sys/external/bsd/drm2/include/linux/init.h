@@ -104,6 +104,7 @@ struct linux_initcall_unit {
 	bool		liu_has_init;
 	bool		liu_ran;		/* some init ran */
 	bool		liu_failed;		/* an init failed */
+	unsigned	liu_seq;		/* when its last init ran */
 };
 
 #define	__LINUX_INITCALL_ENTRY(fn, init, exit, level)			      \

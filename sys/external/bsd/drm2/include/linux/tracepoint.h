@@ -31,11 +31,26 @@
 
 #include <sys/types.h>
 
+#define	TP_PROTO(ARGS...)	(ARGS)
+
+#ifdef LINUX_TRACEPOINTS_ELSEWHERE
+/*
+ * The tracepoint functions come from elsewhere (a driver's GPL-free
+ * build, as i915_trace_nogpl.h): event definitions define nothing.
+ */
+#define	TRACE_EVENT(NAME, PROTOTYPE, ARGS, FIELDS, TRACE, PRINT)
+#define	TRACE_EVENT_CONDITION(NAME, PROTOTYPE, ARGS, COND, FIELDS, TRACE,    \
+	    PRINT)
+#define	DECLARE_EVENT_CLASS(NAME, PROTOTYPE, ARGS, FIELDS, TRACE, PRINT)
+#define	DEFINE_EVENT(CLASS, NAME, PROTOTYPE, ARGS)
+#else
 #define	TRACE_EVENT(NAME, PROTOTYPE, ARGS, FIELDS, TRACE, PRINT)	      \
 	static inline void trace_##NAME PROTOTYPE {}			      \
 	static inline bool trace_##NAME##_enabled(void) { return false; }
 
-#define	TP_PROTO(ARGS...)	(ARGS)
+#define	TRACE_EVENT_CONDITION(NAME, PROTOTYPE, ARGS, COND, FIELDS, TRACE,    \
+	    PRINT)							      \
+	TRACE_EVENT(NAME, PROTOTYPE, ARGS, FIELDS, TRACE, PRINT)
 
 #define	DECLARE_EVENT_CLASS(NAME, PROTOTYPE, ARGS, FIELDS, TRACE, PRINT)      \
 	/* nothing */
@@ -43,5 +58,6 @@
 #define	DEFINE_EVENT(CLASS, NAME, PROTOTYPE, ARGS)			      \
 	static inline void trace_##NAME PROTOTYPE {}			      \
 	static inline bool trace_##NAME##_enabled(void) { return false; }
+#endif	/* LINUX_TRACEPOINTS_ELSEWHERE */
 
 #endif	/* _LINUX_TRACEPOINT_H_ */

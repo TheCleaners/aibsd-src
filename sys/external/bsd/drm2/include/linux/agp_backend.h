@@ -71,4 +71,9 @@ struct agp_kern_info {
 	const struct vm_operations_struct *vm_ops;
 };
 
+/* Memory types of the user-space AGP interface, used by intel-gtt.  */
+#define	AGP_USER_TYPES		(1 << 16)
+#define	AGP_USER_MEMORY		(AGP_USER_TYPES)
+#define	AGP_USER_CACHED_MEMORY	(AGP_USER_TYPES + 1)
+
 #endif  /* _LINUX_AGP_BACKEND_H_ */

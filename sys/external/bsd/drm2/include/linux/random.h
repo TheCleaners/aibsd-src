@@ -84,4 +84,20 @@ get_random_bytes(void *buf, size_t len)
 	cprng_strong(kern_cprng, buf, len, 0);
 }
 
+static inline uint64_t
+get_random_u64(void)
+{
+	uint64_t v;
+
+	cprng_strong(kern_cprng, &v, sizeof v, 0);
+	return v;
+}
+
+/* Uniform in [0, ceil); ceil is not 0.  */
+static inline uint32_t
+get_random_u32_below(uint32_t ceil)
+{
+	return prandom_u32_max(ceil);
+}
+
 #endif	/* _LINUX_RANDOM_H_ */

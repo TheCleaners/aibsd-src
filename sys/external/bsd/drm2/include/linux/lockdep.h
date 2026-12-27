@@ -115,4 +115,10 @@ lockdep_set_subclass(void *m, unsigned subclass)
 #define	lockdep_assert_none_held_once()	do {} while (0)
 #endif
 
+static inline void
+lockdep_set_class_and_name(void *m, struct lock_class_key *ck,
+    const char *name)
+{
+}
+
 #endif	/* _LINUX_LOCKDEP_H_ */

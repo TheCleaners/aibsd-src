@@ -367,4 +367,40 @@ skip_spaces(const char *str)
 	return __UNCONST(str);
 }
 
+/* s without white space at either end: the end is cut off in place.  */
+static inline char *
+strim(char *s)
+{
+	size_t size = strlen(s);
+	char *end;
+
+	if (size == 0)
+		return s;
+	end = s + size - 1;
+	while (end >= s && isspace((unsigned char)*end))
+		end--;
+	end[1] = '\0';
+	return skip_spaces(s);
+}
+
+/* The first c in s, or s's terminating NUL.  */
+static inline char *
+strchrnul(const char *s, int c)
+{
+	while (*s != '\0' && *s != (char)c)
+		s++;
+	return __UNCONST(s);
+}
+
+/* A copy of count elements of element_size bytes; NULL on overflow.  */
+static inline void *
+kmemdup_array(const void *src, size_t count, size_t element_size, gfp_t gfp)
+{
+	size_t size;
+
+	if (__builtin_mul_overflow(count, element_size, &size))
+		return NULL;
+	return kmemdup(src, size, gfp);
+}
+
 #endif  /* _LINUX_STRING_H_ */

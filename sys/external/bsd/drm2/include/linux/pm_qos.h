@@ -57,4 +57,37 @@ pm_qos_remove_request(struct pm_qos_request *req __unused)
 {
 }
 
+/*
+ * A limit on how long the CPUs may take to leave an idle state, so that
+ * an interrupt is served in time.  NetBSD's idle loop has no latency
+ * bound to set: the request is kept (so that the callers' bookkeeping
+ * holds) and changes nothing.
+ */
+#define	PM_QOS_DEFAULT_VALUE_CPU_LATENCY	(-1)
+
+static inline void
+cpu_latency_qos_add_request(struct pm_qos_request *req, int32_t value)
+{
+	(void)value;
+	req->dummy = 1;
+}
+
+static inline void
+cpu_latency_qos_update_request(struct pm_qos_request *req, int32_t value)
+{
+	(void)req; (void)value;
+}
+
+static inline void
+cpu_latency_qos_remove_request(struct pm_qos_request *req)
+{
+	req->dummy = 0;
+}
+
+static inline bool
+cpu_latency_qos_request_active(struct pm_qos_request *req)
+{
+	return req->dummy != 0;
+}
+
 #endif	/* _LINUX_PM_QOS_H_ */

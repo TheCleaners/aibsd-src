@@ -58,6 +58,7 @@ struct cpuinfo_x86 {
 	uint8_t		x86_model;
 	uint8_t		x86_stepping;
 	uint32_t	x86_vfm;
+	uint16_t	x86_clflush_size;	/* bytes clflush writes back */
 };
 
 #define	X86_VENDOR_INTEL	0

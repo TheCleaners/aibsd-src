@@ -52,6 +52,8 @@ struct attribute {
 	umode_t		mode;
 };
 
+struct vm_area_struct;
+
 struct bin_attribute {
 	struct attribute	attr;
 	size_t			size;
@@ -62,6 +64,9 @@ struct bin_attribute {
 	ssize_t			(*write)(struct file *, struct kobject *,
 				    const struct bin_attribute *, char *,
 				    loff_t, size_t);
+	int			(*mmap)(struct file *, struct kobject *,
+				    const struct bin_attribute *,
+				    struct vm_area_struct *);
 };
 
 struct attribute_group {

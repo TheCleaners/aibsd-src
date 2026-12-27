@@ -88,4 +88,7 @@ memalloc_noreclaim_restore(unsigned flags)
 	(void)flags;
 }
 
+/* An allocation with these flags may happen here, and may sleep for it. */
+#define	might_alloc(gfp)	might_sleep_if(gfpflags_allow_blocking(gfp))
+
 #endif	/* _LINUX_SCHED_MM_H_ */

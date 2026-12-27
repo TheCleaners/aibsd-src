@@ -58,6 +58,6 @@ cpufreq_cpu_put(struct cpufreq_policy *policy)
 	kmem_free(policy, sizeof(*policy));
 }
 
-#define tsc_khz cpu_frequency(curcpu())
+#include <asm/tsc.h>
 
 #endif  /* _LINUX_CPUFREQ_H_ */

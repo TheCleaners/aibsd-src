@@ -202,6 +202,32 @@ of_fwnode_handle(struct device_node *np)
 	return np != NULL ? &np->fwnode : NULL;
 }
 
+/* Firmware nodes are all device-tree nodes here (<linux/property.h>).  */
+static inline struct device_node *
+to_of_node(const struct fwnode_handle *fwnode)
+{
+	return fwnode != NULL ? container_of(
+	    (struct fwnode_handle *)__UNCONST(fwnode), struct device_node,
+	    fwnode) : NULL;
+}
+
+/*
+ * The name a device of the node goes by among drivers: its first
+ * compatible string without the vendor part ("vendor,name" -> "name").
+ */
+static inline int
+of_alias_from_compatible(const struct device_node *node, char *alias,
+    int len)
+{
+	const char *compatible, *p;
+
+	if (of_property_read_string(node, "compatible", &compatible) != 0)
+		return -ENODEV;
+	p = strchr(compatible, ',');
+	strlcpy(alias, p != NULL ? p + 1 : compatible, len);
+	return 0;
+}
+
 #define	for_each_child_of_node(parent, child)				      \
 	for ((child) = of_get_next_child((parent), NULL); (child) != NULL;   \
 	     (child) = of_get_next_child((parent), (child)))
@@ -214,6 +240,21 @@ of_fwnode_handle(struct device_node *np)
 	     (dn) = of_find_compatible_node((dn), (type), (compatible)))
 
 #else	/* !CONFIG_OF */
+
+/* No device-tree nodes: no firmware node is one.  */
+static inline struct fwnode_handle *
+of_fwnode_handle(struct device_node *np)
+{
+	(void)np;
+	return NULL;
+}
+
+static inline struct device_node *
+to_of_node(const struct fwnode_handle *fwnode)
+{
+	(void)fwnode;
+	return NULL;
+}
 
 static inline struct device_node *
 of_node_get(struct device_node *np)
@@ -271,7 +312,7 @@ of_property_read_string(const struct device_node *np, const char *name,
 }
 
 #define	for_each_child_of_node(parent, child)				      \
-	for ((child) = NULL; (child) != NULL; )
+	for ((void)(parent), (child) = NULL; (child) != NULL; (child) = NULL)
 #define	for_each_available_child_of_node(parent, child)			      \
 	for_each_child_of_node(parent, child)
 

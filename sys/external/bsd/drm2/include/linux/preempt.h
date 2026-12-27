@@ -34,6 +34,8 @@
 
 #include <sys/systm.h>
 
+#include <linux/irqflags.h>
+
 #define	preempt_disable	kpreempt_disable
 #define	preempt_enable	kpreempt_enable
 

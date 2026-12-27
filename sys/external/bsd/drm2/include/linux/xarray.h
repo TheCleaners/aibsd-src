@@ -234,4 +234,26 @@ void	xa_fini_static(struct xarray *);
 #define	DEFINE_XARRAY_ALLOC(name)	DEFINE_XARRAY_FLAGS(name, XA_FLAGS_ALLOC)
 #define	DEFINE_XARRAY_ALLOC1(name)	DEFINE_XARRAY_FLAGS(name, XA_FLAGS_ALLOC1)
 
+/*
+ * An integer stored in place of a pointer: the low bit marks it, which
+ * no pointer to an object has.
+ */
+static inline void *
+xa_mk_value(unsigned long v)
+{
+	return (void *)((v << 1) | 1);
+}
+
+static inline unsigned long
+xa_to_value(const void *entry)
+{
+	return (unsigned long)entry >> 1;
+}
+
+static inline bool
+xa_is_value(const void *entry)
+{
+	return ((unsigned long)entry & 1) != 0;
+}
+
 #endif	/* _LINUX_XARRAY_H_ */

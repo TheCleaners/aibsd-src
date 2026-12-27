@@ -283,4 +283,100 @@ i2c_new_client_device(struct i2c_adapter *adapter,
 	return client != NULL ? client : ERR_PTR(-ENOMEM);
 }
 
+/*
+ * Hold the adapter's bus over several transfers (__i2c_transfer), by
+ * the adapter's own lock operations.  An adapter without any has no bus
+ * lock here: its transfers are serialized by its algorithm.
+ */
+#define	I2C_LOCK_ROOT_ADAPTER	__BIT(0)
+#define	I2C_LOCK_SEGMENT	__BIT(1)
+
+static inline void
+i2c_lock_bus(struct i2c_adapter *adapter, unsigned flags)
+{
+	if (adapter->lock_ops)
+		(*adapter->lock_ops->lock_bus)(adapter, flags);
+}
+
+static inline int
+i2c_trylock_bus(struct i2c_adapter *adapter, unsigned flags)
+{
+	if (adapter->lock_ops)
+		return (*adapter->lock_ops->trylock_bus)(adapter, flags);
+	return 1;
+}
+
+static inline void
+i2c_unlock_bus(struct i2c_adapter *adapter, unsigned flags)
+{
+	if (adapter->lock_ops)
+		(*adapter->lock_ops->unlock_bus)(adapter, flags);
+}
+
+#include <linux/acpi.h>
+
+/*
+ * The adapter of a bus number of the platform's (firmware tables count
+ * the SoC's I2C controllers), or of an ACPI I2C controller.  Those
+ * controllers are driven by NetBSD's drivers and have no Linux
+ * adapters, and the numbers of the adapters that DRM drivers add
+ * themselves mean nothing to the firmware: there is none to find.
+ */
+static inline struct i2c_adapter *
+i2c_get_adapter(int nr)
+{
+	(void)nr;
+	return NULL;
+}
+
+#ifdef LINUX_ACPI
+static inline struct i2c_adapter *
+i2c_acpi_find_adapter_by_handle(acpi_handle handle)
+{
+	(void)handle;
+	return NULL;
+}
+
+/*
+ * An I2C connection among a device's ACPI resources (I2cSerialBus), in
+ * Linux's spelling of ACPICA's structure.
+ */
+#define	acpi_resource_i2c_serialbus	linux_acpi_resource_i2c_serialbus
+struct linux_acpi_resource_i2c_serialbus {
+	union {
+		ACPI_RESOURCE_I2C_SERIALBUS	acpica;
+		struct {
+			char	pad0[offsetof(ACPI_RESOURCE_I2C_SERIALBUS,
+				    ResourceSource)];
+			struct {
+				uint8_t		index;
+				uint16_t	string_length;
+				char		*string_ptr;
+			} __packed resource_source;
+		} __packed;
+		struct {
+			char	pad1[offsetof(ACPI_RESOURCE_I2C_SERIALBUS,
+				    SlaveAddress)];
+			uint16_t	slave_address;
+		} __packed;
+	};
+};
+CTASSERT(offsetof(struct linux_acpi_resource_i2c_serialbus,
+	resource_source.string_ptr) ==
+    offsetof(ACPI_RESOURCE_I2C_SERIALBUS, ResourceSource.StringPtr));
+CTASSERT(sizeof(struct linux_acpi_resource_i2c_serialbus) ==
+    sizeof(ACPI_RESOURCE_I2C_SERIALBUS));
+
+static inline bool
+i2c_acpi_get_i2c_resource(struct acpi_resource *ares,
+    struct acpi_resource_i2c_serialbus **i2c)
+{
+	if (ares->Type != ACPI_RESOURCE_TYPE_SERIAL_BUS ||
+	    ares->Data.CommonSerialBus.Type != ACPI_RESOURCE_SERIAL_TYPE_I2C)
+		return false;
+	*i2c = (void *)&ares->Data.I2cSerialBus;
+	return true;
+}
+#endif	/* LINUX_ACPI */
+
 #endif  /* _LINUX_I2C_H_ */

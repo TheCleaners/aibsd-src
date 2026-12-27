@@ -48,6 +48,63 @@
  * with val the last value read.  The _atomic forms busy-wait with
  * udelay and may be used where sleeping is not allowed.
  */
+/*
+ * The general forms: poll_timeout_us(op, cond, sleep_us, timeout_us,
+ * sleep_before_op) runs the statement op until the expression cond
+ * holds, and poll_timeout_us_atomic the same without sleeping.
+ */
+#define	poll_timeout_us(op, cond, sleep_us, timeout_us, sleep_before_op)    \
+({									      \
+	const uint64_t __ptu_timeout_us = (timeout_us);			      \
+	const unsigned long __ptu_sleep_us = (sleep_us);		      \
+	const ktime_t __ptu_end = ktime_add_us(ktime_get(), __ptu_timeout_us); \
+	int __ptu_ret = 0;						      \
+	if ((sleep_before_op) && __ptu_sleep_us)			      \
+		usleep_range((__ptu_sleep_us >> 2) + 1, __ptu_sleep_us);     \
+	for (;;) {							      \
+		op;							      \
+		if (cond)						      \
+			break;						      \
+		if (__ptu_timeout_us &&					      \
+		    ktime_compare(ktime_get(), __ptu_end) > 0) {	      \
+			op;						      \
+			__ptu_ret = (cond) ? 0 : -ETIMEDOUT;		      \
+			break;						      \
+		}							      \
+		if (__ptu_sleep_us)					      \
+			usleep_range((__ptu_sleep_us >> 2) + 1,		      \
+			    __ptu_sleep_us);				      \
+	}								      \
+	__ptu_ret;							      \
+})
+
+#define	poll_timeout_us_atomic(op, cond, delay_us, timeout_us,		      \
+	    delay_before_op)						      \
+({									      \
+	const uint64_t __ptua_timeout_us = (timeout_us);		      \
+	const unsigned long __ptua_delay_us = (delay_us);		      \
+	uint64_t __ptua_waited_us = 0;					      \
+	int __ptua_ret = 0;						      \
+	if ((delay_before_op) && __ptua_delay_us) {			      \
+		udelay(__ptua_delay_us);				      \
+		__ptua_waited_us += __ptua_delay_us;			      \
+	}								      \
+	for (;;) {							      \
+		op;							      \
+		if (cond)						      \
+			break;						      \
+		if (__ptua_timeout_us &&				      \
+		    __ptua_waited_us > __ptua_timeout_us) {		      \
+			op;						      \
+			__ptua_ret = (cond) ? 0 : -ETIMEDOUT;		      \
+			break;						      \
+		}							      \
+		udelay(__ptua_delay_us ? __ptua_delay_us : 1);		      \
+		__ptua_waited_us += __ptua_delay_us ? __ptua_delay_us : 1;   \
+	}								      \
+	__ptua_ret;							      \
+})
+
 #define	read_poll_timeout(op, val, cond, sleep_us, timeout_us,		      \
 	    sleep_before_read, ...)					      \
 ({									      \

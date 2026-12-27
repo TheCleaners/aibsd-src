@@ -70,6 +70,55 @@ void	gpiod_set_value(struct gpio_desc *, int);
 #define	gpiod_get_value_cansleep(desc)		gpiod_get_value(desc)
 #define	gpiod_set_value_cansleep(desc, v)	gpiod_set_value((desc), (v))
 
+#else	/* !CONFIG_OF */
+
+/*
+ * Without device-tree GPIOs (x86): the GPIO lookup tables that name
+ * such pins there are taken and not consulted (<linux/gpio/machine.h>),
+ * so no GPIO is found; drivers check the error and go without.
+ */
+static inline struct gpio_desc *
+devm_gpiod_get(struct device *dev, const char *con_id, enum gpiod_flags f)
+{
+	(void)dev; (void)con_id; (void)f;
+	return ERR_PTR(-ENOENT);
+}
+
+static inline struct gpio_desc *
+devm_gpiod_get_optional(struct device *dev, const char *con_id,
+    enum gpiod_flags f)
+{
+	(void)dev; (void)con_id; (void)f;
+	return NULL;
+}
+
+/* Never called with a descriptor: there are none.  */
+static inline int
+gpiod_get_value(const struct gpio_desc *desc)
+{
+	(void)desc;
+	return 0;
+}
+
+static inline void
+gpiod_set_value(struct gpio_desc *desc, int value)
+{
+	(void)desc; (void)value;
+}
+
+#define	gpiod_get_value_cansleep(desc)		gpiod_get_value(desc)
+#define	gpiod_set_value_cansleep(desc, v)	gpiod_set_value((desc), (v))
+
 #endif	/* CONFIG_OF */
+
+/* The idx-th GPIO of the name: only the first is looked up.  */
+static inline struct gpio_desc *
+devm_gpiod_get_index(struct device *dev, const char *con_id,
+    unsigned int idx, enum gpiod_flags f)
+{
+	if (idx != 0)
+		return ERR_PTR(-ENOENT);
+	return devm_gpiod_get(dev, con_id, f);
+}
 
 #endif	/* _LINUX_GPIO_CONSUMER_H_ */

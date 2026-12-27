@@ -68,6 +68,33 @@ void	linux_of_platform_device_destroy(struct platform_device *);
 int	linux_of_platform_create_matching(const struct of_device_id * const *,
 	    unsigned, struct device *, bus_dma_tag_t);
 
+/* Whether drv's device-tree match table names dev's node.  */
+static inline bool
+of_driver_match_device(struct device *dev, const struct device_driver *drv)
+{
+	return of_match_device(drv->of_match_table, dev) != NULL;
+}
+
+#else	/* !CONFIG_OF */
+
+static inline bool
+of_driver_match_device(struct device *dev, const struct device_driver *drv)
+{
+	(void)dev; (void)drv;
+	return false;
+}
+
 #endif	/* CONFIG_OF */
+
+struct kobj_uevent_env;
+
+/* The MODALIAS of dev's node for a uevent: it has none.  */
+static inline int
+of_device_uevent_modalias(const struct device *dev,
+    struct kobj_uevent_env *env)
+{
+	(void)env;
+	return dev->of_node == NULL ? -ENODEV : 0;
+}
 
 #endif	/* _LINUX_OF_DEVICE_H_ */
