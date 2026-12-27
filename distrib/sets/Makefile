@@ -185,7 +185,8 @@ check_FIRMWARE: .PHONY
 .if ${FIRMWARE_MISSING:Uno} == "yes"
 	@echo "No GPU firmware: ${FIRMWARESRCDIR} has no linux-firmware." >&2
 	@echo "Fetch it (git submodule update --init external/linux-firmware/dist)" >&2
-	@echo "or build without (MKAMDGPUFIRMWARE=no MKNOUVEAUFIRMWARE=no MKRADEONFIRMWARE=no)." >&2
+	@echo "or build without (MKAMDGPUFIRMWARE=no MKI915FIRMWARE=no" >&2
+	@echo "MKNOUVEAUFIRMWARE=no MKRADEONFIRMWARE=no)." >&2
 	@false
 .endif
 

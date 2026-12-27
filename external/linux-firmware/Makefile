@@ -9,6 +9,9 @@
 .if ${MKAMDGPUFIRMWARE} != "no"
 SUBDIR+=	amdgpu
 .endif
+.if ${MKI915FIRMWARE} != "no"
+SUBDIR+=	i915
+.endif
 .if ${MKRADEONFIRMWARE} != "no"
 SUBDIR+=	radeon
 .endif

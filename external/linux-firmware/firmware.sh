@@ -33,7 +33,7 @@
 
 set -eu
 
-DRIVERS="amdgpu radeon nouveau"
+DRIVERS="amdgpu i915 radeon nouveau"
 here=$(cd "$(dirname "$0")" && pwd)
 
 die() { echo "firmware.sh: $*" >&2; exit 1; }
@@ -42,6 +42,7 @@ die() { echo "firmware.sh: $*" >&2; exit 1; }
 licence() {
 	case $1 in
 	amdgpu)		echo LICENSES/LICENSE.amdgpu;;
+	i915)		echo LICENSES/LICENSE.i915;;
 	radeon)		echo LICENSES/LICENSE.radeon;;
 	nouveau)	echo LICENSES/LICENCE.nvidia;;
 	esac
@@ -161,6 +162,7 @@ installed() {
 	for d in $DRIVERS; do
 		case $d in
 		amdgpu)		flag=amdgpufirmware;;
+		i915)		flag=i915firmware;;
 		radeon)		flag=radeonfirmware;;
 		nouveau)	flag=nouveaufirmware;;
 		esac
@@ -192,7 +194,7 @@ cmd_sets() {
 	lists=$src/distrib/sets/lists
 	mtree=$src/etc/mtree/NetBSD.dist.base
 	inst=$(mktemp); installed > "$inst"
-	re='^[.]/libdata/firmware/(amdgpu|radeon|nouveau)(/|$)'
+	re='^[.]/libdata/firmware/(amdgpu|i915|radeon|nouveau)(/|$)'
 	for l in "$lists"/*/mi "$lists"/*/md.*; do
 		[ -f "$l" ] || continue
 		awk -v re="$re" -v inst="$inst" '
