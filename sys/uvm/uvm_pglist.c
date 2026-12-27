@@ -1358,7 +1358,7 @@ uvm_pglistalloc_block(int num, paddr_t low, paddr_t high, paddr_t alignment,
 	order = MAX(order, ilog2(atop(alignment)));
 	if (order >= PGFL_ORDERS ||
 	    (boundary != 0 && boundary < ptoa((paddr_t)1 << order)) ||
-	    uvm_availmem(false) - num <= reserve)
+	    uvm_availmem(true) - num <= reserve)	/* exact one below */
 		return false;
 
 	for (int fl = 0; fl < VM_NFREELIST; fl++) {

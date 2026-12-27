@@ -79,10 +79,12 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_pgflcache.c,v 1.6 2020/10/18 18:31:31 chs Exp $"
  * otherwise be put to good use: all CPUs together have less than 1/256 of the
  * memory, unless there is very little.
  */
-#define	PGFLCACHE_MAX		64
+#define	PGFLCACHE_MAX		256	/* no more than a CPU's own cache holds */
+#define	PGFLCACHE_BATCH		64	/* to move with the lock held */
 #define	PGFLCACHE_MIN		8
 
 static u_int		uvm_pgflcache_max;	/* even */
+static u_int		uvm_pgflcache_batch;	/* no more than half of that */
 
 struct pgflcache {
 	u_int		count;
@@ -122,11 +124,11 @@ uvm_pgflcache_fill(struct uvm_cpu *ucpu, int fl, int b)
 	/* Fill only to the limit, and not out of the reserve. */
 	pgb = uvm.page_free[fl].pgfl_buckets[b];
 	count = pc->count;
-	if (count >= uvm_pgflcache_max / 2 ||
+	if (count >= uvm_pgflcache_batch ||
 	    pgb->pgb_nfree <= uvmexp.reserve_kernel) {
 		return;
 	}
-	want = MIN(uvm_pgflcache_max / 2 - count,
+	want = MIN(uvm_pgflcache_batch - count,
 	    pgb->pgb_nfree - uvmexp.reserve_kernel);
 	got = uvm_pgstore_get_pages(pgb, &pc->pages[count], want);
 	CPU_COUNT(CPU_COUNT_FREEPAGES, -(int64_t)got);
@@ -256,7 +258,8 @@ uvm_pgflcache_free(struct uvm_cpu *ucpu, struct vm_page *pg)
 	/* If the stack is full spill it first, then add page to it. */
 	KASSERT((pg->flags & PG_FREE) == 0);
 	if (__predict_false(pc->count >= uvm_pgflcache_max)) {
-		uvm_pgflcache_spill(ucpu, fl, uvm_pgflcache_max / 2);
+		uvm_pgflcache_spill(ucpu, fl,
+		    uvm_pgflcache_max - uvm_pgflcache_batch);
 	}
 	pg->flags = PG_FREE;
 	pc->pages[pc->count++] = pg;
@@ -389,6 +392,7 @@ uvm_pgflcache_start(void)
 
 	uvm_pgflcache_max = MAX(PGFLCACHE_MIN, MIN(PGFLCACHE_MAX,
 	    rounddown2(uvmexp.npages / (ncpu * 256), 2)));
+	uvm_pgflcache_batch = MIN(PGFLCACHE_BATCH, uvm_pgflcache_max / 2);
 
 	/* Create data structures for each CPU. */
 	for (CPU_INFO_FOREACH(cii, ci)) {

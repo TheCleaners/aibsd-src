@@ -115,13 +115,14 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_pdpolicy_clock.c,v 1.43 2026/09/05 16:53:05 tls 
 #endif /* defined(PDSIM) */
 
 /*
- * per-CPU queue of pending page status changes.  128 entries makes for a
- * 1kB queue on _LP64 and has been found to be a reasonable compromise that
- * keeps lock contention events and wait times low, while not using too much
- * memory nor allowing global state to fall too far behind.
+ * per-CPU queue of pending page status changes.  256 entries make for a
+ * 2kB queue on _LP64.  a page that is freed while it still waits here never
+ * gets to the global queues, and that holds for most pages of a program that
+ * runs only for a moment: a shell that starts makes 110 to 220 entries.
+ * more would keep the lock for longer and let global state fall behind.
  */
 #if !defined(CLOCK_PDQ_SIZE)
-#define	CLOCK_PDQ_SIZE	128
+#define	CLOCK_PDQ_SIZE	256
 #endif /* !defined(CLOCK_PDQ_SIZE) */
 
 #define PQ_INACTIVE	0x00000010	/* page is in inactive list */
