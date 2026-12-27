@@ -112,6 +112,14 @@ ida_simple_get(struct ida *ida, unsigned start, unsigned end, gfp_t gfp)
 	KASSERT(start <= INT_MAX);
 	KASSERT(end <= INT_MAX);
 
+	/*
+	 * Linux sleeps only when there is no memory at once, and i915
+	 * relies on that: it asks with GFP_KERNEL under a spin lock.
+	 */
+	id = idr_alloc(&ida->ida_idr, NULL, start, end, gfp & ~__GFP_WAIT);
+	if (id != -ENOMEM || (gfp & __GFP_WAIT) == 0)
+		return id;
+
 	idr_preload(gfp);
 	id = idr_alloc(&ida->ida_idr, NULL, start, end, gfp);
 	idr_preload_end();

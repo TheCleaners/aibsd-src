@@ -14,6 +14,7 @@
 	X(drm_linux_test_xa_static)					      \
 	X(drm_linux_test_xa_ops)					      \
 	X(drm_linux_test_xa_reserve)					      \
+	X(drm_linux_test_xa_destroy_reuse)				      \
 	X(drm_linux_test_fence_callbacks)				      \
 	X(drm_linux_test_fence_by_hand)  				      \
 	X(drm_linux_test_fence_status)					      \

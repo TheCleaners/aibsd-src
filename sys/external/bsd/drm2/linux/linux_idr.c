@@ -180,22 +180,34 @@ void
 idr_init_base(struct idr *idr, int base)
 {
 
-	mutex_init(&idr->idr_lock, MUTEX_DEFAULT, IPL_VM);
+	/* Never destroyed, see idr_destroy: LOCKDEBUG must not know it.  */
+	mutex_init(&idr->idr_lock, MUTEX_NODEBUG, IPL_VM);
 	rb_tree_init(&idr->idr_tree, &idr_rb_ops);
 	idr->idr_base = base;
 
 	SDT_PROBE1(sdt, linux, idr, init,  idr);
 }
 
+/*
+ * Free every id still allocated.  As on Linux the idr is empty
+ * afterwards, not gone, and may be used again.
+ */
 void
 idr_destroy(struct idr *idr)
 {
+	struct idr_node *node;
 
 	SDT_PROBE1(sdt, linux, idr, destroy,  idr);
-#if 0				/* XXX No rb_tree_destroy?  */
-	rb_tree_destroy(&idr->idr_tree);
-#endif
-	mutex_destroy(&idr->idr_lock);
+	for (;;) {
+		mutex_spin_enter(&idr->idr_lock);
+		node = RB_TREE_MIN(&idr->idr_tree);
+		if (node != NULL)
+			rb_tree_remove_node(&idr->idr_tree, node);
+		mutex_spin_exit(&idr->idr_lock);
+		if (node == NULL)
+			break;
+		kmem_free(node, sizeof(*node));
+	}
 }
 
 bool

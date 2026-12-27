@@ -166,7 +166,11 @@ void
 xa_init_flags(struct xarray *xa, gfp_t gfp)
 {
 
-	mutex_init(&xa->xa_lock, MUTEX_DEFAULT, IPL_VM);
+	/*
+	 * Nobody destroys the lock: Linux has no call for the end of an
+	 * array's life (see xa_destroy), so LOCKDEBUG must not know it.
+	 */
+	mutex_init(&xa->xa_lock, MUTEX_NODEBUG, IPL_VM);
 	xa->xa_owner = NULL;
 	rb_tree_init(&xa->xa_tree, &xa_rb_ops);
 	xa->xa_gfp = gfp;
@@ -199,20 +203,23 @@ xa_empty(struct xarray *xa)
 	return empty;
 }
 
+/*
+ * Drop every entry.  As on Linux the array is empty afterwards, not
+ * gone: callers go on using it (i915 empties its table of contexts so
+ * whenever it starts the GuC).
+ */
 void
 xa_destroy(struct xarray *xa)
 {
 	struct node *n;
+	bool took;
 
-	/*
-	 * Linux allows xa to remain populated on destruction; it is
-	 * our job to free any internal node structures.
-	 */
+	took = xa_enter(xa);
 	while ((n = RB_TREE_MIN(&xa->xa_tree)) != NULL) {
 		rb_tree_remove_node(&xa->xa_tree, n);
 		xa_node_free(n);
 	}
-	mutex_destroy(&xa->xa_lock);
+	xa_exit(xa, took);
 }
 
 void *

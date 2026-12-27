@@ -38,6 +38,7 @@
 #include <sys/param.h>
 #include <sys/systm.h>
 
+#include <linux/idr.h>
 #include <linux/xarray.h>
 
 #include "drm_linux_tests.h"
@@ -307,5 +308,53 @@ drm_linux_test_xa_reserve(void)
 	CHECK(xa_alloc(&xa, &id, &objs[0], xa_limit_32b, GFP_KERNEL) == 0);
 	CHECK(id == 1);
 	xa_destroy(&xa);
+	return NULL;
+}
+
+/*
+ * xa_destroy, idr_destroy and ida_destroy empty the thing; it can be
+ * used, and emptied, again.
+ */
+const char *
+drm_linux_test_xa_destroy_reuse(void)
+{
+	struct xarray xa;
+	struct idr idr;
+	struct ida ida;
+	int i, id;
+
+	xa_test_setup();
+	xa_init(&xa);
+	for (i = 0; i < 3; i++) {
+		CHECK(xa_empty(&xa));
+		CHECK(xa_load(&xa, 7) == NULL);
+		CHECK(xa_store(&xa, 7, &objs[0], GFP_KERNEL) == NULL);
+		CHECK(xa_store(&xa, 9, &objs[1], GFP_KERNEL) == NULL);
+		CHECK(xa_load(&xa, 7) == &objs[0]);
+		xa_destroy(&xa);
+	}
+	CHECK(xa_empty(&xa));
+	xa_destroy(&xa);
+
+	idr_init(&idr);
+	for (i = 0; i < 3; i++) {
+		CHECK(idr_is_empty(&idr));
+		CHECK(idr_find(&idr, 5) == NULL);
+		CHECK(idr_alloc(&idr, &objs[0], 5, 0, GFP_KERNEL) == 5);
+		CHECK(idr_alloc(&idr, &objs[1], 5, 0, GFP_KERNEL) == 6);
+		CHECK(idr_find(&idr, 6) == &objs[1]);
+		idr_destroy(&idr);
+	}
+	CHECK(idr_is_empty(&idr));
+
+	ida_init(&ida);
+	for (i = 0; i < 3; i++) {
+		id = ida_alloc_range(&ida, 4, 5, GFP_KERNEL);
+		CHECK(id == 4);
+		id = ida_alloc_range(&ida, 4, 5, GFP_KERNEL);
+		CHECK(id == 5);
+		CHECK(ida_alloc_range(&ida, 4, 5, GFP_KERNEL) == -ENOSPC);
+		ida_destroy(&ida);
+	}
 	return NULL;
 }
