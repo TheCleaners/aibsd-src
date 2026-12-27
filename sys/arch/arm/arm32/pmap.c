@@ -5644,6 +5644,12 @@ pmap_prefer(vaddr_t hint, vaddr_t *vap, int td)
 void
 pmap_zero_page_generic(paddr_t pa)
 {
+	/*
+	 * The windows belong to this CPU: stay on it, and let no other
+	 * thread have them meanwhile.
+	 */
+	kpreempt_disable();
+
 #if defined(PMAP_CACHE_VIPT) || defined(DEBUG)
 	struct vm_page *pg = PHYS_TO_VM_PAGE(pa);
 	struct vm_page_md *md = VM_PAGE_TO_MD(pg);
@@ -5730,6 +5736,8 @@ pmap_zero_page_generic(paddr_t pa)
 		PMAPCOUNT(exec_discarded_zero);
 	}
 #endif
+
+	kpreempt_enable();
 }
 #endif /* (ARM_MMU_GENERIC + ARM_MMU_SA1 + ARM_MMU_V6) != 0 */
 
@@ -5880,6 +5888,9 @@ pmap_pageidlezero(paddr_t pa)
 void
 pmap_copy_page_generic(paddr_t src, paddr_t dst)
 {
+	/* The windows are this CPU's, as in pmap_zero_page_generic(). */
+	kpreempt_disable();
+
 	struct vm_page * const src_pg = PHYS_TO_VM_PAGE(src);
 	struct vm_page_md *src_md = VM_PAGE_TO_MD(src_pg);
 #if defined(PMAP_CACHE_VIPT) || defined(DEBUG)
@@ -6019,6 +6030,8 @@ pmap_copy_page_generic(paddr_t src, paddr_t dst)
 	}
 	pmap_release_page_lock(dst_md);
 #endif
+
+	kpreempt_enable();
 }
 #endif /* (ARM_MMU_GENERIC + ARM_MMU_SA1 + ARM_MMU_V6) != 0 */
 
