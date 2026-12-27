@@ -298,7 +298,12 @@ folio_address(const struct folio *folio)
 	return page_address(__UNCONST(&folio->page));
 }
 
-/* Never mapped into a process by us; never under writeback.  */
+/*
+ * Whether a process maps the folio: UVM keeps no count of a page's
+ * mappings, and the callers ask only to choose pages to write out, which
+ * the page daemon does here (writeback_iter): answered `no'.  Never
+ * under writeback.
+ */
 #define	folio_mapped(folio)		((void)(folio), false)
 #define	folio_test_writeback(folio)	((void)(folio), false)
 #define	folio_test_pmd_mappable(folio)	((void)(folio), false)
@@ -585,6 +590,26 @@ find_vma(struct mm_struct *mm, unsigned long addr)
 	return NULL;
 }
 
+/*
+ * The VMAs of a process over a range: none are visible, as for
+ * find_vma.
+ */
+struct vma_iterator {
+	struct mm_struct	*vmi_mm;
+	unsigned long		vmi_addr;
+};
+#define	VMA_ITERATOR(name, mm, addr)					      \
+	struct vma_iterator name = { .vmi_mm = (mm), .vmi_addr = (addr) }
+
+static inline struct vm_area_struct *
+vma_find(struct vma_iterator *vmi, unsigned long max)
+{
+	(void)vmi; (void)max;
+	return NULL;
+}
+#define	for_each_vma_range(vmi, vma, end)				      \
+	while (((vma) = vma_find(&(vmi), (end))) != NULL)
+
 static inline long
 get_user_pages(unsigned long start, unsigned long nr_pages,
     unsigned int gup_flags, struct page **pages)
@@ -601,5 +626,12 @@ release_pages(struct page **pages, int nr)
 	for (i = 0; i < nr; i++)
 		put_page(pages[i]);
 }
+
+/* A page frame number as a physical address, and back.  */
+#define	PFN_PHYS(pfn)	((phys_addr_t)(pfn) << PAGE_SHIFT)
+#define	PHYS_PFN(pa)	((unsigned long)((pa) >> PAGE_SHIFT))
+
+/* No separate notion of fatal signals: taken without interruption.  */
+#define	mmap_write_lock_killable(mm)	(mmap_write_lock(mm), 0)
 
 #endif  /* _LINUX_MM_H_ */

@@ -82,7 +82,9 @@
 #include <linux/list.h>
 #include <linux/poll.h>
 #include <linux/pseudo_fs.h>
+#include <linux/rcupdate.h>
 #include <linux/sched.h>
+#include <linux/uio.h>
 #include <linux/slab.h>
 #include <linux/wait.h>
 #include <linux/workqueue.h>
@@ -239,7 +241,8 @@ file_release(struct file *f)
 	seldestroy(&f->f_sel);
 	mutex_destroy(&f->f_sellock);
 	mutex_destroy(&f->f_lock);
-	kfree(f);
+	/* After a grace period: see get_file_active.  */
+	kfree_rcu(f, f_rcu);
 }
 
 struct file_release_work {
@@ -285,6 +288,77 @@ fput(struct file *f)
 	INIT_WORK(&w->work, file_release_work);
 	w->file = f;
 	schedule_work(&w->work);
+}
+
+/*
+ * get_file_active(fp)
+ *
+ *	A reference to the file *fp points to, for a pointer that holds
+ *	no reference itself and is cleared when the file is released: or
+ *	NULL, if it is NULL or that file is on its way out.  The file's
+ *	memory outlives the RCU read section, so its count can be looked
+ *	at; a count of zero is never raised again.
+ */
+struct file *
+get_file_active(struct file **fp)
+{
+	struct file *f;
+	unsigned c;
+
+	rcu_read_lock();
+	for (;;) {
+		f = atomic_load_consume(fp);
+		if (f == NULL)
+			break;
+		c = atomic_load_relaxed(&f->f_count);
+		while (c != 0) {
+			const unsigned c0 = atomic_cas_uint(&f->f_count, c,
+			    c + 1);
+			if (c0 == c)
+				break;
+			c = c0;
+		}
+		if (c == 0) {
+			f = NULL;
+			break;
+		}
+		if (f == atomic_load_relaxed(fp))
+			break;
+		fput(f);	/* another file's by now: again */
+	}
+	rcu_read_unlock();
+
+	return f;
+}
+
+/*
+ * kernel_write(file, buf, count, pos)
+ *
+ *	Write count bytes of kernel memory at buf to the file at *pos,
+ *	through its write_iter method, advancing *pos by what was
+ *	written.  The number written, or a negative error.
+ */
+ssize_t
+kernel_write(struct file *file, const void *buf, size_t count, loff_t *pos)
+{
+	struct kvec kvec = { .iov_base = __UNCONST(buf), .iov_len = count };
+	struct iov_iter iter;
+	struct kiocb kiocb;
+	ssize_t ret;
+
+	if (!(file->f_mode & FMODE_WRITE))
+		return -EBADF;
+	if (file->f_op == NULL || file->f_op->write_iter == NULL)
+		return -EINVAL;
+	if (count > MAX_RW_COUNT)
+		count = MAX_RW_COUNT;
+	init_sync_kiocb(&kiocb, file);
+	kiocb.ki_pos = *pos;
+	iov_iter_kvec(&iter, ITER_SOURCE, &kvec, 1, count);
+	ret = (*file->f_op->write_iter)(&kiocb, &iter);
+	if (ret > 0)
+		*pos = kiocb.ki_pos;
+	return ret;
 }
 
 struct file *

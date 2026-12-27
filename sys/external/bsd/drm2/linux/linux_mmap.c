@@ -381,6 +381,72 @@ vmf_insert_page(struct vm_area_struct *vma, unsigned long addr,
 	    vma->vm_page_prot);
 }
 
+/*
+ * apply_to_page_range(mm, addr, size, fn, data)
+ *
+ *	Have fn fill the entry of each page of [addr, addr + size) and
+ *	enter it.  Only in a fault of a mapping of mm, and only within
+ *	the faulting VMA: drivers fill pages from their fault handlers
+ *	(i915's remap_io_mapping).  An error of fn stops the walk and is
+ *	returned; pages entered so far stay (zap_special_vma_range).
+ */
+int
+apply_to_page_range(struct mm_struct *mm, unsigned long addr,
+    unsigned long size, pte_fn_t fn, void *data)
+{
+	struct linux_vmfault *lf = linux_vmfault_current();
+	struct vm_area_struct *vma;
+	unsigned long a;
+	pte_t pte;
+	vm_fault_t ret;
+	int error;
+
+	KASSERTMSG(lf != NULL && lf->lf_vmf.vma->vm_mm == mm,
+	    "apply_to_page_range outside a fault of this mm");
+	vma = lf->lf_vmf.vma;
+	if ((addr & (PAGE_SIZE - 1)) != 0 || addr < vma->vm_start ||
+	    size > vma->vm_end - addr)
+		return -EINVAL;
+	for (a = addr; a < addr + size; a += PAGE_SIZE) {
+		pte = (pte_t){ .pte_present = false };
+		if ((error = (*fn)(&pte, a, data)) != 0)
+			return error;
+		if (pte_none(pte))
+			continue;
+		ret = linux_vma_enter(lf, a - vma->vm_start, pte.pte_pa,
+		    pte.pte_prot);
+		if (ret & VM_FAULT_OOM)
+			return -ENOMEM;
+	}
+	return 0;
+}
+
+/*
+ * Remove the pages entered at [addr, addr + size) of vma, in its fault
+ * (after a failed apply_to_page_range).
+ */
+void
+zap_special_vma_range(struct vm_area_struct *vma, unsigned long addr,
+    unsigned long size)
+{
+	struct linux_vmfault *lf = linux_vmfault_current();
+	struct vm_map_entry *entry;
+	unsigned long off, end;
+
+	KASSERTMSG(lf != NULL && lf->lf_vmf.vma == vma,
+	    "zap_special_vma_range outside this VMA's fault");
+	entry = lf->lf_ufi->entry;
+	off = MAX(addr - vma->vm_start, (unsigned long)entry->offset);
+	end = MIN(addr - vma->vm_start + size,
+	    (unsigned long)(entry->offset + (entry->end - entry->start)));
+	if (off >= end)
+		return;
+	pmap_remove(lf->lf_ufi->orig_map->pmap,
+	    entry->start + (off - entry->offset),
+	    entry->start + (end - entry->offset));
+	pmap_update(lf->lf_ufi->orig_map->pmap);
+}
+
 void
 mmap_read_lock(struct mm_struct *mm)
 {

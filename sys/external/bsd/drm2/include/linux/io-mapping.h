@@ -35,6 +35,9 @@
 #include <sys/types.h>
 
 #include <linux/io.h>
+#include <linux/mm_types.h>
+
+#include <asm/pgtable.h>
 #include <linux/slab.h>
 
 /*
@@ -48,6 +51,7 @@
 struct io_mapping {
 	resource_size_t		base;	/* Linux API */
 	unsigned long		size;	/* Linux API */
+	pgprot_t		prot;	/* Linux API: of user mappings of it */
 };
 
 static inline struct io_mapping *
@@ -57,6 +61,7 @@ io_mapping_init_wc(struct io_mapping *iomap, resource_size_t base,
 
 	iomap->base = base;
 	iomap->size = size;
+	iomap->prot = pgprot_writecombine(PAGE_KERNEL_IO);
 	return iomap;
 }
 

@@ -56,9 +56,34 @@
 #include <linux/gfp.h>
 #include <linux/kdev_t.h>
 #include <linux/types.h>
+#include <linux/rcupdate.h>
+#include <linux/sysctl.h>
 #include <linux/wait_bit.h>
 
-struct kiocb;
+struct iov_iter;
+
+/* A read or write of a file, done at once (synchronous) here.  */
+struct kiocb {
+	struct file	*ki_filp;
+	loff_t		ki_pos;
+	int		ki_flags;
+};
+
+static inline void
+init_sync_kiocb(struct kiocb *kiocb, struct file *filp)
+{
+	*kiocb = (struct kiocb){ .ki_filp = filp };
+}
+
+/*
+ * Files are large files: offsets are 64 bits whatever the word size,
+ * so there is no O_LARGEFILE flag to set.
+ */
+#define	O_LARGEFILE		0
+#define	force_o_largefile()	true
+#define	MAX_LFS_FILESIZE	((loff_t)INT64_MAX)
+/* The most one read or write moves, as Linux's.  */
+#define	MAX_RW_COUNT		(INT_MAX & ~(PAGE_SIZE - 1))
 struct knote;
 struct module;
 struct poll_table_struct;
@@ -115,6 +140,8 @@ struct file_operations {
 	ssize_t		(*read)(struct file *, char __user *, size_t, loff_t *);
 	ssize_t		(*write)(struct file *, const char __user *, size_t,
 			    loff_t *);
+	ssize_t		(*read_iter)(struct kiocb *, struct iov_iter *);
+	ssize_t		(*write_iter)(struct kiocb *, struct iov_iter *);
 	__poll_t	(*poll)(struct file *, struct poll_table_struct *);
 	long		(*unlocked_ioctl)(struct file *, unsigned int,
 			    unsigned long);
@@ -156,6 +183,7 @@ struct file {
 	struct wait_queue_head		*f_pollwq[LINUX_FILE_POLLWQ];
 	kmutex_t			f_lock;		/* f_pollwq */
 	kmutex_t			f_sellock;	/* f_sel notes; spin */
+	struct rcu_head			f_rcu;		/* freeing */
 };
 
 static inline struct inode *
@@ -196,6 +224,8 @@ file_count(struct file *f)
 
 #define	alloc_anon_inode	linux_alloc_anon_inode
 #define	fput			linux_fput
+#define	get_file_active		linux_get_file_active
+#define	kernel_write		linux_kernel_write
 #define	igrab			linux_igrab
 #define	iput			linux_iput
 #define	noop_llseek		linux_noop_llseek
@@ -246,6 +276,8 @@ void	unregister_chrdev(unsigned, const char *);
 } while (0)
 
 void	fput(struct file *);
+struct file *get_file_active(struct file **);
+ssize_t	kernel_write(struct file *, const void *, size_t, loff_t *);
 
 /*
  * NetBSD glue: open a Linux character device registered with
@@ -315,6 +347,29 @@ file_update_time(struct file *file)
 {
 	(void)file;
 	return 0;
+}
+
+/*
+ * A file holding a number, read with get and written with set.  Only debugfs
+ * has such files, and it makes none (<linux/debugfs.h>): the file
+ * operations exist to be passed to it, and keep get and set referenced.
+ */
+#define	DEFINE_SIMPLE_ATTRIBUTE(FOPS, GET, SET, FMT)			      \
+static int (*const FOPS##_get_fn)(void *, u64 *) __unused = GET;	      \
+static int (*const FOPS##_set_fn)(void *, u64) __unused = SET;		      \
+static const struct file_operations FOPS __unused = {}
+#define	DEFINE_SIMPLE_ATTRIBUTE_SIGNED	DEFINE_SIMPLE_ATTRIBUTE
+
+
+#include <linux/uaccess.h>
+
+/* Set up a mapping of the file: its own mmap method's work.  */
+static inline int
+vfs_mmap(struct file *file, struct vm_area_struct *vma)
+{
+	if (file->f_op->mmap == NULL)
+		return -ENODEV;
+	return (*file->f_op->mmap)(file, vma);
 }
 
 #endif  /* _LINUX_FS_H_ */

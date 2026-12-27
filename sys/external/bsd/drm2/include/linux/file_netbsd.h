@@ -40,7 +40,15 @@
  */
 
 #include <sys/types.h>
+/*
+ * <sys/file.h> declares `struct pipe' for the pipe behind a file, and
+ * i915 has an `enum pipe' (a display pipe); C has one name space for
+ * both tags.  <sys/file.h> only needs a pointer to it, so it is read
+ * with the tag under another name, which leaves `pipe' to the drivers.
+ */
+#define	pipe	netbsd_pipe
 #include <sys/file.h>
+#undef	pipe
 #include <sys/filedesc.h>
 #include <sys/vnode.h>
 

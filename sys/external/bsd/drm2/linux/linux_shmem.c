@@ -68,9 +68,95 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/mm.h>
 #include <linux/pagemap.h>
 #include <linux/shmem_fs.h>
+#include <linux/uio.h>
+
+/*
+ * A mapping of the file (a GEM object's pages through its dma-buf):
+ * each fault reads the page in, as the file's own reads do, and maps
+ * it.  The mapping is the file's pages themselves, so it is shared; a
+ * private mapping would have its own copies on write, which are not
+ * made here, and is refused.
+ */
+static vm_fault_t
+linux_shmem_fault(struct vm_fault *vmf)
+{
+	struct file *const file = vmf->vma->vm_file;
+	struct address_space *const mapping = file->f_mapping;
+	struct page *page;
+
+	if ((loff_t)vmf->pgoff << PAGE_SHIFT >= file->f_inode->i_size)
+		return VM_FAULT_SIGBUS;
+	page = shmem_read_mapping_page_gfp(mapping, vmf->pgoff,
+	    mapping_gfp_mask(mapping));
+	if (IS_ERR(page))
+		return PTR_ERR(page) == -ENOMEM ? VM_FAULT_OOM :
+		    VM_FAULT_SIGBUS;
+	if (vmf->flags & FAULT_FLAG_WRITE)
+		(void)folio_mark_dirty(page_folio(page));
+	vmf->page = page;		/* with the reference it was read with */
+	return 0;
+}
+
+static const struct vm_operations_struct linux_shmem_vm_ops = {
+	.fault = linux_shmem_fault,
+};
+
+static int
+linux_shmem_mmap(struct file *file, struct vm_area_struct *vma)
+{
+
+	if ((vma->vm_flags & VM_SHARED) == 0 && (vma->vm_flags & VM_WRITE))
+		return -EINVAL;
+	vma->vm_ops = &linux_shmem_vm_ops;
+	return 0;
+}
+
+/*
+ * Writes put the data in the object's pages, allocated (or read in
+ * from swap) as needed, as Linux's shmem_file_write_iter does.  The
+ * object's size is fixed here: a write ends at its end.
+ */
+static ssize_t
+linux_shmem_write_iter(struct kiocb *kiocb, struct iov_iter *from)
+{
+	struct file *const file = kiocb->ki_filp;
+	struct address_space *const mapping = file->f_mapping;
+	const loff_t size = file->f_inode->i_size;
+	ssize_t written = 0;
+
+	if (kiocb->ki_pos < 0)
+		return -EINVAL;
+	while (iov_iter_count(from) > 0 && kiocb->ki_pos < size) {
+		const pgoff_t index = kiocb->ki_pos >> PAGE_SHIFT;
+		const size_t off = kiocb->ki_pos & (PAGE_SIZE - 1);
+		const size_t n = MIN(MIN(PAGE_SIZE - off,
+			iov_iter_count(from)), (size_t)(size - kiocb->ki_pos));
+		struct folio *folio;
+		size_t copied;
+		char *va;
+
+		folio = shmem_read_folio_gfp(mapping, index,
+		    mapping_gfp_mask(mapping));
+		if (IS_ERR(folio))
+			return written ? written : PTR_ERR(folio);
+		va = kmap_local_page(&folio->page);
+		copied = copy_from_iter(va + off, n, from);
+		kunmap_local(va);
+		if (copied)
+			folio_mark_dirty(folio);
+		folio_put(folio);
+		written += copied;
+		kiocb->ki_pos += copied;
+		if (copied < n)
+			return written ? written : -EFAULT;
+	}
+	return written;
+}
 
 static const struct file_operations linux_shmem_fops = {
 	.owner = NULL,
+	.mmap = linux_shmem_mmap,
+	.write_iter = linux_shmem_write_iter,
 };
 
 static struct uvm_object *

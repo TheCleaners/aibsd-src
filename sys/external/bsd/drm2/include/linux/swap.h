@@ -32,4 +32,9 @@
 #ifndef _LINUX_SWAP_H_
 #define _LINUX_SWAP_H_
 
+/* Pages reclaim or writeback handles in one go.  */
+#define	SWAP_CLUSTER_MAX	32UL
+
+#include <linux/writeback.h>
+
 #endif  /* _LINUX_SWAP_H_ */
