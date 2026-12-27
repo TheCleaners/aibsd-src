@@ -342,3 +342,77 @@ drm_linux_test_task_sleep(void)
 	CHECK(pp.timeouts == 0);
 	return NULL;
 }
+
+/*
+ * Sleepers of wait_event woken without wake_up: the waker makes the
+ * condition true, then calls the function of each entry on the queue
+ * itself, as i915_sw_fence does.
+ */
+#define	WALK_ROUNDS	500
+
+static struct wait_walk {
+	wait_queue_head_t	wq;
+	volatile unsigned	round;		/* the waker's */
+	volatile unsigned	seen;		/* the sleeper's */
+	unsigned		timeouts;
+} ww;
+
+static void
+wait_walk_main(void *cookie __unused)
+{
+	unsigned i;
+
+	for (i = 1; i <= WALK_ROUNDS && ww.timeouts == 0; i++) {
+		/* Asleep until the timeout, the condition true by then: 1.  */
+		if (wait_event_timeout(ww.wq,
+			atomic_load_acquire(&ww.round) >= i, 4 * hz) < hz)
+			ww.timeouts++;
+		atomic_store_release(&ww.seen, i);
+	}
+	kthread_exit(0);
+}
+
+static void
+wait_walk_wake(wait_queue_head_t *wq)
+{
+	wait_queue_entry_t *e, *next;
+	unsigned long flags;
+
+	spin_lock_irqsave(&wq->lock, flags);
+	list_for_each_entry_safe(e, next, &wq->head, entry)
+		(*e->func)(e, TASK_NORMAL, 0, NULL);
+	spin_unlock_irqrestore(&wq->lock, flags);
+}
+
+const char *
+drm_linux_test_task_wait_walk(void)
+{
+	struct lwp *l;
+	unsigned i, n;
+
+	drm_linux_test_setup();
+	memset(&ww, 0, sizeof(ww));
+	init_waitqueue_head(&ww.wq);
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN,
+		NULL, wait_walk_main, NULL, &l, "waitwalk") == 0);
+	for (i = 1; i <= WALK_ROUNDS && ww.timeouts == 0; i++) {
+		/* At times the sleeper is surely asleep, mostly it races.  */
+		if (i % 16 == 0)
+			kpause("walk", false, 1, NULL);
+		atomic_store_release(&ww.round, i);
+		wait_walk_wake(&ww.wq);
+		for (n = 0; atomic_load_acquire(&ww.seen) < i; n++) {
+			if (n > 100)
+				kpause("walkack", false, 1, NULL);
+			else
+				preempt();
+		}
+	}
+	CHECK(kthread_join(l) == 0);
+	CHECK(ww.timeouts == 0);
+	/* Nobody is left on the queue, after a timeout either.  */
+	CHECK(list_empty(&ww.wq.head));
+	CHECK(wait_event_timeout(ww.wq, false, 1) == 0);
+	CHECK(list_empty(&ww.wq.head));
+	return NULL;
+}

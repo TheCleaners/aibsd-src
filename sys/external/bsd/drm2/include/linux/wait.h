@@ -41,8 +41,10 @@
  * generation counter wq->gen, which every wake_up increments under the
  * lock.
  *
- * wait_event*(wq, cond) loops: snapshot gen, evaluate cond *without*
- * holding wq->lock, and if false, sleep until gen changes.  A wakeup
+ * wait_event*(wq, cond) loops: put an entry on the queue and snapshot
+ * gen, evaluate cond *without* holding wq->lock, and if false, sleep
+ * until gen changes.  (Before all that cond is evaluated once with
+ * nothing queued: if it is true the queue is not touched.)  A wakeup
  * between the snapshot and the sleep changes gen, so it is never lost,
  * provided -- as Linux requires -- the waker makes cond true before
  * calling wake_up.  Not holding wq->lock while evaluating cond means
@@ -62,8 +64,9 @@
  * with __add_wait_queue/add_wait_queue, each wakeup calls every entry's
  * func with wq->lock held, before waking the sleepers.  A func may
  * remove its own entry (__remove_wait_queue).  Drivers use them to act
- * at wakeup time (radeon signals fences that way); sleeping in
- * wait_event* does not use entries.
+ * at wakeup time (radeon signals fences that way).  A sleeper in
+ * wait_event* has an entry too, so a driver that walks the entries and
+ * calls their func itself, without wake_up, wakes it (i915_sw_fence).
  */
 
 #include <sys/types.h>
@@ -197,13 +200,17 @@ void	finish_wait(wait_queue_head_t *, wait_queue_entry_t *);
 	((void)(name), (void)(key), init_waitqueue_head(wq))
 #define	__wake_up_all		linux___wake_up_all
 #define	__wake_up_all_locked	linux___wake_up_all_locked
-#define	__waitqueue_gen		linux___waitqueue_gen
+#define	__waitqueue_sleeper_init	linux___waitqueue_sleeper_init
+#define	__waitqueue_enter	linux___waitqueue_enter
+#define	__waitqueue_leave	linux___waitqueue_leave
 #define	__waitqueue_sleep	linux___waitqueue_sleep
 
 void	init_waitqueue_head(wait_queue_head_t *);
 void	__wake_up_all(wait_queue_head_t *);
 void	__wake_up_all_locked(wait_queue_head_t *);
-uint64_t __waitqueue_gen(wait_queue_head_t *);
+void	__waitqueue_sleeper_init(wait_queue_head_t *, wait_queue_entry_t *);
+uint64_t __waitqueue_enter(wait_queue_head_t *, wait_queue_entry_t *, bool);
+void	__waitqueue_leave(wait_queue_head_t *, wait_queue_entry_t *, bool);
 int	__waitqueue_sleep(wait_queue_head_t *, uint64_t, bool, long *,
 	    spinlock_t *, bool);
 
@@ -245,10 +252,15 @@ waitqueue_active(wait_queue_head_t *wq)
 	({								      \
 		long __we_timeout = (timeout);				      \
 		const bool __we_timed = __we_timeout >= 0;		      \
+		wait_queue_head_t *const __we_wq = (wq);		      \
+		wait_queue_entry_t __we_entry;				      \
+		bool __we_queued = false;				      \
+		uint64_t __we_gen = 0;					      \
 		long __we_ret;						      \
 		for (;;) {						      \
-			const uint64_t __we_gen = (locked) ? (wq)->gen :     \
-			    __waitqueue_gen(wq);			      \
+			if (__we_queued)				      \
+				__we_gen = __waitqueue_enter(__we_wq,	      \
+				    &__we_entry, (locked));		      \
 			if (cond) {					      \
 				__we_ret = __we_timed ?			      \
 				    MAX(__we_timeout, 1) : 0;		      \
@@ -258,12 +270,20 @@ waitqueue_active(wait_queue_head_t *wq)
 				__we_ret = 0;				      \
 				break;					      \
 			}						      \
-			__we_ret = __waitqueue_sleep((wq), __we_gen, (intr), \
+			if (!__we_queued) {				      \
+				__waitqueue_sleeper_init(__we_wq,	      \
+				    &__we_entry);			      \
+				__we_queued = true;			      \
+				continue;				      \
+			}						      \
+			__we_ret = __waitqueue_sleep(__we_wq, __we_gen, (intr), \
 			    __we_timed ? &__we_timeout : NULL, (extlock),     \
 			    (locked));					      \
 			if (__we_ret)					      \
 				break;					      \
 		}							      \
+		if (__we_queued)					      \
+			__waitqueue_leave(__we_wq, &__we_entry, (locked));    \
 		__we_ret;						      \
 	})
 

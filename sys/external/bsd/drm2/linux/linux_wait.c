@@ -97,16 +97,65 @@ linux___wake_up_all(wait_queue_head_t *wq)
 		linux_file_selnotify(sel);
 }
 
+/*
+ * The function of a wait_event* sleeper's entry.  Called like any
+ * entry's function, with wq->lock held: by wake_locked, or by Linux
+ * code that walks a queue's entries itself instead of calling wake_up
+ * (i915_sw_fence).  It leaves the queue, as Linux's sleepers do.
+ */
+static int
+waitqueue_sleeper_wake(wait_queue_entry_t *e, unsigned int mode __unused,
+    int sync __unused, void *key __unused)
+{
+	wait_queue_head_t *const wq = e->private;
+
+	list_del_init(&e->entry);
+	wq->gen++;
+	cv_broadcast(&wq->cv);
+	return 1;
+}
+
+void
+linux___waitqueue_sleeper_init(wait_queue_head_t *wq, wait_queue_entry_t *e)
+{
+
+	init_waitqueue_func_entry(e, waitqueue_sleeper_wake);
+	e->private = wq;
+}
+
+/*
+ * Queue the sleeper's entry unless it is queued, before the caller
+ * evaluates its condition: from here on, both a wake_up and a walk of
+ * the entries change wq->gen, whose value now is returned.
+ */
 uint64_t
-linux___waitqueue_gen(wait_queue_head_t *wq)
+linux___waitqueue_enter(wait_queue_head_t *wq, wait_queue_entry_t *e,
+    bool locked)
 {
 	uint64_t gen;
 
-	mutex_spin_enter(&wq->lock.sl_lock);
+	if (!locked)
+		mutex_spin_enter(&wq->lock.sl_lock);
+	if (list_empty(&e->entry))
+		__add_wait_queue(wq, e);
 	gen = wq->gen;
-	mutex_spin_exit(&wq->lock.sl_lock);
+	if (!locked)
+		mutex_spin_exit(&wq->lock.sl_lock);
 
 	return gen;
+}
+
+void
+linux___waitqueue_leave(wait_queue_head_t *wq, wait_queue_entry_t *e,
+    bool locked)
+{
+
+	if (!locked)
+		mutex_spin_enter(&wq->lock.sl_lock);
+	if (!list_empty(&e->entry))
+		list_del_init(&e->entry);
+	if (!locked)
+		mutex_spin_exit(&wq->lock.sl_lock);
 }
 
 /*
