@@ -110,6 +110,30 @@ destroy_completion(struct completion *completion)
 }
 
 /*
+ * A completion on the stack, initialized, and destroyed at the end of
+ * the block.
+ */
+#define	DECLARE_COMPLETION_ONSTACK(name)				      \
+	struct completion name						      \
+	    __attribute__((__cleanup__(destroy_completion)));		      \
+	init_completion(&name)
+
+/*
+ * Whether wait_for_completion would return at once.
+ */
+static inline bool
+completion_done(struct completion *completion)
+{
+	bool done;
+
+	mutex_enter(&completion->c_lock);
+	done = completion->c_done != 0;
+	mutex_exit(&completion->c_lock);
+
+	return done;
+}
+
+/*
  * Notify one waiter of completion, but not any future ones.
  */
 static inline void

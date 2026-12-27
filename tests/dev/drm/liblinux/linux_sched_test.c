@@ -39,6 +39,7 @@
 #include <sys/proc.h>
 #include <sys/systm.h>
 
+#include <linux/completion.h>
 #include <linux/kthread.h>
 #include <linux/pid.h>
 #include <linux/rcupdate.h>
@@ -414,5 +415,33 @@ drm_linux_test_task_wait_walk(void)
 	CHECK(list_empty(&ww.wq.head));
 	CHECK(wait_event_timeout(ww.wq, false, 1) == 0);
 	CHECK(list_empty(&ww.wq.head));
+	return NULL;
+}
+
+/* completion_done, and a completion that lives on the stack.  */
+const char *
+drm_linux_test_task_completion(void)
+{
+	unsigned i;
+
+	drm_linux_test_setup();
+
+	for (i = 0; i < 2; i++) {
+		DECLARE_COMPLETION_ONSTACK(c);
+
+		CHECK(!completion_done(&c));
+		complete(&c);
+		complete(&c);
+		/* Asking takes nothing away; waiting does.  */
+		CHECK(completion_done(&c));
+		CHECK(completion_done(&c));
+		wait_for_completion(&c);
+		CHECK(completion_done(&c));
+		wait_for_completion(&c);
+		CHECK(!completion_done(&c));
+		complete_all(&c);
+		wait_for_completion(&c);
+		CHECK(completion_done(&c));
+	}
 	return NULL;
 }
