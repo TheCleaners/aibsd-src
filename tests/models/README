@@ -51,6 +51,17 @@ uvm/AobjCharge.tla	The pages of anonymous objects that are charged to
 			posix_fallocate(2) has reserved stays.  The
 			variants named in the file each break one of these.
 			AobjCharge_one.cfg: one object of three pages.
+uvm/UvmPin.tla		Long-term pins of user pages by a driver
+			(uvm_pin(9)), with writes, unmapping, fork with
+			and without copy-on-write, the child's writes and
+			exit, the page daemon and relocation in between.
+			Checked: a pinned page is not freed, not paged out
+			and not moved; while the process has the memory
+			mapped, it has the page the device has, and its
+			child never does; the last pin frees a page that
+			its owner gave up; the counts add up and the limit
+			holds.  The variants named in the file each break
+			one of these.
 uvm/RelocTlb.tla	A page moved to another physical page while
 			other CPUs write to it through their TLBs
 			(uvm_page_relocate, pmap_page_protect): no
