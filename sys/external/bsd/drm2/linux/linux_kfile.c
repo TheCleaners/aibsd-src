@@ -981,8 +981,12 @@ linux_fop_ioctl(file_t *fp, u_long cmd, void *data)
 	if (ioctlfn == NULL)
 		return ENOTTY;
 
-	/* Commands without a payload carry the user's argument itself.  */
-	if ((cmd & IOC_DIRMASK) == IOC_VOID && IOCPARM_LEN(cmd) == 0)
+	/*
+	 * Commands without a payload carry the user's argument itself,
+	 * whatever their length field says: some drivers number their
+	 * commands without _IO().
+	 */
+	if ((cmd & IOC_DIRMASK) == IOC_VOID)
 		arg = (unsigned long)*(void **)data;
 	else
 		arg = (unsigned long)data;
