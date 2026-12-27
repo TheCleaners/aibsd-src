@@ -21,8 +21,8 @@ struct progress {
 	uint64_t	pg_ref;		/* the same time at a constant rate */
 	/* The rest is 0 if the CPU doesn't count it. */
 	uint64_t	pg_stall;	/* cycles it waited for data to load */
-	uint64_t	pg_mem;		/* cache lines it got from memory */
-	uint64_t	pg_near;	/* and from the last level cache */
+	uint64_t	pg_mem;		/* lines from memory or a far cache */
+	uint64_t	pg_near;	/* and from its last level cache */
 };
 
 struct cpu_llc;

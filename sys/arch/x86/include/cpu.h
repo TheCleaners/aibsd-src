@@ -338,6 +338,10 @@ struct cpu_info {
 #if defined(GPROF) && defined(MULTIPROCESSOR)
 	struct gmonparam *ci_gmon;	/* MI per-cpu GPROF */
 #endif
+
+	/* x86_progress.c: only the clock tick of this CPU uses them. */
+	uint64_t	ci_pg_act;	/* the clock cycles then */
+	uint64_t	ci_pg_rate[2];	/* lines in 2^20 cycles, at last */
 };
 
 #if defined(XEN) && !defined(XENPV)

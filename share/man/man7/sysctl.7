@@ -1219,8 +1219,9 @@ from
 instructions completed, clock cycles spent on them, the same time in
 cycles of a clock of constant rate;
 and, if the CPU can count them, the cycles it waited for data to load, and
-the cache lines that came from memory and those that came from the last
-level cache, these three in user mode only.
+the cache lines that came from memory or from another last level cache, and
+those that came from the last level cache of the CPU, these three in user
+mode only.
 The third level name is the process ID.
 Only the time between clock ticks in which a CPU ran nothing but this
 process is counted, so the numbers say what the process is like, not how
