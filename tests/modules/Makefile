@@ -30,6 +30,9 @@ TESTS_C+=	t_linkset
 TESTS_C+=	t_pszdefer
 TESTS_C+=	t_modmap
 TESTS_C+=	t_uncached
+TESTS_C+=	t_uvm_pin
+LDADD.t_uvm_pin=	-lpthread -lrt
+DPADD.t_uvm_pin=	${LIBPTHREAD} ${LIBRT}
 CPPFLAGS.t_ufetchstore.c+=-I${.CURDIR}/ufetchstore
 .for i in t_modctl t_builtin t_kcov
 LDADD.${i}=	-lprop
@@ -96,6 +99,7 @@ SUBDIR+=	mbuf_jumbo_tester
 SUBDIR+=	taskqueue_tester
 SUBDIR+=	threadpool_tester
 SUBDIR+=	ufetchstore
+SUBDIR+=	uvm_pin_tester
 SUBDIR+=	wlan_tester
 .if ${MACHINE} == "amd64"
 TESTS_SH+=	t_msi

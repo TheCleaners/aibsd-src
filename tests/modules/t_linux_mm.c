@@ -133,6 +133,8 @@ TC(vmap_owned, 16, "is_vmalloc_addr knows vmap and ioremap addresses; "
     "vfree of a VM_MAP_PUT_PAGES mapping puts its pages")
 TC(bh_disable, 17, "no tasklet runs on the CPU between local_bh_disable "
     "and local_bh_enable, nested too; irqs_disabled")
+TC(gup, 18, "pin_user_pages and get_user_pages: the process's own pages, "
+    "with and without the mmap lock, in part, and after it unmapped them")
 
 /*
  * mmap of Linux files: the module's test file (see linux_mm_tester.c)
@@ -507,6 +509,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, vmalloc);
 	ATF_TP_ADD_TC(tp, vmap_owned);
 	ATF_TP_ADD_TC(tp, bh_disable);
+	ATF_TP_ADD_TC(tp, gup);
 	ATF_TP_ADD_TC(tp, mmap_fault);
 	ATF_TP_ADD_TC(tp, mmap_sigbus);
 	ATF_TP_ADD_TC(tp, mmap_split_fork);

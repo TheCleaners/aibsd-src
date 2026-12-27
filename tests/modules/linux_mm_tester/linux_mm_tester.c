@@ -54,10 +54,13 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/atomic.h>
 #include <sys/proc.h>
 #include <sys/kernel.h>
+#include <sys/kauth.h>
+#include <sys/uidinfo.h>
 
 #include <uvm/uvm.h>
 #include <uvm/uvm_aobj.h>
 #include <uvm/uvm_loan.h>
+#include <uvm/uvm_pin.h>
 #include <uvm/uvm_swap.h>
 
 #include <machine/pmap.h>
@@ -1171,6 +1174,118 @@ test_bh_disable(void)
 out:	tasklet_kill(&t);
 }
 
+/*
+ * Pages of the calling process (linux_gup.c), in memory mapped here for it.
+ * What keeps such pages in every case is uvm_pin(9)'s business, and tested
+ * in t_uvm_pin.
+ */
+static u_long
+gup_charged(void)
+{
+
+	return uid_find(kauth_cred_geteuid(curlwp->l_cred))->ui_pincnt;
+}
+
+static void
+test_gup(void)
+{
+	const unsigned int npages = 6;
+	const vsize_t size = ptoa(npages);
+	struct mm_struct *const mm = current->mm;
+	struct vm_map *const map = &mm->vm_map;
+	const u_long before = gup_charged(), orphaned = uvm_pin_orphaned;
+	struct page *upages[6], *again[6];
+	uint64_t v;
+	uint64_t *p;
+	vaddr_t va;
+	long n = 0, m = 0;
+	unsigned int i;
+	bool mapped = false;
+
+	va = curproc->p_emul->e_vm_default_addr(curproc,
+	    (vaddr_t)mm->vm_daddr, size, map->flags & VM_MAP_TOPDOWN);
+	CHECK(uvm_map(map, &va, size, NULL, UVM_UNKNOWN_OFFSET, 0,
+	    UVM_MAPFLAG(UVM_PROT_RW, UVM_PROT_RW, UVM_INH_COPY,
+	    UVM_ADV_NORMAL, UVM_FLAG_COPYONW)) == 0);
+	mapped = true;
+	for (i = 0; i < npages; i++) {
+		v = i + 100;
+		CHECK(copyout(&v, (void *)(va + ptoa(i)), sizeof(v)) == 0);
+	}
+
+	/* Without the lock, to write.  */
+	n = pin_user_pages_fast(va, npages, FOLL_WRITE | FOLL_LONGTERM,
+	    upages);
+	CHECK(n == npages);
+	CHECK(gup_charged() == before + npages);
+	for (i = 0; i < npages; i++) {
+		p = kmap_local_page(upages[i]);
+		v = *p;
+		*p = i + 200;
+		kunmap_local(p);
+		CHECK(v == i + 100);
+		CHECK(copyin((void *)(va + ptoa(i)), &v, sizeof(v)) == 0);
+		CHECK(v == i + 200);
+	}
+
+	/* With it, to read; and references to one of them.  */
+	mmap_read_lock(mm);
+	m = get_user_pages(va + 8, npages, 0, again);
+	mmap_read_unlock(mm);
+	CHECK(m == npages);
+	CHECK(memcmp(upages, again, sizeof(upages)) == 0);
+	CHECK(upages[0]->p_vmp.pin_count == 2);
+	get_page(again[0]);
+	CHECK(upages[0]->p_vmp.pin_count == 3);
+	CHECK(gup_charged() == before + 2 * npages);
+	put_page(again[0]);
+	set_page_dirty(again[0]);
+	release_pages(again, m);
+	m = 0;
+	CHECK(upages[0]->p_vmp.pin_count == 1);
+	CHECK(gup_charged() == before + npages);
+
+	/* As much as there is, and an error where there is nothing.  */
+	uvm_unmap(map, va + ptoa(4), va + size);
+	m = pin_user_pages_fast(va, npages, FOLL_LONGTERM, again);
+	CHECK(m == 4);
+	CHECK(gup_charged() == before + npages + 4);
+	unpin_user_pages(again, m);
+	m = 0;
+	CHECK(pin_user_pages_fast(va + ptoa(4), 1, 0, again) == -EFAULT);
+	mmap_read_lock(mm);
+	n = pin_user_pages(va + ptoa(5), 1, 0, again);
+	mmap_read_unlock(mm);
+	m = n;
+	n = npages;
+	CHECK(m == -EFAULT);
+	m = 0;
+	CHECK(pin_user_pages_fast(va, 1, 0x40000000, again) == -EINVAL);
+	CHECK(pin_user_pages_fast(va, 0, 0, again) == 0);
+	CHECK(gup_charged() == before + npages);
+
+	/* The memory goes first.  */
+	uvm_unmap(map, va, va + ptoa(4));
+	mapped = false;
+	CHECK(upages[0]->p_vmp.uanon == NULL);
+	CHECK(uvm_pin_orphaned >= orphaned + npages);
+	p = kmap_local_page(upages[3]);
+	v = *p;
+	kunmap_local(p);
+	CHECK(v == 203);
+	unpin_user_page(upages[0]);
+	unpin_user_pages_dirty_lock(upages + 1, npages - 1, true);
+	n = 0;
+	CHECK(gup_charged() == before);
+	strlcpy(result, "ok", sizeof(result));
+out:	if (n > 0)
+		unpin_user_pages(upages, n);
+	if (m > 0)
+		unpin_user_pages(again, m);
+	if (mapped)
+		uvm_unmap(map, va, va + size);
+}
+
 static int
 run_test(int n)
 {
@@ -1194,6 +1309,7 @@ run_test(int n)
 	case 15: test_swap_sync();	break;
 	case 16: test_vmap_owned();	break;
 	case 17: test_bh_disable();	break;
+	case 18: test_gup();		break;
 	default: return EINVAL;
 	}
 	return 0;

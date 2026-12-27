@@ -1,0 +1,225 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 27, 2026
+.Dt UVM_PIN 9
+.Os
+.Sh NAME
+.Nm uvm_pin ,
+.Nm uvm_unpin ,
+.Nm uvm_pin_npages ,
+.Nm uvm_pin_pages ,
+.Nm uvm_pin_charge ,
+.Nm uvm_pin_uncharge ,
+.Nm uvm_pin_getpages ,
+.Nm uvm_pin_putpages ,
+.Nm uvm_page_repin ,
+.Nm uvm_page_unpin
+.Nd keep pages of a process's memory for a device
+.Sh SYNOPSIS
+.In uvm/uvm.h
+.In uvm/uvm_pin.h
+.Ft int
+.Fn uvm_pin "struct vmspace *vm" "vaddr_t va" "vsize_t len" "int flags" "struct uvm_pin **upp"
+.Ft void
+.Fn uvm_unpin "struct uvm_pin *up"
+.Ft u_long
+.Fn uvm_pin_npages "const struct uvm_pin *up"
+.Ft struct vm_page * const *
+.Fn uvm_pin_pages "const struct uvm_pin *up"
+.Ft int
+.Fn uvm_pin_charge "u_long npages" "struct uidinfo **uipp"
+.Ft void
+.Fn uvm_pin_uncharge "struct uidinfo *uip" "u_long npages"
+.Ft int
+.Fn uvm_pin_getpages "struct vmspace *vm" "vaddr_t va" "u_long npages" "int flags" "struct vm_page **pgs" "u_long *donep"
+.Ft void
+.Fn uvm_pin_putpages "struct vm_page * const *pgs" "u_long npages"
+.Ft int
+.Fn uvm_page_repin "struct vm_page *pg"
+.Ft void
+.Fn uvm_page_unpin "struct vm_page *pg"
+.Sh DESCRIPTION
+These functions are for a driver whose device reads or writes the memory of a
+process for longer than one system call, or for as long as it likes.
+.Pp
+.Fn uvm_pin
+brings in the pages of
+.Fa len
+bytes at
+.Fa va
+in the address space
+.Fa vm
+and pins them.
+.Fa flags
+says what the device does with them:
+.Dv UVM_PIN_READ ,
+.Dv UVM_PIN_WRITE ,
+or both.
+The process must have the memory mapped with that protection.
+Either all pages are pinned and
+.Fa *upp
+is what to give to
+.Fn uvm_unpin
+later, or none are and there is an error.
+.Pp
+.Fn uvm_pin_pages
+is the array of the pages, of which there are
+.Fn uvm_pin_npages ;
+the first is the one that
+.Fa va
+is in.
+.Ss What a pin means
+Until it is unpinned, a page is not freed, not paged out, and does not move to
+another physical address.
+As long as the process has the memory mapped, it and the device have the same
+page and see what the other writes
+.Pq cache coherence is the business of Xr bus_dma 9 .
+.Bl -bullet
+.It
+If the process unmaps the memory or exits, nobody but the device has the page
+any more.
+It is freed when the last pin goes.
+.It
+After
+.Xr fork 2
+the parent has the pinned pages and the child has copies of them, made during
+.Xr fork 2 .
+Memory that parent and child share stays shared.
+.It
+If the object the pages belong to is truncated, or gives a page up for another
+reason, the device keeps the old page, which is no longer that of the object.
+.It
+If the process maps something else at the address, the device does not learn of
+it.
+.El
+.Pp
+Memory that is mapped privately is made the process's own before it is pinned,
+as if it had been written to, even if the device only reads.
+.Ss What can be pinned
+.Bl -column "tmpfs files, mapped shared" "read" "write" -offset indent
+.It Sy Memory Ta Sy read Ta Sy write
+.It "private, of whatever" Ta yes Ta yes
+.It "shared anonymous memory" Ta yes Ta yes
+.It "shared memory objects" Ta yes Ta yes
+.It "tmpfs files, mapped shared" Ta yes Ta yes
+.It "other files, mapped shared" Ta yes Ta no
+.It "devices" Ta no Ta no
+.El
+.Pp
+Other files cannot be pinned for writing, because a file system considers a
+page clean once it has written it to disk, and would not notice what the device
+writes to it after that.
+For a file of
+tmpfs
+that is mapped shared, the times of the file change when it is pinned for
+writing, not when the device writes.
+.Ss Limits
+Pages are charged to the effective user of the process that pins them, each
+time they are pinned.
+This is not a matter of the process, since the pins can outlive it.
+All pins of the user together must stay within the
+.Dv RLIMIT_MEMLOCK
+soft limit of the process that calls, see
+.Xr getrlimit 2 ,
+and those of all users within
+.Li vm.pin.max .
+What is locked by
+.Xr mlock 2
+is counted separately.
+.Pp
+.Bl -tag -width "kern.uidinfo.pincnt" -compact
+.It Li kern.uidinfo.pincnt
+pages charged to the current user
+.It Li vm.pin.charged
+pages charged to all users
+.It Li vm.pin.max
+the most of those that there can be; 0, the default, means as many as can be
+wired
+.It Li vm.pin.orphaned
+pinned pages that belong to no process or object any more
+.El
+.Ss For layers with their own bookkeeping
+.Fn uvm_pin_charge
+charges
+.Fa npages
+pages to the user of the current process;
+.Fn uvm_pin_uncharge
+takes back a charge, in as many parts as wanted.
+.Fn uvm_pin_getpages
+pins
+.Fa npages
+pages from the page-aligned address
+.Fa va
+on, and stores them in
+.Fa pgs .
+Unlike
+.Fn uvm_pin
+it charges nothing, and leaves the pages pinned that it had when it met an
+error;
+.Fa *donep
+is how many those are.
+.Fn uvm_pin_putpages
+unpins pages.
+.Fn uvm_page_unpin
+does so for one, and
+.Fn uvm_page_repin
+pins a page once more that the caller has pinned.
+.Sh CONTEXT
+.Fn uvm_pin ,
+.Fn uvm_pin_getpages
+and
+.Fn uvm_pin_charge
+may sleep.
+The caller must see to it that
+.Fa vm
+does not go away, and must not hold the lock of its map, or of any amap, object
+or page.
+.Pp
+The functions that unpin may be called from thread context or a soft interrupt,
+whether or not the process exists, but not with the interlock of a page held.
+.Sh RETURN VALUES
+.Fn uvm_pin
+and
+.Fn uvm_pin_getpages
+return 0 or an error.
+.Sh ERRORS
+.Bl -tag -width Er
+.It Bq Er EBUSY
+A page has been pinned 65535 times.
+.It Bq Er EFAULT
+Part of the range is not mapped, or not with the protection needed, or a page
+of it does not exist.
+.It Bq Er EINVAL
+The range is empty or wraps around, or
+.Fa flags
+are wrong.
+.It Bq Er EIO
+A page could not be read.
+.It Bq Er ENOMEM
+A limit would be exceeded, or there is no memory.
+.It Bq Er EOPNOTSUPP
+Part of the range is memory of a device, or a file that cannot be written this
+way.
+Also, private memory that was locked by
+.Xr mlock 2
+without write permission, and is not the process's own yet.
+.El
+.Sh CODE REFERENCES
+.Pa sys/uvm/uvm_pin.c ;
+a model of it is
+.Pa tests/models/uvm/UvmPin.tla .
+.Sh SEE ALSO
+.Xr fork 2 ,
+.Xr getrlimit 2 ,
+.Xr mlock 2 ,
+.Xr sysctl 7 ,
+.Xr bus_dma 9 ,
+.Xr uvm 9
+.Sh CAVEATS
+.Xr fork 2
+of a process with many pinned pages copies them all, and waits if there is no
+memory for that.
