@@ -424,14 +424,23 @@ static int
 sun_print(char *buf, size_t len, const void *v)
 {
 	const struct sockaddr_un *sun = v;
-	size_t plen;
+	const char *path = sun->sun_path;
+	size_t plen, i;
 
 	KASSERT(sun->sun_len >= offsetof(struct sockaddr_un, sun_path[0]));
 	plen = sun->sun_len - offsetof(struct sockaddr_un, sun_path[0]);
 
-	len = MIN(len, plen);
+	if (plen == 0 || path[0] != '\0')
+		return snprintf(buf, len, "%.*s", (int)plen, path);
 
-	return snprintf(buf, len, "%s", sun->sun_path);
+	/* A name that is not a file: '@' for each NUL. */
+	for (i = 0; i < plen && i + 1 < len; i++) {
+		buf[i] = path[i] == '\0' ? '@' :
+		    path[i] >= ' ' && path[i] <= '~' ? path[i] : '?';
+	}
+	if (len > 0)
+		buf[i] = '\0';
+	return plen;
 }
 
 int
