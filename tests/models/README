@@ -638,6 +638,13 @@ net/VapDeliver.tla	A frame handed to the interface of an 802.11
 			without pserialize_perform, without the
 			barrier or if_deactivate, with the queue torn
 			down first, or without the purge.
+net/UnixName.tla	names of local sockets that are not files:
+			bind, listen, connect and close of the same
+			name at once, with the table's lock, the
+			sockets' own and uipc_lock, for which listen
+			exchanges its own; no connect meets a freed
+			socket or one whose lock it does not have,
+			and nothing is queued on a socket that goes
 net/VapDestroy.tla	net80211's destroy of a vap against its
 			management frame timer, its state tasks and a
 			writer of raw frames: the vap stopped under the

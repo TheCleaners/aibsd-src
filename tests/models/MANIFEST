@@ -714,3 +714,11 @@ kern/RwSpin.tla	sys/kern/kern_rwlock.c		rw_vector_exit		4622adde7d5e8fe384eeceb3
 kern/RwSpin.tla	sys/kern/kern_rwlock.c		rw_downgrade		3daf1492094cf006afeb3bb69aa9c79b16d5787c0ebe5e70b86e22c3344ae548
 kern/RwSpin.tla	sys/kern/kern_rwlock.c		rw_tryupgrade		edaf84683356653a9984609e0c4ff8654184adba83fbf9ab824a5a0cb70d0ffb
 kern/RwSpin.tla	sys/kern/kern_rwlock.c		rw_spinnable		b8f4d0f91e20587ed68ea730341440ca9b6b1d451c9d44018d2fe8cfa5423e30
+net/UnixName.tla	sys/kern/uipc_usrreq.c		unp_name_find		b39c05453dfed8c4fd00687d424f222265c876ce286b290dc04f35bc4a6b5ad4
+net/UnixName.tla	sys/kern/uipc_usrreq.c		unp_bindname		218e53978524e231c40ba5e71b79152406608815baf92a3380631ca43d7dbedd
+net/UnixName.tla	sys/kern/uipc_usrreq.c		unp_connect		56e2eaa8300e1c5b0bb7b0ee1ef781ed309c8b07da929bc1d50591e63d921c68
+net/UnixName.tla	sys/kern/uipc_usrreq.c		unp_listen		0ff7f706afadaa243222a60b6d79aa49b6eda7142736afa7690564ef4eb211c1
+net/UnixName.tla	sys/kern/uipc_usrreq.c		unp_resetlock		dd375b5d9d0a718db43915bd98b5c42651350fcf6cf6f08617318ad01c2a62c3
+net/UnixName.tla	sys/kern/uipc_usrreq.c		unp_detach		eccff987454c1701f79be0344a2eca9ac0cbff91f25c14d9dc06b84bc8b6d5ef
+net/UnixName.tla	sys/kern/uipc_socket.c		solisten		cbabf7b7d20ec5728e0ed48e9526e62d0995009f403a80fa4aeae70b7db4f745
+net/UnixName.tla	sys/kern/uipc_socket.c		soclose		07bed2ce5439d13decfecd7922d8460b67dbc6b1e6837697bd08e3a4ef94e58d
