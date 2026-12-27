@@ -16,8 +16,12 @@
  * decides; see kern_progress.c.  Its home (p_home) is then the group that
  * did clearly better, or without a clear difference the one it was in.
  *
- * Some CPUs count what programs wait for.  That is as good, with fewer moves
- * and sooner; there are no trials then, see home_fit().
+ * Some CPUs count what programs wait for.  That is known sooner and without
+ * a move, but doesn't always tell: a CPU does other work while it waits, or
+ * waits for many things at once, and how much of that a larger cache would
+ * save can't be seen.  So there are two bounds.  If the lower one says that
+ * a program gains, it goes, see home_fit().  If only the upper one does, a
+ * trial decides, see home_unsure().
  *
  * The scheduler only prefers the home, see sched_home() in kern_runq.c: no
  * thread waits for it while another CPU is idle, and affinity, processor
@@ -52,6 +56,8 @@
  *
  * A guess is for one program alone with a cache.  It does not send a second
  * one to a larger cache that is in use; a trial, which measures both, can.
+ * But if both have been looked at long enough, and the second one gains more
+ * by a margin, they change places, see home_swap() and SchedSwap.tla.
  *
  * Only programs that keep a few CPUs busy, all in one group, are tried.
  * One with threads for more than half of the cores of a group is left
@@ -101,18 +107,32 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #define	HOME_NOTES	32	/* changes of speed to remember */
 #define	HOME_ROUNDS	8	/* trials at most to decide */
 #define	HOME_ARRIVE	30	/* ms: until a program is where it was sent */
-#define	HOME_RATED	200000000 /* cycles to tell how fast a group is */
+#define	HOME_RATED	1000000	/* cycles per ms to tell how fast a group is */
+#define	HOME_SLOWER	16	/* one part of this is new, if that is less */
+#define	HOME_SURE	8	/* looks at a busy group to know its clock */
+#define	HOME_FORGET	300	/* s: idle for so long, it is known no more */
 #define	HOME_FAR	3	/* so many times as long takes one from memory */
 
 /* See home_guess().  In percent of the time the program runs. */
+#define	HOME_DEAR	400	/* cycles at most that such a line costs */
+#define	HOME_VOIDS	4	/* s: with a longer sf_void go by a guess */
+#define	HOME_TOLD	8	/* looks to learn from what a trial said */
+#define	HOME_CHANCE	2000	/* ms: then wait so long for another trial */
+#define	HOME_CALM	4	/* changes to tell how restless one is */
+#define	HOME_DOUBTS	3	/* looks that don't tell before a trial */
 #define	HOME_DOUBT	2	/* a smaller gain speaks against it */
-#define	HOME_MOST	10	/* a larger one counts as this */
 #define	HOME_CLEAR	25	/* the sum that is enough */
+#define	HOME_BURST	15	/* one look adds no more: it takes two */
 #define	HOME_FADE	256	/* looks until sf_rest is a third */
 #define	HOME_MEMORY	64	/* looks that the mean is of, at most */
-#define	HOME_STAY	1000	/* ms: until the first guess is checked */
+#define	HOME_STAY	500	/* ms: until the first guess is checked */
+#define	HOME_PLAIN	5	/* %: twice the gain, twice that; */
+#define	HOME_PLAINEST	4	/* but no more than this many times */
+#define	HOME_RECALL	2000	/* ms: the same if only memory sent it there */
 #define	HOME_KNOWN	8000	/* ms: the same if it was good before */
 #define	HOME_LONG	64000	/* ms: it doubles up to this */
+#define	HOME_SEEN	8	/* looks at each before one takes the place */
+#define	HOME_MORE	3	/* of the other, and so much more it gains */
 
 /*
  * What is known of programs: a table of words, read and written as a whole
@@ -126,10 +146,14 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #define	KNOWN_LLC	__BITS(9,4)	/* llc_index */
 #define	KNOWN_USES	__BITS(3,0)	/* so often still; 0: nothing known */
 #define	HOME_USES	8		/* without anything that confirms it */
-/* From guesses: */
-#define	KNOWN_MEAN	__BITS(9,4)	/* sf_mean + 16 %, in steps of 1/2 % */
+/*
+ * From guesses.  All that is measured fits, or one would seem to gain less
+ * after its next start, and lose its place to another just like it.
+ */
+#define	KNOWN_MEAN	__BITS(9,4)	/* sf_mean + 16 %, in percent */
 #define	KNOWN_LOOKS	__BITS(3,0)	/* sf_looks / 4 */
-#define	HOME_ENOUGH	12		/* looks to believe it */
+#define	HOME_GAIN	47		/* %: a larger one counts as this */
+#define	HOME_ENOUGH	12		/* looks, at the least gain */
 
 static volatile uint32_t home_known[KNOWN_SIZE] __cacheline_aligned;
 
@@ -153,6 +177,21 @@ struct trial {
 	u_int		t_total;	/* weight of all programs */
 	u_int		t_busy;		/* that of this one */
 	uint64_t	t_noise;	/* what the others add by chance */
+	u_int		t_most;		/* time it waited for memory there */
+};
+
+/* Who has the largest cache and who else wants it, in one scan. */
+struct rivals {
+	struct proc	*r_holder;	/* it is the home of this one */
+	struct proc	*r_rival;	/* gains most of those elsewhere */
+	const struct cpu_llc *r_there;	/* the group with that cache */
+	const struct cpu_llc *r_here;	/* where the rival runs */
+	int		r_has;		/* sf_mean of the holder */
+	int		r_mean;		/* that of the rival */
+	u_int		r_looks;	/* sf_looks of the holder */
+	u_int		r_cpus;		/* that the holder keeps busy */
+	u_int		r_ncpus;	/* the same of the rival */
+	u_int		r_busy;		/* busy programs there */
 };
 
 static kmutex_t		home_lock;	/* home_on, for home_cv */
@@ -162,15 +201,19 @@ static struct lwp	*home_lwp;
 static volatile u_int	home_gen;	/* see sched_home_restricted() */
 static u_int		home_serial;	/* number of the trial */
 static u_int		home_look;	/* number of the scan */
-static bool		home_counts __read_mostly; /* no trials, home_fit() */
+static bool		home_counts __read_mostly; /* see home_fit() */
 static bool		home_quiet;	/* it found no busy program */
+static bool		home_wanted;	/* one waits for the largest cache */
 static u_int		*home_next;	/* per group: see sched_fetch() */
 
 /* How fast the CPUs of a group are. */
 static struct home_clock {
 	uint64_t	hc_act;		/* progress_clock() at the last look */
 	uint64_t	hc_ref;
-	u_int		hc_rate;	/* cycles in 1024 of constant rate, or 0 */
+	u_int		hc_rate;	/* cycles in 1024 of constant rate */
+	u_int		hc_most;	/* the highest so far; 0: not known yet */
+	u_int		hc_when;	/* when the group was last busy */
+	u_int		hc_looks;	/* at the busy group, up to HOME_SURE */
 	volatile u_int	hc_sent;	/* when home_claim() gave it away */
 }			*home_clock;	/* per group */
 
@@ -184,20 +227,26 @@ static struct evcnt home_ev_void =
     EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "sched home", "void");
 static struct evcnt home_ev_guessed =
     EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "sched home", "guessed");
+static struct evcnt home_ev_plain =
+    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "sched home", "plainly faster");
 static struct evcnt home_ev_again =
     EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "sched home", "guess checked");
 static struct evcnt home_ev_known =
     EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "sched home", "known");
 static struct evcnt home_ev_left =
     EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "sched home", "given up");
+static struct evcnt home_ev_swapped =
+    EVCNT_INITIALIZER(EVCNT_TYPE_MISC, NULL, "sched home", "changed places");
 EVCNT_ATTACH_STATIC(home_ev_trial);
 EVCNT_ATTACH_STATIC(home_ev_moved);
 EVCNT_ATTACH_STATIC(home_ev_stayed);
 EVCNT_ATTACH_STATIC(home_ev_void);
 EVCNT_ATTACH_STATIC(home_ev_guessed);
+EVCNT_ATTACH_STATIC(home_ev_plain);
 EVCNT_ATTACH_STATIC(home_ev_again);
 EVCNT_ATTACH_STATIC(home_ev_known);
 EVCNT_ATTACH_STATIC(home_ev_left);
+EVCNT_ATTACH_STATIC(home_ev_swapped);
 
 /*
  * The CPUs that somebody may use have changed.
@@ -262,16 +311,30 @@ home_settle(void)
 }
 
 /*
- * Cores of a group that are for everyone: all, or those that are idle.  The
- * CPU we are on counts as idle: it runs either home_thread(), which is done
- * soon, or the program that all this is about.
+ * The idle CPUs of a group in the same word as "slot".  The one we are on
+ * counts as idle: it runs either home_thread(), which is done soon, or the
+ * program that all this is about.
+ */
+static uint32_t
+home_idle(const struct cpu_llc *llc, u_int slot)
+{
+	const struct cpu_info * const self = curcpu();
+	uint32_t map;
+
+	map = atomic_load_relaxed(&llc->llc_idle[CPU_LLC_WORD(slot)]);
+	if (self->ci_llc == llc &&
+	    CPU_LLC_WORD(self->ci_llc_slot) == CPU_LLC_WORD(slot))
+		map |= CPU_LLC_BIT(self->ci_llc_slot);
+	return map;
+}
+
+/*
+ * Cores of a group that are for everyone: all, or those that are idle.
  */
 static u_int
 home_cores(const struct cpu_llc *llc, bool idle)
 {
-	const struct cpu_info * const self = curcpu();
 	const struct cpu_info *ci;
-	uint32_t map;
 	u_int slot, n = 0;
 
 	for (slot = 0; slot < llc->llc_nslot; slot++) {
@@ -281,11 +344,7 @@ home_cores(const struct cpu_llc *llc, bool idle)
 		    (atomic_load_relaxed(&ci->ci_schedstate.spc_flags) &
 		    SPCF_OFFLINE) != 0)
 			continue;
-		map = atomic_load_relaxed(&llc->llc_idle[CPU_LLC_WORD(slot)]);
-		if (self->ci_llc == llc &&
-		    CPU_LLC_WORD(self->ci_llc_slot) == CPU_LLC_WORD(slot))
-			map |= CPU_LLC_BIT(self->ci_llc_slot);
-		if (!idle || (llc->llc_core[slot] & ~map) == 0)
+		if (!idle || (llc->llc_core[slot] & ~home_idle(llc, slot)) == 0)
 			n++;
 	}
 	return n;
@@ -294,14 +353,22 @@ home_cores(const struct cpu_llc *llc, bool idle)
 /*
  * Whether a cache is there for a program alone.  A larger one is no gain
  * without a measurement if another program fills it, and that one would
- * lose.
+ * lose.  That may as well be one in a processor set.
  */
 static bool
 home_unshared(const struct cpu_llc *llc)
 {
-	const u_int n = home_cores(llc, false);
+	const struct cpu_info *ci;
+	u_int slot;
 
-	return n != 0 && home_cores(llc, true) >= n;
+	for (slot = 0; slot < llc->llc_nslot; slot++) {
+		if ((ci = llc->llc_cpu[slot]) != NULL &&
+		    (atomic_load_relaxed(&ci->ci_schedstate.spc_flags) &
+		    SPCF_OFFLINE) == 0 &&
+		    (home_idle(llc, slot) & CPU_LLC_BIT(slot)) == 0)
+			return false;
+	}
+	return home_cores(llc, false) != 0;
 }
 
 /*
@@ -339,7 +406,8 @@ static void
 home_learn_mean(const struct sched_fit *sf)
 {
 	const u_int most = __SHIFTOUT_MASK(KNOWN_MEAN);
-	const int mean = sf->sf_mean * 200 / HOME_ONE + 32;
+	const int mean = (sf->sf_mean * 100 + 16 * HOME_ONE + HOME_ONE / 2) /
+	    HOME_ONE;
 	/* Up or down by chance, or programs with few looks never add up. */
 	const u_int looks = (sf->sf_looks + cprng_fast32() % 4) / 4;
 
@@ -373,24 +441,51 @@ home_larger(const struct cpu_llc *here)
 }
 
 /*
+ * How fast the CPUs of two groups are, to compare with each other only.  A
+ * limit or heat often slows all of them, but shows only where something
+ * runs.  So take what they run at now if both are busy, and else the best
+ * of both.  False if it isn't known.
+ */
+static bool
+home_speeds(const struct cpu_llc *here, const struct cpu_llc *there,
+    u_int *from, u_int *to)
+{
+	const struct home_clock * const a = &home_clock[here->llc_index];
+	const struct home_clock * const b = &home_clock[there->llc_index];
+
+	if (a->hc_most == 0 || b->hc_most == 0)
+		return false;
+	if (a->hc_looks == HOME_SURE && b->hc_looks == HOME_SURE) {
+		*from = a->hc_rate;
+		*to = b->hc_rate;
+	} else {
+		*from = a->hc_most;
+		*to = b->hc_most;
+	}
+	return true;
+}
+
+/*
  * A group with a smaller cache than "here", but faster CPUs as far as is
  * known: go by what they ran at, as the ranks of the firmware may say
- * nothing, or something else.  NULL if there is none with room.
+ * nothing, or something else.  If another program wants the larger cache then
+ * any will do.  NULL if there is none with room.
  */
 static const struct cpu_llc *
 home_faster(const struct cpu_llc *here, u_int ncpus)
 {
-	const uint64_t from = home_clock[here->llc_index].hc_rate;
+	const u_int least = home_wanted ? 0 : 100 + HOME_DOUBT;
 	const struct cpu_llc *llc = cpu_llcs, *best = NULL;
 	uint64_t rate, most = 0;
+	u_int from, to;
 
 	do {
 		if (llc->llc_kb >= here->llc_kb || llc->llc_kb == 0)
 			continue;
-		rate = home_clock[llc->llc_index].hc_rate;
-		if (from == 0 || rate == 0)
+		if (!home_speeds(here, llc, &from, &to))
 			rate = UINT_MAX;	/* see */
-		else if (rate * 100 <= from * (100 + HOME_DOUBT))
+		else if ((rate = (uint64_t)to * 1024 / from) * 100 <=
+		    1024 * least)
 			continue;
 		if (rate > most && home_cores(llc, true) >= ncpus) {
 			best = llc;
@@ -412,7 +507,7 @@ sched_home_exec(struct lwp *l, const struct vattr *va, const char *name)
 	const struct cpu_llc *llc;
 	volatile uint32_t *known;
 	uint32_t key, word;
-	u_int next = 0;
+	u_int looks, next = 0;
 
 	KASSERT(mutex_owned(p->p_lock));
 
@@ -443,19 +538,30 @@ sched_home_exec(struct lwp *l, const struct vattr *va, const char *name)
 		return;
 
 	if (home_counts) {
-		sf->sf_mean = ((int)__SHIFTOUT(word, KNOWN_MEAN) - 32) *
-		    HOME_ONE / 200;
-		sf->sf_looks = __SHIFTOUT(word, KNOWN_LOOKS) * 4;
-		if (sf->sf_looks < HOME_ENOUGH ||
-		    sf->sf_mean <= HOME_ONE * HOME_DOUBT / 100 ||
+		sf->sf_mean = ((int)__SHIFTOUT(word, KNOWN_MEAN) - 16) *
+		    HOME_ONE / 100;
+		/* It may do other work now: that is to count soon. */
+		looks = __SHIFTOUT(word, KNOWN_LOOKS) * 4;
+		sf->sf_looks = MIN(looks, HOME_SEEN);
+		if (sf->sf_mean <= HOME_ONE * HOME_DOUBT / 100 ||
+		    (int)looks * sf->sf_mean <
+		    HOME_ENOUGH * HOME_ONE * HOME_DOUBT / 100 ||
 		    (llc = home_larger(NULL)) == NULL ||
 		    !home_claim(llc))
 			return;
 		home_ev_known.ev_count++;
+		/*
+		 * The same file may do very different work, and be gone
+		 * before anybody looks.  So this is believed only a few
+		 * times, unless one that runs for longer confirms it.
+		 */
+		(void)atomic_cas_32(known, word, (word & ~KNOWN_LOOKS) |
+		    __SHIFTIN(__SHIFTOUT(word, KNOWN_LOOKS) / 2, KNOWN_LOOKS));
 		sf->sf_stay = HOME_KNOWN;
+		sf->sf_tried = true;
 		sf->sf_cold = true;
 		sf->sf_until = MAX((u_int)getticks() +
-		    home_ms(home_about(HOME_KNOWN)), 1);
+		    home_ms(home_about(HOME_RECALL)), 1);
 		atomic_store_release(&p->p_home, llc);
 		sched_fetch(l, llc, &next);
 		return;
@@ -503,11 +609,13 @@ home_move(struct proc *p, const struct cpu_llc *home,
  * no such, or if one of the LWPs isn't free to go elsewhere.
  */
 static const struct cpu_llc *
-home_current(struct proc *p)
+home_current(struct proc *p, bool *split)
 {
 	const struct cpu_llc *llc = NULL, *one;
 	struct lwp *l;
 	bool ok = true;
+
+	*split = false;
 
 	LIST_FOREACH(l, &p->p_lwps, l_sibling) {
 		lwp_lock(l);
@@ -517,8 +625,10 @@ home_current(struct proc *p)
 		    (one != NULL && llc != NULL && one != llc))
 			ok = false;
 		lwp_unlock(l);
-		if (!ok)
+		if (!ok) {
+			*split = true;
 			return NULL;
+		}
 		if (one != NULL)
 			llc = one;
 	}
@@ -612,6 +722,27 @@ home_work(uint64_t rate, uint64_t share)
 }
 
 /*
+ * home_waits: how much of its time a program waited for memory since the
+ * counters in sf, about and at most.  Nothing changes if it didn't run.
+ */
+static void
+home_waits(const struct sched_fit *sf, const struct progress *sum,
+    u_int *about, u_int *most)
+{
+	const uint64_t act = sum->pg_act - sf->sf_act;
+	uint64_t far, lines, stall;
+
+	if (act == 0)
+		return;
+	stall = MIN(sum->pg_stall - sf->sf_load, act) * HOME_ONE / act;
+	lines = sum->pg_mem - sf->sf_mem;
+	far = lines * HOME_FAR;
+	*about = stall * far / MAX(far + sum->pg_near - sf->sf_near, 1);
+	*most = MAX(*about, MIN(stall,
+	    MIN(lines * HOME_DEAR, act) * HOME_ONE / act));
+}
+
+/*
  * Note the work of a process since the last scan, and compare it with that
  * of the scans before and after it, just as a trial does.  As nothing was
  * moved this gives what the result of a trial is by chance alone.
@@ -627,7 +758,7 @@ home_note(struct proc *p)
 {
 	struct sched_fit * const sf = &p->p_fit;
 	struct progress sum;
-	uint64_t act, cpu, far, stall, when, work = 0;
+	uint64_t cpu, when, work = 0;
 	int64_t diff;
 
 	home_sum(p, &sum, &cpu, &when);
@@ -635,12 +766,8 @@ home_note(struct proc *p)
 		work = home_work(home_rate(sum.pg_ins - sf->sf_ins,
 		    sum.pg_ref - sf->sf_ref),
 		    home_share(cpu - sf->sf_cpu, when - sf->sf_when));
-	if (work != 0 && (act = sum.pg_act - sf->sf_act) != 0) {
-		stall = MIN(sum.pg_stall - sf->sf_load, act) * HOME_ONE / act;
-		far = (sum.pg_mem - sf->sf_mem) * HOME_FAR;
-		stall = stall * far / MAX(far + sum.pg_near - sf->sf_near, 1);
-		sf->sf_stall = stall;
-	}
+	if (work != 0)
+		home_waits(sf, &sum, &sf->sf_stall, &sf->sf_most);
 	sf->sf_ins = sum.pg_ins;
 	sf->sf_ref = sum.pg_ref;
 	sf->sf_act = sum.pg_act;
@@ -650,9 +777,10 @@ home_note(struct proc *p)
 	sf->sf_cpu = cpu;
 	sf->sf_when = when;
 	sf->sf_look = home_look;
-	if (work == 0) {
+	/* That it runs at another speed after a move is not by chance. */
+	if (work == 0 || sf->sf_cold) {
 		sf->sf_speeds = 0;
-		return false;
+		return work != 0;
 	}
 	if (sf->sf_speeds == 2) {
 		diff = (int64_t)(2 * sf->sf_speed[1] - sf->sf_speed[0] - work);
@@ -715,19 +843,40 @@ home_promising(const struct sched_fit *sf)
 /*
  * See how fast the CPUs of each group ran since the last time, if they did.
  * That depends on what they run and how warm they are, and the ranks that
- * the firmware gives are no measure of it.  Take the time for that together
- * until it is enough: a CPU that just woke up may be slow for a moment, and
- * if nothing else runs there for long, that would stay.
+ * the firmware gives are no measure of it.
+ *
+ * What counts is how fast a program would run there.  A CPU that just woke up
+ * is slow for a moment, and so is one that only takes interrupts: leave out
+ * the times in which the group had next to nothing to do, and believe that
+ * it became slower only bit by bit.  Else a group that was idle looks slow,
+ * and new programs are sent away from it.
+ *
+ * It may take most of a second until a group that was idle is fast.  So the
+ * first looks only show the best so far, and don't count before there are
+ * enough of them.  What it ran at before it was idle is no longer true, but
+ * the best of all times is kept, see home_speeds().
+ *
+ * That may be too low, if it is from a time when something slowed down all
+ * CPUs or many of them.  Then nothing would run there again to show it.  So
+ * forget it when only others were busy for some time, and let some program
+ * see.
  */
 static void
 home_clocks(void)
 {
+	static u_int last;
+	const u_int now = getticks();
+	const u_int since = now - last;
+	const uint64_t enough = (uint64_t)HOME_RATED *
+	    hztoms(MIN(since, (u_int)hz * 10));
 	const struct cpu_info *ci;
 	const struct cpu_llc *llc;
 	struct home_clock *hc;
 	uint64_t act, ref, one, two;
-	u_int slot;
+	bool busy = false;
+	u_int i, slot, rate;
 
+	last = now;
 	llc = cpu_llcs;
 	do {
 		act = ref = 0;
@@ -741,12 +890,51 @@ home_clocks(void)
 		hc = &home_clock[llc->llc_index];
 		one = act - hc->hc_act;
 		two = ref - hc->hc_ref;
-		if (two < HOME_RATED)
-			continue;
 		hc->hc_act = act;
 		hc->hc_ref = ref;
-		hc->hc_rate = one / (two >> 10);
+		if (two < MAX(enough, HOME_RATED)) {
+			if (hc->hc_most != 0)
+				hc->hc_looks = 0;
+			if (now - hc->hc_when > (u_int)hz * HOME_FORGET)
+				hc->hc_most = 0;
+			continue;
+		}
+		hc->hc_when = now;
+		busy = true;
+		rate = one / (two >> 10);
+		if (hc->hc_most != 0 && rate > hc->hc_most)
+			hc->hc_most += (rate - hc->hc_most + 1) / 2;
+		if (hc->hc_looks < HOME_SURE) {
+			hc->hc_rate = hc->hc_looks == 0 ? rate :
+			    MAX(hc->hc_rate, rate);
+			if (++hc->hc_looks == HOME_SURE && hc->hc_most == 0)
+				hc->hc_most = hc->hc_rate;
+		} else if (rate >= hc->hc_rate)
+			hc->hc_rate += (rate - hc->hc_rate + 1) / 2;
+		else
+			hc->hc_rate -= howmany(hc->hc_rate - rate,
+			    HOME_SLOWER);
 	} while ((llc = llc->llc_next) != cpu_llcs);
+	/* If nobody ran, no program was kept away: don't count that time. */
+	for (i = 0; !busy && i < cpu_nllc; i++)
+		home_clock[i].hc_when += since;
+}
+
+/*
+ * Whether trials said nothing so often that it isn't worth to wait for the
+ * next one.  When the time for that has come it gets its chance, as what
+ * was in the way may be gone.
+ */
+static bool
+home_blind(struct sched_fit *sf)
+{
+	const u_int now = getticks();
+
+	if (sf->sf_void <= HOME_VOIDS)
+		return false;
+	if ((int)(now - sf->sf_next) >= home_ms(HOME_CHANCE))
+		sf->sf_next = now + home_ms(home_about(sf->sf_void * 1000));
+	return (int)(now - sf->sf_next) < 0;
 }
 
 /*
@@ -762,40 +950,106 @@ static bool
 home_guess(struct sched_fit *sf, const struct cpu_llc *here,
     const struct cpu_llc *there)
 {
-	const u_int from = home_clock[here->llc_index].hc_rate;
-	const u_int to = home_clock[there->llc_index].hc_rate;
-	int gain;
+	const int doubt = HOME_ONE * HOME_DOUBT / 100;
+	u_int from, to;
+	int gain, most;
 
 	/* The clock there may not be known, until something runs there. */
-	gain = (int)sf->sf_stall - (int)sf->sf_rest;
+	gain = (int)sf->sf_stall;
+	if (home_speeds(here, there, &from, &to))
+		gain += (int)((uint64_t)to * HOME_ONE / from) - HOME_ONE;
+	/*
+	 * A trial just measured what it gains.  What seems to be more than
+	 * that is time it waits there as well.
+	 */
+	if (sf->sf_told != 0) {
+		if (sf->sf_told == HOME_TOLD)
+			sf->sf_rest = 0;
+		gain = MAX(MIN(gain - sf->sf_mean, HOME_ONE), 0);
+		sf->sf_rest = (int)sf->sf_rest + (gain - (int)sf->sf_rest) /
+		    (HOME_TOLD + 1 - sf->sf_told);
+		sf->sf_told--;
+		return false;
+	}
+	gain -= (int)sf->sf_rest;
 	/* What it did there may be long ago. */
 	sf->sf_rest -= howmany(sf->sf_rest, HOME_FADE);
-	if (from != 0 && to != 0)
-		gain += (int)((uint64_t)to * HOME_ONE / from) - HOME_ONE;
-	gain = MIN(gain, HOME_ONE / 2);
+	most = gain + (int)(sf->sf_most - sf->sf_stall);
+	/* If no trial can tell, the truth is as likely above the middle. */
+	if (home_blind(sf) ||
+	    (sf->sf_calm >= HOME_CALM && !home_promising(sf)))
+		gain = most = (gain + most) / 2;
+	gain = MIN(gain, HOME_ONE * HOME_GAIN / 100);
+
+	if (gain <= doubt && most > doubt)
+		sf->sf_doubts = MIN(sf->sf_doubts + 1, 2 * HOME_DOUBTS);
+	else if (sf->sf_doubts != 0)
+		sf->sf_doubts--;
 
 	sf->sf_looks = MIN(sf->sf_looks + 1, HOME_MEMORY);
-	sf->sf_mean += (gain - sf->sf_mean) / (int)sf->sf_looks;
+	/* To tell two programs apart the middle does better than the least. */
+	most = (gain + MIN(most, HOME_ONE * HOME_GAIN / 100)) / 2;
+	sf->sf_mean += (most - sf->sf_mean) / (int)sf->sf_looks;
 	home_learn_mean(sf);
 
-	gain = MIN(gain, HOME_ONE * HOME_MOST / 100);
-	sf->sf_lead = MAX(sf->sf_lead + gain - HOME_ONE * HOME_DOUBT / 100, 0);
+	/* Many wait a lot for a moment, and are done before they are there. */
+	gain = MIN(gain, HOME_ONE * HOME_BURST / 100);
+	sf->sf_lead = MAX(sf->sf_lead + gain - doubt, 0);
 	/* While there is no room, don't count for ever. */
 	sf->sf_lead = MIN(sf->sf_lead, HOME_ONE * HOME_CLEAR * 2 / 100);
-	if (gain < 0 && sf->sf_lead == 0)
-		sf->sf_stay = HOME_STAY;
 	return sf->sf_lead > HOME_ONE * HOME_CLEAR / 100;
 }
 
 /*
- * Where the CPUs count what programs wait for, that takes the place of
- * trials.  It shows only where the cache is small what a larger one is good
- * for: if all is found in the large one, it might be so in the small one.
- * So a program can go to the larger cache only for a time.  Then it has to
- * show again that it needs it, and may stay twice as long.
+ * A program has the larger cache until sf_until.  A trial is to tell then
+ * whether it still needs it, so don't let that wait for longer.
  */
 static void
-home_fit(struct proc *p, const struct cpu_llc *here, u_int ncpus, bool noted)
+home_until(struct sched_fit *sf)
+{
+
+	sf->sf_until = MAX((u_int)getticks() +
+	    home_ms(home_about(sf->sf_stay)), 1);
+	sf->sf_stay = MIN(sf->sf_stay * 2, HOME_LONG);
+	if (sf->sf_next != 0 && (int)(sf->sf_next - sf->sf_until) > 0)
+		sf->sf_next = sf->sf_until;
+}
+
+/*
+ * To the larger cache, for a while.
+ */
+static void
+home_settle_in(struct proc *p, const struct cpu_llc *there)
+{
+	struct sched_fit * const sf = &p->p_fit;
+
+	/*
+	 * To check takes it away from its cache for a while.  That costs
+	 * the more the more it gains there, and says the less.
+	 */
+	if (sf->sf_stay <= HOME_STAY)
+		sf->sf_stay = HOME_STAY * MAX(1, MIN(HOME_PLAINEST,
+		    sf->sf_mean / (HOME_ONE * HOME_PLAIN / 100)));
+	home_until(sf);
+	sf->sf_lead = 0;
+	sf->sf_doubts = 0;
+	sf->sf_tried = true;
+	sf->sf_cold = true;
+	home_move(p, there, there);
+}
+
+/*
+ * Where the CPUs count what programs wait for, that is asked first, and
+ * trials are for what it doesn't tell, see home_unsure().  It shows only
+ * where the cache is small what a larger one is good for: if all is found in
+ * the large one, it might be so in the small one.  So a program can go to
+ * the larger cache only for a time.  Then a trial shows whether it still
+ * needs it, or, if there was none within HOME_STAY, the program goes back
+ * and has to show it again.  If it does, it may stay twice as long.
+ */
+static void
+home_fit(struct rivals *r, struct proc *p, const struct cpu_llc *here,
+    u_int ncpus, bool noted)
 {
 	struct sched_fit * const sf = &p->p_fit;
 	const struct cpu_llc *there;
@@ -810,6 +1064,11 @@ home_fit(struct proc *p, const struct cpu_llc *here, u_int ncpus, bool noted)
 			sf->sf_cold = false;
 		if (sf->sf_until != 0 && (int)(now - sf->sf_until) < 0)
 			return;
+		/* A trial tells whether it still needs it, if one can. */
+		if (sf->sf_tried && (int)(now - sf->sf_until) <
+		    home_ms(HOME_STAY))
+			return;
+		sf->sf_tried = false;
 		/* With no room there, look later. */
 		there = home_faster(here, ncpus);
 		if (there == NULL) {
@@ -820,6 +1079,7 @@ home_fit(struct proc *p, const struct cpu_llc *here, u_int ncpus, bool noted)
 		if (sf->sf_until != 0)
 			home_ev_again.ev_count++;
 		sf->sf_until = 0;
+		sf->sf_tried = false;
 		sf->sf_lead = 0;
 		sf->sf_cold = true;
 		home_move(p, there, there);
@@ -831,35 +1091,210 @@ home_fit(struct proc *p, const struct cpu_llc *here, u_int ncpus, bool noted)
 		return;
 	}
 	if (!home_guess(sf, here, there) ||
-	    ncpus > home_cores(there, false) || !home_claim(there))
+	    ncpus > home_cores(there, false))
 		return;
+	if (!home_claim(there)) {
+		if (sf->sf_looks >= HOME_SEEN && sf->sf_mean > r->r_mean) {
+			r->r_rival = p;
+			r->r_mean = sf->sf_mean;
+			r->r_ncpus = ncpus;
+			r->r_here = here;
+		}
+		return;
+	}
 	home_ev_guessed.ev_count++;
-	if (sf->sf_stay == 0)
+	home_settle_in(p, there);
+}
+
+/*
+ * Where to try a program if what the CPUs count doesn't tell: in the larger
+ * cache if that is free, and one that a trial brought there the other way
+ * round when its time is over.  NULL if there is no need or no room.
+ */
+static const struct cpu_llc *
+home_unsure(const struct sched_fit *sf, const struct cpu_llc *here,
+    u_int ncpus)
+{
+	const struct cpu_llc *there;
+	u_int from, to;
+
+	if (here == NULL)
+		return NULL;
+	if ((there = home_larger(here)) != NULL)
+		return sf->sf_doubts >= HOME_DOUBTS && home_unshared(there) ?
+		    there : NULL;
+	if (!sf->sf_tried || (int)(getticks() - sf->sf_until) < 0)
+		return NULL;
+	/* A trial is too short to learn the clock: home_fit() sends it there. */
+	there = home_faster(here, ncpus);
+	return there != NULL && home_speeds(here, there, &from, &to) ?
+	    there : NULL;
+}
+
+/*
+ * After such a trial the program is to go "home".  It may keep the larger
+ * cache for a time if it did better there, or as long as that isn't settled.
+ */
+static void
+home_tried(struct sched_fit *sf, const struct cpu_llc *home, int verdict,
+    bool settled, int gain)
+{
+	const bool large = home_larger(home) == NULL;
+	const bool told = verdict != 0 || (settled && sf->sf_void == 0);
+
+	sf->sf_told = told && !large ? HOME_TOLD : 0;
+	/*
+	 * What a trial says of the one that has the cache is too much to
+	 * compare it with others: its data were gone from there, and all lose
+	 * while they share the other cache.  So that is no look at it either.
+	 */
+	if (told && (!large || !sf->sf_tried)) {
+		sf->sf_mean = MAX(MIN(gain, HOME_ONE * HOME_GAIN / 100),
+		    -HOME_ONE / 2);
+		sf->sf_looks = MAX(sf->sf_looks, HOME_ENOUGH);
+		home_learn_mean(sf);
+	}
+	sf->sf_lead = 0;
+	sf->sf_doubts = 0;
+	sf->sf_cold = true;
+	/* A few that say nothing are no reason to leave. */
+	if (sf->sf_void != 0 && sf->sf_void <= HOME_VOIDS)
+		settled = false;
+	sf->sf_tried = large && (verdict != 0 || !settled);
+	if (!large) {
+		sf->sf_until = 0;
 		sf->sf_stay = HOME_STAY;
-	sf->sf_until = MAX(now + home_ms(home_about(sf->sf_stay)), 1);
-	sf->sf_stay = MIN(sf->sf_stay * 2, HOME_LONG);
+	} else if (verdict != 0) {
+		sf->sf_stay = MAX(sf->sf_stay, HOME_KNOWN);
+		home_until(sf);
+	} else
+		sf->sf_until = MAX(settled ? (u_int)getticks() : sf->sf_next,
+		    1);
+}
+
+/*
+ * Whether an LWP of a process runs in a group.
+ */
+static bool
+home_inside(struct proc *p, const struct cpu_llc *llc)
+{
+	struct lwp *l;
+	bool inside = false;
+
+	LIST_FOREACH(l, &p->p_lwps, l_sibling) {
+		lwp_lock(l);
+		if (l->l_stat == LSONPROC && l->l_cpu->ci_llc == llc)
+			inside = true;
+		lwp_unlock(l);
+		if (inside)
+			break;
+	}
+	return inside;
+}
+
+/*
+ * A program is busy: note it if that is where the cache is largest, even if
+ * only partly, or if it only sleeps there just now.
+ */
+static void
+home_held(struct rivals *r, struct proc *p, const struct cpu_llc *here,
+    u_int ncpus)
+{
+
+	if (r->r_there == NULL || (here != r->r_there && (here != NULL ||
+	    (p->p_home != r->r_there && !home_inside(p, r->r_there)))))
+		return;
+	r->r_busy++;
+	if (here == NULL || p->p_home != here)
+		return;
+	r->r_holder = p;
+	r->r_has = p->p_fit.sf_mean;
+	r->r_looks = p->p_fit.sf_looks;
+	r->r_cpus = ncpus;
+}
+
+/*
+ * After a scan: the program with the largest cache gives it to one that gains
+ * more from it, and takes the place of that one.  Not if there is a third,
+ * as the cache would still be shared; nor if the other one has hardly been
+ * looked at, or they are about equal: they would do it again and again.
+ */
+static bool
+home_swap(const struct rivals *r)
+{
+	struct sched_fit *sf;
+	volatile u_int *sent;
+	u_int now, last;
+
+	KASSERT(mutex_owned(&proc_lock));
+
+	if (r->r_holder == NULL || r->r_rival == NULL || r->r_busy != 1 ||
+	    r->r_mean < r->r_has + HOME_ONE * HOME_MORE / 100 ||
+	    home_larger(r->r_here) != r->r_there ||
+	    r->r_cpus > home_cores(r->r_here, true) + r->r_ncpus)
+		return false;
+
+	/* Nobody else may go there now, see home_claim(). */
+	sent = &home_clock[r->r_there->llc_index].hc_sent;
+	now = getticks();
+	last = atomic_load_relaxed(sent);
+	if (now - last <= (u_int)home_ms(HOME_ARRIVE) ||
+	    atomic_cas_uint(sent, last, now) != last)
+		return false;
+
+	/* The one with the cache may just execute something else. */
+	mutex_enter(r->r_holder->p_lock);
+	sf = &r->r_holder->p_fit;
+	if (r->r_holder->p_home != r->r_there || sf->sf_looks != r->r_looks) {
+		mutex_exit(r->r_holder->p_lock);
+		return false;
+	}
+	sf->sf_until = 0;
+	sf->sf_tried = false;
 	sf->sf_lead = 0;
 	sf->sf_cold = true;
-	home_move(p, there, there);
+	home_move(r->r_holder, r->r_here, r->r_here);
+	mutex_exit(r->r_holder->p_lock);
+
+	mutex_enter(r->r_rival->p_lock);
+	if (r->r_rival->p_fit.sf_looks >= HOME_SEEN) {
+		home_ev_swapped.ev_count++;
+		/* Two are measured: don't let them begin again so soon. */
+		r->r_rival->p_fit.sf_stay =
+		    MAX(r->r_rival->p_fit.sf_stay, HOME_KNOWN);
+		home_settle_in(r->r_rival, r->r_there);
+	}
+	mutex_exit(r->r_rival->p_lock);
+	return true;
 }
 
 /*
  * A program that runs only now and then shows nothing.  Its time with the
- * larger cache ends all the same, and then it may run anywhere.
+ * larger cache ends all the same.  Without a home it would stay there, as
+ * that is where it ran last.
  */
 static void
 home_lapse(struct proc *p)
 {
 	struct sched_fit * const sf = &p->p_fit;
+	const struct cpu_llc *there;
 
 	mutex_enter(p->p_lock);
-	if (sf->sf_until != 0 && (int)(getticks() - sf->sf_until) >= 0) {
+	if (p->p_home != NULL && sf->sf_until != 0 &&
+	    (int)(getticks() - sf->sf_until) >= 0) {
+		if ((there = home_faster(p->p_home, 1)) == NULL) {
+			sf->sf_until = MAX((u_int)getticks() +
+			    home_ms(HOME_STAY), 1);
+			goto out;
+		}
 		home_ev_again.ev_count++;
 		sf->sf_until = 0;
+		sf->sf_tried = false;
 		sf->sf_lead = 0;
-		home_move(p, NULL, NULL);
+		sf->sf_cold = true;
+		home_move(p, there, there);
 	}
-	mutex_exit(p->p_lock);
+out:	mutex_exit(p->p_lock);
 }
 
 /*
@@ -876,12 +1311,15 @@ home_scan(struct trial *t, u_int nticks)
 	struct proc *p;
 	uint64_t n;
 	u_int busy, late, most, ncpus, latest = 0;
-	bool found = false, noted, restless = false;
+	bool found = false, noted, restless = false, split;
+	struct rivals r = { .r_holder = NULL };
 
 	home_look++;
 	home_quiet = true;
 	home_anew();
 	home_clocks();
+	if (home_counts)
+		r.r_there = home_larger(NULL);
 	mutex_enter(&proc_lock);
 	PROCLIST_FOREACH(p, &allproc) {
 		if ((p->p_flag & PK_SYSTEM) != 0 || p->p_stat != SACTIVE)
@@ -905,10 +1343,14 @@ home_scan(struct trial *t, u_int nticks)
 		mutex_enter(p->p_lock);
 		noted = home_note(p);
 		ncpus = MAX((busy + nticks / 2) / nticks, 1);
-		here = home_current(p);
+		here = home_current(p, &split);
 		home = p->p_home;
 		if (home != NULL) {
-			sf->sf_away = here == home ? 0 : sf->sf_away + 1;
+			/* One that sleeps just now isn't away. */
+			if (here == home)
+				sf->sf_away = 0;
+			else if (here != NULL || split)
+				sf->sf_away++;
 			most = home_cores(home, false);
 			if (ncpus > (home_counts ? most : most / 2 + 1) ||
 			    sf->sf_away > (sf->sf_sure ? HOME_AWAY :
@@ -919,26 +1361,31 @@ home_scan(struct trial *t, u_int nticks)
 				sf->sf_away = 0;
 				sf->sf_sure = false;
 				sf->sf_until = 0;
+				sf->sf_tried = false;
 				goto next;
 			}
 			home_move(p, home, home);
 		}
+		if (home_counts)
+			home_held(&r, p, here, ncpus);
 		if (n - sf->sf_first < home_ms2ticks(HOME_FIRST))
 			goto next;
 		if (home_counts) {
-			home_fit(p, here, ncpus, noted);
-			goto next;
+			home_fit(&r, p, here, ncpus, noted);
+			if (home_unsure(sf, here, ncpus) == NULL)
+				goto next;
 		}
 		if (sf->sf_rounds == 0 && !home_promising(sf))
 			goto next;
 		if (sf->sf_next == 0)
 			sf->sf_next = MAX(now, 1);
 		late = now - sf->sf_next;
-		if (late >= -(HOME_MAXWAIT + 1U) * hz ||	/* not yet */
+		if (late >= -(HOME_MAXWAIT * 3 / 2 + 1U) * hz ||	/* not yet */
 		    (found && late <= latest) || here == NULL ||
 		    (home != NULL && here != home) ||
 		    ncpus > home_cores(here, false) / 2 ||
-		    (there = home_other(p, here, ncpus)) == NULL ||
+		    (there = home_counts ? home_unsure(sf, here, ncpus) :
+		    home_other(p, here, ncpus)) == NULL ||
 		    ncpus > home_cores(there, false) / 2)
 			goto next;
 		found = true;
@@ -950,6 +1397,11 @@ home_scan(struct trial *t, u_int nticks)
 next:
 		mutex_exit(p->p_lock);
 	}
+	if (home_swap(&r)) {
+		found = false;
+		r.r_rival = NULL;
+	}
+	home_wanted = r.r_rival != NULL;
 	mutex_exit(&proc_lock);
 	return found && !restless;
 }
@@ -1099,6 +1551,9 @@ home_window(struct trial *t, const struct cpu_llc *where, bool first)
 			continue;
 		}
 		if (tried) {
+			u_int about;
+
+			home_waits(sf, &sum, &about, &t->t_most);
 			/* Any speed will do, if it's as busy as before. */
 			changed = weight < was / 2 || weight / 2 > was;
 			work = MIN(work, then * 4);
@@ -1201,6 +1656,26 @@ home_send(const struct trial *t, const struct cpu_llc *home,
 	return true;
 }
 
+/*
+ * home_plain: it is tried in the faster group, from the one with the larger
+ * cache.  If even at most the time it waits for memory there is less than
+ * the clock saves, no larger cache makes up for that.  The speeds of three
+ * short windows tell less: a program changes what it does, and here the
+ * cache was empty.  That only adds to the waits.
+ */
+static bool
+home_plain(const struct trial *t, int *gain)
+{
+	u_int large, fast;
+
+	if (!home_counts || home_larger(t->t_there) != t->t_here ||
+	    !home_speeds(t->t_there, t->t_here, &fast, &large))
+		return false;
+	*gain = (int)t->t_most +
+	    (int)((uint64_t)large * HOME_ONE / fast) - HOME_ONE;
+	return *gain <= HOME_ONE * HOME_DOUBT / 100;
+}
+
 static void
 home_try(struct trial *t)
 {
@@ -1208,8 +1683,8 @@ home_try(struct trial *t)
 	struct sched_fit *sf;
 	struct proc *p;
 	int64_t before, there = -1, after = -1;
-	int verdict = 0;
-	bool lean = false;
+	int gain = 0, verdict = 0;
+	bool lean = false, settled = true, plain = false;
 
 	t->t_gen = atomic_load_relaxed(&home_gen);
 
@@ -1243,9 +1718,11 @@ home_try(struct trial *t)
 	before = home_window(t, t->t_here, true);
 	if (before >= 0 && home_send(t, t->t_there, t->t_there)) {
 		kpause("hometry", false, home_settle(), NULL);
+		t->t_most = HOME_ONE;
 		there = home_window(t, t->t_there, false);
-		/* Back, whatever that was. */
-		if (home_send(t, t->t_here, t->t_here) && there >= 0) {
+		plain = there >= 0 && home_plain(t, &gain);
+		/* Back, whatever that was, unless it is plain. */
+		if (!plain && home_send(t, t->t_here, t->t_here) && there >= 0) {
 			kpause("homeback", false, home_settle(), NULL);
 			after = home_window(t, t->t_here, false);
 		}
@@ -1256,7 +1733,19 @@ home_try(struct trial *t)
 		return;
 	}
 	sf = &p->p_fit;
-	if (after < 0) {
+	if (plain) {
+		home_ev_plain.ev_count++;
+		sf->sf_void = 0;
+		sf->sf_rounds = 0;
+		sf->sf_sum = sf->sf_sum2 = 0;
+		sf->sf_drift = 0;
+		sf->sf_wait = HOME_WAIT;
+		sf->sf_next = getticks() +
+		    home_ms(home_about(sf->sf_wait * 1000));
+		home = t->t_there;
+		verdict = 1;
+		gain = -gain;
+	} else if (after < 0) {
 		/* Where programs come and go it won't be better soon. */
 		home_ev_void.ev_count++;
 		sf->sf_void = sf->sf_void == 0 ? HOME_AGAIN :
@@ -1265,6 +1754,7 @@ home_try(struct trial *t)
 		    home_ms(home_about(sf->sf_void * 1000));
 	} else if (sf->sf_void = 0, home_decide(sf, t->t_busy, t->t_noise,
 	    before, there, after, &verdict, &lean)) {
+		gain = sf->sf_sum / sf->sf_rounds;
 		sf->sf_rounds = 0;
 		sf->sf_sum = sf->sf_sum2 = 0;
 		sf->sf_drift = 0;
@@ -1279,14 +1769,19 @@ home_try(struct trial *t)
 			home_ev_stayed.ev_count++;
 		if (verdict != 0) {
 			sf->sf_sure = true;
-			home_learn(sf, home);
+			if (!home_counts)
+				home_learn(sf, home);
 		}
 	} else {
+		settled = false;
 		sf->sf_next = getticks() +
 		    home_ms(home_about(sf->sf_rounds * HOME_SOON));
 	}
 	if (lean)
 		home = t->t_there;
+	if (home_counts)
+		home_tried(sf, home, verdict, settled,
+		    home_larger(t->t_there) == NULL ? gain : -gain);
 	/*
 	 * It is sent there without a verdict, too: a thread that did not
 	 * make it back would draw the others after it.

@@ -475,6 +475,15 @@ kern/SchedGuess.tla	The same where CPUs count how long programs wait
 			larger cache counts for ever; and if nobody looks
 			whether that is free, or somebody on the way.
 			What a look is made of is left out.
+kern/SchedSwap.tla	Two programs that both gain from one large cache:
+			the one that gains much more gets it, also if the
+			other was first, while two that are about equal leave
+			each other alone.  Without a margin, enough looks or
+			an eye on a third program that fails.
+kern/SchedTrial.tla	One program where what the CPUs count doesn't always
+			tell which cache it needs: a trial decides then, and
+			if there is none, or it says nothing, the program
+			doesn't keep the large cache for ever.
 kern/SchedPri.tla	The priority a CPU is said to run at while that of
 			the thread on it changes: it is the thread's, not
 			that of a soft interrupt that has borrowed the

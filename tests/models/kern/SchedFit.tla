@@ -30,6 +30,10 @@
  * - Sensible: no guess after a trial leaves a team where it is much worse.
  * - TrialEnds (SchedFit_live.cfg): a trial ends, whatever the team does.
  *
+ * A trial may also end after its second window, if what the CPUs count there
+ * says that the program doesn't need the larger cache.  That isn't a gain in
+ * the sense of this model, as nothing is compared: SchedTrial.tla has it.
+ *
  * The constants give the variants.  Each of these fails:
  *   Selfish = TRUE, Noise = Margin = 0	Bounded: two teams chase each other
  *   Margin = 1 (less than twice Noise)	RealGain

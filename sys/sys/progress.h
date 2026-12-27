@@ -55,13 +55,17 @@ struct sched_fit {
 	u_int		sf_calm;	/* how many are in sf_noise */
 	u_int		sf_rounds;	/* undecided trials */
 	u_int		sf_stall;	/* time it waits for memory: HOME_ONE */
-	u_int		sf_rest;	/* the same in the larger cache */
+	u_int		sf_most;	/* the same if each line takes long */
+	u_int		sf_rest;	/* sf_stall in the larger cache */
 	int		sf_mean;	/* what it would gain, see home_guess() */
 	u_int		sf_looks;	/* how many that is the mean of */
 	int		sf_lead;	/* the same, but only of late */
 	u_int		sf_until;	/* when to look again, or 0 */
 	u_int		sf_stay;	/* ms: so long after the next guess */
+	u_int		sf_doubts;	/* looks that didn't tell, of late */
+	bool		sf_tried;	/* a trial brought it here */
 	bool		sf_cold;	/* it was just moved */
+	uint8_t		sf_told;	/* looks to compare with sf_mean */
 	u_int		sf_weight;	/* CPU time in the first window */
 	u_int		sf_away;	/* scans it wasn't at home */
 	bool		sf_sure;	/* a trial has shown the home */

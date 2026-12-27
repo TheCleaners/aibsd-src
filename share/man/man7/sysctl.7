@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysctl.3	8.4 (Berkeley) 5/9/95
 .\"
-.Dd December 25, 2026
+.Dd December 26, 2026
 .Dt SYSCTL 7
 .Os
 .Sh NAME
@@ -1503,6 +1503,8 @@ Each time that it does need it, it may stay twice as long, up to about a
 minute.
 What was found is kept for a while for the file of the program, and the next
 process that executes it starts there, to be looked at again a little later.
+If two programs want the same larger cache, the one that gains clearly more
+from it has it, and the other one gives way.
 Threads of the program then prefer the CPUs where it did clearly better,
 or without a clear difference those where it was,
 but run elsewhere if no core is idle there.
