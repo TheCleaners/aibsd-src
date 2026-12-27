@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sysctl.3	8.4 (Berkeley) 5/9/95
 .\"
-.Dd December 26, 2026
+.Dd December 27, 2026
 .Dt SYSCTL 7
 .Os
 .Sh NAME
@@ -1532,6 +1532,10 @@ Runs while other programs use the same cache don't count.
 A trial is only made with programs that run for some seconds, and
 one on the faster CPUs that begins to wait a lot for memory is sent to the
 larger cache if nobody uses that.
+If its speed changes too much for a trial it comes back after a while, and
+stays if it no longer waits.
+A program with too much memory for the smaller cache whose runs are short
+gets a whole run on the faster CPUs now and then, until both are known.
 .Pp
 Threads of the program then prefer the CPUs where it did clearly better,
 or without a clear difference those where it was,

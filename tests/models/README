@@ -473,9 +473,22 @@ kern/SchedRuns.tla	What is learned from whole runs of a program where
 			place each starts at the right one.  Fails if
 			unknown programs start with the faster clock, if a
 			hint isn't checked, if short runs are tried or long
-			ones all the time, and if runs count that others
-			disturbed.  Programs that change what they do are
-			left out.
+			ones all the time, if runs count that others
+			disturbed, and if short work without a hint never
+			gets a whole run elsewhere.  Programs that change what
+			they do are left out, see SchedVisit.
+kern/SchedClock.tla	How fast two groups of cores are, from looks at them
+			while programs come and go: once both are known, the
+			faster one is known to be that, as nothing would run
+			there to correct it.  Fails if looks at a crowded
+			group count, or looks with pauses between them, or if
+			one look is enough.
+kern/SchedVisit.tla	A long run of a program that waits for memory only in
+			phases, or always, where the cache is small: each need
+			is good for a visit to the large one, and forgotten if
+			it isn't shown again.  Fails if the first is believed
+			for ever, if there is no time to show it again or no
+			end to that, and if the visits don't get longer.
 kern/SchedPair.tla	Two threads that wake each other all the time, and
 			one that only computes.  The two get cores that
 			share a cache, nobody moves any more after that, and

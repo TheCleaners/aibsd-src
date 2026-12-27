@@ -57,6 +57,9 @@ struct sched_fit {
 	int		sf_lead;	/* what it needs, see home_need() */
 	u_int		sf_start;	/* getticks() then */
 	u_int		sf_due;		/* ms that it runs: try it then */
+	u_int		sf_stay;	/* ms: the last visit, see home_watch() */
+	u_int		sf_back;	/* ms that it runs: go back then, or 0 */
+	u_int		sf_left;	/* the same when it was back */
 	uint16_t	sf_seen;	/* looks at it while it was busy */
 	uint16_t	sf_loud;	/* and others disturbed it */
 	uint8_t		sf_where;	/* where it is known to do best */

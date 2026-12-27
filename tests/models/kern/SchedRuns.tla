@@ -21,15 +21,17 @@
  * next: how much memory it had, or how long it waited for the cache.  The
  * hint may be wrong, for ever, or there is none.  With a speed for each place
  * the faster one is known.  A run that lasts for Budget steps is tried in the
- * other place for one step, and again after several times as many.
+ * other place for one step, and again after several times as many.  If there
+ * is no hint and no trial, a whole run goes there once that is only a small
+ * part of all so far, and again after several times as many if it is disturbed.
  *
  * What holds:
  * - First: the first run costs nothing if it is short.
  * - Cost: work that needs the cache spends one run at most where that is
  *   small, and then the rarer a step the longer it ran.
  * - Settled: once both speeds are known, runs begin at the right place.
- * - Finds: work that does better with the clock gets there in the end, if
- *   there is a hint, or if its runs are long, and it is undisturbed at times.
+ * - Finds: work that does better with the clock gets there in the end, if it
+ *   is undisturbed at times.
  *
  * Each of these variants fails:
  *   StartFast = TRUE	First: unknown programs begin with the faster clock,
@@ -38,6 +40,7 @@
  *   Budget = 1		Cost: short runs are tried as well
  *   Quiet = FALSE	Settled: what was measured while others ran counts
  *   Again = 0		Cost: a long run is tried all the time
+ *   Share = 0		Finds: short runs without a hint stay where they are
  *)
 EXTENDS Integers
 CONSTANTS StartFast,	\* an unknown program begins with the faster clock
@@ -45,6 +48,8 @@ CONSTANTS StartFast,	\* an unknown program begins with the faster clock
 	Budget,		\* steps before the first trial
 	Quiet,		\* disturbed runs don't count
 	Again,		\* so many times as many steps until the next trial
+	Share,		\* so many times as long as a run before one goes
+			\* elsewhere without a hint; 0: none does
 	Long,		\* steps of a long run
 	Runs		\* how many to look at for the cost
 VARIABLES needs, hint, long,	\* what the work is like: constant
@@ -54,10 +59,11 @@ VARIABLES needs, hint, long,	\* what the work is like: constant
 	moved,		\* it was in both places
 	loud,		\* it was disturbed
 	due,		\* steps of all runs when a trial is due
+	whole,		\* the same when a whole run is, or 0
 	ran,		\* steps of all runs
 	cost, runs
 vars == <<needs, hint, long, where, speed, at, step, len, moved, loud, due,
-    ran, cost, runs>>
+    whole, ran, cost, runs>>
 work == <<needs, hint, long>>
 
 Places == {"large", "fast"}
@@ -69,16 +75,21 @@ Init ==
 	/\ needs \in BOOLEAN /\ hint \in BOOLEAN /\ long \in BOOLEAN
 	/\ where = "none" /\ speed = [p \in Places |-> 0]
 	/\ at = "none" /\ step = 0 /\ len = 0 /\ moved = FALSE /\ loud = FALSE
-	/\ due = Budget /\ ran = 0 /\ cost = 0 /\ runs = 0
+	/\ due = Budget /\ whole = 0 /\ ran = 0 /\ cost = 0 /\ runs = 0
 
 \* home_begin(): a place that was only tried gets a whole run for each.
+Elsewhere ==
+	/\ where = "none" /\ whole # 0 /\ ran >= whole /\ speed["fast"] = 0
 Begin ==
 	/\ at = "none" /\ runs < Runs
-	/\ at' = IF where = "none" THEN (IF StartFast THEN "fast" ELSE "large")
+	/\ at' = IF Elsewhere THEN "fast"
+		ELSE IF where = "none"
+		THEN (IF StartFast THEN "fast" ELSE "large")
 		ELSE IF where = "fast" /\ Compare /\ speed["large"] = 0
 		THEN "large" ELSE where
 	/\ step' = 0 /\ len' = IF long THEN Long ELSE 1
 	/\ moved' = FALSE /\ loud' \in BOOLEAN /\ runs' = runs + 1
+	/\ whole' = IF Elsewhere THEN ran * 4 ELSE whole
 	/\ UNCHANGED <<work, where, speed, due, ran, cost>>
 
 Pay(p) == IF needs /\ p = "fast" /\ ~loud THEN 1 ELSE 0
@@ -87,18 +98,20 @@ More == at # "none" /\ step < len
 \* A step where it is.
 Run ==
 	/\ More
-	/\ ~(at = "large" /\ ran >= due)
+	/\ ~(at = "large" /\ ran >= due /\ (step # 0 \/ Budget = 1))
 	/\ step' = step + 1 /\ ran' = ran + 1 /\ cost' = cost + Pay(at)
-	/\ UNCHANGED <<work, where, speed, at, len, moved, loud, due, runs>>
+	/\ UNCHANGED <<work, where, speed, at, len, moved, loud, due,
+	    whole, runs>>
 
-\* home_try(): one step elsewhere, and it stays where it is faster.
+\* home_try(): one step elsewhere, and it stays where it is faster.  A short
+\* run is over before there is anything to compare with.
 Try ==
-	/\ More /\ at = "large" /\ ran >= due
+	/\ More /\ at = "large" /\ ran >= due /\ (step # 0 \/ Budget = 1)
 	/\ step' = step + 1 /\ ran' = ran + 1 /\ cost' = cost + Pay("fast")
 	/\ due' = IF Again = 0 THEN ran + 1 ELSE (ran + 1) * Again
 	/\ at' = Best /\ where' = Best /\ moved' = TRUE
 	/\ speed' = [p \in Places |-> 0]
-	/\ UNCHANGED <<work, len, loud, runs>>
+	/\ UNCHANGED <<work, len, loud, whole, runs>>
 
 \* sched_home_exit()
 End ==
@@ -110,6 +123,8 @@ End ==
 		LET now == IF counts THEN [speed EXCEPT ![at] = s] ELSE speed
 		    both == now["large"] # 0 /\ now["fast"] # 0
 		IN /\ speed' = now
+		   /\ whole' = IF counts /\ at = "large" /\ whole = 0
+			THEN Share * len ELSE whole
 		   /\ where' = IF Compare /\ both /\ now["large"] # now["fast"]
 			THEN (IF now["large"] > now["fast"] THEN "large"
 			    ELSE "fast")
@@ -123,6 +138,7 @@ Forget ==
 	/\ at = "none" /\ runs = Runs
 	/\ runs' = 1 /\ cost' = 0 /\ ran' = 0 /\
 	   due' = Runs * Long + 1
+	/\ whole' = IF whole = 0 THEN 0 ELSE Share
 	/\ UNCHANGED <<work, where, speed, at, step, len, moved, loud>>
 
 Next == Begin \/ Run \/ Try \/ End \/ Forget
@@ -142,6 +158,6 @@ Cost == cost <= (IF long THEN Long ELSE 1) +
 Settled ==
 	speed["large"] # 0 /\ speed["fast"] # 0 /\ at # "none" /\ ~moved =>
 	    at = Best
-Finds == ~needs /\ (hint \/ long) =>
+Finds == ~needs =>
     <>[](at # "none" /\ step = 0 => at = "fast")
 ==============================================================================
