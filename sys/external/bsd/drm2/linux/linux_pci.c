@@ -807,33 +807,35 @@ pci_bus_alloc_resource(struct pci_bus *bus, struct resource *resource,
 	return 0;
 }
 
-struct pci_domain_bus_and_slot {
-	int domain, bus, slot;
-};
-
 static int
-pci_match_domain_bus_and_slot(void *cookie, const struct pci_attach_args *pa)
+pci_match_any(void *cookie, const struct pci_attach_args *pa)
 {
-	const struct pci_domain_bus_and_slot *C = cookie;
-
-	if (pci_get_segment(pa->pa_pc) != C->domain)
-		return 0;
-	if (pa->pa_bus != C->bus)
-		return 0;
-	if (PCI_DEVFN(pa->pa_device, pa->pa_function) != C->slot)
-		return 0;
 
 	return 1;
 }
 
+/*
+ * Look at the one device asked for and not at all devices of all buses:
+ * drivers ask for every number there could be, one after the other.
+ */
 struct pci_dev *
 pci_get_domain_bus_and_slot(int domain, int bus, int slot)
 {
+	extern struct cfdriver pci_cd;
+	const int locators[2] = { PCI_SLOT(slot), PCI_FUNC(slot) };
 	struct pci_attach_args pa;
-	struct pci_domain_bus_and_slot context = {domain, bus, slot},
-	    *C = &context;
+	struct pci_softc *sc;
+	int unit;
 
-	if (!pci_find_device1(&pa, &pci_match_domain_bus_and_slot, C))
+	for (unit = 0; unit < pci_cd.cd_ndevs; unit++) {
+		sc = device_lookup_private(&pci_cd, unit);
+		if (sc != NULL && sc->sc_bus == bus &&
+		    pci_get_segment(sc->sc_pc) == domain &&
+		    pci_enumerate_bus1(sc, locators, &pci_match_any, NULL,
+			&pa) != 0)
+			break;
+	}
+	if (unit >= pci_cd.cd_ndevs)
 		return NULL;
 
 	struct pci_dev *const pdev = kmem_zalloc(sizeof(*pdev), KM_SLEEP);
