@@ -36,6 +36,7 @@
 	X(drm_linux_test_task_wait_walk)				      \
 	X(drm_linux_test_task_kthread_create)				      \
 	X(drm_linux_test_task_completion)				      \
+	X(drm_linux_test_task_bit_lock)					      \
 	X(drm_linux_test_task_rwsem)					      \
 	X(drm_linux_test_misc_strings)					      \
 	X(drm_linux_test_misc_lists)					      \

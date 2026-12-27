@@ -83,6 +83,8 @@ TC(task_wait_walk, "wait_event sleepers woken by a walk of the queue's "
 TC(task_kthread_create, "kthread_create: the function runs after "
     "wake_up_process only, and never if kthread_stop comes first")
 TC(task_completion, "completion_done, completions on the stack")
+TC(task_bit_lock, "wait_on_bit_lock, wake_up_bit: one holder at a time, "
+    "nobody left asleep")
 TC(task_rwsem, "down_write_trylock against readers and writers, held and "
     "waiting; rwsem_is_locked")
 TC(task_pid, "a pid outlives its process: pid_task answers NULL after "
@@ -98,6 +100,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, task_wait_walk);
 	ATF_TP_ADD_TC(tp, task_kthread_create);
 	ATF_TP_ADD_TC(tp, task_completion);
+	ATF_TP_ADD_TC(tp, task_bit_lock);
 	ATF_TP_ADD_TC(tp, task_rwsem);
 
 	return atf_no_error();

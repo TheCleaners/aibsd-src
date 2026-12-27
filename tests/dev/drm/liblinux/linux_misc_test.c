@@ -387,6 +387,36 @@ drm_linux_test_misc_parse(void)
 	arr[0] = 0x80000001U;
 	arr[1] = 0x2U;
 	arr[2] = 0xffffffffU;
+	/* Against the same done bit by bit, over word boundaries. */
+	for (i = 0; i < 200; i++) {
+		unsigned long x[4], y[4], d[4];
+		const unsigned n = 1 + i, s = (i * 37) % (n + 3);
+		unsigned j, last = n;
+		bool any = false, rest = false, same = true;
+
+		for (j = 0; j < 4; j++) {
+			x[j] = (0x9e3779b97f4a7c15UL * (i + 1)) >> (j * 7);
+			y[j] = j % 2 ? x[j] : ~x[j] << (i % 64);
+		}
+		for (j = 0; j < n; j++) {
+			any |= test_bit(j, x) && test_bit(j, y);
+			rest |= test_bit(j, x) && !test_bit(j, y);
+			same &= test_bit(j, x) == test_bit(j, y);
+			if (test_bit(j, x))
+				last = j;
+		}
+		CHECK(bitmap_and(d, x, y, n) == any);
+		CHECK(bitmap_andnot(d, x, y, n) == rest);
+		CHECK(bitmap_equal(x, y, n) == same);
+		CHECK(find_last_bit(x, n) == last);
+		bitmap_xor(d, x, y, n);
+		for (j = 0; j < n; j++)
+			CHECK(test_bit(j, d) == (test_bit(j, x) !=
+			    test_bit(j, y)));
+		bitmap_shift_left(d, x, s, n);
+		for (j = 0; j < n; j++)
+			CHECK(test_bit(j, d) == (j >= s && test_bit(j - s, x)));
+	}
 	bitmap_from_arr32(a, arr, 66);
 	CHECK(bitmap_read(a, 0, 1) == 1 && bitmap_read(a, 31, 1) == 1 &&
 	    bitmap_read(a, 33, 1) == 1 && bitmap_weight(a, 66) == 5);

@@ -44,6 +44,7 @@
 #include <linux/kthread.h>
 #include <linux/pid.h>
 #include <linux/rcupdate.h>
+#include <linux/wait_bit.h>
 #include <linux/rwsem.h>
 #include <linux/sched.h>
 #include <linux/spinlock.h>
@@ -576,5 +577,73 @@ drm_linux_test_task_rwsem(void)
 	CHECK(down_write_trylock(&r.sem));
 	up_write(&r.sem);
 	destroy_rwsem(&r.sem);
+	return NULL;
+}
+
+/*
+ * Bits as locks: threads share four in one word, and add to a counter
+ * for each with the bit held.
+ */
+#define	NBITLOCKS	4
+#define	BITROUNDS	20000
+
+static struct bit_locks {
+	unsigned long		word;
+	volatile unsigned	count[NBITLOCKS];
+	volatile unsigned	bad;
+} bl;
+
+static int
+bit_lock_thread(void *cookie)
+{
+	unsigned i, b, c;
+
+	for (i = 0; i < BITROUNDS; i++) {
+		b = (i + (uintptr_t)cookie) % NBITLOCKS;
+		if (wait_on_bit_lock(&bl.word, b, TASK_UNINTERRUPTIBLE) != 0 ||
+		    !test_bit(b, &bl.word))
+			bl.bad++;
+		c = bl.count[b];
+		if (i % 64 == 0)
+			yield();
+		bl.count[b] = c + 1;
+		clear_bit_unlock(b, &bl.word);
+		smp_mb__after_atomic();
+		wake_up_bit(&bl.word, b);
+	}
+	while (!kthread_should_stop())
+		kpause("bitstop", false, 1, NULL);
+	return 0;
+}
+
+const char *
+drm_linux_test_task_bit_lock(void)
+{
+	struct task_struct *t[4];
+	unsigned i, sum = 0;
+
+	drm_linux_test_setup();
+	linux_wait_bit_init();
+	memset(&bl, 0, sizeof(bl));
+
+	/* A free lock is taken without waiting. */
+	CHECK(wait_on_bit_lock(&bl.word, 2, TASK_UNINTERRUPTIBLE) == 0);
+	CHECK(bl.word == 1UL << 2);
+	bl.word = 0;
+
+	for (i = 0; i < __arraycount(t); i++) {
+		t[i] = kthread_run(bit_lock_thread, (void *)(uintptr_t)i,
+		    "bitlock%u", i);
+		CHECK(!IS_ERR(t[i]));
+	}
+	/* kthread_stop waits for the rounds: the loop asks only after them. */
+	for (i = 0; i < __arraycount(t); i++)
+		kthread_stop(t[i]);
+	for (i = 0; i < NBITLOCKS; i++)
+		sum += bl.count[i];
+	CHECK(bl.bad == 0);
+	CHECK(bl.word == 0);
+	CHECK(sum == __arraycount(t) * BITROUNDS);
+	linux_wait_bit_fini();
 	return NULL;
 }

@@ -42,6 +42,7 @@ SRCS+=		linux_aperture_stub.c
 SRCS+=		linux_dma_buf.c
 SRCS+=		linux_sync_file.c
 SRCS+=		linux_wait.c
+SRCS+=		linux_wait_bit.c
 SRCS+=		linux_kthread.c
 SRCS+=		linux_task.c
 SRCS+=		linux_rwsem.c
