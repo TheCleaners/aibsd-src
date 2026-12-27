@@ -58,7 +58,7 @@ filesystem pathnames for addressing.
 .Sh ADDRESSING
 .Tn UNIX Ns -domain
 addresses are variable-length filesystem pathnames of
-at most 104 characters.
+at most 104 characters, or names that are not files.
 The include file
 .In sys/un.h
 defines this address:
@@ -104,13 +104,49 @@ kernel ignores any user-set value in the
 .Fa sun_len
 member of the structure.
 .Pp
+A
+.Fa sun_path
+that begins with a NUL character is a name that is not a file.
+Every byte that the length given to
+.Xr bind 2
+or
+.Xr connect 2
+covers belongs to the name, further NUL characters included, so
+.Fn SUN_LEN
+is of no use for it.
+Nothing but NUL characters is not a name:
+.Xr bind 2
+fails as for an empty pathname.
+A name is there from
+.Xr bind 2
+until its socket is closed;
+binding it a second time meanwhile fails with
+.Er EADDRINUSE ,
+and connecting to a name that no socket has with
+.Er ECONNREFUSED .
+There are no permissions:
+any process with the same root directory can connect,
+and should be asked for its credentials where that matters, see
+.Dv LOCAL_PEEREID
+below.
+Processes with another root directory, see
+.Xr chroot 2 ,
+have names of their own.
+.Xr netstat 1 ,
+.Xr fstat 1
+and
+.Xr sockstat 1
+show such a name with
+.Sq @
+for each NUL character.
+.Pp
 The
 .Tn UNIX Ns -domain
 protocol family does not support broadcast addressing or any form
 of
 .Dq wildcard
 matching on incoming messages.
-All addresses are absolute- or relative-pathnames
+All other addresses are absolute- or relative-pathnames
 of other
 .Tn UNIX Ns -domain
 sockets.
@@ -280,6 +316,17 @@ ret = bind(s, (const struct sockaddr *)&addr, SUN_LEN(&addr));
 if (ret != 0)
         goto bind_failed;
 \&...
+.Ed
+.Pp
+and this one to a name that is not a file:
+.Bd -literal -offset indent
+static const char name[] = "\e0org.example.service";
+
+memset(&addr, 0, sizeof(addr));
+addr.sun_family = AF_LOCAL;
+memcpy(addr.sun_path, name, sizeof(name) - 1);
+ret = bind(s, (const struct sockaddr *)&addr,
+    offsetof(struct sockaddr_un, sun_path) + sizeof(name) - 1);
 .Ed
 .Sh COMPATIBILITY
 The
