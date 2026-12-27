@@ -33,6 +33,7 @@ __RCSID("$NetBSD: t_getrusage.c,v 1.9 2024/04/12 07:16:50 gson Exp $");
 
 #include <sys/resource.h>
 #include <sys/time.h>
+#include <sys/wait.h>
 
 #include <atf-c.h>
 #include <stdio.h>
@@ -42,6 +43,8 @@ __RCSID("$NetBSD: t_getrusage.c,v 1.9 2024/04/12 07:16:50 gson Exp $");
 #include <signal.h>
 #include <time.h>
 #include <stdint.h>
+#include <unistd.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
@@ -158,6 +161,74 @@ ATF_TC_BODY(getrusage_maxrss, tc)
 	ATF_REQUIRE(getrusage(RUSAGE_SELF, &ru) == 0);
 	ATF_REQUIRE_MSG(maxrss < ru.ru_maxrss,
 	    "maxrss: %ld, ru.ru_maxrss: %ld", maxrss, ru.ru_maxrss);
+}
+
+/*
+ * A child, or a program that is executed, starts with little memory and must
+ * not count what the process had before.
+ */
+#define	MAXRSS_BIG	(64 * 1024 * 1024)
+
+static long
+child_maxrss(bool exec)
+{
+	struct rusage ru;
+	pid_t pid;
+	char *p;
+	int status;
+
+	ATF_REQUIRE((pid = fork()) != -1);
+	if (pid == 0) {
+		if (!exec)
+			_exit(0);
+		if ((p = malloc(MAXRSS_BIG)) == NULL)
+			_exit(1);
+		explicit_memset(p, 1, MAXRSS_BIG);
+		execl("/usr/bin/true", "true", (char *)NULL);
+		_exit(2);
+	}
+	ATF_REQUIRE_EQ(wait4(pid, &status, 0, &ru), pid);
+	ATF_REQUIRE_EQ(status, 0);
+	return ru.ru_maxrss;
+}
+
+ATF_TC(getrusage_maxrss_fork);
+ATF_TC_HEAD(getrusage_maxrss_fork, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "A child doesn't start with the maxrss of its parent");
+}
+
+ATF_TC_BODY(getrusage_maxrss_fork, tc)
+{
+	struct rusage ru;
+	long maxrss;
+	char *p;
+
+	ATF_REQUIRE((p = malloc(MAXRSS_BIG)) != NULL);
+	explicit_memset(p, 1, MAXRSS_BIG);
+	ATF_REQUIRE(getrusage(RUSAGE_SELF, &ru) == 0);
+	ATF_REQUIRE(ru.ru_maxrss >= MAXRSS_BIG / 1024);
+
+	maxrss = child_maxrss(false);
+	ATF_CHECK_MSG(maxrss < MAXRSS_BIG / 1024 / 2, "maxrss: %ld", maxrss);
+}
+
+ATF_TC(getrusage_maxrss_exec);
+ATF_TC_HEAD(getrusage_maxrss_exec, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "A program doesn't start with the maxrss of the one before");
+}
+
+ATF_TC_BODY(getrusage_maxrss_exec, tc)
+{
+	long maxrss;
+
+	maxrss = child_maxrss(true);
+	ATF_CHECK_MSG(maxrss < MAXRSS_BIG / 1024 / 2, "maxrss: %ld", maxrss);
 }
 
 ATF_TC(getrusage_msgsnd);
@@ -321,6 +392,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, getrusage_err);
 	ATF_TP_ADD_TC(tp, getrusage_sig);
 	ATF_TP_ADD_TC(tp, getrusage_maxrss);
+	ATF_TP_ADD_TC(tp, getrusage_maxrss_fork);
+	ATF_TP_ADD_TC(tp, getrusage_maxrss_exec);
 	ATF_TP_ADD_TC(tp, getrusage_msgsnd);
 	ATF_TP_ADD_TC(tp, getrusage_utime_back);
 	ATF_TP_ADD_TC(tp, getrusage_utime_zero);

@@ -4434,6 +4434,7 @@ uvmspace_exec(struct lwp *l, vaddr_t start, vaddr_t end, bool topdown)
 		 * Resize the map and set topdown as appropriate.
 		 */
 		KASSERT(map->nentries == 0);
+		ovm->vm_rssmax = 0;
 		vm_map_setmin(map, start);
 		vm_map_setmax(map, end);
 		if (topdown) {
@@ -4748,6 +4749,7 @@ uvmspace_fork(struct vmspace *vm1)
 	    vm1->vm_map.flags & VM_MAP_TOPDOWN);
 	memcpy(&vm2->vm_startcopy, &vm1->vm_startcopy,
 	    (char *) (vm1 + 1) - (char *) &vm1->vm_startcopy);
+	vm2->vm_rssmax = 0;		/* it has no pages mapped yet */
 	new_map = &vm2->vm_map;		  /* XXX */
 
 	old_entry = old_map->header.next;
