@@ -420,7 +420,7 @@ kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_enqueue		071b36d0deade4abd5a64
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_dequeue		0357a882a2fddc859ebd0c2fbbcf13d97c7b04ba2e3b417341ab0886eb7acfd1
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_nextlwp		ad96283ede92dbdf12d28e864e2511d9d70f4e427ebc81181949659205de0740
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_migratable		c71d68458379548aa8a5c9e362d2efc296f0d046983a74fa79924a558f5c5fec
-kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_takecpu		9e4539b86739286515736ecd2bbb623db2b6146c5797b186fae3b1f2e6ef07e5
+kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_takecpu		091001c6b7ab450cdee585dbe8f9f4cd6133be0c71b840f2d857da4442313588
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_goes_to		996de143f431c4ed5c8b3e2d2ee5e86ebfbcec59efa9c1a6fc7a4deeccfe65e3
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_catchlwp		ab560f763c2fff774a811338b837404940a53395dc09e3742686ca542e764e13
 kern/SchedMigrate.tla	sys/kern/kern_runq.c		sched_idle_migrate		dbc3c335d322d47e64dc234a3f0fdcb425fa6169daa1a7a2cadd6eca18e947ef
@@ -448,7 +448,7 @@ kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_clearidle		834cdd87f01ef015ac
 kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_enqueue		071b36d0deade4abd5a64246d1921f37fcd392438236ca1ccfd849e056667eba
 kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_resched_cpu		cecee18557dfc0e5ac902a5f947d96982223b8a7b0806f458ac8d4a3267b33b7
 kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_kick		bd8fd30bac0a07a3278677fa80966ebd5674b6ab4bcfddfa9a7e61525e99e253
-kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_resched_woken		dc386a9d1c0af4f4d5f50389edc39459314a4125644446c36a008b820db2667f
+kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_resched_woken		193816aab5eac1fc4165c24ce23632c1d72e7f5aaa00ad1008a4710f70d1308e
 kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_steal		b952f66ca2e7c25e3f20372bbf53d2deddb8c60bb88d1e3182233c4d6e58ba38
 kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_catchlwp		ab560f763c2fff774a811338b837404940a53395dc09e3742686ca542e764e13
 kern/SchedKick.genmc.c	sys/kern/kern_runq.c		sched_idle		1a2e00cc0f6498970c403a9694f3a2398b81680dffdd63c8dec85f89a87df62a

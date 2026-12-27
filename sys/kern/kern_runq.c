@@ -878,6 +878,24 @@ sched_bestcpu(struct lwp *l, struct cpu_info *pivot)
 }
 
 /*
+ * True if curlwp, a child of vfork(), wakes its parent "l" in execve(): it
+ * leaves this CPU at once, see sched_vforkexec(), so the parent goes on here.
+ * If it went to an idle core instead, a shell would move on by a core with
+ * each command, and start each on the one that was idle for the longest time.
+ * Not if a real-time child may be unable to leave, nor if this isn't the CPU
+ * of its core to go on with.
+ */
+static inline bool
+sched_vforkback(const struct lwp *l)
+{
+
+	return l->l_vforkwaiting && l->l_cpu == curcpu() &&
+	    cpu_is_1stclass(l->l_cpu) && (curlwp->l_pflag & LP_BOUND) == 0 &&
+	    (curlwp->l_affinity == NULL || curlwp->l_class == SCHED_OTHER) &&
+	    sched_migratable(l, l->l_cpu);
+}
+
+/*
  * Estimate the migration of LWP to the other CPU.
  * Take and return the CPU, if migration is needed.
  */
@@ -922,6 +940,8 @@ sched_takecpu(struct lwp *l)
 	} else {
 		const u_int how = atomic_load_relaxed(&wake_idle);
 
+		if (sched_vforkback(l))
+			return ci;
 		if (how != 0 &&
 		    (tci = sched_idlecpu(l, ci, how == 1)) != NULL)
 			return tci;
@@ -1154,7 +1174,8 @@ sched_resched_woken(struct lwp *l)
 	if (atomic_load_relaxed(&kick_idle) != 0 &&
 	    (l->l_pflag & LP_BOUND) == 0 &&
 	    (spc->spc_count > 1 || lwp_eprio(l) <= spc->spc_curpriority) &&
-	    !(l->l_rticks == 0 && curlwp->l_vforkwaiting)) {
+	    !(l->l_rticks == 0 && curlwp->l_vforkwaiting) &&
+	    !sched_vforkback(l)) {
 		membar_sync();
 		tci = sched_idlecpu(l, ci,
 		    atomic_load_relaxed(&wake_idle) == 1);

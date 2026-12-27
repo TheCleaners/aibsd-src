@@ -1469,13 +1469,16 @@ execve_runproc(struct lwp *l, struct execve_data * restrict data,
 		p->p_vforklwp = NULL;
 		l->l_lwpctl = NULL; /* was on loan from blocked parent */
 
-		/* Clear flags after cv_broadcast() (scheduler needs them). */
 		p->p_lflag &= ~PL_PPWAIT;
-		lp->l_vforkwaiting = false;
 
-		/* If parent is still on same CPU, teleport curlwp elsewhere. */
+		/*
+		 * If parent is still on same CPU, teleport curlwp elsewhere.
+		 * Clear the flag after cv_broadcast(): sched_takecpu() needs
+		 * it, and the parent looks at it with proc_lock held.
+		 */
 		samecpu = (lp->l_cpu == curlwp->l_cpu);
 		cv_broadcast(&lp->l_waitcv);
+		lp->l_vforkwaiting = false;
 		mutex_exit(&proc_lock);
 
 		/* Give the parent its CPU back - find a new home. */
