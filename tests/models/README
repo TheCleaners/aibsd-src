@@ -40,6 +40,17 @@ uvm/ContigSpare.tla	The pages a request for a run of contiguous
 			them returns -- none waits for another for
 			ever.
 
+uvm/AobjCharge.tla	The pages of anonymous objects that are charged to
+			an account with a limit (uao_set_account, uao_fill;
+			shared memory objects), with faults, the page
+			daemon, errors from swap, truncation and freeing in
+			between.  Checked: an object is charged for each index
+			with a page or a swap slot and nothing else, the
+			account adds up and stays within its limit, a freed
+			object has nothing charged, and what
+			posix_fallocate(2) has reserved stays.  The
+			variants named in the file each break one of these.
+			AobjCharge_one.cfg: one object of three pages.
 uvm/RelocTlb.tla	A page moved to another physical page while
 			other CPUs write to it through their TLBs
 			(uvm_page_relocate, pmap_page_protect): no
