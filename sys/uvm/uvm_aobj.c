@@ -167,10 +167,10 @@ static int	uao_put(struct uvm_object *, voff_t, voff_t, int);
 
 #if defined(VMSWAP)
 static struct uao_swhash_elt *uao_find_swhash_elt
-    (struct uvm_aobj *, int, bool);
+    (struct uvm_aobj *, pgoff_t, bool);
 
 static bool uao_pagein(struct uvm_aobj *, int, int);
-static bool uao_pagein_page(struct uvm_aobj *, int);
+static bool uao_pagein_page(struct uvm_aobj *, pgoff_t);
 #endif /* defined(VMSWAP) */
 
 static struct vm_page	*uao_pagealloc(struct uvm_object *, voff_t, int);
@@ -234,7 +234,7 @@ uao_swhash_grow(struct uvm_aobj *aobj)
  */
 
 static struct uao_swhash_elt *
-uao_find_swhash_elt(struct uvm_aobj *aobj, int pageidx, bool create)
+uao_find_swhash_elt(struct uvm_aobj *aobj, pgoff_t pageidx, bool create)
 {
 	struct uao_swhash *swhash;
 	struct uao_swhash_elt *elt;
@@ -283,7 +283,7 @@ uao_find_swhash_elt(struct uvm_aobj *aobj, int pageidx, bool create)
  */
 
 int
-uao_find_swslot(struct uvm_object *uobj, int pageidx)
+uao_find_swslot(struct uvm_object *uobj, pgoff_t pageidx)
 {
 	struct uvm_aobj *aobj = (struct uvm_aobj *)uobj;
 	struct uao_swhash_elt *elt;
@@ -323,7 +323,7 @@ uao_find_swslot(struct uvm_object *uobj, int pageidx)
  */
 
 int
-uao_set_swslot(struct uvm_object *uobj, int pageidx, int slot)
+uao_set_swslot(struct uvm_object *uobj, pgoff_t pageidx, int slot)
 {
 	struct uvm_aobj *aobj = (struct uvm_aobj *)uobj;
 	struct uao_swhash_elt *elt;
@@ -920,7 +920,8 @@ uao_get(struct uvm_object *uobj, voff_t offset, struct vm_page **pps,
 	voff_t current_offset;
 	uint64_t ticket;
 	struct vm_page *ptmp;
-	int lcv, gotpages, maxpages, swslot, pageidx;
+	int lcv, gotpages, maxpages, swslot;
+	pgoff_t pageidx;
 	bool overwrite = ((flags & PGO_OVERWRITE) != 0);
 	struct uvm_page_array a;
 
@@ -1210,7 +1211,7 @@ done:
  */
 
 void
-uao_dropswap(struct uvm_object *uobj, int pageidx)
+uao_dropswap(struct uvm_object *uobj, pgoff_t pageidx)
 {
 	int slot;
 
@@ -1368,7 +1369,7 @@ restart:
  */
 
 static bool
-uao_pagein_page(struct uvm_aobj *aobj, int pageidx)
+uao_pagein_page(struct uvm_aobj *aobj, pgoff_t pageidx)
 {
 	struct uvm_object *uobj = &aobj->u_obj;
 	struct vm_page *pg;
@@ -1546,19 +1547,19 @@ uao_dropswap_range(struct uvm_object *uobj, voff_t start, voff_t end)
  * parenthesised names keep the macros from expanding.
  */
 
-int	(uao_find_swslot)(struct uvm_object *, int);
-void	(uao_dropswap)(struct uvm_object *, int);
+int	(uao_find_swslot)(struct uvm_object *, pgoff_t);
+void	(uao_dropswap)(struct uvm_object *, pgoff_t);
 void	(uao_dropswap_range)(struct uvm_object *, voff_t, voff_t);
 
 int
-(uao_find_swslot)(struct uvm_object *uobj, int pageidx)
+(uao_find_swslot)(struct uvm_object *uobj, pgoff_t pageidx)
 {
 
 	return 0;
 }
 
 void
-(uao_dropswap)(struct uvm_object *uobj, int pageidx)
+(uao_dropswap)(struct uvm_object *uobj, pgoff_t pageidx)
 {
 }
 

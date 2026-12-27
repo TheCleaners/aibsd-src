@@ -54,7 +54,7 @@
 #endif
 
 void	uao_init(void);
-int	uao_set_swslot(struct uvm_object *, int, int);
+int	uao_set_swslot(struct uvm_object *, pgoff_t, int);
 
 /*
  * Modules cannot know whether the kernel has VMSWAP, so they always see
@@ -62,8 +62,8 @@ int	uao_set_swslot(struct uvm_object *, int, int);
  * nothing (uvm_aobj.c).
  */
 #if	defined(VMSWAP) || defined(_MODULE)
-int	uao_find_swslot(struct uvm_object *, int);
-void	uao_dropswap(struct uvm_object *, int);
+int	uao_find_swslot(struct uvm_object *, pgoff_t);
+void	uao_dropswap(struct uvm_object *, pgoff_t);
 void	uao_dropswap_range(struct uvm_object *, voff_t, voff_t);
 #else
 #define	uao_find_swslot(obj, off)	(__USE(off), 0)

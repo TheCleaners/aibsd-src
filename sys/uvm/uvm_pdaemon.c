@@ -1150,7 +1150,7 @@ uvmpd_scan_queue(void)
 		}
 		if (uvm_pagegetdirty(p) != UVM_PAGE_STATUS_DIRTY) {
 			int slot;
-			int pageidx;
+			pgoff_t pageidx;
 
 			pageidx = p->offset >> PAGE_SHIFT;
 			uvm_pagefree(p);
