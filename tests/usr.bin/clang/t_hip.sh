@@ -95,9 +95,25 @@ runtime_body()
 	atf_check -s exit:1 grep -x -e -lamdhip64 -e -rpath out
 }
 
+atf_test_case bundle
+bundle_head()
+{
+	atf_set descr "GPU code is bundled for a host of a three-part triple"
+	atf_set require.progs clang++ clang-linker-wrapper \
+	    clang-offload-bundler objdump
+}
+bundle_body()
+{
+	setup
+	atf_check -e ignore clang++ -x hip --offload-arch=gfx1036 \
+	    -nogpulib -nogpuinc -nohipwrapperinc -c a.hip
+	atf_check -o match:hip_fatbin objdump -h a.o
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case found
 	atf_add_test_case includes
 	atf_add_test_case runtime
+	atf_add_test_case bundle
 }

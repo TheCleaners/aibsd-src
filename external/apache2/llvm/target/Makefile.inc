@@ -59,6 +59,12 @@ CPPFLAGS.ToolChains_AMDGPU.cpp+=	-I${IMPORT_TOP}/../driver \
 			-I${IMPORT_SRCDIR}/clang/lib/Driver/ToolChains
 .endif
 
+# clang-linker-wrapper names the host in four parts
+# (../linker-wrapper/ClangLinkerWrapper.cpp, in place of dist/'s).
+.if ${.CURDIR:T} == "clang-linker-wrapper"
+.PATH.cpp:		${IMPORT_TOP}/../linker-wrapper
+.endif
+
 # Installed as upstream installs them, in a tree of their own version
 # (the Makefiles set BINDIR and LIBDIR below it); the programs find the
 # shared libraries through their run path, $ORIGIN/../lib.  The
