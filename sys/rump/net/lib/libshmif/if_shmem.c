@@ -397,13 +397,17 @@ shmif_unclone(struct ifnet *ifp)
 {
 	struct shmif_sc *sc = ifp->if_softc;
 
-	shmif_stop(ifp, 1);
-	if_down(ifp);
-
+	/*
+	 * From here on shmif_init fails, so that nobody who still has the
+	 * interface, such as a lagg, starts the receiver again.
+	 */
 	mutex_enter(&sc->sc_mtx);
 	sc->sc_dying = true;
 	cv_broadcast(&sc->sc_cv);
 	mutex_exit(&sc->sc_mtx);
+
+	shmif_stop(ifp, 1);
+	if_down(ifp);
 
 	if (sc->sc_rcvl)
 		kthread_join(sc->sc_rcvl);
@@ -435,8 +439,11 @@ shmif_init(struct ifnet *ifp)
 	struct shmif_sc *sc = ifp->if_softc;
 	int error = 0;
 
-	if (sc->sc_memfd == -1)
-		return ENXIO;
+	mutex_enter(&sc->sc_mtx);
+	if (sc->sc_dying || sc->sc_memfd == -1) {
+		error = ENXIO;
+		goto out;
+	}
 	KASSERT(sc->sc_busmem);
 
 	/* Others write to the bus, and our receiver may still be reading it. */
@@ -445,9 +452,9 @@ shmif_init(struct ifnet *ifp)
 	sc->sc_devgen = shmif_pktgen(sc->sc_busmem, sc->sc_nextpacket);
 	shmif_unlockbus(sc->sc_busmem);
 
-	mutex_enter(&sc->sc_mtx);
 	ifp->if_flags |= IFF_RUNNING;
 	cv_broadcast(&sc->sc_cv);
+ out:
 	mutex_exit(&sc->sc_mtx);
 
 	return error;
