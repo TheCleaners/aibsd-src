@@ -110,6 +110,12 @@ pciioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 		binfo->maxdevs = sc->sc_maxndevs;
 		return 0;
 
+#if defined(__HAVE_PCI_GET_SEGMENT) || defined(__i386__) || defined(__x86_64__)
+	case PCI_IOC_SEGMENT:
+		*(u_int *)data = pci_get_segment(sc->sc_pc);
+		return 0;
+#endif
+
 	case PCI_IOC_DRVNAME:
 		dname = data;
 		if (dname->device >= sc->sc_maxndevs || dname->function > 7)

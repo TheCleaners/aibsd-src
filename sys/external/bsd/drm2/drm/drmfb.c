@@ -71,12 +71,14 @@ __KERNEL_RCSID(0, "$NetBSD: drmfb.c,v 1.16 2022/09/01 17:54:47 riastradh Exp $")
 #include <drm/drmfb.h>
 
 #include <linux/aperture.h>
+#include <linux/pci.h>
 
 struct drmfb_softc {
 	struct genfb_softc	sc_genfb;	/* first: genfb requires it */
 	const struct drmfb_ops	*sc_ops;
 	void			*sc_cookie;
 	void			**sc_selfp;
+	struct drm_device	*sc_drm;	/* or NULL */
 	struct genfb_mode_callback sc_modecb;
 };
 
@@ -115,6 +117,7 @@ drmfb_attach(device_t parent, device_t self, void *aux)
 	sc->sc_genfb.sc_dev = self;
 	sc->sc_ops = dfa->dfa_ops;
 	sc->sc_cookie = dfa->dfa_cookie;
+	sc->sc_drm = dfa->dfa_dev;
 
 	aprint_naive("\n");
 	aprint_normal(": framebuffer\n");
@@ -233,6 +236,20 @@ drmfb_genfb_ioctl(void *v, void *vs, unsigned long cmd, void *data, int flag,
 			(*sc->sc_ops->dfo_blank)(sc->sc_cookie,
 			    *(const int *)data != WSDISPLAYIO_VIDEO_OFF);
 		return 0;
+	case WSDISPLAYIO_GET_BUSID: {
+		struct wsdisplayio_bus_id *const id = data;
+		struct pci_dev *pdev;
+
+		if (sc->sc_drm == NULL || !dev_is_pci(sc->sc_drm->dev))
+			return EPASSTHROUGH;
+		pdev = to_pci_dev(sc->sc_drm->dev);
+		id->bus_type = WSDISPLAYIO_BUS_PCI;
+		id->ubus.pci.domain = pci_domain_nr(pdev->bus);
+		id->ubus.pci.bus = pdev->bus->number;
+		id->ubus.pci.device = PCI_SLOT(pdev->devfn);
+		id->ubus.pci.function = PCI_FUNC(pdev->devfn);
+		return 0;
+	}
 	default:
 		return EPASSTHROUGH;
 	}

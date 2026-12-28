@@ -116,5 +116,12 @@ struct pciio_drvnameonbus {
 };
 #define	PCI_IOC_DRVNAMEONBUS	_IOWR('P', 5, struct pciio_drvnameonbus)
 
+/*
+ * The PCI segment (Linux: domain) of a bus.  Buses of one segment have
+ * different numbers.  ENOTTY where the machine can't tell; there, two
+ * buses may have the same number.
+ */
+#define	PCI_IOC_SEGMENT		 _IOR('P', 128, u_int)
+
 
 #endif /* _DEV_PCI_PCIIO_H_ */

@@ -45,7 +45,12 @@ wsdisplayio_busid_pci(device_t self, pci_chipset_tag_t pc,
 
 	KASSERT(device_is_a(device_parent(self), "pci"));
 	busid->bus_type = WSDISPLAYIO_BUS_PCI;
+#if defined(__HAVE_PCI_GET_SEGMENT) || defined(__i386__) || defined(__x86_64__)
+	busid->ubus.pci.domain = pci_get_segment(pc);
+#else
+	/* As libpciaccess, without PCI_IOC_SEGMENT.  */
 	busid->ubus.pci.domain = device_unit(device_parent(self));
+#endif
 	pci_decompose_tag(pc, tag,
 	    &busid->ubus.pci.bus, &busid->ubus.pci.device,
 	    &busid->ubus.pci.function);
