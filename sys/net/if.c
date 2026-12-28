@@ -1357,19 +1357,19 @@ if_detach(struct ifnet *ifp)
 
 	sysctl_teardown(&ifp->if_sysctl_log);
 
-	IFNET_LOCK(ifp);
-
 	/*
 	 * Lock the link queue.
 	 * This stops any more link state changes occurring for this
 	 * interface while it's being detached so it's safe
-	 * to drain the workqueue.
+	 * to drain the workqueue.  The work takes IFNET_LOCK, so wait
+	 * for it before we do.
 	 */
 	IF_LINK_STATE_CHANGE_LOCK(ifp);
 	ifp->if_link_queue = LINK_QUEUE_LOCKED;
 	IF_LINK_STATE_CHANGE_UNLOCK(ifp);
 	workqueue_wait(ifnet_link_state_wq, &ifp->if_link_work);
 
+	IFNET_LOCK(ifp);
 	if_deactivate(ifp);
 	IFNET_UNLOCK(ifp);
 
