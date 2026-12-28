@@ -263,6 +263,7 @@
 ./usr/X11R7/include/X11/pixmaps/ctwm/xterm.xpm		xbase-ctwm-bin	xorg
 ./usr/X11R7/include/X11/pixmaps/xorg-bw.xpm		xbase-ctwm-bin	xorg
 ./usr/X11R7/include/X11/pixmaps/xorg.xpm		xbase-ctwm-bin	xorg
+./usr/X11R7/include/amd_smi				base-x11-root	xorg
 ./usr/X11R7/include/drm					xbase-obsolete	obsolete
 ./usr/X11R7/include/epoxy				base-x11-root	xorg
 ./usr/X11R7/include/fontconfig				base-x11-root	xorg
