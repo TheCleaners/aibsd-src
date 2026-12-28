@@ -1,0 +1,101 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 28, 2026
+.Dt HIPCC 1
+.Os
+.Sh NAME
+.Nm hipcc
+.Nd compile HIP programs for AMD GPUs
+.Sh SYNOPSIS
+.Nm
+.Op Ar clang options
+.Ar
+.Sh DESCRIPTION
+HIP is C++ with functions that run on a GPU, close to CUDA's.
+.Nm
+runs
+.Xr clang 1
+as
+.Ic clang++
+with the options a HIP program needs, and passes on all of its own.
+It adds:
+.Bl -bullet
+.It
+.Fl x Cm hip
+before C++ sources
+.Pq Pa .cc , .cpp , .cu No and so on ,
+unless a
+.Fl x
+is given;
+.Nm clang
+knows
+.Pa .hip
+files itself.
+.It
+.Fl Fl offload-arch
+with the GPUs of this machine, as
+.Xr rocminfo 1
+names them, unless one is given.
+A program runs only on the GPUs that it was compiled for.
+.It
+.Fl O3 ,
+unless a
+.Fl O
+option is given.
+.It
+.Fl Fl hip-link
+when it links, so that objects are linked with the HIP runtime,
+.Pa libamdhip64 .
+.El
+.Pp
+.Nm clang
+finds HIP's headers, its GPU libraries and the runtime under
+.Pa /usr/X11R7 ,
+or where
+.Fl Fl rocm-path
+or
+.Ev ROCM_PATH
+says, and compiles HIP without
+.Nm
+too:
+.Bd -literal -offset indent
+clang++ -O3 --offload-arch=gfx1036 -o prog prog.hip
+.Ed
+.Sh ENVIRONMENT
+.Bl -tag -width HCC_AMDGPU_TARGET
+.It Ev HCC_AMDGPU_TARGET
+The GPUs to compile for, separated by commas, when there is no
+.Fl Fl offload-arch .
+.It Ev HIP_CLANG_PATH
+The directory of the
+.Ic clang++
+to run, in place of
+.Pa /usr/bin .
+.El
+.Sh FILES
+.Bl -tag -width /usr/X11R7/amdgcn/bitcode -compact
+.It Pa /usr/X11R7/include/hip
+HIP's headers
+.It Pa /usr/X11R7/amdgcn/bitcode
+libraries of GPU code
+.El
+.Sh EXAMPLES
+Compile a program for the GPU of this machine and run it:
+.Bd -literal -offset indent
+hipcc -o prog prog.hip && ./prog
+.Ed
+.Pp
+Compile a program for two GPU generations:
+.Bd -literal -offset indent
+hipcc --offload-arch=gfx1030 --offload-arch=gfx1100 -o prog prog.cpp
+.Ed
+.Sh SEE ALSO
+.Xr clang 1 ,
+.Xr rocminfo 1
+.Sh CAVEATS
+Upstream's
+.Nm
+has more options of its own; this one is a small script with none.

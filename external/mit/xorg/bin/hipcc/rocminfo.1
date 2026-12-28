@@ -1,0 +1,62 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 28, 2026
+.Dt ROCMINFO 1
+.Os
+.Sh NAME
+.Nm rocminfo
+.Nd show the processors that ROCm can use
+.Sh SYNOPSIS
+.Nm
+.Sh DESCRIPTION
+.Nm
+starts the HSA runtime,
+.Pa libhsa-runtime64 ,
+and prints what it says of the system and of each
+.Dq agent :
+the CPUs, and the AMD GPUs that programs can compute on.
+.Pp
+Of a GPU, these lines are of most use:
+.Bl -tag -width "Marketing Name"
+.It Li Name
+the architecture, such as
+.Li gfx1036 :
+what to give
+.Xr hipcc 1
+or
+.Xr clang 1
+as
+.Fl Fl offload-arch
+.It Li Marketing Name
+the name the card is sold under
+.It Li Compute Unit
+the number of its compute units
+.It Li Pool Info
+its kinds of memory and their sizes
+.It Li ISA Info
+the instruction sets it runs, generic ones too
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width ROCR_VISIBLE_DEVICES
+.It Ev ROCR_VISIBLE_DEVICES
+The GPUs programs are shown, by number from 0 or by UUID, separated by
+commas.
+.El
+.Sh FILES
+.Bl -tag -width /dev/kfd -compact
+.It Pa /dev/kfd
+the amdgpu driver's device for computing, which every such program
+opens, besides the GPU's
+.Pa /dev/dri/renderD*
+.El
+.Sh EXIT STATUS
+.Ex -std
+It fails if the runtime cannot start, as without an AMD GPU or without
+permission to open its devices.
+.Sh SEE ALSO
+.Xr amd-smi 1 ,
+.Xr clinfo 1 ,
+.Xr hipcc 1
