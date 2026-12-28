@@ -177,6 +177,7 @@ void	wsdisplay_predetach(void);
 void	wsdisplay_cndetach(void);
 bool	wsdisplay_cnquiesce(void);
 bool	wsdisplay_cnearly(void);
+bool	wsdisplay_cnparked(void);
 void	wsdisplay_resize(device_t, void (*)(void *), void *);
 void	wsdisplay_multicons_suspend(bool);
 

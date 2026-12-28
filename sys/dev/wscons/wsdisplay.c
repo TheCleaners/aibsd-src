@@ -1495,6 +1495,16 @@ wsdisplay_cnearly(void)
 	    wsdisplay_console_initted != 0 && cn_tab == &wsdisplay_cons;
 }
 
+/*
+ * True while the console waits for a display: the one it was on is gone.
+ */
+bool
+wsdisplay_cnparked(void)
+{
+
+	return cn_tab == &wsdisplay_parkcons;
+}
+
 bool
 wsdisplay_cnquiesce(void)
 {

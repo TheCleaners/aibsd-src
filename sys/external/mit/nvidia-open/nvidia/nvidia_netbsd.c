@@ -15,6 +15,8 @@
 #include <sys/module.h>
 #include <dev/firmload.h>
 #include <dev/pci/pcivar.h>
+#include <dev/wscons/wsconsio.h>
+#include <dev/wscons/wsdisplayvar.h>
 #include <linux/aperture.h>
 #include <linux/fs.h>
 #include <linux/init.h>
@@ -351,10 +353,11 @@ nvidia_modcmd(modcmd_t cmd, void *arg)
 		    cfattach_ioconf_nvidia, cfdata_ioconf_nvidia);
 		if (error == 0) {
 			/*
-			 * The firmware's console went, and only nvidia_drm
-			 * can draw a new one.
+			 * The firmware's console went, now or when the
+			 * driver was loaded before, and only nvidia_drm can
+			 * draw a new one.
 			 */
-			if (console)
+			if (console || wsdisplay_cnparked())
 				(void)module_load_later("nvidia_drm");
 			return 0;
 		}
