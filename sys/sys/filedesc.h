@@ -226,6 +226,7 @@ file_t	*fd_getfile(unsigned);
 file_t	*fd_getfile2(proc_t *, unsigned);
 void	fd_putfile(unsigned);
 int	fd_getvnode(unsigned, file_t **);
+int	fd_getvnode_path(unsigned, file_t **);
 int	fd_getsock(unsigned, struct socket **);
 int	fd_getsock1(unsigned, struct socket **, file_t **);
 void	fd_putvnode(unsigned);

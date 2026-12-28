@@ -1850,8 +1850,9 @@ procfs_readlink(void *v)
 
 		switch (fp->f_type) {
 		case DTYPE_VNODE:
+		case DTYPE_PATH:
 			vxp = fp->f_vnode;
-			if (vxp->v_type != VDIR &&
+			if (vxp->v_type != VDIR && fp->f_type == DTYPE_VNODE &&
 			    !procfs_proc_is_linux_compat()) {
 				error = EINVAL;
 				break;
@@ -1972,6 +1973,7 @@ fttodt(file_t *fp)
 		}
 	case DTYPE_PIPE:	return DT_FIFO;
 	case DTYPE_SOCKET:	return DT_SOCK;
+	case DTYPE_PATH:	/*FALLTHROUGH*/
 	case DTYPE_KQUEUE:	/*FALLTHROUGH*/
 	case DTYPE_MISC:	/*FALLTHROUGH*/
 	case DTYPE_SEM:		return DT_LNK;	/* symlinks */

@@ -1692,7 +1692,8 @@ unp_externalize(struct mbuf *rights, struct lwp *l, int flags)
 		 * sure it's inside the subtree we're allowed
 		 * to access.
 		 */
-		if (p->p_cwdi->cwdi_rdir != NULL && fp->f_type == DTYPE_VNODE) {
+		if (p->p_cwdi->cwdi_rdir != NULL &&
+		    (fp->f_type == DTYPE_VNODE || fp->f_type == DTYPE_PATH)) {
 			vnode_t *vp = fp->f_vnode;
 			if ((vp->v_type == VDIR) &&
 			    !vn_isunder(vp, p->p_cwdi->cwdi_rdir, l)) {

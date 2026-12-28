@@ -127,6 +127,7 @@
 #if defined(_NETBSD_SOURCE)
 #define	O_NOSIGPIPE	0x01000000	/* don't deliver sigpipe */
 #define	O_REGULAR	0x02000000	/* fail if not a regular file */
+#define	O_PATH		0x00001000	/* a name for the file, not an open */
 #define	O_RESOLVE_BENEATH 0x20000000	/* openat: fail if the path leaves */
 					/* the directory */
 #endif
@@ -164,6 +165,7 @@
 
 #define	FEXEC		O_EXEC
 #define	FSEARCH		O_SEARCH
+/* f_flag never has O_PATH: a DTYPE_PATH file has no flags at all */
 #define	FMARK		0x00001000	/* mark during gc() */
 #define	FDEFER		0x00002000	/* defer for next gc pass */
 #define	FHASLOCK	0x00004000	/* descriptor holds advisory lock */

@@ -240,7 +240,7 @@ fd_nameiat(struct lwp *l, int fdat, struct nameidata *ndp)
 	const char *path = pathbuf_stringcopy_get(ndp->ni_pathbuf);
 
 	if (fdat != AT_FDCWD && path[0] != '/') {
-		if ((error = fd_getvnode(fdat, &dfp)) != 0)
+		if ((error = fd_getvnode_path(fdat, &dfp)) != 0)
 			goto out;
 
 		NDAT(ndp, dfp->f_vnode);
@@ -274,7 +274,7 @@ fd_nameiat_simple_user(struct lwp *l, int fdat, const char *path,
 	p = pathbuf_stringcopy_get(pb);
 
 	if (fdat != AT_FDCWD && p[0] != '/') {
-		if ((error = fd_getvnode(fdat, &dfp)) != 0)
+		if ((error = fd_getvnode_path(fdat, &dfp)) != 0)
 			goto out;
 
 		dvp = dfp->f_vnode;
@@ -1393,7 +1393,7 @@ do_sys_fstatvfs(struct lwp *l, int fd, int flags, struct statvfs *sb)
 	int error;
 
 	/* fd_getvnode() will use the descriptor for us */
-	if ((error = fd_getvnode(fd, &fp)) != 0)
+	if ((error = fd_getvnode_path(fd, &fp)) != 0)
 		return (error);
 	mp = fp->f_vnode->v_mount;
 	error = dostatvfs(mp, sb, curlwp, flags, 1);
@@ -1511,7 +1511,7 @@ do_sys_fchdir(struct lwp *l, int fd, register_t *retval)
 	int error;
 
 	/* fd_getvnode() will use the descriptor for us */
-	if ((error = fd_getvnode(fd, &fp)) != 0)
+	if ((error = fd_getvnode_path(fd, &fp)) != 0)
 		return error;
 	vp = fp->f_vnode;
 
@@ -1591,7 +1591,7 @@ sys_fchroot(struct lwp *l, const struct sys_fchroot_args *uap,
 		    KAUTH_REQ_SYSTEM_CHROOT_FCHROOT, NULL, NULL, NULL)) != 0)
 		return error;
 	/* fd_getvnode() will use the descriptor for us */
-	if ((error = fd_getvnode(fd, &fp)) != 0)
+	if ((error = fd_getvnode_path(fd, &fp)) != 0)
 		return error;
 	vp = fp->f_vnode;
 	vn_lock(vp, LK_SHARED | LK_RETRY);
@@ -1783,6 +1783,56 @@ open_fflags(int open_flags, int *flagsp)
 }
 
 /*
+ * O_PATH: a descriptor that says which file pb leads to, without opening
+ * it.  Nothing is asked of the file itself, not even whether the caller
+ * may read it, and a symbolic link will do with O_NOFOLLOW.  The access
+ * mode and flags about how to open or create a file mean nothing here.
+ */
+static int
+do_open_path(lwp_t *l, struct vnode *dvp, int nmode, struct pathbuf *pb,
+    int open_flags, int *fd)
+{
+	struct nameidata nd;
+	struct vnode *vp;
+	file_t *fp;
+	int indx, error;
+
+	if ((error = fd_allocfile(&fp, &indx)) != 0)
+		return error;
+
+	NDINIT(&nd, LOOKUP, TRYEMULROOT | nmode |
+	    ((open_flags & O_NOFOLLOW) != 0 ? NOFOLLOW : FOLLOW), pb);
+	if (dvp != NULL)
+		NDAT(&nd, dvp);
+	if ((error = namei(&nd)) != 0) {
+		fd_abort(l->l_proc, fp, indx);
+		return error;
+	}
+	vp = nd.ni_vp;
+	if ((open_flags & O_DIRECTORY) != 0 && vp->v_type != VDIR)
+		error = SET_ERROR(ENOTDIR);
+	else if ((open_flags & O_REGULAR) != 0 && vp->v_type != VREG)
+		error = SET_ERROR(EFTYPE);
+	if (error) {
+		vrele(vp);
+		fd_abort(l->l_proc, fp, indx);
+		return error;
+	}
+
+	fp->f_flag = 0;
+	fp->f_type = DTYPE_PATH;
+	fp->f_ops = &vnpathops;
+	fp->f_vnode = vp;
+	if ((open_flags & O_CLOEXEC) != 0)
+		fd_set_exclose(l, indx, true);
+	if ((open_flags & O_CLOFORK) != 0)
+		fd_set_foclose(l, indx, true);
+	*fd = indx;
+	fd_affix(l->l_proc, fp, indx);
+	return 0;
+}
+
+/*
  * Open pb, relative to dvp if not NULL.  nmode: ATSEARCH when dvp
  * comes from an O_SEARCH descriptor, else 0.
  */
@@ -1799,6 +1849,12 @@ do_open(lwp_t *l, struct vnode *dvp, int nmode, struct pathbuf *pb,
 	int flags, cmode;
 	int indx, error;
 
+	KASSERT((nmode & ~(ATSEARCH | RESOLVEMASK)) == 0);
+	if ((open_flags & O_RESOLVE_BENEATH) != 0)
+		nmode |= RBENEATH;
+	if ((open_flags & O_PATH) != 0)
+		return do_open_path(l, dvp, nmode, pb, open_flags, fd);
+
 	if ((error = open_fflags(open_flags, &flags)) != 0)
 		return error;
 
@@ -1809,9 +1865,6 @@ do_open(lwp_t *l, struct vnode *dvp, int nmode, struct pathbuf *pb,
 	/* We're going to read cwdi->cwdi_cmask unlocked here. */
 	cmode = ((open_mode &~ cwdi->cwdi_cmask) & ALLPERMS) &~ S_ISTXT;
 
-	KASSERT((nmode & ~(ATSEARCH | RESOLVEMASK)) == 0);
-	if ((open_flags & O_RESOLVE_BENEATH) != 0)
-		nmode |= RBENEATH;
 	error = vn_open(dvp, pb, TRYEMULROOT | LOCKSHARED | nmode, flags, cmode,
 	    &vp, &dupfd_move, &dupfd);
 	if (error != 0) {
@@ -1894,7 +1947,7 @@ no_compat:
 	if (fdat != AT_FDCWD &&
 	    (pathstring[0] != '/' || (nmode & RINROOT) != 0)) {
 		/* fd_getvnode() will use the descriptor for us */
-		if ((error = fd_getvnode(fdat, &dfp)) != 0)
+		if ((error = fd_getvnode_path(fdat, &dfp)) != 0)
 			goto out;
 
 		dvp = dfp->f_vnode;
@@ -3456,10 +3509,31 @@ do_sys_readlinkat(struct lwp *l, int fdat, const char *path, char *buf,
 	int error;
 	struct pathbuf *pb;
 	struct nameidata nd;
+	const char *p;
+	file_t *fp;
+	bool empty;
 
 	error = pathbuf_copyin(path, &pb);
 	if (error) {
 		return error;
+	}
+	/* With an empty path, the link that fdat is, from O_PATH.  */
+	p = pathbuf_stringcopy_get(pb);
+	empty = p[0] == '\0' && fdat != AT_FDCWD;
+	pathbuf_stringcopy_put(pb, p);
+	if (empty) {
+		pathbuf_destroy(pb);
+		if ((fp = fd_getfile(fdat)) == NULL)
+			return SET_ERROR(EBADF);
+		if (fp->f_type != DTYPE_PATH || fp->f_vnode->v_type != VLNK) {
+			fd_putfile(fdat);
+			return SET_ERROR(ENOENT);
+		}
+		vp = fp->f_vnode;
+		vref(vp);
+		fd_putfile(fdat);
+		vn_lock(vp, LK_SHARED | LK_RETRY);
+		goto found;
 	}
 	NDINIT(&nd, LOOKUP, NOFOLLOW | LOCKLEAF | LOCKSHARED | TRYEMULROOT,
 	    pb);
@@ -3469,7 +3543,7 @@ do_sys_readlinkat(struct lwp *l, int fdat, const char *path, char *buf,
 	}
 	vp = nd.ni_vp;
 	pathbuf_destroy(pb);
-	if (vp->v_type != VLNK)
+found:	if (vp->v_type != VLNK)
 		error = SET_ERROR(EINVAL);
 	else if (!(vp->v_mount->mnt_flag & MNT_SYMPERM) ||
 	    (error = VOP_ACCESS(vp, VREAD, l->l_cred)) == 0) {

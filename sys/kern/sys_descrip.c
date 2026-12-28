@@ -467,7 +467,8 @@ sys_fcntl(struct lwp *l, const struct sys_fcntl_args *uap, register_t *retval)
 		 * carries the unix socket garbage collector's marks and
 		 * other internal bits, which come and go at any time.
 		 */
-		*retval = OFLAGS(fp->f_flag & FMASK);
+		*retval = fp->f_type == DTYPE_PATH ? O_PATH :
+		    OFLAGS(fp->f_flag & FMASK);
 		break;
 
 	case F_SETFL:
@@ -557,7 +558,7 @@ sys_fcntl(struct lwp *l, const struct sys_fcntl_args *uap, register_t *retval)
 		kpath = PNBUF_GET();
 
 		/* vnodes need extra context, so are handled separately */
-		if (fp->f_type == DTYPE_VNODE)
+		if (fp->f_type == DTYPE_VNODE || fp->f_type == DTYPE_PATH)
 			error = vnode_to_path(kpath, MAXPATHLEN, fp->f_vnode,
 			    l, l->l_proc);
 		else

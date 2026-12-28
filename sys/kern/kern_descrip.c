@@ -501,12 +501,8 @@ fd_putfile(unsigned fd)
 	(void)fd_close(fd);
 }
 
-/*
- * Convenience wrapper around fd_getfile() that returns reference
- * to a vnode.
- */
-int
-fd_getvnode(unsigned fd, file_t **fpp)
+static int
+fd_getvnode1(unsigned fd, file_t **fpp, bool pathok)
 {
 	vnode_t *vp;
 	file_t *fp;
@@ -515,9 +511,12 @@ fd_getvnode(unsigned fd, file_t **fpp)
 	if (__predict_false(fp == NULL)) {
 		return SET_ERROR(EBADF);
 	}
-	if (__predict_false(fp->f_type != DTYPE_VNODE)) {
+	if (__predict_false(fp->f_type != DTYPE_VNODE) &&
+	    !(pathok && fp->f_type == DTYPE_PATH)) {
+		const int error = fp->f_type == DTYPE_PATH ? EBADF : EINVAL;
+
 		fd_putfile(fd);
-		return SET_ERROR(EINVAL);
+		return SET_ERROR(error);
 	}
 	vp = fp->f_vnode;
 	if (__predict_false(vp->v_type == VBAD)) {
@@ -527,6 +526,29 @@ fd_getvnode(unsigned fd, file_t **fpp)
 	}
 	*fpp = fp;
 	return 0;
+}
+
+/*
+ * Convenience wrapper around fd_getfile() that returns reference
+ * to a vnode.  A descriptor from open(2) with O_PATH gives EBADF: its
+ * vnode was not opened, and nobody has checked the access to it.
+ */
+int
+fd_getvnode(unsigned fd, file_t **fpp)
+{
+
+	return fd_getvnode1(fd, fpp, false);
+}
+
+/*
+ * The same for callers that only want to know which file it is, or check
+ * the access themselves: for them O_PATH is as good.
+ */
+int
+fd_getvnode_path(unsigned fd, file_t **fpp)
+{
+
+	return fd_getvnode1(fd, fpp, true);
 }
 
 /*
@@ -2475,7 +2497,7 @@ fill_file2(struct kinfo_file *kp, const file_t *fp, const fdfile_t *ff,
 	COND_SET_VALUE(kp->ki_fdata, PTRTOUINT64(fp->f_data), allowaddr);
 
 	/* vnode information to glue this file to something */
-	if (fp->f_type == DTYPE_VNODE) {
+	if (fp->f_type == DTYPE_VNODE || fp->f_type == DTYPE_PATH) {
 		struct vnode *vp = fp->f_vnode;
 
 		COND_SET_VALUE(kp->ki_vun, PTRTOUINT64(vp->v_un.vu_socket),

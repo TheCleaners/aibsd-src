@@ -482,7 +482,7 @@ check_exec(struct lwp *l, struct exec_package *epp, struct pathbuf *pb,
 	} else {
 		struct file *fp;
 
-		if ((error = fd_getvnode(epp->ep_xfd, &fp)) != 0)
+		if ((error = fd_getvnode_path(epp->ep_xfd, &fp)) != 0)
 			return error;
 		epp->ep_vp = vp = fp->f_vnode;
 		vref(vp);

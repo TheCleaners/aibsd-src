@@ -58,7 +58,7 @@ static const struct gl_bits oflags[] = {
 	{ 0x020000,	O_NOFOLLOW },
 	{ 0x040000,	0 },		/* O_NOATIME */
 	{ 0x080000,	O_CLOEXEC },
-	{ 0x200000,	0 },		/* O_PATH */
+	{ 0x200000,	O_PATH },
 };
 
 int

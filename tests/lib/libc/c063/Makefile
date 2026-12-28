@@ -14,6 +14,7 @@ TESTS_C+=	t_mkdirat
 TESTS_C+=	t_mkfifoat
 TESTS_C+=	t_mknodat
 TESTS_C+=	t_o_exec
+TESTS_C+=	t_o_path
 TESTS_C+=	t_o_search
 TESTS_C+=	t_openat
 TESTS_C+=	t_readlinkat

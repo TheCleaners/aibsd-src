@@ -538,6 +538,7 @@ ftrans(fdfile_t *fp, int i)
 			2*(int)(sizeof(void*)), (long)fdfile.ff_file);
 	switch (file.f_type) {
 	case DTYPE_VNODE:
+	case DTYPE_PATH:
 		vtrans(&file, file.f_data, i, file.f_flag, (long)fdfile.ff_file);
 		break;
 	case DTYPE_SOCKET:

@@ -389,6 +389,7 @@ procfs_loadvnode(struct mount *mp, struct vnode *vp,
 			case DTYPE_SOCKET:
 				vp->v_type = VSOCK;
 				break;
+			case DTYPE_PATH:	/* only its name */
 			case DTYPE_KQUEUE:
 			case DTYPE_MISC:
 			case DTYPE_SEM:

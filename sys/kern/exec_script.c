@@ -106,6 +106,24 @@ exec_script_modcmd(modcmd_t cmd, void *arg)
 }
 
 /*
+ * Is fd, unless it is -1, a descriptor that stays open for the shell, but
+ * that the shell cannot read?
+ */
+static bool
+script_needs_fd(int fd)
+{
+	file_t *fp;
+	bool needs;
+
+	if (fd == -1 || (fp = fd_getfile(fd)) == NULL)
+		return false;
+	needs = (fp->f_flag & FREAD) == 0 &&
+	    !atomic_load_consume(&curlwp->l_fd->fd_dt)->dt_ff[fd]->ff_exclose;
+	fd_putfile(fd);
+	return needs;
+}
+
+/*
  * exec_script_makecmds(): Check if it's an executable shell script.
  *
  * Given a proc pointer and an exec package pointer, see if the referent
@@ -128,6 +146,7 @@ exec_script_makecmds(struct lwp *l, struct exec_package *epp)
 	struct exec_fakearg *tmpsap;
 	struct pathbuf *shell_pathbuf;
 	struct vnode *scriptvp;
+	bool fdscript;
 #ifdef SETUIDSCRIPTS
 	/* Gcc needs those initialized for spurious uninitialized warning */
 	uid_t script_uid = (uid_t) -1;
@@ -207,6 +226,17 @@ check_shell:
 		script_gid = epp->ep_vap->va_gid;
 	}
 #endif
+	/*
+	 * If fexecve(2) got a descriptor that cannot be read, from O_PATH
+	 * or O_EXEC, the shell needs another one for its "/dev/fd/...".
+	 * That is no way to read what the caller must not.
+	 */
+	fdscript = script_needs_fd(epp->ep_xfd);
+	if (fdscript) {
+		vn_lock(epp->ep_vp, LK_SHARED | LK_RETRY);
+		fdscript = VOP_ACCESS(epp->ep_vp, VREAD, l->l_cred) == 0;
+		VOP_UNLOCK(epp->ep_vp);
+	}
 #ifdef FDSCRIPTS
 	/*
 	 * if the script isn't readable, or it's set-id, then we've
@@ -222,7 +252,10 @@ check_shell:
 #ifdef SETUIDSCRIPTS
 	    || script_sbits
 #endif
-	    ) {
+	    )
+		fdscript = true;
+#endif
+	if (fdscript) {
 		struct file *fp;
 
 		KASSERT(!(epp->ep_flags & EXEC_HASFD));
@@ -239,7 +272,6 @@ check_shell:
 		fp->f_flag = FREAD;
 		fd_affix(curproc, fp, epp->ep_fd);
 	}
-#endif
 
 	/* set up the fake args list */
 	shellargp_len = 4 * sizeof(*shellargp);
@@ -258,11 +290,7 @@ check_shell:
 	tmpsap->fa_len = MAXPATHLEN;
 	tmpsap->fa_arg = kmem_alloc(tmpsap->fa_len, KM_SLEEP);	/* argv[1|2] */
 	tmpsap[1].fa_arg = NULL;				/* argv[2|3] */
-	if (epp->ep_xfd == -1
-#ifdef FDSCRIPTS
-	     && (epp->ep_flags & EXEC_HASFD) == 0
-#endif
-	) {
+	if (epp->ep_xfd == -1 && (epp->ep_flags & EXEC_HASFD) == 0) {
 		/* normally can't fail, but check for it if diagnostic */
 		error = copystr(epp->ep_kname, tmpsap->fa_arg, MAXPATHLEN,
 		    NULL);
@@ -280,7 +308,8 @@ check_shell:
 			}
 		}
 		if (snprintf(tmpsap->fa_arg, MAXPATHLEN, "/dev/fd/%d",
-		    epp->ep_xfd==-1 ? epp->ep_fd : epp->ep_xfd) >= MAXPATHLEN) {
+		    (epp->ep_flags & EXEC_HASFD) != 0 ? epp->ep_fd :
+		    epp->ep_xfd) >= MAXPATHLEN) {
 			error = SET_ERROR(ENAMETOOLONG);
 			scriptvp = NULL;
 			goto fail;

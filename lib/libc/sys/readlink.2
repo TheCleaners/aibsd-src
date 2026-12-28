@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)readlink.2	8.1 (Berkeley) 6/4/93
 .\"
-.Dd July 28, 2013
+.Dd December 28, 2026
 .Dt READLINK 2
 .Os
 .Sh NAME
@@ -84,6 +84,18 @@ Search permission is required on this directory.
 can be set to
 .Dv AT_FDCWD
 in order to specify the current directory.
+.Pp
+If
+.Fa path
+is an empty string and
+.Fa fd
+stands for a symbolic link, from
+.Xr open 2
+with
+.Dv O_PATH
+and
+.Dv O_NOFOLLOW ,
+that link is read.
 .Sh RETURN VALUES
 The call returns the count of characters placed in the buffer
 if it succeeds, or a \-1 if an error occurs, placing the error

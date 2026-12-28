@@ -111,7 +111,7 @@ struct fileops {
 };
 
 union file_data {
-	struct vnode *fd_vp;		// DTYPE_VNODE
+	struct vnode *fd_vp;		// DTYPE_VNODE, DTYPE_PATH
 	struct socket *fd_so;		// DTYPE_SOCKET
 	struct pipe *fd_pipe;		// DTYPE_PIPE
 	struct kqueue *fd_kq;		// DTYPE_KQUEUE
@@ -196,11 +196,12 @@ struct file {
 #define	DTYPE_MEMFD	11		/* memfd */
 #define	DTYPE_SHM	12		/* POSIX shared memory object */
 #define	DTYPE_INOTIFY	13		/* inotify */
+#define	DTYPE_PATH	14		/* O_PATH: a file, not opened */
 
 #define DTYPE_NAMES	\
     "0", "file", "socket", "pipe", "kqueue", "misc", "crypto", "mqueue", \
     "semaphore", "eventfd", "timerfd", "memfd", "shm", \
-    "inotify"
+    "inotify", "path"
 
 #ifdef _KERNEL
 
@@ -215,6 +216,7 @@ extern struct filelist	filehead;	/* head of list of open files */
 extern u_int		maxfiles;	/* kernel limit on # of open files */
 
 extern const struct fileops vnops;	/* vnode operations for files */
+extern const struct fileops vnpathops;	/* ... opened with O_PATH */
 
 int	dofileread(int, struct file *, void *, size_t,
 	    off_t *, int, register_t *);

@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)open.2	8.2 (Berkeley) 11/16/93
 .\"
-.Dd December 25, 2026
+.Dd December 28, 2026
 .Dt OPEN 2
 .Os
 .Sh NAME
@@ -165,6 +165,11 @@ Atomically obtain an exclusive lock.
 If last path element is a symlink, don't follow it.
 This option is provided for compatibility with other operating
 systems, but its security value is questionable.
+.It Dv O_PATH
+Get a descriptor that says which file it is, without opening the file.
+See
+.Sx Path descriptors
+below.
 .It Dv O_CLOEXEC
 Set the
 .Xr close 2
@@ -350,6 +355,72 @@ open simultaneously by one process.
 Calling
 .Xr getdtablesize 3
 returns the current system limit.
+.Ss Path descriptors
+With
+.Dv O_PATH ,
+the file is looked up but not opened: a device is not touched, a FIFO is
+not waited for, and no permission on the file itself is needed, only
+search permission on the directories that lead to it.
+Together with
+.Dv O_NOFOLLOW ,
+the descriptor can stand for a symbolic link.
+Besides these two, only
+.Dv O_DIRECTORY ,
+.Dv O_REGULAR ,
+.Dv O_RESOLVE_BENEATH ,
+.Dv O_CLOEXEC
+and
+.Dv O_CLOFORK
+have an effect; the access mode and all other flags are ignored, and
+no file is created.
+.Pp
+Such a descriptor can be used
+.Bl -bullet -compact
+.It
+with
+.Xr close 2 ,
+.Xr dup 2 ,
+.Xr fstat 2 ,
+.Xr fstatvfs 2 ,
+.Xr fpathconf 2 ,
+and the
+.Xr fcntl 2
+commands that concern the descriptor, or
+.Dv F_GETFL
+and
+.Dv F_GETPATH ;
+.It
+as the starting directory of the
+.Fn *at
+functions, for
+.Xr fchdir 2
+and
+.Xr fchroot 2 ,
+which check the permissions at that time;
+.It
+with
+.Xr fexecve 2 ,
+which checks execute permission at that time;
+.It
+with
+.Xr readlinkat 2
+and an empty path, if it stands for a symbolic link;
+.It
+to be passed to another process over a
+.Xr unix 4
+socket.
+.El
+.Pp
+Everything else, such as
+.Xr read 2 ,
+.Xr write 2 ,
+.Xr ioctl 2 ,
+.Xr mmap 2 ,
+.Xr fchmod 2
+and
+.Xr flock 2 ,
+fails with
+.Er EBADF .
 .Sh RETURN VALUES
 If successful,
 .Fn open
@@ -571,7 +642,6 @@ and
 .Dv O_EXLOCK
 flags are non-standard extensions and should not be used if portability
 is of concern.
-.Pp
 .Sh HISTORY
 An
 .Fn open

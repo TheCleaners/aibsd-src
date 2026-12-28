@@ -135,6 +135,22 @@ static int vn_fallocate(file_t *, off_t, off_t);
 static int vn_chmod(file_t *, mode_t, struct lwp *);
 static int vn_chown(file_t *, uid_t, gid_t, struct lwp *, int);
 
+static int vnpath_rw(struct file *, off_t *, struct uio *, kauth_cred_t, int);
+static int vnpath_ioctl(struct file *, u_long, void *);
+static int vnpath_fcntl(struct file *, u_int, void *);
+static int vnpath_poll(struct file *, int);
+static int vnpath_close(struct file *);
+static int vnpath_kqfilter(struct file *, struct knote *);
+static int vnpath_mmap(struct file *, off_t *, size_t, int, int *, int *,
+    struct uvm_object **, int *);
+static int vnpath_seek(struct file *, off_t, int, off_t *, int);
+static int vnpath_advlock(struct file *, void *, int, struct flock *, int);
+static int vnpath_fadvise(struct file *, off_t, off_t, int);
+static int vnpath_truncate(struct file *, off_t);
+static int vnpath_fallocate(struct file *, off_t, off_t);
+static int vnpath_chmod(struct file *, mode_t, struct lwp *);
+static int vnpath_chown(struct file *, uid_t, gid_t, struct lwp *, int);
+
 const struct fileops vnops = {
 	.fo_name = "vn",
 	.fo_read = vn_read,
@@ -155,6 +171,33 @@ const struct fileops vnops = {
 	.fo_fallocate = vn_fallocate,
 	.fo_chmod = vn_chmod,
 	.fo_chown = vn_chown,
+};
+
+/*
+ * What a descriptor from open(2) with O_PATH can do: stat, close, and the
+ * things that ask only which file it is.  It has neither FREAD nor FWRITE,
+ * so read, write and ioctl do not get here.
+ */
+const struct fileops vnpathops = {
+	.fo_name = "path",
+	.fo_read = vnpath_rw,
+	.fo_write = vnpath_rw,
+	.fo_ioctl = vnpath_ioctl,
+	.fo_fcntl = vnpath_fcntl,
+	.fo_poll = vnpath_poll,
+	.fo_stat = vn_statfile,
+	.fo_close = vnpath_close,
+	.fo_kqfilter = vnpath_kqfilter,
+	.fo_restart = fnullop_restart,
+	.fo_mmap = vnpath_mmap,
+	.fo_seek = vnpath_seek,
+	.fo_advlock = vnpath_advlock,
+	.fo_fpathconf = vn_fpathconf,
+	.fo_posix_fadvise = vnpath_fadvise,
+	.fo_truncate = vnpath_truncate,
+	.fo_fallocate = vnpath_fallocate,
+	.fo_chmod = vnpath_chmod,
+	.fo_chown = vnpath_chown,
 };
 
 /*
@@ -1787,6 +1830,111 @@ vn_closefile(file_t *fp)
 {
 
 	return vn_close(fp->f_vnode, fp->f_flag, fp->f_cred);
+}
+
+/*
+ * O_PATH descriptors
+ */
+
+static int
+vnpath_rw(file_t *fp, off_t *offset, struct uio *uio, kauth_cred_t cred,
+    int flags)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_ioctl(file_t *fp, u_long com, void *data)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_fcntl(file_t *fp, u_int com, void *data)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_poll(file_t *fp, int events)
+{
+
+	return POLLNVAL;
+}
+
+static int
+vnpath_close(file_t *fp)
+{
+
+	vrele(fp->f_vnode);
+	return 0;
+}
+
+static int
+vnpath_kqfilter(file_t *fp, struct knote *kn)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_mmap(file_t *fp, off_t *offp, size_t size, int prot, int *flagsp,
+    int *advicep, struct uvm_object **uobjp, int *maxprotp)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_seek(file_t *fp, off_t delta, int whence, off_t *newoffp, int flags)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_advlock(file_t *fp, void *id, int op, struct flock *fl, int flags)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_fadvise(file_t *fp, off_t offset, off_t len, int advice)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_truncate(file_t *fp, off_t length)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_fallocate(file_t *fp, off_t pos, off_t len)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_chmod(file_t *fp, mode_t mode, struct lwp *l)
+{
+
+	return SET_ERROR(EBADF);
+}
+
+static int
+vnpath_chown(file_t *fp, uid_t uid, gid_t gid, struct lwp *l, int posix_semantics)
+{
+
+	return SET_ERROR(EBADF);
 }
 
 /*
