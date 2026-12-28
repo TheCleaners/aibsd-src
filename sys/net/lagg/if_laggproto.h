@@ -203,6 +203,9 @@ struct lagg_softc {
  *   struct lagg_port_softc
  * - IFNET_LOCK(sc_if) -> LAGG_LOCK -> IFNET_LOCK(lp_ifp)
  * - IFNET_LOCK(lp_ifp) -> a lock in struct lagg_proto_softc
+ * - sc_ports and sc_vtags are protected by LAGG_LOCK
+ * - IFNET_LOCK(vlan) -> ifv_lock -> LAGG_LOCK, for a vlan(4) on sc_if;
+ *   nothing may wait for such a vlan with LAGG_LOCK held
  * - lagg_ifdetach() takes IFNET_LOCK(sc_if), and the removal of a port
  *   waits for it with that lock held.  Who comes first removes the port:
  *   - lp_teardown set: lagg_ifdetach() waits on sc_ports_cv, with LAGG_LOCK

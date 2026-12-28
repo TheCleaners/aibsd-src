@@ -1328,11 +1328,17 @@ lagg_vlan_cb(struct ethercom *ec, uint16_t vtag, bool set)
 	ifp = (struct ifnet *)ec;
 	sc = ifp->if_softc;
 
+	/*
+	 * vlan(4) calls this with IFNET_LOCK and the lock of the vlan
+	 * interface held, and without IFNET_LOCK(sc_if).
+	 */
 	if (set) {
 		lvt = kmem_zalloc(sizeof(*lvt), KM_SLEEP);
 		lvt->lvt_vtag = vtag;
+		LAGG_LOCK(sc);
 		TAILQ_INSERT_TAIL(&sc->sc_vtags, lvt, lvt_entry);
 	} else {
+		LAGG_LOCK(sc);
 		TAILQ_FOREACH_SAFE(lvt, &sc->sc_vtags, lvt_entry, lvt0) {
 			if (lvt->lvt_vtag == vtag) {
 				TAILQ_REMOVE(&sc->sc_vtags, lvt, lvt_entry);
@@ -1340,8 +1346,10 @@ lagg_vlan_cb(struct ethercom *ec, uint16_t vtag, bool set)
 			}
 		}
 
-		if (lvt == NULL)
+		if (lvt == NULL) {
+			LAGG_UNLOCK(sc);
 			return ENOENT;
+		}
 	}
 
 	KASSERT(lvt != NULL);
@@ -1353,6 +1361,10 @@ lagg_vlan_cb(struct ethercom *ec, uint16_t vtag, bool set)
 			    lp->lp_ifp->if_xname, error);
 		}
 	}
+	LAGG_UNLOCK(sc);
+
+	if (!set)
+		kmem_free(lvt, sizeof(*lvt));
 
 	return 0;
 }
