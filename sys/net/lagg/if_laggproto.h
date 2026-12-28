@@ -67,7 +67,8 @@ struct lagg_port {
 	struct ifnet		*lp_ifp;	/* physical interface */
 	struct lagg_softc	*lp_softc;	/* parent lagg */
 	void			*lp_proto_ctx;
-	bool			 lp_ifdetaching;
+	bool			 lp_ifdetaching;	/* lagg_ifdetach() removes */
+	bool			 lp_teardown;		/* being removed */
 	bool			 lp_promisc;
 	void			*lp_linkstate_hook;
 	void			*lp_ifdetach_hook;
@@ -163,6 +164,7 @@ struct lagg_softc {
 	SIMPLEQ_HEAD(, lagg_port)
 				 sc_ports;
 	size_t			 sc_nports;
+	kcondvar_t		 sc_ports_cv;	/* a port was removed */
 	char			 sc_evgroup[16];
 	struct evcnt		 sc_novar;
 
@@ -201,6 +203,12 @@ struct lagg_softc {
  *   struct lagg_port_softc
  * - IFNET_LOCK(sc_if) -> LAGG_LOCK -> IFNET_LOCK(lp_ifp)
  * - IFNET_LOCK(lp_ifp) -> a lock in struct lagg_proto_softc
+ * - lagg_ifdetach() takes IFNET_LOCK(sc_if), and the removal of a port
+ *   waits for it with that lock held.  Who comes first removes the port:
+ *   - lp_teardown set: lagg_ifdetach() waits on sc_ports_cv, with LAGG_LOCK
+ *     only, until the port is gone
+ *   - lp_ifdetaching set: others must leave the port alone and give up
+ *     IFNET_LOCK(sc_if)
  * - Currently, there is no combination of following locks
  *   - IFNET_LOCK(lp_ifp) and ETHER_LOCK(sc_if)
  */

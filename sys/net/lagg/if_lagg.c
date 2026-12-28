@@ -372,6 +372,7 @@ lagg_clone_create(struct if_clone *ifc, int unit)
 	ifp = &sc->sc_if;
 
 	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_SOFTNET);
+	cv_init(&sc->sc_ports_cv, "laggport");
 	sc->sc_psz = pserialize_create();
 	SIMPLEQ_INIT(&sc->sc_ports);
 	LIST_INIT(&sc->sc_mclist);
@@ -439,6 +440,7 @@ lagg_clone_create(struct if_clone *ifc, int unit)
 
 destroy_psz:
 	pserialize_destroy(sc->sc_psz);
+	cv_destroy(&sc->sc_ports_cv);
 	mutex_destroy(&sc->sc_lock);
 	lagg_softc_free(sc);
 
@@ -449,16 +451,23 @@ static int
 lagg_clone_destroy(struct ifnet *ifp)
 {
 	struct lagg_softc *sc = (struct lagg_softc *)ifp->if_softc;
-	struct lagg_port *lp;
 
 	lagg_stop(ifp, 1);
 
 	IFNET_LOCK(ifp);
-	LAGG_LOCK(sc);
-	while ((lp = LAGG_PORTS_FIRST(sc)) != NULL) {
-		lagg_port_teardown(sc, lp, false);
+	while (lagg_delport_all(sc) != 0) {
+		/*
+		 * lagg_ifdetach() is about to remove a port and needs
+		 * IFNET_LOCK for it.  No port is added any more, as
+		 * ioctls are disabled.
+		 */
+		IFNET_UNLOCK(ifp);
+		LAGG_LOCK(sc);
+		while (!LAGG_PORTS_EMPTY(sc))
+			cv_wait(&sc->sc_ports_cv, &sc->sc_lock);
+		LAGG_UNLOCK(sc);
+		IFNET_LOCK(ifp);
 	}
-	LAGG_UNLOCK(sc);
 	IFNET_UNLOCK(ifp);
 
 	switch (ifp->if_type) {
@@ -475,6 +484,7 @@ lagg_clone_destroy(struct ifnet *ifp)
 	lagg_teardown_sysctls(sc);
 
 	pserialize_destroy(sc->sc_psz);
+	cv_destroy(&sc->sc_ports_cv);
 	mutex_destroy(&sc->sc_lock);
 	lagg_softc_free(sc);
 
@@ -2279,7 +2289,7 @@ lagg_port_setup(struct lagg_softc *sc,
 	lp->lp_linkstate_hook = if_linkstate_change_establish(ifp_port,
 	    lagg_linkstate_changed, ifp_port);
 	lp->lp_ifdetach_hook = ether_ifdetachhook_establish(ifp_port,
-	    lagg_ifdetach, ifp_port);
+	    lagg_ifdetach, lp);
 	psref_target_init(&lp->lp_psref, lagg_port_psref_class);
 
 	IFNET_LOCK(ifp_port);
@@ -2411,6 +2421,8 @@ lagg_port_teardown(struct lagg_softc *sc, struct lagg_port *lp,
 	bool stopped, is_1st_port, iftype_changed;
 
 	KASSERT(LAGG_LOCKED(sc));
+	KASSERT(IFNET_LOCKED(&sc->sc_if));
+	KASSERT(!lp->lp_teardown);
 
 	ifp = &sc->sc_if;
 	ifp_port = lp->lp_ifp;
@@ -2418,13 +2430,8 @@ lagg_port_teardown(struct lagg_softc *sc, struct lagg_port *lp,
 	is_1st_port =
 	    SIMPLEQ_FIRST(&sc->sc_ports) == lp ? true : false;
 
-	ether_ifdetachhook_disestablish(ifp_port,
-	    lp->lp_ifdetach_hook, &sc->sc_lock);
-
-	if (ifp_port->if_lagg == NULL) {
-		/* already done in lagg_ifdetach() */
-		return;
-	}
+	/* LAGG_LOCK is given up below, lagg_ifdetach() must wait then */
+	lp->lp_teardown = true;
 
 	if_linkstate_change_disestablish(ifp_port,
 	    lp->lp_linkstate_hook, NULL);
@@ -2513,6 +2520,17 @@ lagg_port_teardown(struct lagg_softc *sc, struct lagg_port *lp,
 	IFNET_UNLOCK(ifp_port);
 
 	psref_target_destroy(&lp->lp_psref, lagg_port_psref_class);
+
+	/*
+	 * The hook keeps ether_ifdetach() from going on while we use
+	 * ifp_port, so remove it last.  If lagg_ifdetach() is running, this
+	 * waits for it; it needs nothing but LAGG_LOCK to see that the port
+	 * is gone.  Do not touch ifp_port after this.
+	 */
+	cv_broadcast(&sc->sc_ports_cv);
+	ether_ifdetachhook_disestablish(ifp_port,
+	    lp->lp_ifdetach_hook, &sc->sc_lock);
+
 	kmem_free(lp, sizeof(*lp));
 }
 
@@ -2567,7 +2585,7 @@ out:
 static int
 lagg_delport_all(struct lagg_softc *sc)
 {
-	struct lagg_port *lp;
+	struct lagg_port *lp, *lp0;
 	int error;
 
 	KASSERT(IFNET_LOCKED(&sc->sc_if));
@@ -2575,7 +2593,8 @@ lagg_delport_all(struct lagg_softc *sc)
 	error = 0;
 
 	LAGG_LOCK(sc);
-	while ((lp = LAGG_PORTS_FIRST(sc)) != NULL) {
+	/* The list changes with IFNET_LOCK held only */
+	SIMPLEQ_FOREACH_SAFE(lp, &sc->sc_ports, lp_entry, lp0) {
 		if (lp->lp_ifdetaching) {
 			error = EBUSY;
 			continue;
@@ -2773,29 +2792,24 @@ lagg_port_output(struct ifnet *ifp, struct mbuf *m,
 }
 
 void
-lagg_ifdetach(void *xifp_port)
+lagg_ifdetach(void *xlp)
 {
-	struct ifnet *ifp_port = xifp_port;
-	struct lagg_port *lp;
-	struct lagg_softc *sc;
-	int s;
+	struct lagg_port *lp = xlp;
+	struct lagg_softc *sc = lp->lp_softc;
+	struct ifnet *ifp_port = lp->lp_ifp;
 
 	IFNET_ASSERT_UNLOCKED(ifp_port);
 
-	s = pserialize_read_enter();
-	lp = atomic_load_consume(&ifp_port->if_lagg);
-	if (lp == NULL) {
-		pserialize_read_exit(s);
-		return;
-	} else {
-		sc = lp->lp_softc;
-		KASSERT(sc != NULL);
-	}
-	pserialize_read_exit(s);
-
+	/*
+	 * Who removes the port waits for this hook before it frees lp,
+	 * so lp and sc can be used even if the port is gone already.
+	 * Take LAGG_LOCK in any case: the hook has been removed when
+	 * we get it, which ether_ifdetach() relies on.
+	 */
 	LAGG_LOCK(sc);
-	lp = ifp_port->if_lagg;
-	if (lp == NULL) {
+	while (ifp_port->if_lagg == lp && lp->lp_teardown)
+		cv_wait(&sc->sc_ports_cv, &sc->sc_lock);
+	if (ifp_port->if_lagg != lp) {
 		LAGG_UNLOCK(sc);
 		return;
 	}
@@ -2810,10 +2824,8 @@ lagg_ifdetach(void *xifp_port)
 
 	IFNET_LOCK(&sc->sc_if);
 	LAGG_LOCK(sc);
-	lp = ifp_port->if_lagg;
-	if (lp != NULL) {
-		lagg_port_teardown(sc, lp, true);
-	}
+	KASSERT(ifp_port->if_lagg == lp);
+	lagg_port_teardown(sc, lp, true);
 	LAGG_UNLOCK(sc);
 	IFNET_UNLOCK(&sc->sc_if);
 }
