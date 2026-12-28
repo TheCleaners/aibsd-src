@@ -2,7 +2,8 @@
  
 /^\/\* O_[0-9A-Z_]*/ {
 	opt = $2
-	printf("#define %s %d\n", opt, cnt++)
+	# <fcntl.h> has some of these names too
+	printf("#undef %s\n#define %s %d\n", opt, opt, cnt++)
 	ofs = FS
 	FS="\""
 	do getline
