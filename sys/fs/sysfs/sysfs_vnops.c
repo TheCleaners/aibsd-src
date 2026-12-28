@@ -108,6 +108,14 @@ sysfs_lookup(void *v)
 	}
 	error = vcache_get(dvp->v_mount, &sn, sizeof(sn), ap->a_vpp);
 	sysfs_node_rele(sn);
+	/*
+	 * Lookups do not use it, since nodes go away behind the back of
+	 * the name cache, but it knows the way from a file to its name.
+	 */
+	if (error == 0 && (cnp->cn_flags & ISDOTDOT) == 0) {
+		cache_enter(dvp, *ap->a_vpp, cnp->cn_nameptr,
+		    cnp->cn_namelen, cnp->cn_flags);
+	}
 	return error;
 }
 

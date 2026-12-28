@@ -168,6 +168,24 @@ test_reads(const char *path, const char *text)
 	    len == strlen(text) && memcmp(buf, text, len) == 0;
 }
 
+/* From an open file to its name, as F_GETPATH and procfs do.  */
+static bool
+test_name_is(const char *path, const char *name)
+{
+	struct vnode *vp;
+	char *buf;
+	bool same;
+
+	if (test_open(path, FREAD, &vp) != 0)
+		return false;
+	buf = kmem_alloc(MAXPATHLEN, KM_SLEEP);
+	same = vnode_to_path(buf, MAXPATHLEN, vp, curlwp, curproc) == 0 &&
+	    strcmp(buf, name) == 0;
+	kmem_free(buf, MAXPATHLEN);
+	test_close(vp);
+	return same;
+}
+
 /* The names in a directory but . and .., each followed by a space.  */
 static int
 test_list(const char *path, char *names, size_t size, size_t bufsize)
@@ -319,7 +337,7 @@ sysfs_test_files(void)
 	struct sysfs_node *devices, *dir;
 	struct vnode *vp;
 	struct vattr va;
-	static uint8_t bytes[3 * PAGE_SIZE];
+	static uint8_t bytes[TEST_BYTES + 100];
 	char buf[16];
 	unsigned count = 1;
 	size_t len, off, i;
@@ -430,6 +448,13 @@ sysfs_test_tree(void)
 	CHECK(test_reads("/sys/class/kind/b/up/b/hello", "hello\n"));
 	CHECK(test_reads("/sys/class/kind/../../devices/a/b/hello",
 	    "hello\n"));
+
+	/* An open file has the name that it has without links.  */
+	CHECK(test_name_is("/sys/devices/a/b/hello",
+	    "/sys/devices/a/b/hello"));
+	CHECK(test_name_is("/sys/class/kind/b/hello",
+	    "/sys/devices/a/b/hello"));
+	CHECK(test_name_is("/sys/class/kind/b", "/sys/devices/a/b"));
 
 	/* A listing has each name once, however small the pieces.  */
 	CHECK_ERROR(test_list("/sys/devices/a/b", names, sizeof(names), 4096),
