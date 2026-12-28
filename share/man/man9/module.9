@@ -27,13 +27,14 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd July 21, 2021
+.Dd December 27, 2026
 .Dt MODULE 9
 .Os
 .Sh NAME
 .Nm module ,
 .Nm module_load ,
 .Nm module_autoload ,
+.Nm module_load_later ,
 .Nm module_unload ,
 .Nm module_init_class ,
 .Nm module_hold ,
@@ -57,6 +58,8 @@
 "modclass_t class"
 .Ft int
 .Fn module_autoload "const char *name" "modclass_t class"
+.Ft int
+.Fn module_load_later "const char *name"
 .Ft int
 .Fn module_unload "const char *name"
 .Ft void
@@ -334,6 +337,15 @@ routine is primarily intended as the implementation of the
 option of the
 .Xr modctl 2
 system call.
+.It Fn module_load_later "name"
+Load a module as
+.Fn module_load
+does, but from a kernel thread of its own, and do not wait for it.
+This is for the
+.Fn modcmd
+of another module, which cannot load a module itself.
+The value returned only tells whether the thread was started; the thread
+prints a message if the module cannot be loaded.
 .It Fn module_autoload "name" "class"
 Auto-load a module, making it available for automatic unloading.
 The

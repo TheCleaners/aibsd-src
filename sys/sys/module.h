@@ -191,6 +191,7 @@ int	module_load(const char *, int, prop_dictionary_t, modclass_t);
 int	module_builtin_add(modinfo_t * const *, size_t, bool);
 int	module_builtin_remove(modinfo_t *, bool);
 int	module_autoload(const char *, modclass_t);
+int	module_load_later(const char *);
 int	module_unload(const char *);
 void	module_hold(module_t *);
 void	module_rele(module_t *);

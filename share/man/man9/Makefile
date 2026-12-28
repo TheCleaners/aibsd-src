@@ -603,6 +603,7 @@ MLINKS+=microuptime.9 binuptime.9 \
 	microuptime.9 nanouptime.9 \
 	microuptime.9 getnanouptime.9
 MLINKS+=module.9 module_autoload.9 \
+	module.9 module_load_later.9 \
 	module.9 module_builtin_require_force.9 \
 	module.9 module_find_section.9 \
 	module.9 module_getspecific.9 \

@@ -512,6 +512,45 @@ module_start_unload_thread(void)
 }
 
 /*
+ * module_load_later:
+ *
+ *	Load a module, from a thread of its own.  For what cannot wait for
+ *	that itself: a module's modcmd(9), which runs with the lock that
+ *	loading takes.  The thread runs nothing of the caller, which may be
+ *	unloaded meanwhile.
+ */
+static void
+module_load_later_thread(void *cookie)
+{
+	char *name = cookie;
+	int error;
+
+	/* A module of the boot loader's may ask before there is a disk. */
+	while (atomic_load_relaxed(&module_load_vfs_vec) ==
+	    (void *)eopnotsupp)
+		kpause("modlater", false, hz / 2, NULL);
+	error = module_load(name, 0, NULL, MODULE_CLASS_ANY);
+	if (error != 0 && error != EEXIST)
+		printf("module %s could not be loaded (error %d)\n", name,
+		    error);
+	kmem_strfree(name);
+	kthread_exit(0);
+}
+
+int
+module_load_later(const char *filename)
+{
+	char *name = kmem_strdup(filename, KM_SLEEP);
+	int error;
+
+	error = kthread_create(PRI_NONE, KTHREAD_MPSAFE, NULL,
+	    module_load_later_thread, name, NULL, "modload");
+	if (error != 0)
+		kmem_strfree(name);
+	return error;
+}
+
+/*
  * module_builtin_require_force
  *
  * Require MODCTL_MUST_FORCE to load any built-in modules that have
