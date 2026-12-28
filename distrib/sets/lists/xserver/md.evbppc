@@ -49,6 +49,8 @@
 ./usr/X11R7/lib/modules/libvbe.so.0			xserver-obsolete	xorg,xorg_server_ver=120,obsolete
 ./usr/X11R7/lib/modules/libvgahw.so			xserver-vgahw-modules	xorg
 ./usr/X11R7/lib/modules/libvgahw.so.0			xserver-vgahw-modules	xorg
+./usr/X11R7/lib/modules/libwfb.so			xserver-wfb-modules	xorg
+./usr/X11R7/lib/modules/libwfb.so.0			xserver-wfb-modules	xorg
 ./usr/X11R7/lib/modules/libxaa.so			-unknown-	xorg,xorg_server_ver=110
 ./usr/X11R7/lib/modules/libxaa.so.0			-unknown-	xorg,xorg_server_ver=110
 ./usr/X11R7/man/cat1/Xorg.0				xserver-xorg-server-catman	.cat,xorg

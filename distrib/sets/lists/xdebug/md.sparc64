@@ -99,6 +99,7 @@
 ./usr/libdata/debug/usr/X11R7/lib/modules/libvbe.so.0.debug			-unknown-	xorg,debug,xorg_server_ver=110
 ./usr/libdata/debug/usr/X11R7/lib/modules/libvbe.so.0.debug			xdebug-obsolete	xorg,obsolete,xorg_server_ver=120
 ./usr/libdata/debug/usr/X11R7/lib/modules/libvgahw.so.0.debug		xdebug-vgahw-debug		xorg,debug
+./usr/libdata/debug/usr/X11R7/lib/modules/libwfb.so.0.debug		xdebug-wfb-debug	xorg,debug
 ./usr/libdata/debug/usr/X11R7/lib/modules/libxaa.so.0.debug	-unknown-	xorg,debug,xorg_server_ver=110
 ./usr/libdata/debug/usr/X11R7/lib/modules/libxaa.so.0.debug	xdebug-obsolete	xorg,obsolete,xorg_server_ver=120
 ./usr/libdata/debug/usr/X11R7/lib/modules/libxf8_16bpp.so.0.debug	xdebug-obsolete		xorg,obsolete

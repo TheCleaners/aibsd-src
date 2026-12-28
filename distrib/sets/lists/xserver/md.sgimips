@@ -140,6 +140,8 @@
 ./usr/X11R7/lib/modules/libvgahw.so			xserver-vgahw-modules	xorg
 ./usr/X11R7/lib/modules/libvgahw.so.0			xserver-vgahw-modules	xorg
 ./usr/X11R7/lib/modules/libvgahw_pic.a			xserver-obsolete	xorg,picinstall,obsolete
+./usr/X11R7/lib/modules/libwfb.so			xserver-wfb-modules	xorg
+./usr/X11R7/lib/modules/libwfb.so.0			xserver-wfb-modules	xorg
 ./usr/X11R7/lib/modules/libxaa.a			xserver-obsolete	xorg,obsolete
 ./usr/X11R7/lib/modules/libxaa.so			-unknown-	xorg,xorg_server_ver=110
 ./usr/X11R7/lib/modules/libxaa.so			xserver-obsolete	xorg,xorg_server_ver=120,obsolete
