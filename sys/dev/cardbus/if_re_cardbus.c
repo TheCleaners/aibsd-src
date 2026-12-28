@@ -204,6 +204,7 @@ re_cardbus_detach(device_t self, int flags)
 {
 	struct re_cardbus_softc *csc = device_private(self);
 	struct rtk_softc *sc = &csc->sc_rtk;
+	struct ifnet *ifp = &sc->ethercom.ec_if;
 	struct cardbus_devfunc *ct = csc->sc_ct;
 	int rv;
 
@@ -213,15 +214,24 @@ re_cardbus_detach(device_t self, int flags)
 		      device_xname(self));
 #endif
 
+	if ((sc->sc_flags & RTK_ATTACHED) != 0) {
+		IFNET_LOCK(ifp);
+		if_stop(ifp, 0);
+		IFNET_UNLOCK(ifp);
+	}
+
+	/*
+	 * Unhook the interrupt handler.  re_detach() destroys the lock that
+	 * it takes.
+	 */
+	if (csc->sc_ih != NULL) {
+		Cardbus_intr_disestablish(ct, csc->sc_ih);
+		csc->sc_ih = NULL;
+	}
+
 	rv = re_detach(sc);
 	if (rv)
 		return rv;
-
-	/*
-	 * Unhook the interrupt handler.
-	 */
-	if (csc->sc_ih != NULL)
-		Cardbus_intr_disestablish(ct, csc->sc_ih);
 
 	/*
 	 * Release bus space and close window.
