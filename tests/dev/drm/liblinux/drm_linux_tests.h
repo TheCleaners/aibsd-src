@@ -33,6 +33,7 @@
 	X(drm_linux_test_task_kthread)					      \
 	X(drm_linux_test_task_pid)					      \
 	X(drm_linux_test_task_sleep)					      \
+	X(drm_linux_test_task_wait_active)				      \
 	X(drm_linux_test_task_wait_walk)				      \
 	X(drm_linux_test_task_kthread_create)				      \
 	X(drm_linux_test_task_completion)				      \

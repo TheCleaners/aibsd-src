@@ -70,6 +70,7 @@
  */
 
 #include <sys/types.h>
+#include <sys/atomic.h>
 #include <sys/condvar.h>
 #include <sys/mutex.h>
 #include <sys/select.h>
@@ -231,16 +232,33 @@ int	__waitqueue_sleep(wait_queue_head_t *, uint64_t, bool, long *,
 #define	wake_up_all_locked(wq)			__wake_up_all_locked(wq)
 
 /*
- * Linux uses this to skip wake_up when nobody waits, which needs
- * careful barriers; always answering `yes' is correct and simple.
+ * waitqueue_active(wq)
+ *
+ *	True if somebody waits: a queued entry (sleepers in wait_event*
+ *	have one too), or a poller, which has no entry here but attached
+ *	its file's selinfo.  Drivers do not only skip a needless wake_up
+ *	with it: amdkfd keeps an event signalled if nobody waited for it,
+ *	so `yes' is not a safe answer in doubt.
+ *
+ *	As in Linux, a caller without the lock under which waiters queue
+ *	themselves needs a barrier between making the condition true and
+ *	this; wq_has_sleeper includes it.
  */
 static inline bool
 waitqueue_active(wait_queue_head_t *wq)
 {
-	(void)wq;
-	return true;
+
+	return !list_empty(&wq->head) ||
+	    atomic_load_relaxed(&wq->selinfo) != NULL;
 }
-#define	wq_has_sleeper(wq)	waitqueue_active(wq)
+
+static inline bool
+wq_has_sleeper(wait_queue_head_t *wq)
+{
+
+	membar_sync();
+	return waitqueue_active(wq);
+}
 
 /*
  * __wait_event(wq, cond, intr, timeout, extlock, locked)

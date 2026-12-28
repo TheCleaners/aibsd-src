@@ -365,6 +365,64 @@ drm_linux_test_task_sleep(void)
 }
 
 /*
+ * waitqueue_active tells whether somebody waits: an entry queued by
+ * hand, a sleeper in wait_event, nobody.  amdkfd forgets an event that
+ * is set while the answer is yes.
+ */
+struct wait_active {
+	wait_queue_head_t	wq;
+	unsigned		go;
+};
+
+static void
+wait_active_main(void *cookie)
+{
+	struct wait_active *wa = cookie;
+
+	wait_event(wa->wq, atomic_load_acquire(&wa->go) != 0);
+	kthread_exit(0);
+}
+
+const char *
+drm_linux_test_task_wait_active(void)
+{
+	struct wait_active wa;
+	wait_queue_entry_t e;
+	struct lwp *l;
+	unsigned i;
+
+	drm_linux_test_setup();
+
+	memset(&wa, 0, sizeof(wa));
+	init_waitqueue_head(&wa.wq);
+	CHECK(!waitqueue_active(&wa.wq));
+	CHECK(!wq_has_sleeper(&wa.wq));
+	wake_up_all(&wa.wq);
+	CHECK(!waitqueue_active(&wa.wq));
+
+	init_wait(&e);
+	add_wait_queue(&wa.wq, &e);
+	CHECK(waitqueue_active(&wa.wq));
+	CHECK(wq_has_sleeper(&wa.wq));
+	remove_wait_queue(&wa.wq, &e);
+	CHECK(!waitqueue_active(&wa.wq));
+
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+		wait_active_main, &wa, &l, "waitact") == 0);
+	for (i = 0; i < 10 * hz && !waitqueue_active(&wa.wq); i++)
+		kpause("waitact", false, 1, NULL);
+	CHECK(waitqueue_active(&wa.wq));
+	atomic_store_release(&wa.go, 1);
+	wake_up_all(&wa.wq);
+	CHECK(kthread_join(l) == 0);
+	CHECK(!waitqueue_active(&wa.wq));
+
+	cv_destroy(&wa.wq.cv);
+	spin_lock_destroy(&wa.wq.lock);
+	return NULL;
+}
+
+/*
  * Sleepers of wait_event woken without wake_up: the waker makes the
  * condition true, then calls the function of each entry on the queue
  * itself, as i915_sw_fence does.
