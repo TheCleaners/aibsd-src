@@ -33,8 +33,10 @@ AMDGPU_CC_FLAGS_FPU=	-march=armv8-a -ffp-contract=off
 
 .PATH:	${S}/external/bsd/drm2/amdgpu
 SRCS+=	amdgpu_netbsd.c
+SRCS+=	amdgpu_topology.c
 # It compiles amdgpu's headers, which want Linux's warning profile.
 COPTS.amdgpu_netbsd.c+=	${DRM_LINUX_CWARNFLAGS}
+COPTS.amdgpu_topology.c+=	${DRM_LINUX_CWARNFLAGS}
 
 .include "srcs.mk"
 

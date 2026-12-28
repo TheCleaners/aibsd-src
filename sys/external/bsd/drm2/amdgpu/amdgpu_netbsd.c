@@ -64,6 +64,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/suspend.h>
 
 #include "amdgpu.h"
+#include "amdgpu_netbsd.h"
 
 #define	AMDGPU_DRIVER	"amdgpu"	/* amdgpu_kms_pci_driver.name */
 
@@ -96,6 +97,37 @@ static const struct linux_static_init amdgpu_mgpu_mutex_lsi = {
 };
 __link_set_add_rodata(linux_static_init, amdgpu_mgpu_mutex_lsi);
 
+/*
+ * Around the driver's probe and remove: the GPU's node in the topology
+ * that management programs look for (amdgpu_topology.c).
+ */
+static int	(*amdgpu_probe)(struct pci_dev *, const struct pci_device_id *);
+static void	(*amdgpu_remove)(struct pci_dev *);
+
+static int
+amdgpu_netbsd_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+{
+	int error;
+
+	error = (*amdgpu_probe)(pdev, id);
+	if (error)
+		return error;
+	/* The GPU works without.  */
+	error = amdgpu_topology_add(drm_to_adev(pci_get_drvdata(pdev)));
+	if (error)
+		dev_err(&pdev->dev, "not shown in the topology: error %d\n",
+		    -error);
+	return 0;
+}
+
+static void
+amdgpu_netbsd_remove(struct pci_dev *pdev)
+{
+
+	amdgpu_topology_remove(drm_to_adev(pci_get_drvdata(pdev)));
+	(*amdgpu_remove)(pdev);
+}
+
 static int	amdgpu_netbsd_match(device_t, cfdata_t, void *);
 static void	amdgpu_netbsd_attach(device_t, device_t, void *);
 static int	amdgpu_netbsd_detach(device_t, int);
@@ -122,6 +154,14 @@ amdgpu_netbsd_match(device_t parent, cfdata_t cf, void *aux)
 static void
 amdgpu_netbsd_attach(device_t parent, device_t self, void *aux)
 {
+	struct pci_driver *const drv = linux_pci_driver_find(AMDGPU_DRIVER);
+
+	if (drv->probe != amdgpu_netbsd_probe) {
+		amdgpu_probe = drv->probe;
+		amdgpu_remove = drv->remove;
+		drv->probe = amdgpu_netbsd_probe;
+		drv->remove = amdgpu_netbsd_remove;
+	}
 
 	linux_pci_driver_attach(self, AMDGPU_DRIVER, aux);
 }
