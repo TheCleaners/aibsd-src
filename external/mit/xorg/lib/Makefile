@@ -100,8 +100,9 @@ SUBDIR+=${VULKAN_GEN}
 .endif
 
 # ROCm, computing on AMD GPUs: on libdrm_amdgpu, with OpenGL's headers.
+# clr links comgr and ROCr as installed.
 .if ${MKROCM} != "no" && !defined(MLIBDIR)
-SUBDIR+=.WAIT rocm
+SUBDIR+=.WAIT rocm/device-libs .WAIT rocm/comgr rocm/rocr .WAIT rocm/clr
 .endif
 
 .include <bsd.buildinstall.mk>

@@ -12,6 +12,12 @@ IMPORT_SRCDIR=		${ROCM_LLVM}/dist
 IMPORT_KEPTDIR=		${IMPORT_TOP}/kept
 .include "${.PARSEDIR}/patched.mk"
 
+# The headers are installed with the other X11 headers, before any
+# library is built: clr includes them.
+.if ${.CURDIR:T} == "install-amd-comgr"
+includes: install-files
+.endif
+
 CPPFLAGS+=		${ROCM_LLVM_CPPFLAGS}
 
 .for l in LLVM clang-cpp

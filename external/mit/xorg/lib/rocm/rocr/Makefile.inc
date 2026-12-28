@@ -12,6 +12,12 @@ IMPORT_SRCDIR=		${ROCM_SYSTEMS}/dist
 IMPORT_KEPTDIR=		${IMPORT_TOP}/kept
 .include "${.PARSEDIR}/patched.mk"
 
+# The headers are installed with the other X11 headers, before any
+# library is built: clr includes them.
+.if ${.CURDIR:T} == "install-dev"
+includes: install-files
+.endif
+
 # Linux's headers that these sources include, as far as they need them.
 CPPFLAGS+=		-idirafter ${ROCM_SYSTEMS}/compat/include
 CPPFLAGS+=		-isystem ${DESTDIR}${X11INCDIR}/libdrm \
