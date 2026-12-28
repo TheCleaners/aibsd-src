@@ -74,14 +74,20 @@
 #endif
 
 /*
+ * Buffers on a process's memory, for Vulkan, OpenCL and ROCm
+ * (uvm_mirror(9)).  Linux selects the others with the first.
+ */
+#define	CONFIG_DRM_AMDGPU_USERPTR		1
+#define	CONFIG_HMM_MIRROR			1
+#define	CONFIG_MMU_NOTIFIER			1
+
+/*
  * Not (yet):
  *  - CONFIG_HSA_AMD_SVM: shared virtual memory, which needs memory of
  *    the device with struct pages (Linux's DEVICE_PRIVATE);
  *  - CONFIG_HSA_AMD_P2P: GPUs reaching each other's memory over PCIe;
  *  - CONFIG_DRM_AMDGPU_SI, _CIK: GCN 1.0/1.1 (2012-13), which Linux
  *    also drives with radeon by default;
- *  - CONFIG_DRM_AMDGPU_USERPTR, CONFIG_HMM_MIRROR: buffers on user
- *    memory (core change 3);
  *  - CONFIG_DRM_AMD_ACP, CONFIG_DRM_AMD_ISP: audio coprocessor, camera
  *    image processor (APUs);
  *  - CONFIG_VGA_SWITCHEROO: ATPX, GPU switching on hybrid laptops.
