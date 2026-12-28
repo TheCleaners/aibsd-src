@@ -1775,12 +1775,6 @@ netbsd32_ioctl(struct lwp *l,
 		IOCTL_STRUCT_CONV_TO(IOC_LOCKSTAT_DISABLE, lsdisable);
 
 	default:
-#ifdef NETBSD32_DRMKMS
-		if (IOCGROUP(com) == 'd') {
-			error = netbsd32_drm_ioctl(fp, com, data32, l);
-			break;
-		}
-#endif
 #ifdef NETBSD32_MD_IOCTL
 		error = netbsd32_md_ioctl(fp, com, data32, l);
 #else

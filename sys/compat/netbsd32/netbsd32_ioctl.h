@@ -746,4 +746,3 @@ struct netbsd32_lsdisable {
 #define	IOC_LOCKSTAT_ENABLE32	_IOW('L', 1, struct netbsd32_lsenable)
 #define	IOC_LOCKSTAT_DISABLE32	_IOR('L', 2, struct netbsd32_lsdisable)
 
-int	netbsd32_drm_ioctl(struct file *, unsigned long, void *, struct lwp *);

@@ -5,30 +5,13 @@
 
 KMOD=	compat_netbsd32
 
-#.if ${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "x86_64"
-#NETBSD32_DRMKMS?=yes
-#.endif
-
 CPPFLAGS+=	-DCOMPAT_NETBSD32
 CPPFLAGS+=	-DEXEC_ELF32 -DEXEC_ELF64
 CPPFLAGS+=	-DNTP -DVMSWAP
 CPPFLAGS+=	-DKTRACE -DMODULAR
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/libnv/dist
 
-.if ${NETBSD32_DRMKMS:Uno} == "yes"
-# disable for now
-#CPPFLAGS+=	-DNETBSD32_DRMKMS
-CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/common/include
-CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/drm2/include
-CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/drm2/dist
-CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/drm2/dist/include
-CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/drm2/dist/uapi
-.endif
-
 .PATH:	${S}/compat/netbsd32
-.if ${NETBSD32_DRMKMS:Uno} == "yes"
-SRCS+=	netbsd32_drm.c
-.endif
 SRCS+=	netbsd32_acl.c		netbsd32_event.c
 SRCS+=	netbsd32_epoll.c
 SRCS+=	netbsd32_exec_elf32.c	netbsd32_execve.c
