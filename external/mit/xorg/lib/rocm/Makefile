@@ -5,6 +5,6 @@
 # the runtime on amdgpu's /dev/kfd, libhsa-runtime64; and HIP and OpenCL
 # on both.
 
-SUBDIR=	device-libs .WAIT comgr
+SUBDIR=	device-libs .WAIT comgr rocr
 
 .include <bsd.subdir.mk>
