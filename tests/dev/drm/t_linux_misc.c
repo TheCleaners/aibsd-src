@@ -128,6 +128,11 @@ TC(node_sysctl_names, "module parameters with names too long for a sysctl "
     "node")
 TC(node_sysctl_text, "module parameters that are texts: read, written, set "
     "when a module is loaded")
+TC(work_depend, "workqueues: work that waits for other work on its queue")
+TC(work_limit, "workqueues: max_active work items at a time, and no more")
+TC(work_flush, "workqueues: a flush waits for what was queued before it")
+TC(work_once, "workqueues: a work item never runs twice at a time")
+TC(work_idle, "workqueues: idle workers go and come again")
 
 ATF_TC(node_schedule);
 ATF_TC_HEAD(node_schedule, tc)
@@ -150,6 +155,11 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, node_schedule);
 	ATF_TP_ADD_TC(tp, node_sysctl_names);
 	ATF_TP_ADD_TC(tp, node_sysctl_text);
+	ATF_TP_ADD_TC(tp, work_depend);
+	ATF_TP_ADD_TC(tp, work_limit);
+	ATF_TP_ADD_TC(tp, work_flush);
+	ATF_TP_ADD_TC(tp, work_once);
+	ATF_TP_ADD_TC(tp, work_idle);
 	ATF_TP_ADD_TC(tp, misc_strings);
 	ATF_TP_ADD_TC(tp, misc_lists);
 	ATF_TP_ADD_TC(tp, misc_static);

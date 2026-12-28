@@ -82,6 +82,7 @@ SRCS+=		linux_dma_buf_test.c
 SRCS+=		linux_backlight_test.c
 SRCS+=		linux_hwmon_test.c
 SRCS+=		linux_node_test.c
+SRCS+=		linux_work_test.c
 SRCS+=		linux_srcu.c
 
 # Same include order as files.drmkms_linux.
