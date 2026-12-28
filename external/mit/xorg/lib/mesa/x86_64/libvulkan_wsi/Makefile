@@ -10,6 +10,7 @@ NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
 
+.PATH.c:	${IMPORT_KEPTDIR}/patched/src/vulkan/wsi
 .PATH.c:	${IMPORT_KEPTDIR}/src/vulkan/wsi
 .PATH.c:	${IMPORT_SRCDIR}/src/vulkan/wsi
 
