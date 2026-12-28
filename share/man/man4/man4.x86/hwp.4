@@ -4,7 +4,7 @@
 .\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
-.Dd December 10, 2026
+.Dd December 27, 2026
 .Dt HWP 4 x86
 .Os
 .Sh NAME
@@ -72,6 +72,25 @@ A limit of the firmware's is marked.
 0 sets them aside.
 Firmware commonly lowers the top speed on battery or when hot; setting
 its limits aside is logged.
+.It Ic thermal
+1 takes the ceiling from the temperature of the CPUs rather than from
+the firmware; 0 is the default.
+The kernel then learns how much the present load heats the CPUs and
+raises the rate, one level at a time, while the hottest of them would
+stay 20 degrees below the temperature at which the processor protects
+itself.
+The firmware's limit is in force again at once when a CPU comes within
+8 degrees of that temperature, and when a busy CPU's sensor gives no
+reading.
+Some firmware holds a machine at a speed far below what its cooling can
+bear; this is for those.
+It needs a sensor for every CPU of the domain, see
+.Xr x86/coretemp 4 ,
+and fails with
+.Er EOPNOTSUPP
+where one is missing.
+.It Ic ceiling
+The highest rate allowed now, by any limit; 0 for any.
 .It Ic preference
 What the processor should favour, from 0 for speed to 255 for saving
 energy; 128 at start.
@@ -85,6 +104,7 @@ The driver leaves the machine to the other frequency drivers.
 .El
 .Sh SEE ALSO
 .Xr acpicpu 4 ,
+.Xr x86/coretemp 4 ,
 .Xr x86/est 4 ,
 .Xr sysctl 8 ,
 .Xr cpufreq 9

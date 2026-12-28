@@ -165,6 +165,20 @@ struct cpufreq_req *
 void		cpufreq_req_update(struct cpufreq_req *, u_int);
 void		cpufreq_req_remove(struct cpufreq_req *);
 
+/*
+ * A CPU's temperature sensor.  cs_read is called on that CPU by its tick,
+ * at IPL_SCHED, while it is busy: the temperature in mK and the mean rate
+ * since the last call in kHz (0: not known).  False: no valid reading.
+ */
+struct cpufreq_sensor {
+	u_int		cs_limit;	/* mK: the hardware protects itself */
+	bool		(*cs_read)(void *, u_int *, u_int *);
+	void		*cs_cookie;
+};
+void		cpufreq_sensor_attach(struct cpu_info *,
+		    const struct cpufreq_sensor *);
+void		cpufreq_sensor_detach(struct cpu_info *);
+
 void		cpufreq_tick(struct cpu_info *, bool);
 void		cpufreq_idle_done(struct lwp *, const struct bintime *);
 extern struct cpufreq_cpu *cpufreq_cpus;

@@ -66,6 +66,7 @@ __KERNEL_RCSID(0, "$NetBSD: coretemp.c,v 1.42 2024/07/15 01:57:23 gutteridge Exp
 #include <sys/param.h>
 #include <sys/device.h>
 #include <sys/cpu.h>
+#include <sys/cpufreq.h>
 #include <sys/module.h>
 #include <sys/xcall.h>
 
@@ -111,6 +112,7 @@ static void	coretemp_attach(device_t, device_t, void *);
 static int	coretemp_detach(device_t, int);
 static int	coretemp_quirks(struct cpu_info *);
 static int	coretemp_tjmax(device_t);
+static bool	coretemp_sample(void *, u_int *, u_int *);
 static void	coretemp_refresh(struct sysmon_envsys *, envsys_data_t *);
 static void	coretemp_refresh_xcall(void *, void *);
 
@@ -120,6 +122,9 @@ struct coretemp_softc {
 	struct sysmon_envsys	*sc_sme;
 	envsys_data_t		 sc_sensor;
 	int			 sc_tjmax;
+	uint64_t		 sc_aperf, sc_mperf;	/* coretemp_sample */
+	bool			 sc_perf;
+	bool			 sc_attached;
 };
 
 CFATTACH_DECL_NEW(coretemp, sizeof(struct coretemp_softc),
@@ -198,6 +203,14 @@ coretemp_attach(device_t parent, device_t self, void *aux)
 		aprint_verbose(", Tjmax=%d", sc->sc_tjmax);
 		aprint_normal("\n");
 	}
+	sc->sc_perf = rdmsr_safe(MSR_APERF, &sc->sc_aperf) == 0 &&
+	    rdmsr_safe(MSR_MPERF, &sc->sc_mperf) == 0;
+	cpufreq_sensor_attach(ci, &(const struct cpufreq_sensor){
+		.cs_limit = sc->sc_tjmax * 1000 + 273150,
+		.cs_read = coretemp_sample,
+		.cs_cookie = sc,
+	});
+	sc->sc_attached = true;
 	return;
 
 fail:
@@ -211,6 +224,8 @@ coretemp_detach(device_t self, int flags)
 {
 	struct coretemp_softc *sc = device_private(self);
 
+	if (sc->sc_attached)
+		cpufreq_sensor_detach(sc->sc_ci);
 	if (sc->sc_sme != NULL)
 		sysmon_envsys_unregister(sc->sc_sme);
 
@@ -343,6 +358,35 @@ notee:
 	}
 
 	return 0;
+}
+
+/* For cpufreq(9), on this CPU: the temperature, and the mean rate. */
+static bool
+coretemp_sample(void *cookie, u_int *mkp, u_int *khzp)
+{
+	struct coretemp_softc * const sc = cookie;
+	const uint64_t msr = rdmsr(MSR_THERM_STATUS);
+	uint64_t aperf, mperf, da, dm;
+
+	*khzp = 0;
+	if (sc->sc_perf) {
+		aperf = rdmsr(MSR_APERF);
+		mperf = rdmsr(MSR_MPERF);
+		da = aperf - sc->sc_aperf;
+		dm = mperf - sc->sc_mperf;
+		/* Others may write them; after a long time one may be large. */
+		if (aperf > sc->sc_aperf && mperf > sc->sc_mperf &&
+		    (dm >> 40) == 0 && (da >> 40) == 0)
+			*khzp = (u_int)((curcpu()->ci_data.cpu_cc_freq >> 10) *
+			    ((da << 10) / dm) / 1000);
+		sc->sc_aperf = aperf;
+		sc->sc_mperf = mperf;
+	}
+	if ((msr & MSR_THERM_STATUS_VALID) == 0)
+		return false;
+	*mkp = (sc->sc_tjmax - (int)__SHIFTOUT(msr, MSR_THERM_STATUS_READOUT)) *
+	    1000 + 273150;
+	return true;
 }
 
 static void

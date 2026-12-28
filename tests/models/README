@@ -359,6 +359,13 @@ acpi/CppcRates.run.c	The rates of a CPU whose CPPC level the kernel
 			highest's with the nominal one among them, and
 			the level asked for a rate runs at exactly it.
 			Run, not model-checked: see run-models.
+kern/CpuHeat.tla	Who notices that nobody watches the temperature
+			any more (cpufreq_heat_thread and the ticks that
+			feed it): however long the thread does not run,
+			and whenever a sensor stops answering, no CPU
+			runs above the firmware's ceiling unwatched for
+			much more than a second; and the thread looks as
+			long as a CPU is busy.
 kern/CpuFreqSleep.tla	A clock domain across a suspend, where the
 			hardware forgets and each CPU's device comes
 			back by itself (cpufreq_domain_suspend,

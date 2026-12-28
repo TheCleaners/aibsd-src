@@ -50,6 +50,15 @@
  * hardware is back.  When the last device is back the thread hands
  * the rate or the range down again (tests/models/kern/CpuFreqSleep.tla).
  *
+ * Some firmware sets a ceiling far below what the cooling can take, for
+ * a load it knows nothing about.  With "thermal" on, the ceiling comes
+ * from the CPUs' temperature sensors instead (cpufreq_heat.h).  Each busy
+ * CPU reads its own sensor from its tick, so that no idle one is woken for
+ * it, and one more thread per domain turns the hottest reading into a
+ * ceiling.  The firmware's ceiling is what it starts from, and what holds
+ * again as soon as the thread has not looked for a second while a CPU was
+ * busy.
+ *
  * Three things adapt to what is measured.  The time a rate change
  * takes is measured, and the rate is not raised for a load that has
  * not lasted that long.  Slowing down waits until the
@@ -85,6 +94,13 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/time.h>
 #include <sys/xcall.h>
 
+#include "cpufreq_heat.h"
+
+#define	CPUFREQ_HEAT_MS		20		/* between two looks */
+#define	CPUFREQ_HEAT_TARGET	20000		/* mK below the limit */
+#define	CPUFREQ_HEAT_HARD	8000
+#define	CPUFREQ_HEAT_STEP	100000		/* kHz */
+
 #define	CPUFREQ_UTIL_ONE	1024U		/* busy all the time */
 #define	CPUFREQ_HALFLIFE_NS	32000000U
 #define	CPUFREQ_BURST_TICKS	3		/* never idle: fully busy */
@@ -107,6 +123,11 @@ struct cpufreq_cpu {
 	u_int			cc_util;	/* of CPUFREQ_UTIL_ONE */
 	u_int			cc_want;	/* kHz */
 	bool			cc_burst;
+	/* The temperature, by the CPU's tick for cpufreq_heat_thread. */
+	struct cpufreq_sensor	*cc_sensor;
+	u_int			cc_temp;	/* mK */
+	u_int			cc_khz;		/* mean rate, 0: unknown */
+	u_int			cc_sampled;	/* getticks() */
 } __aligned(COHERENCY_UNIT);
 
 struct cpufreq_req {
@@ -170,6 +191,19 @@ struct cpufreq_domain {
 	u_int			cd_denied_lo, cd_denied_hi, cd_denied_pref;
 	u_int			cd_pref_set;
 	bool			cd_range_set;
+
+	/* The ceiling from the temperature; with cd_lock. */
+	kcondvar_t		cd_heatcv;
+	struct lwp		*cd_heatlwp;	/* once it was switched on */
+	struct therm		cd_therm;
+	bool			cd_heat_on;	/* by the administrator */
+	bool			cd_heat_use;	/* and there is a ceiling */
+	bool			cd_heat_ok;	/* it holds, not the firmware's */
+	bool			cd_heat_asleep;	/* until a CPU is busy */
+	u_int			cd_heat_seen;	/* getticks(): the last look */
+	u_int			cd_heat_bad;	/* a sensor did not answer */
+	u_int			cd_heat_hard;	/* mK: look at once */
+	u_int			cd_fwceil;	/* kHz, UINT_MAX: none */
 
 	struct sysctllog	*cd_log;
 	char			*cd_avail;	/* the rates, as text */
@@ -401,12 +435,50 @@ cpufreq_kick_locked(struct cpufreq_domain *cd)
 }
 
 /* Soft interrupt: a tick found that its CPU's load changes the rate.  */
+static void	cpufreq_limits(struct cpufreq_domain *);
+
+/* Did a sensor fail to answer within the last second? */
+static bool
+cpufreq_heat_isbad(struct cpufreq_domain *cd)
+{
+	const u_int bad = atomic_load_relaxed(&cd->cd_heat_bad);
+
+	return bad != 0 && (u_int)getticks() - bad <= (u_int)hz;
+}
+
+/*
+ * A CPU is busy, or too hot, or cpufreq_heat_thread has not looked for a
+ * while: wake it, and trust the firmware meanwhile in the last case.
+ */
+static void
+cpufreq_heat_check(struct cpufreq_domain *cd)
+{
+	bool silent;
+
+	KASSERT(mutex_owned(&cd->cd_lock));
+	if (!cd->cd_heat_use)
+		return;
+	silent = false;
+	if (cd->cd_heat_asleep) {
+		/* From now on it has a second to show that it runs. */
+		atomic_store_relaxed(&cd->cd_heat_asleep, false);
+		atomic_store_relaxed(&cd->cd_heat_seen, (u_int)getticks());
+	} else
+		silent = (u_int)getticks() - cd->cd_heat_seen > (u_int)hz;
+	if (cd->cd_heat_ok && (silent || cpufreq_heat_isbad(cd))) {
+		cd->cd_heat_ok = false;
+		cpufreq_limits(cd);
+	}
+	cv_signal(&cd->cd_heatcv);
+}
+
 static void
 cpufreq_kick(void *arg)
 {
 	struct cpufreq_domain * const cd = arg;
 
 	mutex_enter(&cd->cd_lock);
+	cpufreq_heat_check(cd);
 	cpufreq_kick_locked(cd);
 	mutex_exit(&cd->cd_lock);
 }
@@ -423,6 +495,34 @@ cpufreq_idle_done(struct lwp *l, const struct bintime *now)
 
 	if (t1 > t0)
 		cc->cc_idle += t1 - t0;
+}
+
+/* On a busy CPU, from its tick: how warm is it, and at what rate? */
+static void
+cpufreq_heat_sample(struct cpufreq_domain *cd, struct cpufreq_cpu *cc)
+{
+	const struct cpufreq_sensor * const cs =
+	    atomic_load_consume(&cc->cc_sensor);
+	const u_int now = getticks();
+	u_int temp, khz;
+
+	if (cs == NULL || now - cc->cc_sampled < mstohz(CPUFREQ_HEAT_MS))
+		return;
+	if (!(*cs->cs_read)(cs->cs_cookie, &temp, &khz)) {
+		atomic_store_relaxed(&cc->cc_temp, 0);
+		atomic_store_relaxed(&cc->cc_sampled, now);
+		atomic_store_relaxed(&cd->cd_heat_bad, now != 0 ? now : 1);
+		softint_schedule(cd->cd_sih);
+		return;
+	}
+	KASSERT(temp != 0);
+	atomic_store_relaxed(&cc->cc_temp, temp);
+	atomic_store_relaxed(&cc->cc_khz, khz);
+	atomic_store_release(&cc->cc_sampled, now);
+	if (temp >= atomic_load_relaxed(&cd->cd_heat_hard) ||
+	    atomic_load_relaxed(&cd->cd_heat_asleep) ||
+	    now - atomic_load_relaxed(&cd->cd_heat_seen) > (u_int)hz)
+		softint_schedule(cd->cd_sih);
 }
 
 /*
@@ -448,6 +548,8 @@ cpufreq_tick(struct cpu_info *ci, bool intr)
 	}
 	if (idle == NULL)
 		return;
+	if (atomic_load_relaxed(&cd->cd_heat_use) && ci->ci_onproc != idle)
+		cpufreq_heat_sample(cd, cc);
 	/* Hardware that follows the load itself is not told the load.  */
 	if (cd->cd_range != NULL)
 		return;
@@ -540,10 +642,16 @@ static void
 cpufreq_limits(struct cpufreq_domain *cd)
 {
 	struct cpufreq_req *cr;
-	u_int flr = 0, ceil = UINT_MAX;
+	u_int flr = 0, ceil = UINT_MAX, fwceil = UINT_MAX;
+	bool use;
 
 	KASSERT(mutex_owned(&cd->cd_lock));
 	LIST_FOREACH(cr, &cd->cd_reqs, cr_list) {
+		if (cr->cr_firmware && cr->cr_kind == CPUFREQ_REQ_MAX) {
+			fwceil = MIN(fwceil, cr->cr_khz);
+			if (cd->cd_heat_ok)
+				continue;
+		}
 		if (cr->cr_firmware && cd->cd_nofirmware)
 			continue;
 		if (cr->cr_kind == CPUFREQ_REQ_MIN) {
@@ -551,6 +659,15 @@ cpufreq_limits(struct cpufreq_domain *cd)
 				flr = cr->cr_khz;
 		} else if (cr->cr_khz < ceil)
 			ceil = cr->cr_khz;
+	}
+	cd->cd_fwceil = fwceil;
+	if (cd->cd_heat_ok)
+		ceil = MIN(ceil, cd->cd_therm.t_ceil);
+	use = cd->cd_heat_on && fwceil < cd->cd_rates[cd->cd_nrates - 1];
+	if (use != cd->cd_heat_use) {
+		atomic_store_relaxed(&cd->cd_heat_seen, (u_int)getticks());
+		atomic_store_relaxed(&cd->cd_heat_use, use);
+		cv_signal(&cd->cd_heatcv);
 	}
 	atomic_store_relaxed(&cd->cd_floor, flr);
 	atomic_store_relaxed(&cd->cd_ceil, ceil);
@@ -852,6 +969,205 @@ cpufreq_range_thread(void *arg)
 			cd->cd_denied_pref = pref;
 		}
 	}
+}
+
+/* The hottest of the CPUs that have looked lately; false: all idle. */
+static bool
+cpufreq_heat_hottest(struct cpufreq_domain *cd, u_int *tempp, u_int *khzp)
+{
+	const u_int now = getticks();
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	bool any = false;
+
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		const struct cpufreq_cpu * const cc =
+		    &cpufreq_cpus[cpu_index(ci)];
+		u_int when, temp;
+
+		if (!kcpuset_isset(cd->cd_cpus, cpu_index(ci)) ||
+		    atomic_load_relaxed(&cc->cc_sensor) == NULL)
+			continue;
+		when = atomic_load_acquire(&cc->cc_sampled);
+		if (when == 0 || now - when > 2 * mstohz(CPUFREQ_HEAT_MS))
+			continue;
+		temp = atomic_load_relaxed(&cc->cc_temp);
+		if (temp == 0)
+			continue;
+		if (any && temp <= *tempp)
+			continue;
+		any = true;
+		*tempp = temp;
+		*khzp = atomic_load_relaxed(&cc->cc_khz);
+	}
+	return any;
+}
+
+/*
+ * The lowest temperature at which a CPU of the domain protects itself.
+ * UINT_MAX: some CPU has no sensor, and nobody would notice its heat.
+ */
+static u_int
+cpufreq_heat_limit(struct cpufreq_domain *cd)
+{
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	u_int limit = UINT_MAX;
+
+	KASSERT(mutex_owned(&cpufreq_list_lock));
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		const struct cpufreq_sensor * const cs =
+		    cpufreq_cpus[cpu_index(ci)].cc_sensor;
+
+		if (!kcpuset_isset(cd->cd_cpus, cpu_index(ci)))
+			continue;
+		if (cs == NULL)
+			return UINT_MAX;
+		limit = MIN(limit, cs->cs_limit);
+	}
+	return limit;
+}
+
+/* The firmware's ceiling holds again. */
+static void
+cpufreq_heat_giveup(struct cpufreq_domain *cd)
+{
+
+	KASSERT(mutex_owned(&cd->cd_lock));
+	if (cd->cd_heat_ok) {
+		cd->cd_heat_ok = false;
+		cpufreq_limits(cd);
+		cpufreq_kick_locked(cd);
+	}
+}
+
+static void
+cpufreq_heat_switch(struct cpufreq_domain *cd, bool on)
+{
+
+	KASSERT(mutex_owned(&cd->cd_lock));
+	cd->cd_heat_on = on;
+	if (!on)
+		cd->cd_heat_ok = false;
+	atomic_store_relaxed(&cd->cd_heat_asleep, false);
+	cpufreq_limits(cd);
+	cpufreq_kick_locked(cd);
+}
+
+/*
+ * The thread that turns temperatures into a ceiling.  It looks every
+ * CPUFREQ_HEAT_MS as long as some CPU is busy.
+ */
+static void
+cpufreq_heat_thread(void *arg)
+{
+	struct cpufreq_domain * const cd = arg;
+	struct therm * const t = &cd->cd_therm;
+	uint64_t now, last = 0;
+	u_int temp = 0, khz = 0, quiet = 0, was;
+
+	mutex_enter(&cd->cd_lock);
+	while (!cd->cd_dying) {
+		if (!cd->cd_heat_use) {
+			/* Switched off, or there is nothing to gain. */
+			cpufreq_heat_giveup(cd);
+			cv_wait(&cd->cd_heatcv, &cd->cd_lock);
+			continue;
+		}
+		if (cpufreq_heat_isbad(cd)) {
+			quiet = 0;
+			cpufreq_heat_giveup(cd);
+		} else if (cpufreq_heat_hottest(cd, &temp, &khz)) {
+			quiet = 0;
+			now = cpufreq_now();
+			t->t_safe = MAX(cd->cd_fwceil, cd->cd_rates[0]);
+			t->t_top = cd->cd_rates[cd->cd_nrates - 1];
+			if (!cd->cd_heat_ok) {
+				/* What was learned stays. */
+				if (t->t_cool == 0)
+					therm_start(t, temp);
+				t->t_ceil = t->t_safe;
+				t->t_age = 0;
+				last = now;
+			}
+			was = cd->cd_heat_ok ? t->t_ceil : 0;
+			t->t_ceil = MAX(t->t_ceil, t->t_safe);
+			(void)therm_step(t, temp, khz != 0 ? khz : t->t_ceil,
+			    (uint32_t)MIN((now - last) / 1000000, 1000));
+			last = now;
+			cd->cd_heat_ok = true;
+			if (t->t_ceil != was) {
+				cpufreq_limits(cd);
+				cpufreq_kick_locked(cd);
+			}
+		} else
+			quiet++;
+		atomic_store_relaxed(&cd->cd_heat_seen, (u_int)getticks());
+		if (quiet * CPUFREQ_HEAT_MS >= 1000) {
+			quiet = 0;
+			atomic_store_relaxed(&cd->cd_heat_asleep, true);
+			while (cd->cd_heat_asleep && cd->cd_heat_use &&
+			    !cd->cd_dying)
+				cv_wait(&cd->cd_heatcv, &cd->cd_lock);
+			last = cpufreq_now();
+		} else
+			(void)cv_timedwait(&cd->cd_heatcv, &cd->cd_lock,
+			    mstohz(CPUFREQ_HEAT_MS));
+	}
+	mutex_exit(&cd->cd_lock);
+	kthread_exit(0);
+}
+
+static struct cpufreq_cpu *
+cpufreq_cpus_get(void)
+{
+
+	KASSERT(mutex_owned(&cpufreq_list_lock));
+	if (cpufreq_cpus == NULL)
+		atomic_store_release(&cpufreq_cpus, (struct cpufreq_cpu *)
+		    kmem_zalloc(maxcpus * sizeof(struct cpufreq_cpu),
+		    KM_SLEEP));
+	return cpufreq_cpus;
+}
+
+void
+cpufreq_sensor_attach(struct cpu_info *ci, const struct cpufreq_sensor *cs)
+{
+	struct cpufreq_sensor * const copy = kmem_alloc(sizeof(*copy),
+	    KM_SLEEP);
+	struct cpufreq_cpu *cc;
+
+	RUN_ONCE(&cpufreq_once, cpufreq_domain_init);
+	*copy = *cs;
+	mutex_enter(&cpufreq_list_lock);
+	cc = &cpufreq_cpus_get()[cpu_index(ci)];
+	KASSERT(cc->cc_sensor == NULL);
+	atomic_store_release(&cc->cc_sensor, copy);
+	mutex_exit(&cpufreq_list_lock);
+}
+
+void
+cpufreq_sensor_detach(struct cpu_info *ci)
+{
+	struct cpufreq_cpu *cc;
+	struct cpufreq_sensor *cs;
+	struct cpufreq_domain *cd;
+
+	mutex_enter(&cpufreq_list_lock);
+	LIST_FOREACH(cd, &cpufreq_domains, cd_list) {
+		if (!kcpuset_isset(cd->cd_cpus, cpu_index(ci)))
+			continue;
+		mutex_enter(&cd->cd_lock);
+		cpufreq_heat_switch(cd, false);
+		mutex_exit(&cd->cd_lock);
+	}
+	cc = &cpufreq_cpus[cpu_index(ci)];
+	cs = cc->cc_sensor;
+	atomic_store_relaxed(&cc->cc_sensor, NULL);
+	mutex_exit(&cpufreq_list_lock);
+	/* A tick that has it is over when the CPU has run something else. */
+	xc_barrier(0);
+	kmem_free(cs, sizeof(*cs));
 }
 
 /*
@@ -1220,6 +1536,57 @@ cpufreq_sysctl_firmware(SYSCTLFN_ARGS)
 	return 0;
 }
 
+static int
+cpufreq_sysctl_thermal(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct cpufreq_domain * const cd = node.sysctl_data;
+	int on = cd->cd_heat_on, error = 0;
+	u_int limit;
+
+	node.sysctl_data = &on;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error || newp == NULL)
+		return error;
+	if (on != 0 && on != 1)
+		return EINVAL;
+
+	mutex_enter(&cpufreq_list_lock);
+	limit = cpufreq_heat_limit(cd);
+	if (on && limit == UINT_MAX)
+		error = EOPNOTSUPP;		/* no sensor */
+	if (on && error == 0 && cd->cd_heatlwp == NULL)
+		error = kthread_create(PRI_NONE, KTHREAD_MPSAFE |
+		    KTHREAD_MUSTJOIN, NULL, cpufreq_heat_thread, cd,
+		    &cd->cd_heatlwp, "cpuheat/%s", cd->cd_name);
+	if (error == 0) {
+		mutex_enter(&cd->cd_lock);
+		if (on) {
+			cd->cd_therm.t_step = CPUFREQ_HEAT_STEP;
+			cd->cd_therm.t_target = limit - CPUFREQ_HEAT_TARGET;
+			cd->cd_therm.t_hard = limit - CPUFREQ_HEAT_HARD;
+			atomic_store_relaxed(&cd->cd_heat_hard,
+			    limit - CPUFREQ_HEAT_HARD);
+		}
+		cpufreq_heat_switch(cd, on);
+		mutex_exit(&cd->cd_lock);
+	}
+	mutex_exit(&cpufreq_list_lock);
+	return error;
+}
+
+static int
+cpufreq_sysctl_ceiling(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	struct cpufreq_domain * const cd = node.sysctl_data;
+	const u_int ceil = atomic_load_relaxed(&cd->cd_ceil);
+	int val = ceil == UINT_MAX ? 0 : (int)ceil;
+
+	node.sysctl_data = &val;
+	return sysctl_lookup(SYSCTLFN_CALL(&node));
+}
+
 /* What the hardware is to prefer where it chooses the rate.  */
 static int
 cpufreq_sysctl_pref(SYSCTLFN_ARGS)
@@ -1289,6 +1656,15 @@ cpufreq_sysctl_setup(struct cpufreq_domain *cd)
 	    CTLTYPE_INT, "firmware",
 	    SYSCTL_DESCR("Keep the limits the firmware asks for: 1 or 0"),
 	    cpufreq_sysctl_firmware, 0, (void *)cd, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_READWRITE,
+	    CTLTYPE_INT, "thermal",
+	    SYSCTL_DESCR("Take the ceiling from the temperature rather than "
+	    "from the firmware: 1 or 0"),
+	    cpufreq_sysctl_thermal, 0, (void *)cd, 0, CTL_CREATE, CTL_EOL);
+	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_PERMANENT,
+	    CTLTYPE_INT, "ceiling",
+	    SYSCTL_DESCR("The highest rate allowed now, kHz; 0 for any"),
+	    cpufreq_sysctl_ceiling, 0, (void *)cd, 0, CTL_CREATE, CTL_EOL);
 	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_PERMANENT,
 	    CTLTYPE_STRING, "available", SYSCTL_DESCR("The rates, kHz"),
 	    NULL, 0, avail, off + 1, CTL_CREATE, CTL_EOL);
@@ -1328,7 +1704,6 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 	CPU_INFO_ITERATOR cii;
 	struct cpu_info *ci;
 	struct cpufreq_domain *cd;
-	struct cpufreq_cpu *ccs;
 	struct cpufreq_req *cr, *ncr;
 	bool taken = false;
 	u_int i;
@@ -1361,12 +1736,14 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 	cd->cd_pref = CPUFREQ_PREF_BALANCED;
 	cd->cd_policy = CPUFREQ_POLICY_AUTO;
 	cd->cd_ceil = UINT_MAX;
+	cd->cd_fwceil = UINT_MAX;
 	cd->cd_headroom = 10;			/* 1.25 */
 	cd->cd_hold = 2 * CPUFREQ_HALFLIFE_NS;
 	LIST_INIT(&cd->cd_reqs);
 	mutex_init(&cd->cd_lock, MUTEX_DEFAULT, IPL_SOFTCLOCK);
 	cv_init(&cd->cd_cv, "cpufreq");
 	cv_init(&cd->cd_idlecv, "cpufreqi");
+	cv_init(&cd->cd_heatcv, "cpuheat");
 	kcpuset_create(&cd->cd_cpus, true);
 	for (CPU_INFO_FOREACH(cii, ci)) {
 		if (ca->ca_cpus == NULL ||
@@ -1377,10 +1754,7 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 	    cpufreq_kick, cd);
 
 	mutex_enter(&cpufreq_list_lock);
-	if (cpufreq_cpus == NULL) {
-		ccs = kmem_zalloc(maxcpus * sizeof(*ccs), KM_SLEEP);
-		atomic_store_release(&cpufreq_cpus, ccs);
-	}
+	(void)cpufreq_cpus_get();
 	for (CPU_INFO_FOREACH(cii, ci)) {
 		if (kcpuset_isset(cd->cd_cpus, cpu_index(ci)) &&
 		    cpufreq_cpus[cpu_index(ci)].cc_domain != NULL)
@@ -1396,6 +1770,7 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 		kcpuset_destroy(cd->cd_cpus);
 		cv_destroy(&cd->cd_cv);
 		cv_destroy(&cd->cd_idlecv);
+		cv_destroy(&cd->cd_heatcv);
 		mutex_destroy(&cd->cd_lock);
 		kmem_free(cd->cd_rates, cd->cd_nrates * sizeof(u_int));
 		kmem_free(cd, sizeof(*cd));
@@ -1461,6 +1836,7 @@ cpufreq_domain_unregister(struct cpufreq_domain *cd)
 	}
 	cd->cd_dying = true;
 	cpufreq_kick_locked(cd);
+	cv_signal(&cd->cd_heatcv);
 	mutex_exit(&cd->cd_lock);
 	mutex_exit(&cpufreq_list_lock);
 
@@ -1472,10 +1848,13 @@ cpufreq_domain_unregister(struct cpufreq_domain *cd)
 	xc_barrier(0);
 	softint_disestablish(cd->cd_sih);
 	(void)kthread_join(cd->cd_lwp);
+	if (cd->cd_heatlwp != NULL)
+		(void)kthread_join(cd->cd_heatlwp);
 
 	kcpuset_destroy(cd->cd_cpus);
 	cv_destroy(&cd->cd_cv);
 	cv_destroy(&cd->cd_idlecv);
+	cv_destroy(&cd->cd_heatcv);
 	mutex_destroy(&cd->cd_lock);
 	if (cd->cd_avail != NULL)
 		kmem_free(cd->cd_avail, cd->cd_availlen);

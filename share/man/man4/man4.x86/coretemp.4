@@ -27,7 +27,7 @@
 .\"
 .\" $FreeBSD: src/share/man/man4/coretemp.4,v 1.4 2007/10/15 20:00:19 netchild Exp $
 .\"
-.Dd February 23, 2010
+.Dd December 27, 2026
 .Dt CORETEMP 4 x86
 .Os
 .Sh NAME
@@ -48,6 +48,11 @@ or the
 .Xr envstat 8
 command.
 Temperatures are reported for each core separately.
+.Pp
+The temperature can also set the CPUs' highest clock rate, see
+.Ic thermal
+in
+.Xr x86/hwp 4 .
 .Sh EVENTS
 The
 .Nm
