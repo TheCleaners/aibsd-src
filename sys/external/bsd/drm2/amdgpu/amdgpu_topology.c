@@ -31,8 +31,8 @@
  * a node for each, with its shader engines, its address and its render
  * node.
  *
- * On Linux this comes from KFD, amdgpu's interface for compute, which is
- * not in this kernel.  AMD's management library finds GPUs in no other
+ * It comes from KFD, amdgpu's interface for compute (kfd_topology.c).
+ * This is for kernels without it (kconfig_amdgpu.h).  AMD's management library finds GPUs in no other
  * way, though, and all it needs to know of them the graphics driver
  * knows as well.  A node here has only what is known: the directories
  * of memory banks, caches and links are empty, and there is no proc
@@ -63,6 +63,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include "amdgpu.h"
 #include "amdgpu_netbsd.h"
+
+#ifndef CONFIG_HSA_AMD
 
 struct topology_node {
 	struct kobject		tn_kobj;
@@ -387,3 +389,5 @@ amdgpu_topology_remove(struct amdgpu_device *adev)
 	}
 	mutex_unlock(&topology_lock);
 }
+
+#endif	/* CONFIG_HSA_AMD */

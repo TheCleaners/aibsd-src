@@ -52,7 +52,8 @@ Both styles take these:
                                 the "driver" style builds them through a
                                 wrapper that #includes them inside
                                 #ifdef CONFIG_X; in the "drm" style the
-                                local replacement does that itself
+                                local replacement does that itself.
+                                A name can be a pattern ("x/*.c")
     arches = ["x86_64", "i386"] the architectures whose kernels build
                                 from these lists [all of ARCHES]; where
                                 Kbuild names other sources for one of
@@ -83,6 +84,7 @@ The names are stable: a rerun finds the other drivers' wrapper names,
 not the clashing basenames.
 """
 
+import fnmatch
 import os
 import re
 import subprocess
@@ -154,6 +156,15 @@ class Driver:
         # The lists are x86_64's; the others are checked against it.
         if self.arches[:1] != ['x86_64']:
             raise KbuildError('%s: arches must start with x86_64' % name)
+
+    def ifdef_of(self, src):
+        """The Kconfig symbol source SRC is built only with, or ''."""
+        if src in self.ifdef:
+            return self.ifdef[src]
+        for pat, sym in self.ifdef.items():
+            if fnmatch.fnmatchcase(src, pat):
+                return sym
+        return ''
 
     def mapflag(self, f):
         """Flag F with the placeholders mapped (empty if it maps away)."""
@@ -412,7 +423,7 @@ def _driver_sources(drv, objs, t, cl):
                               'source needs support here)' % (drv.name, src))
         lic, cls = _license(cl, os.path.join(drv.tree_dir, src))
         s = Source(drv.tree + '/' + src, nm, fl, lic, cls,
-                   ifdef=drv.ifdef.get(src, ''))
+                   ifdef=drv.ifdef_of(src))
         # A GPL-free fallback for a GPL-only source: <local>/<src>
         # with _nogpl before .c, the local directory mirroring the tree.
         if drv.local is not None and not s.permissive:
@@ -457,8 +468,8 @@ def _drm_sources(project, drv, objs, t, cl, warn):
             with open(mine) as f:
                 lines = [line.rstrip('\n') for line in f]
             s.wrapper = inc in lines
-        if p in drv.ifdef:
-            s.ifdef = drv.ifdef[p]
+        if drv.ifdef_of(p):
+            s.ifdef = drv.ifdef_of(p)
             if not s.replacement or '#ifdef ' + s.ifdef not in lines:
                 raise KbuildError('%s: %s is built only with %s: its local '
                                   'replacement must test it (#ifdef %s)'
@@ -480,7 +491,7 @@ def check_arches(project, name, warn=None):
     bad = []
     for a in drv.arches[1:]:
         for p in sorted(base ^ lists[a]):
-            if p not in drv.ifdef:
+            if not drv.ifdef_of(p):
                 yes, no = ((a, drv.arches[0]) if p in lists[a]
                            else (drv.arches[0], a))
                 bad.append('%s: %s is built on %s but not on %s: list it '

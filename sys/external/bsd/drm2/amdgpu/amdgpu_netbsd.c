@@ -42,6 +42,7 @@
 __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <sys/param.h>
+#include <sys/conf.h>
 #include <sys/device.h>
 #include <sys/module.h>
 
@@ -64,6 +65,9 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/suspend.h>
 
 #include "amdgpu.h"
+#ifdef CONFIG_HSA_AMD
+#include "kfd_priv.h"
+#endif
 #include "amdgpu_netbsd.h"
 
 #define	AMDGPU_DRIVER	"amdgpu"	/* amdgpu_kms_pci_driver.name */
@@ -173,6 +177,50 @@ amdgpu_netbsd_detach(device_t self, int flags)
 	return linux_pci_driver_detach(self, flags);
 }
 
+/*
+ * /dev/kfd: KFD registers a Linux character device, which opening this one
+ * opens.  All else goes through the file.
+ */
+static int
+kfd_cdev_open(dev_t dev, int flags, int fmt, struct lwp *l)
+{
+#ifdef CONFIG_HSA_AMD
+	if (kfd_device != NULL && minor(dev) == 0)
+		return linux_chrdev_open(MAJOR(kfd_device->devt),
+		    kfd_device->devt, flags);
+#endif
+	return ENXIO;
+}
+
+const struct cdevsw kfd_cdevsw = {
+	.d_open = kfd_cdev_open, .d_close = noclose, .d_read = noread,
+	.d_write = nowrite, .d_ioctl = noioctl, .d_stop = nostop,
+	.d_tty = notty, .d_poll = nopoll, .d_mmap = nommap,
+	.d_kqfilter = nokqfilter, .d_discard = nodiscard,
+	.d_flag = D_OTHER | D_MPSAFE,
+};
+
+#ifdef _MODULE
+/*
+ * Whether KFD knows a process.  It does from the first open of /dev/kfd
+ * until the process exits or runs another program, also when it has closed
+ * the file, and may have queues all that time.  KFD could end that when it
+ * is unloaded, but not while the process exits by itself.
+ */
+static bool
+amdgpu_kfd_busy(void)
+{
+	bool busy = false;
+
+#ifdef CONFIG_HSA_AMD
+	mutex_lock(&kfd_processes_mutex);
+	busy = !hash_empty(kfd_processes_table);
+	mutex_unlock(&kfd_processes_mutex);
+#endif
+	return busy;
+}
+#endif
+
 MODULE(MODULE_CLASS_DRIVER, amdgpu,
     "drmkms,drmkms_display,drmkms_sched,drmkms_ttm");
 
@@ -190,6 +238,7 @@ static int
 amdgpu_modcmd(modcmd_t cmd, void *arg)
 {
 #ifdef _MODULE
+	devmajor_t bmajor = -1, cmajor = -1;
 	int error;
 #endif
 
@@ -209,9 +258,18 @@ amdgpu_modcmd(modcmd_t cmd, void *arg)
 		}
 		/* genfb gives the display up (see linux_aperture.c).  */
 		linux_pci_evict_firmware_fb(AMDGPU_DRIVER);
+		error = devsw_attach("kfd", NULL, &bmajor, &kfd_cdevsw,
+		    &cmajor);
+		if (error) {
+			LINUX_EXITCALLS_RUN();
+			drm_sysctl_fini(&amdgpu_sysctl);
+			LINUX_STATIC_FINI_RUN();
+			return error;
+		}
 		error = config_init_component(cfdriver_ioconf_amdgpu,
 		    cfattach_ioconf_amdgpu, cfdata_ioconf_amdgpu);
 		if (error) {
+			devsw_detach(NULL, &kfd_cdevsw);
 			LINUX_EXITCALLS_RUN();
 			drm_sysctl_fini(&amdgpu_sysctl);
 			LINUX_STATIC_FINI_RUN();
@@ -224,12 +282,17 @@ amdgpu_modcmd(modcmd_t cmd, void *arg)
 		error = linux_module_stop(THIS_MODULE);
 		if (error)
 			return error;
+		if (amdgpu_kfd_busy()) {
+			linux_module_unstop(THIS_MODULE);
+			return EBUSY;
+		}
 		error = config_fini_component(cfdriver_ioconf_amdgpu,
 		    cfattach_ioconf_amdgpu, cfdata_ioconf_amdgpu);
 		if (error) {
 			linux_module_unstop(THIS_MODULE);
 			return error;
 		}
+		devsw_detach(NULL, &kfd_cdevsw);
 		LINUX_EXITCALLS_RUN();
 		drm_sysctl_fini(&amdgpu_sysctl);
 		LINUX_STATIC_FINI_RUN();

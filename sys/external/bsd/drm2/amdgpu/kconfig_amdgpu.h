@@ -66,10 +66,20 @@
 #endif
 
 /*
+ * amdkfd, the compute interface: /dev/kfd, which AMD's ROCm runtime
+ * uses.  For 64-bit kernels only, as in Linux's Kconfig.
+ */
+#if defined(__x86_64__) || defined(__aarch64__)
+#define	CONFIG_HSA_AMD				1
+#endif
+
+/*
  * Not (yet):
+ *  - CONFIG_HSA_AMD_SVM: shared virtual memory, which needs memory of
+ *    the device with struct pages (Linux's DEVICE_PRIVATE);
+ *  - CONFIG_HSA_AMD_P2P: GPUs reaching each other's memory over PCIe;
  *  - CONFIG_DRM_AMDGPU_SI, _CIK: GCN 1.0/1.1 (2012-13), which Linux
  *    also drives with radeon by default;
- *  - CONFIG_HSA_AMD: amdkfd, the compute (ROCm) interface;
  *  - CONFIG_DRM_AMDGPU_USERPTR, CONFIG_HMM_MIRROR: buffers on user
  *    memory (core change 3);
  *  - CONFIG_DRM_AMD_ACP, CONFIG_DRM_AMD_ISP: audio coprocessor, camera

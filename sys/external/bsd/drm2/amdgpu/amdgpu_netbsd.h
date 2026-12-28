@@ -31,7 +31,22 @@
 
 struct amdgpu_device;
 
+#ifdef CONFIG_HSA_AMD
+/* KFD has the topology (kfd_topology.c).  */
+static inline int
+amdgpu_topology_add(struct amdgpu_device *adev)
+{
+
+	return 0;
+}
+
+static inline void
+amdgpu_topology_remove(struct amdgpu_device *adev)
+{
+}
+#else
 int	amdgpu_topology_add(struct amdgpu_device *);
 void	amdgpu_topology_remove(struct amdgpu_device *);
+#endif
 
 #endif	/* _AMDGPU_NETBSD_H_ */

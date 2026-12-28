@@ -230,6 +230,7 @@
 #	dpt*	DPT/Adaptec EATA RAID management interface
 #	dpti*	DPT/Adaptec I2O RAID management interface
 #	drm*	Direct Rendering Manager interface
+#	kfd	AMD GPU compute interface
 #	dtv*	Digital TV interface
 #	fb*	PMAX generic framebuffer pseudo-device
 #	fd	file descriptors
@@ -839,7 +840,7 @@ all)
 	makedev drvctl
 	makedev video
 	makedev dtv
-	makedev drm0 drm1 drm2 drm3
+	makedev drm0 drm1 drm2 drm3 kfd
 	makedev altmem
 	makedev zfs
 	makedev lua
@@ -2176,6 +2177,10 @@ drm[0-9]*)
 	makedir dri 755
 	mkdev dri/card$unit c %drm_chr% $unit 660
 	mkdev dri/renderD${unit2} c %drm_chr% ${unit2} 660
+	;;
+
+kfd)
+	mkdev kfd c %kfd_chr% 0 660
 	;;
 
 drvctl)
