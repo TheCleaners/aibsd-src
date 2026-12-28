@@ -122,6 +122,7 @@ __KERNEL_RCSID(0, "$NetBSD: procfs_vnops.c,v 1.233 2024/07/01 01:35:53 christos 
 #include <sys/dirent.h>
 #include <sys/resourcevar.h>
 #include <sys/stat.h>
+#include <sys/sdt.h>
 #include <sys/ptrace.h>
 #include <sys/kauth.h>
 #include <sys/exec.h>
@@ -1038,6 +1039,54 @@ procfs_access(void *v)
 }
 
 /*
+ * For Linux programs /proc/N/fd/M is a symbolic link.  One that is followed
+ * does not lead to a name, but to the open file itself, which may have no
+ * name any more: say if that is what the lookup asks for.  It fails for a
+ * symbolic link that is open with O_PATH, since it is not to be followed.
+ */
+static int
+procfs_fd_direct(struct vnode *dvp, const struct componentname *cnp,
+    const file_t *fp, bool *directp)
+{
+	struct vnode *vp;
+
+	*directp = false;
+
+	if (fp->f_type != DTYPE_VNODE && fp->f_type != DTYPE_PATH)
+		return 0;
+	/* The link itself is wanted. */
+	if ((cnp->cn_flags & ISLASTCN) != 0 &&
+	    (cnp->cn_flags & (FOLLOW | REQUIREDIR)) == 0)
+		return 0;
+	/* namei refuses to follow it then, or stops at the root it is given. */
+	if ((cnp->cn_flags & (RNOMAGICLINKS | RNOSYMLINKS | RNOXDEV |
+	    RBENEATH | RINROOT)) != 0)
+		return 0;
+
+	vp = fp->f_vnode;
+	switch (vp->v_type) {
+	case VDIR:
+		/*
+		 * Only by its name when that keeps the process below its
+		 * root directory, or when this is no plain lookup, which
+		 * may hold dvp locked while it takes the next one.
+		 */
+		*directp = vp != dvp && curproc->p_cwdi->cwdi_rdir == NULL &&
+		    ((cnp->cn_flags & ISLASTCN) == 0 ||
+		    cnp->cn_nameiop == LOOKUP);
+		return 0;
+	case VLNK:
+		return SET_ERROR(ELOOP);
+	case VBAD:
+	case VNON:
+		return 0;
+	default:
+		*directp = true;
+		return 0;
+	}
+}
+
+/*
  * lookup.  this is incredibly complicated in the
  * general case, however for most pseudo-filesystems
  * very little needs to be done.
@@ -1199,6 +1248,7 @@ procfs_lookup(void *v)
 	case PFSfd: {
 		int fd;
 		file_t *fp;
+		bool direct;
 
 		if ((error = procfs_proc_lock(dvp->v_mount, pfs->pfs_pid, &p,
 					      ENOENT)) != 0)
@@ -1219,9 +1269,19 @@ procfs_lookup(void *v)
 		}
 		fvp = fp->f_vnode;
 
-		/* Don't show directories */
-		if (fp->f_type == DTYPE_VNODE && fvp->v_type != VDIR &&
-		    !procfs_proc_is_linux_compat()) {
+		if (procfs_proc_is_linux_compat()) {
+			error = procfs_fd_direct(dvp, cnp, fp, &direct);
+			if (error) {
+				closef(fp);
+				procfs_proc_unlock(p);
+				return error;
+			}
+		} else {
+			/* Don't show directories */
+			direct = fp->f_type == DTYPE_VNODE &&
+			    fvp->v_type != VDIR;
+		}
+		if (direct) {
 			vref(fvp);
 			closef(fp);
 			procfs_proc_unlock(p);

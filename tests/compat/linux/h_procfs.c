@@ -120,11 +120,95 @@ links(void)
 	CHECK(n > 0 && ends(buf, buf + n, "/h_procfs"));
 }
 
+/* proc/self/fd/N, and what is below it */
+static const char *
+fdpath(int fd, const char *below)
+{
+	static char path[64];
+	const char *s = "proc/self/fd/";
+	char *p = path;
+
+	CHECK(fd >= 0 && fd < 100);
+	while (*s != '\0')
+		*p++ = *s++;
+	if (fd >= 10)
+		*p++ = '0' + fd / 10;
+	*p++ = '0' + fd % 10;
+	while (*below != '\0')
+		*p++ = *below++;
+	*p = '\0';
+	return path;
+}
+
+static bool
+is3(int fd, const char *s)
+{
+	char b[4];
+
+	return read(fd, b, sizeof(b)) == 3 && b[0] == s[0] && b[1] == s[1] &&
+	    b[2] == s[2];
+}
+
+/*
+ * The links in proc/self/fd lead to the open file itself, by no name.
+ */
+static void
+fds(void)
+{
+	int fd, fd2, n;
+
+	/* a file without a name: opened again, it starts at its beginning */
+	CHECK((fd = open("noname", LINUX_O_CREAT | LINUX_O_RDWR, 0600)) != -1);
+	CHECK(write(fd, "abc", 3) == 3);
+	OK(unlink("noname"));
+	CHECK((fd2 = open(fdpath(fd, ""), LINUX_O_RDONLY)) != -1);
+	CHECK(is3(fd2, "abc"));
+	OK(close(fd2));
+	OK(close(fd));
+
+	/* O_PATH: the file can be opened that way after all */
+	CHECK((fd = open("name", LINUX_O_CREAT | LINUX_O_RDWR, 0600)) != -1);
+	CHECK(write(fd, "def", 3) == 3);
+	OK(close(fd));
+	CHECK((fd = open("name", LINUX_O_PATH)) != -1);
+	FAILS(LINUX_EBADF, read(fd, buf, 1));
+	CHECK((fcntl(fd, LINUX_F_GETFL) & LINUX_O_PATH) != 0);
+	CHECK((fd2 = open(fdpath(fd, ""), LINUX_O_RDONLY)) != -1);
+	CHECK(is3(fd2, "def"));
+	OK(close(fd2));
+	/* the link itself is still one, and has the name */
+	FAILS(LINUX_ELOOP, open(fdpath(fd, ""),
+	    LINUX_O_RDONLY | LINUX_O_NOFOLLOW));
+	n = syscall(LINUX_SYS_readlink, P(fdpath(fd, "")), P(buf),
+	    sizeof(buf));
+	CHECK(n > 0 && ends(buf, buf + n, "/name"));
+	OK(close(fd));
+
+	/* through a directory */
+	CHECK((fd = open(".", LINUX_O_PATH | LINUX_O_DIRECTORY)) != -1);
+	CHECK((fd2 = open(fdpath(fd, "/name"), LINUX_O_RDONLY)) != -1);
+	CHECK(is3(fd2, "def"));
+	OK(close(fd2));
+	OK(close(fd));
+
+	/* a symbolic link that is open is not followed */
+	OK(syscall(LINUX_SYS_symlink, P("name"), P("link")));
+	CHECK((fd = open("link", LINUX_O_PATH | LINUX_O_NOFOLLOW)) != -1);
+	n = syscall(LINUX_SYS_readlinkat, fd, P(""), P(buf), sizeof(buf));
+	CHECK(n == 4 && ends(buf, buf + n, "name"));
+	FAILS(LINUX_ELOOP, open(fdpath(fd, ""), LINUX_O_RDONLY));
+	OK(close(fd));
+	FAILS(LINUX_ENOENT, open(fdpath(fd, ""), LINUX_O_RDONLY));
+	OK(unlink("link"));
+	OK(unlink("name"));
+}
+
 void __attribute__((__force_align_arg_pointer__))
 _start(void)
 {
 
 	maps();
 	links();
+	fds();
 	exit(0);
 }
