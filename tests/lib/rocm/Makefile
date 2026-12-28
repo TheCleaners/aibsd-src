@@ -20,7 +20,7 @@ FILES=		h_hip.hip
 CPPFLAGS+=	-idirafter ${DESTDIR}${X11INCDIR}
 CPPFLAGS.h_hiprtc.cc+=	-D__HIP_PLATFORM_AMD__
 CXXFLAGS+=	-Wno-error=old-style-cast -Wno-old-style-cast
-LDADD.h_opencl=	-lOpenCL
+LDADD.h_opencl=	-lOpenCL -lm
 _ROCMLDADD=	-L${DESTDIR}${X11USRLIBDIR} -Wl,-rpath,${X11USRLIBDIR} \
 		-Wl,-rpath-link,${DESTDIR}${X11USRLIBDIR}
 LDADD.h_hsa=	${_ROCMLDADD} -lhsa-runtime64
