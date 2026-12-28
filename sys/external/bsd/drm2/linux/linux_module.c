@@ -156,6 +156,7 @@ linux_init(void)
 	linux_gup_init();
 	linux_mmap_init();
 	linux_mmu_notifier_init();
+	linux_hmm_init();
 	linux_backlight_init();
 	linux_wait_init();
 	linux_auxiliary_init();
@@ -209,6 +210,7 @@ linux_fini(void)
 	linux_wait_fini();
 	linux_backlight_fini();
 	linux_irq_fini();
+	linux_hmm_fini();
 	linux_mmu_notifier_fini();
 	linux_mmap_fini();
 	linux_gup_fini();

@@ -1231,3 +1231,37 @@ find_vma_intersection(struct mm_struct *mm, unsigned long start,
 	vma->vm_page_prot = vm_get_page_prot(vma->vm_flags);
 	return vma;
 }
+
+/*
+ * As find_vma_intersection, with what a driver asks about a buffer in the
+ * process's memory: is it all in one mapping, and is that of a file?  vm_file
+ * is only good for that where the file is not a Linux driver's.
+ */
+struct vm_area_struct *
+vma_lookup(struct mm_struct *mm, unsigned long addr)
+{
+	static struct file nofile;
+	struct vm_map *map = &mm->vm_map;
+	struct vm_area_struct *vma;
+	struct vm_map_entry *entry;
+
+	vma = find_vma_intersection(mm, addr, addr + 1);
+	if (vma == NULL || vma->vm_file != NULL)
+		return vma;
+	if (!uvm_map_lookup_entry(map, addr, &entry))
+		return NULL;
+	if (UVM_ET_ISOBJ(entry)) {
+		vma->vm_file = &nofile;
+		return vma;
+	}
+	/* UVM may have several entries for what Linux would have merged.  */
+	for (; entry->next != &map->header; entry = entry->next) {
+		if (entry->next->start != entry->end ||
+		    UVM_ET_ISOBJ(entry->next) ||
+		    UVM_ET_ISSUBMAP(entry->next) ||
+		    entry->next->protection != entry->protection)
+			break;
+		vma->vm_end = entry->next->end;
+	}
+	return vma;
+}

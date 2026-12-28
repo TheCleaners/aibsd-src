@@ -214,6 +214,17 @@ dma_unmap_sg(struct device *dev, struct scatterlist *sg, int nents,
 	dma_unmap_sg_attrs(dev, sg, nents, dir, 0);
 }
 
+/*
+ * Memory of a process that an interval notifier watches stays as long as it is
+ * mapped for a device, even if the driver has removed the notifier: it does
+ * so when the object is freed, and unmaps it when the device is idle
+ * (linux_hmm.c).
+ */
+extern volatile unsigned linux_interval_notifiers;
+struct linux_sgt_hold *
+	linux_sgt_hold(struct sg_table *);
+void	linux_sgt_rele(struct linux_sgt_hold *);
+
 /* Map a table: its nents becomes the number of DMA segments.  */
 static inline int
 dma_map_sgtable(struct device *dev, struct sg_table *sgt,
@@ -225,6 +236,8 @@ dma_map_sgtable(struct device *dev, struct sg_table *sgt,
 	if (n <= 0)
 		return -EIO;
 	sgt->nents = n;
+	sgt->sgt_hold = unlikely(linux_interval_notifiers != 0) ?
+	    linux_sgt_hold(sgt) : NULL;
 	return 0;
 }
 
@@ -233,6 +246,10 @@ dma_unmap_sgtable(struct device *dev, struct sg_table *sgt,
     enum dma_data_direction dir, unsigned long attrs)
 {
 	dma_unmap_sg_attrs(dev, sgt->sgl, sgt->orig_nents, dir, attrs);
+	if (unlikely(sgt->sgt_hold != NULL)) {
+		linux_sgt_rele(sgt->sgt_hold);
+		sgt->sgt_hold = NULL;
+	}
 }
 
 static inline void

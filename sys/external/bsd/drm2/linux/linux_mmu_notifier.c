@@ -7,8 +7,8 @@
  */
 
 /*
- * MMU notifiers, as far as they are about the end of an address space;
- * see <linux/mmu_notifier.h>.
+ * MMU notifiers for the end of an address space; see
+ * <linux/mmu_notifier.h>.  Those for a range are in linux_hmm.c.
  *
  * A driver embeds the notifier in what it keeps for a process.
  * mmu_notifier_get finds the one of its kind for an address space or has

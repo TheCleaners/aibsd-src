@@ -32,14 +32,21 @@
 #include <linux/mm.h>
 
 /*
- * HMM (heterogeneous memory management): mirroring a process's page
- * tables into a device's.  Not supported (userptr, plan core change 3);
- * the pfn encoding is here for code that decodes it.
+ * HMM (heterogeneous memory management): giving a device the memory of a
+ * process as the process has it.  hmm_range_fault brings in the pages of a
+ * range that an interval notifier watches (<linux/mmu_notifier.h>).  Unlike in
+ * Linux they are pinned, until the notifier is called for them: the driver
+ * sees no difference.  There is no memory of devices with struct pages, and no
+ * looking at what is there without bringing it in.
  */
 #define	HMM_PFN_VALID		(1UL << (BITS_PER_LONG - 1))
 #define	HMM_PFN_WRITE		(1UL << (BITS_PER_LONG - 2))
 #define	HMM_PFN_ERROR		(1UL << (BITS_PER_LONG - 3))
 #define	HMM_PFN_FLAGS		(HMM_PFN_VALID | HMM_PFN_WRITE | HMM_PFN_ERROR)
+
+/* What to do, in default_flags and hmm_pfns.  */
+#define	HMM_PFN_REQ_FAULT	HMM_PFN_VALID
+#define	HMM_PFN_REQ_WRITE	HMM_PFN_WRITE
 
 struct mmu_interval_notifier;
 
@@ -53,6 +60,10 @@ struct hmm_range {
 	unsigned long			pfn_flags_mask;
 	void				*dev_private_owner;
 };
+
+#define	hmm_range_fault		linux_hmm_range_fault
+
+int	hmm_range_fault(struct hmm_range *);
 
 static inline struct page *
 hmm_pfn_to_page(unsigned long hmm_pfn)

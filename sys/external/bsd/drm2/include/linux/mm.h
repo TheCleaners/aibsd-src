@@ -595,6 +595,12 @@ struct vm_area_struct *
 	find_vma_intersection(struct mm_struct *, unsigned long,
 	    unsigned long);
 
+/* The one that addr is in, under the same rules.  */
+#define	vma_lookup		linux_vma_lookup
+
+struct vm_area_struct *
+	vma_lookup(struct mm_struct *, unsigned long);
+
 #define	get_user_pages		linux_get_user_pages
 #define	get_user_pages_fast	linux_get_user_pages_fast
 #define	pin_user_pages		linux_pin_user_pages

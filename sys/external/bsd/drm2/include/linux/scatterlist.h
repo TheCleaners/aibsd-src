@@ -82,6 +82,7 @@ struct sg_table {
 	struct scatterlist *sgl;
 	unsigned int nents;
 	unsigned int orig_nents;
+	struct linux_sgt_hold *sgt_hold;	/* dma_map_sgtable */
 };
 
 struct sg_page_iter {

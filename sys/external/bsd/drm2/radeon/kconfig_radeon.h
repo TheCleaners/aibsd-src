@@ -52,8 +52,8 @@
  * Not (yet):
  *  - CONFIG_AGP: AGP cards (R100 to R500, 2000-2006) run as PCI cards
  *    without it; the compat layer has no AGP backend;
- *  - CONFIG_MMU_NOTIFIER: buffers on user memory (radeon_mn.c; core
- *    change 3);
+ *  - CONFIG_MMU_NOTIFIER: buffers on user memory (radeon_mn.c); not
+ *    tried;
  *  - CONFIG_VGA_SWITCHEROO: hybrid-graphics switching (ATPX).
  */
 
