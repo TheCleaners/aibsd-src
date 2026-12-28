@@ -2349,6 +2349,9 @@ pmap_lookup_pv(const struct pmap *pmap, const struct vm_page *ptp,
  *
  * => pmap must be locked
  * => returns NULL if there is no memory
+ * => unless pm_pvb_free has a block or the tree has the right one, not
+ *    between pmap_map_ptes() and pmap_unmap_ptes(): the pool may wait for a
+ *    lock
  */
 static struct pv_entry *
 pmap_alloc_pv(struct pmap *pmap, rb_tree_t *tree, vaddr_t va)
@@ -2362,6 +2365,7 @@ pmap_alloc_pv(struct pmap *pmap, rb_tree_t *tree, vaddr_t va)
 		if ((pvb = SLIST_FIRST(&pmap->pm_pvb_free)) != NULL) {
 			SLIST_REMOVE_HEAD(&pmap->pm_pvb_free, pvb_free);
 		} else {
+			KASSERT(pmap == pmap_kernel() || !kpreempt_disabled());
 			pvb = pool_cache_get(&pmap_pvb_cache, PR_NOWAIT);
 			if (__predict_false(pvb == NULL)) {
 				return NULL;
@@ -5674,9 +5678,11 @@ pmap_enter_around(struct pmap *pmap, vaddr_t va, struct vm_page **pgs, u_int n,
 	tree = &VM_PAGE_TO_PP(ptp)->pp_rb;
 	pvb = NULL;
 	count = 0;
+	i = 0;
+again:
 	pmap_map_ptes(pmap, &pmap2, &ptes, &pdes);
-	ptep = &ptes[pl1_i(va)];
-	for (i = 0; i < n; i++, va += PAGE_SIZE) {
+	ptep = &ptes[pl1_i(va)] - i;
+	for (; i < n; i++, va += PAGE_SIZE) {
 		if (pgs[i] == NULL || ptep[i] != 0)
 			continue;
 		pp = VM_PAGE_TO_PP(pgs[i]);
@@ -5693,9 +5699,22 @@ pmap_enter_around(struct pmap *pmap, vaddr_t va, struct vm_page **pgs, u_int n,
 				pve = pmap_pvb_entry(pvb, va);
 				pmap_link_pv(pve, pp, ptp, va);
 			} else {
+				if (SLIST_EMPTY(&pmap->pm_pvb_free) &&
+				    pmap_treelookup_pvb(tree, va) == NULL) {
+					/* Get a block, but not in here. */
+					pmap_pte_flush();
+					pmap_unmap_ptes(pmap, pmap2);
+					pvb = pool_cache_get(&pmap_pvb_cache,
+					    PR_NOWAIT);
+					if (__predict_false(pvb == NULL))
+						goto out;
+					SLIST_INSERT_HEAD(&pmap->pm_pvb_free,
+					    pvb, pvb_free);
+					pvb = NULL;
+					goto again;
+				}
 				pve = pmap_alloc_pv(pmap, tree, va);
-				if (__predict_false(pve == NULL))
-					break;
+				KASSERT(pve != NULL);
 				pmap_link_pv(pve, pp, ptp, va);
 				pvb = pmap_pve_to_pvb(pve);
 			}
@@ -5708,6 +5727,7 @@ pmap_enter_around(struct pmap *pmap, vaddr_t va, struct vm_page **pgs, u_int n,
 	}
 	pmap_pte_flush();
 	pmap_unmap_ptes(pmap, pmap2);
+out:
 	ptp->wire_count += count;
 	pmap_stats_update(pmap, count, 0);
 	mutex_exit(&pmap->pm_lock);
