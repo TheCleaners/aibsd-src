@@ -170,6 +170,8 @@ static struct mbuf *
 static void	lagg_proto_linkstate(struct lagg_softc *, struct lagg_port *);
 static int	lagg_proto_ioctl(struct lagg_softc *, struct lagg_req *);
 static int	lagg_get_stats(struct lagg_softc *, struct lagg_req *, size_t);
+static struct lagg_port *
+		lagg_port_lookup(struct lagg_softc *, struct ifnet *);
 static int	lagg_pr_attach(struct lagg_softc *, lagg_proto);
 static void	lagg_pr_detach(struct lagg_softc *);
 static int	lagg_addport(struct lagg_softc *, struct ifnet *);
@@ -628,8 +630,10 @@ lagg_config(struct lagg_softc *sc, struct lagg_req *lrq)
 			break;
 		}
 
-		lp = ifp_port->if_lagg;
-		if (lp == NULL || lp->lp_softc != sc) {
+		LAGG_LOCK(sc);
+		lp = lagg_port_lookup(sc, ifp_port);
+		if (lp == NULL) {
+			LAGG_UNLOCK(sc);
 			if_put(ifp_port, &psref);
 			error = ENOENT;
 			break;
@@ -638,7 +642,6 @@ lagg_config(struct lagg_softc *sc, struct lagg_req *lrq)
 		lp->lp_prio = rp->rp_prio;
 
 		/* restart protocol */
-		LAGG_LOCK(sc);
 		lagg_proto_stopport(sc, lp);
 		lagg_proto_startport(sc, lp);
 		LAGG_UNLOCK(sc);
@@ -2240,6 +2243,29 @@ lagg_sync_sadl(struct lagg_softc *sc)
 	}
 }
 
+/*
+ * The port of sc that ifp_port is, or NULL.  ifp_port may be a port of
+ * another lagg, and that one may be freeing it, so look at lp_softc
+ * in a read section only.  A port of sc stays while IFNET_LOCK(sc_if)
+ * is held.
+ */
+static struct lagg_port *
+lagg_port_lookup(struct lagg_softc *sc, struct ifnet *ifp_port)
+{
+	struct lagg_port *lp;
+	int s;
+
+	KASSERT(IFNET_LOCKED(&sc->sc_if));
+
+	s = pserialize_read_enter();
+	lp = atomic_load_consume(&ifp_port->if_lagg);
+	if (lp != NULL && lp->lp_softc != sc)
+		lp = NULL;
+	pserialize_read_exit(s);
+
+	return lp;
+}
+
 static int
 lagg_port_setup(struct lagg_softc *sc,
     struct lagg_port *lp, struct ifnet *ifp_port)
@@ -2271,8 +2297,7 @@ lagg_port_setup(struct lagg_softc *sc,
 		return ENOSPC;
 
 	if (ifp_port->if_lagg != NULL) {
-		lp = (struct lagg_port *)ifp_port->if_lagg;
-		if (lp->lp_softc == sc)
+		if (lagg_port_lookup(sc, ifp_port) != NULL)
 			return EEXIST;
 		return EBUSY;
 	}
@@ -2574,8 +2599,8 @@ lagg_delport(struct lagg_softc *sc, struct ifnet *ifp_port)
 
 	error = 0;
 	LAGG_LOCK(sc);
-	lp = ifp_port->if_lagg;
-	if (lp == NULL || lp->lp_softc != sc) {
+	lp = lagg_port_lookup(sc, ifp_port);
+	if (lp == NULL) {
 		error = ENOENT;
 		goto out;
 	}
@@ -2783,21 +2808,36 @@ static int
 lagg_port_output(struct ifnet *ifp, struct mbuf *m,
     const struct sockaddr *dst, const struct rtentry *rt)
 {
-	struct lagg_port *lp = ifp->if_lagg;
-	int error = 0;
+	struct lagg_port *lp;
+	struct psref psref;
+	int error, bound, s;
 
 	switch (dst->sa_family) {
 	case pseudo_AF_HDRCMPLT:
 	case AF_UNSPEC:
-		if (lp != NULL)
-			error = lp->lp_output(ifp, m, dst, rt);
-		else
-			error = ENETDOWN;
 		break;
 	default:
 		m_freem(m);
-		error = ENETDOWN;
+		return ENETDOWN;
 	}
+
+	bound = curlwp_bind();
+	s = pserialize_read_enter();
+	lp = atomic_load_consume(&ifp->if_lagg);
+	if (lp == NULL) {
+		/* removed from the lagg just now */
+		pserialize_read_exit(s);
+		curlwp_bindx(bound);
+		m_freem(m);
+		return ENETDOWN;
+	}
+	lagg_port_getref(lp, &psref);
+	pserialize_read_exit(s);
+
+	error = lp->lp_output(ifp, m, dst, rt);
+
+	lagg_port_putref(lp, &psref);
+	curlwp_bindx(bound);
 
 	return error;
 }
