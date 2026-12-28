@@ -376,7 +376,9 @@ one's output directory).
 What an import needs changed in dist/ itself, where neither a flag nor
 a header of ours will do, is a patch in the project's import.conf
 (patches).  vendor configures with the patched files and keeps those
-the build reads, so dist/ stays upstream's; a patch that no longer
+the build reads, C and C++ sources and those of Rust crates (a patched
+header that C sources include is an error so far), so dist/ stays
+upstream's; a patch that no longer
 applies to a new version stops the import.  A library that upstream
 links from outside, and that the tree builds without installing, is
 external; only and without take out of upstream's links and flags what

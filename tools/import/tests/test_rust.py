@@ -44,6 +44,7 @@ core = static_library('core', 'core/lib.rs', rust_abi : 'c',
   link_with : [dep, mac, genlib, st], rust_args : ['--cfg', 'feature="x"'])
 other = static_library('other', 'o.c')
 patched = static_library('patched', 'pat/lib.rs', rust_abi : 'rust')
+patc = static_library('patc', 'patc/one.c', 'patc/two.c')
 shared_library('drv', 'drv.c', link_with : [core, other],
   c_args : '-DHAVE_X', link_args : '-lm')
 shared_library('plain', 'drv2.c', link_with : other, link_args : '-lm')
@@ -75,6 +76,10 @@ pub extern "C" fn core_sum() -> i32 {
     'proj/pat/sub/mod.rs': 'pub mod one;\npub mod two;\n',
     'proj/pat/sub/one.rs': 'pub fn one() -> i32 {\n    1\n}\n',
     'proj/pat/sub/two.rs': 'pub fn two() -> i32 {\n    2\n}\n',
+    'proj/patc/one.h': 'int one(void);\n',
+    'proj/patc/one.c': '#include "one.h"\n'
+                       'int one(void) {\n    return 1;\n}\n',
+    'proj/patc/two.c': 'int two(void) { return 2; }\n',
     'one.patch': '''What it is for.
 
 --- a/pat/sub/one.rs
@@ -83,6 +88,14 @@ pub extern "C" fn core_sum() -> i32 {
  pub fn one() -> i32 {
 -    1
 +    11
+ }
+--- a/patc/one.c
++++ b/patc/one.c
+@@ -1,4 +1,4 @@
+ #include "one.h"
+ int one(void) {
+-    return 1;
++    return 11;
  }
 ''',
     'proj/o.c': 'int o(void) { return 1; }\n',
@@ -190,6 +203,30 @@ class RustTest(unittest.TestCase):
         with open(os.path.join(self.src, 'pat/sub/one.rs')) as f:
             self.assertEqual(f.read(), FILES['proj/pat/sub/one.rs'])
 
+    def test_patched_c(self):
+        """A patched C source is built from the kept file, and finds
+        the headers beside it in dist/."""
+        t = self.targets['libpatc']
+        self.assertEqual([s.path for s in t.sources],
+                         ['@K/patched/patc/one.c', 'patc/two.c'])
+        self.assertEqual(t.kept, ['patched/patc/one.c'])
+        mk = bsdmk.makefile(t, 'test', self.src)
+        self.assertLess(
+            mk.index('.PATH.c:\t${IMPORT_KEPTDIR}/patched/patc\n'),
+            mk.index('.PATH.c:\t${IMPORT_SRCDIR}/patc\n'))
+        self.assertIn('CPPFLAGS.one.c+=\t-iquote ${IMPORT_SRCDIR}/patc\n',
+                      mk)
+
+    def test_patched_header(self):
+        """A patched header the C sources include is an error."""
+        p = os.path.join(self.build, meson.PATCHED, 'patc/one.h')
+        shutil.copy(os.path.join(self.src, 'patc/one.h'), p)
+        try:
+            with self.assertRaisesRegex(meson.MesonError, 'patc/one.h'):
+                meson.read(self.build, self.src, crates=self.crates)
+        finally:
+            os.remove(p)
+
     def test_stale_patch(self):
         """A patch that no longer applies is an error."""
         p = os.path.join(self.tmp, 'stale.patch')
@@ -239,7 +276,7 @@ class RustTest(unittest.TestCase):
                                        'targets': ['drv'], 'files': []}})
         line = bsdmk.subdirs(ts)
         self.assertEqual(line, 'SUBDIR=\t'
-                         'libother ${${MKRUST:Uyes} != "no":?rust:} .WAIT '
+                         'libother libpatc ${${MKRUST:Uyes} != "no":?rust:} .WAIT '
                          'libplain ${${MKRUST:Uyes} != "no":?libdrv:}')
 
 

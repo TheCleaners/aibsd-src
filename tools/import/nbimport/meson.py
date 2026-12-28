@@ -146,6 +146,11 @@ def _object_archive(o):
     return m.group(1) if m else None
 
 
+# Where vendor puts the files of dist/ that import.conf's patches
+# change, below the build directory.
+PATCHED = 'patched/'
+
+
 def _sources_of_objects(builddir, objs):
     """{object: absolute source path} from ninja's compile edges."""
     out = {}
@@ -171,6 +176,25 @@ def _query_sources(builddir, objs):
     return out
 
 
+def _patched_headers(builddir):
+    """[(object, file)]: the patched files C and C++ sources include.
+    The emitted build searches dist/, where they are as upstream has
+    them."""
+    out, obj = [], None
+    links = os.path.basename(builddir) + '.src/'
+    for line in _ninja(builddir, '-t', 'deps').splitlines():
+        if line and not line[0].isspace():
+            obj = line.split(':')[0]
+            continue
+        f = os.path.normpath(os.path.join(builddir, line.strip()))
+        name = f.partition('/' + links)[2]
+        if name and re.search(r'\.(c|cc|cpp|cxx)\.o$', obj) and \
+                os.path.splitext(f)[1] not in COMPILED and \
+                os.path.exists(os.path.join(builddir, PATCHED, name)):
+            out.append((obj, name))
+    return out
+
+
 def read(builddir, srcroot, warn=None, targets=None, crates=None,
          external=(), only=None, without=()):
     """{key: Target} for the libraries and programs of BUILDDIR, whose
@@ -190,6 +214,10 @@ def read(builddir, srcroot, warn=None, targets=None, crates=None,
     tools = {os.path.realpath(j['filename'][0]): j['name'] for j in intro
              if j['type'] == 'executable'}
     copies = _Copies(builddir, srcroot, warn, owner=r'^(.*?)\.p/')
+    if os.path.isdir(os.path.join(builddir, PATCHED)):
+        for obj, name in _patched_headers(builddir):
+            raise MesonError('%s: includes the patched %s; only patched '
+                             'sources are handled' % (obj, name))
 
     # Outputs of commands build.sh cannot run: made at import time.
     importgen = {}
@@ -599,10 +627,15 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
                     built, owner, warn, shared, sysroot)
         for p in ts['sources']:
             p = os.path.realpath(p)
-            if not p.startswith(srcroot + '/'):
+            if _under(p, os.path.join(builddir, PATCHED[:-1])):
+                r = os.path.relpath(p, builddir)
+                kept.add(r)
+                r = '@K/' + r
+            elif p.startswith(srcroot + '/'):
+                r = os.path.relpath(p, srcroot)
+            else:
                 raise MesonError('%s: source %s is not in the source tree'
                                  % (j['name'], p))
-            r = os.path.relpath(p, srcroot)
             src = Source(r, os.path.basename(r))
             src.owner = j['name']
             srcs[p] = (src, lang, fl)
@@ -719,10 +752,6 @@ def _externs(params):
     return [tuple(b.split('=', 1)) for a, b in zip(params, params[1:])
             if a == '--extern' and '=' in b]
 
-
-# Where vendor puts the files of dist/ that import.conf's patches
-# change, below the build directory.
-PATCHED = 'patched/'
 
 # rustc's code generation options meson sets that are <bsd.rust.mk>'s
 # business, and those about a link, which a crate's archive has none of.

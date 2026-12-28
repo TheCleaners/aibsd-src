@@ -533,6 +533,10 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=(),
         out.append('COPTS.%s+=\t${UPSTREAM_%s_COPTS}' % (s.name, s.group))
         if s.renamed:
             out.append('CPPFLAGS.%s+=\t-I${IMPORT_SRCDIR}' % s.name)
+        if s.path.startswith('@K/patched/'):
+            # Its "header.h" are beside it upstream.
+            out.append('CPPFLAGS.%s+=\t-iquote ${IMPORT_SRCDIR}/%s'
+                       % (s.name, os.path.dirname(s.path[11:])))
         cpp, other = _split(s.flags)
         if cpp:
             out.append('CPPFLAGS.%s+=\t%s' % (s.name, ' '.join(cpp)))
