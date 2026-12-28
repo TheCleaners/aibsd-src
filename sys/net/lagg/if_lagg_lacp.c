@@ -564,6 +564,9 @@ lacp_detach(struct lagg_proto_softc *xlsc)
 
 	lagg_workq_wait(lsc->lsc_workq, &lsc->lsc_work_rcvdu);
 	lagg_workq_wait(lsc->lsc_workq, &lsc->lsc_work_tick);
+	/* the others may have added this one */
+	lagg_workq_wait(lsc->lsc_workq, &lsc->lsc_work_linkspeed);
+	callout_destroy(&lsc->lsc_tick);
 	evcnt_detach(&lsc->lsc_mgethdr_failed);
 	evcnt_detach(&lsc->lsc_mpullup_failed);
 	evcnt_detach(&lsc->lsc_badlacpdu);
