@@ -124,7 +124,12 @@ firmware
 .Pa /etc/rc.d/nvidia
 makes the
 .Pa /dev/nvidia*
-files at each start, as their major numbers can change.
+files at each start, as their major numbers can change, and removes those
+that have no driver.
+When the root file system is read-only and
+.Pa /dev
+is on it, the files must be right already: display works without them,
+CUDA and NVIDIA's other libraries do not.
 .Sh DIAGNOSTICS
 .Bl -diag
 .It "nvidia: card 10de:%x: cannot open firmware %s (error %d)"

@@ -21,7 +21,8 @@ stop_cmd=":"
 # and all when its firmware is not installed.
 #
 
-# Print the driver of each NVIDIA display card (class 03), or "-".
+# Print the driver of each NVIDIA display card (class 03), or "-".  Through
+# pci0 pcictl(8) sees the cards on all buses.  Without a pci0 there are none.
 nvidia_cards()
 {
 	pcictl pci0 list -nN 2>/dev/null | while read -r _at _id _class _drv; do
@@ -70,35 +71,64 @@ nvidia_major()
 	done | tail -1
 }
 
-# nvidia_node NAME MAJOR MINOR
-#	The major numbers can be others than at the last start.  The mode is
-#	the one that NVIDIA's libraries expect: the driver itself keeps
-#	users apart.
-nvidia_node()
-{
-	rm -f "/dev/$1" && mknod -m 666 "/dev/$1" c "$2" "$3"
-}
-
-nvidia_nodes()
+# Print "NAME MAJOR MINOR" of each device file that the loaded drivers need.
+nvidia_wanted()
 {
 	local _m _d
 
 	_m=$(nvidia_major nvidia)
 	if [ -n "$_m" ]; then
-		nvidia_node nvidiactl "$_m" 255
-		nvidia_node nvidia-modeset "$_m" 254
+		echo "nvidiactl $_m 255"
+		echo "nvidia-modeset $_m 254"
 		for _d in $(nvidia_cards); do
 			case $_d in
 			nvidia[0-9]*)
-				nvidia_node "$_d" "$_m" "${_d#nvidia}" ;;
+				echo "$_d $_m ${_d#nvidia}" ;;
 			esac
 		done
 	fi
 	_m=$(nvidia_major nvidia-uvm)
 	if [ -n "$_m" ]; then
-		nvidia_node nvidia-uvm "$_m" 0
-		nvidia_node nvidia-uvm-tools "$_m" 1
+		echo "nvidia-uvm $_m 0"
+		echo "nvidia-uvm-tools $_m 1"
 	fi
+}
+
+#
+# Make the device files, and remove those that nothing stands behind: the
+# major numbers can be others than at the last start, and then an old file
+# would open another driver.  The mode is the one that NVIDIA's libraries
+# expect: the driver itself keeps users apart.  Files that are right are not
+# touched, and one message is enough when /dev cannot be written.
+#
+nvidia_nodes()
+{
+	local _want _f _n _c _u _e
+
+	_want=$(nvidia_wanted)
+	for _f in /dev/nvidia*; do
+		[ -c "$_f" ] || continue
+		echo "$_want" | grep -q "^${_f#/dev/} " && continue
+		if ! _e=$(rm -f "$_f" 2>&1); then
+			warn "old device files stay: $_e"
+			return 1
+		fi
+	done
+	[ -n "$_want" ] || return 0
+	while read -r _n _c _u; do
+		_f=/dev/$_n
+		if [ -c "$_f" ] && [ "$(stat -f '%Hr %Lr %Lp' "$_f")" = \
+		    "$_c $_u 666" ]; then
+			continue
+		fi
+		if ! _e=$( (rm -f "$_f" &&
+		    mknod -m 666 "$_f" c "$_c" "$_u") 2>&1); then
+			warn "programs cannot open the card: $_e"
+			return 1
+		fi
+	done <<-EOF
+	$_want
+	EOF
 }
 
 # NVIDIA's driver, and what is on top of it.
@@ -126,7 +156,6 @@ nvidia_start_nvidia()
 			nvidia_load $_m
 		fi
 	done
-	nvidia_nodes
 }
 
 # Whether a card has no driver yet, or only one of the firmware's console.
@@ -135,11 +164,11 @@ nvidia_free()
 	nvidia_has '-' || nvidia_has 'genfb*' || nvidia_has 'vga*'
 }
 
-nvidia_start()
+nvidia_drivers()
 {
 	case $nvidia_driver in
 	[Nn][Oo][Nn][Ee]|[Nn][Oo])
-		return ;;
+		return 0 ;;
 	auto|nvidia|nouveau)
 		;;
 	*)
@@ -159,6 +188,16 @@ nvidia_start()
 		nvidia_load nouveau
 	fi
 	return 0
+}
+
+nvidia_start()
+{
+	local _r
+
+	nvidia_drivers
+	_r=$?
+	nvidia_nodes || _r=1
+	return $_r
 }
 
 load_rc_config $name
