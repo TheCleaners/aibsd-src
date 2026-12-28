@@ -132,6 +132,11 @@ If set to 1, the library writes a log to
 .Pa /var/log/amd_smi_lib/AMD-SMI-lib.log ;
 if to 2, to the standard output; if to 3, to both.
 .El
+.Sh FILES
+.Bl -tag -width "/tmp/rocmsmi_boot_*" -compact
+.It Pa /tmp/rocmsmi_boot_*
+the partitions a GPU had when the library was first used, which it keeps
+.El
 .Sh EXIT STATUS
 .Ex -std
 It is an error if there is no AMD GPU, or if
