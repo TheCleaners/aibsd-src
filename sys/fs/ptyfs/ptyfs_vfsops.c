@@ -262,7 +262,7 @@ ptyfs_done(void)
 	ptyfs_hashdone();
 	malloc_type_detach(M_PTYFSTMP);
 	malloc_type_detach(M_PTYFSMNT);
-	KASSERT(!TAILQ_EMPTY(&ptyfs_head));
+	KASSERT(TAILQ_EMPTY(&ptyfs_head));
 	mutex_destroy(&ptyfs_lock);
 }
 
