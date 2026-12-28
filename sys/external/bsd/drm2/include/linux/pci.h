@@ -293,6 +293,12 @@ struct pci_driver {
 
 	/* NetBSD */
 	struct list_head		nb_link;	/* registered */
+	/*
+	 * Instead of remove, for a driver whose remove would wait for its
+	 * users, perhaps for ever: do not wait, but give up with an error
+	 * number (not negative).  The device then stays attached.
+	 */
+	int	(*nb_tryremove)(struct pci_dev *);
 };
 
 #define	to_pci_driver(drv)	container_of((drv), struct pci_driver, driver)

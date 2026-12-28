@@ -2180,11 +2180,20 @@ linux_pci_driver_attach(device_t self, const char *name,
 	config_mountroot(self, linux_pci_attach_real);
 }
 
+/*
+ * linux_pci_driver_detach(self, flags)
+ *
+ *	A cfattach's detach for a Linux PCI driver.  A driver with
+ *	nb_tryremove can refuse, but not with DETACH_FORCE: autoconf
+ *	panics if that fails.  Then the device goes for autoconf, and what
+ *	the driver and its users still use of it stays for good.
+ */
 int
 linux_pci_driver_detach(device_t self, int flags)
 {
 	struct linux_pci_softc *sc = device_private(self);
 	struct pci_dev *pdev = &sc->lps_pdev;
+	struct pci_driver *const drv = sc->lps_driver;
 	int error;
 
 	error = config_detach_children(self, flags);
@@ -2192,14 +2201,37 @@ linux_pci_driver_detach(device_t self, int flags)
 		return error;
 	if (sc->lps_probed) {
 		pmf_device_deregister(self);
-		if (sc->lps_driver->remove != NULL) {
+		if (drv->nb_tryremove != NULL || drv->remove != NULL) {
 			int nlocks;
 
 			nlocks = linux_pci_unlock();
 			linux_pci_probe_enter();
-			(*sc->lps_driver->remove)(pdev);
+			if (drv->nb_tryremove != NULL)
+				error = (*drv->nb_tryremove)(pdev);
+			else
+				(*drv->remove)(pdev);
 			linux_pci_probe_exit();
 			linux_pci_relock(nlocks);
+		}
+		if (error != 0 && (flags & DETACH_FORCE) == 0) {
+			if (!pmf_device_register1(self, linux_pci_pmf_suspend,
+				linux_pci_pmf_resume, linux_pci_pmf_shutdown))
+				aprint_error_dev(self,
+				    "unable to establish power handler\n");
+			return error;
+		}
+		if (error != 0) {
+			static deviter_t di;
+
+			/*
+			 * pdev is in the softc.  Autoconf frees no device
+			 * while anyone walks the list of devices, so begin a
+			 * walk that never ends.
+			 */
+			aprint_error_dev(self, "forced to go while in use: "
+			    "its memory is not given back\n");
+			(void)deviter_first(&di, 0);
+			return 0;
 		}
 		pdev->driver = NULL;
 		sc->lps_probed = false;
