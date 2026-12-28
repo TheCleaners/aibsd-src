@@ -417,6 +417,7 @@
 ./usr/tests/usr.bin/bzip2
 ./usr/tests/usr.bin/c++
 ./usr/tests/usr.bin/cc
+./usr/tests/usr.bin/clang
 ./usr/tests/usr.bin/clinfo
 ./usr/tests/usr.bin/cmp
 ./usr/tests/usr.bin/col

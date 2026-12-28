@@ -7,9 +7,11 @@
 //===----------------------------------------------------------------------===//
 //
 // Built in place of dist/clang/lib/Driver/ToolChains/NetBSD.cpp, of which
-// it is a copy with one change: the linker job adds compiler-rt's builtins
-// after libc, where libgcc is not linked and they are installed.  The
+// it is a copy with two changes.  The linker job adds compiler-rt's builtins
+// after libc, where libgcc is not linked and they are installed: the
 // function that writes the whole command line has no hook to add it from.
+// CUDA and HIP get the include directories and wrapper headers of their
+// host compilations, and HIP programs its runtime library, as on Linux.
 // When a new LLVM is imported, merge upstream's changes to that file.
 //
 //===----------------------------------------------------------------------===//
@@ -315,6 +317,9 @@ void netbsd::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     break;
   }
 
+  // The HIP runtime, before the C++ library and libc it needs.
+  ToolChain.addOffloadRTLibs(C.getActiveOffloadKinds(), Args, CmdArgs);
+
   if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs,
                    options::OPT_r)) {
     // Use the static OpenMP runtime with -static-openmp
@@ -524,6 +529,39 @@ void NetBSD::addLibStdCxxIncludePaths(const llvm::opt::ArgList &DriverArgs,
                                       llvm::opt::ArgStringList &CC1Args) const {
   addLibStdCXXIncludePaths(concat(getDriver().SysRoot, "/usr/include/g++"), "", "",
                            DriverArgs, CC1Args);
+}
+
+void NetBSD::AddCudaIncludeArgs(const ArgList &DriverArgs,
+                                ArgStringList &CC1Args) const {
+  CudaInstallation->AddCudaIncludeArgs(DriverArgs, CC1Args);
+}
+
+void NetBSD::AddHIPIncludeArgs(const ArgList &DriverArgs,
+                               ArgStringList &CC1Args) const {
+  RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
+}
+
+void NetBSD::addOffloadRTLibs(unsigned ActiveKinds, const ArgList &Args,
+                              ArgStringList &CmdArgs) const {
+  if (!(ActiveKinds & Action::OFK_HIP) ||
+      !Args.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
+                    true) ||
+      Args.hasArg(options::OPT_nostdlib, options::OPT_no_hip_rt,
+                  options::OPT_r))
+    return;
+
+  if (RocmInstallation->hasHIPRuntime()) {
+    StringRef LibPath = RocmInstallation->getLibPath();
+    CmdArgs.push_back(Args.MakeArgString(StringRef("-L") + LibPath));
+    // ld.elf_so does not search it by itself, so a program gets it as its
+    // run path (its place in the installed system) unless told otherwise.
+    if (Args.hasFlag(options::OPT_frtlib_add_rpath,
+                     options::OPT_fno_rtlib_add_rpath, true)) {
+      LibPath.consume_front(getDriver().SysRoot);
+      CmdArgs.append({"-rpath", Args.MakeArgString(LibPath)});
+    }
+  }
+  CmdArgs.push_back("-lamdhip64");
 }
 
 llvm::ExceptionHandling NetBSD::GetExceptionModel(const ArgList &Args) const {

@@ -30,11 +30,18 @@ HOST_CPPFLAGS+=		-I${NETBSDSRCDIR}/common/dist/zlib \
 			-I${NETBSDSRCDIR}/external/bsd/zstd/dist/lib
 
 # clang's NetBSD driver is ../driver/NetBSD.cpp, which also links
-# compiler-rt's builtins, in place of dist/'s (see there).  Its directory
-# is searched before the ones the Makefiles name; its headers are dist/'s.
+# compiler-rt's builtins and knows CUDA and HIP, in place of dist/'s (see
+# there).  Its directory is searched before the ones the Makefiles name;
+# its headers are dist/'s but for NetBSD.h, which Driver.cpp reads too:
+# included first, it keeps dist/'s from being read.  The search for ROCm
+# (AMDGPU.cpp) is replaced where the generated wrapper includes it.
 .if ${.CURDIR:T} == "libclangDriver"
 .PATH.cpp:		${IMPORT_TOP}/../driver
 CPPFLAGS.NetBSD.cpp+=	-I${IMPORT_SRCDIR}/clang/lib/Driver/ToolChains
+CPPFLAGS.Driver.cpp+=	-I${IMPORT_SRCDIR}/clang/lib/Driver/ToolChains \
+			-include ${IMPORT_TOP}/../driver/NetBSD.h
+CPPFLAGS.ToolChains_AMDGPU.cpp+=	-I${IMPORT_TOP}/../driver \
+			-I${IMPORT_SRCDIR}/clang/lib/Driver/ToolChains
 .endif
 
 # LLVM's native target, from the building compiler's triple, as LLVM's

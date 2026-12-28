@@ -5164,6 +5164,7 @@
 ./usr/tests/usr.bin/c++/t_ubsan_int_sub_overflow	tests-usr.bin-tests	compattestfile,atf,cxx
 ./usr/tests/usr.bin/c++/t_ubsan_vla_out_of_bounds	tests-usr.bin-tests	compattestfile,atf,cxx
 ./usr/tests/usr.bin/cc					tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/clang				tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/clinfo				tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/Atffile				tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/Kyuafile				tests-usr.bin-tests	compattestfile,atf,kyua
@@ -5209,6 +5210,9 @@
 ./usr/tests/usr.bin/cc/t_ubsan_int_neg_overflow		tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_ubsan_int_sub_overflow		tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/cc/t_ubsan_vla_out_of_bounds	tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/clang/Atffile			tests-usr.bin-tests	compattestfile,atf,llvm
+./usr/tests/usr.bin/clang/Kyuafile			tests-usr.bin-tests	compattestfile,atf,llvm,kyua
+./usr/tests/usr.bin/clang/t_hip				tests-usr.bin-tests	compattestfile,atf,llvm
 ./usr/tests/usr.bin/clinfo/Atffile			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/clinfo/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua
 ./usr/tests/usr.bin/clinfo/t_clinfo			tests-usr.bin-tests	compattestfile,atf

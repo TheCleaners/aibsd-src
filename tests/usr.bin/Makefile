@@ -18,6 +18,10 @@ TESTS_SUBDIRS=	awk basename bzip2 cc clinfo cmp compress config cpio col ctfconv
 TESTS_SUBDIRS+=	c++
 .endif
 
+.if ${MKLLVM:Uno} != "no"
+TESTS_SUBDIRS+=	clang
+.endif
+
 .if ${MKKYUA} != "no" && ${MKCXX} != "no"
 TESTS_SUBDIRS+=	kyua
 .endif
