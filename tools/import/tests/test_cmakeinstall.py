@@ -51,12 +51,16 @@ if(CMAKE_INSTALL_COMPONENT STREQUAL "q" OR NOT CMAKE_INSTALL_COMPONENT)
 endif()
 include("%(b)s/sub/cmake_install.cmake")
 ''' % {'b': b})
+        # A project may give the prefix itself in a destination.
         write(os.path.join(b, 'sub/cmake_install.cmake'), '''
+if(NOT DEFINED CMAKE_INSTALL_PREFIX)
+  set(CMAKE_INSTALL_PREFIX "/opt/x")
+endif()
 if(CMAKE_INSTALL_COMPONENT STREQUAL "x-headers" OR NOT CMAKE_INSTALL_COMPONENT)
   file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/include" TYPE DIRECTORY FILES "%(s)s/inc/x" FILES_MATCHING REGEX "/[^/]*\\\\.h$")
 endif()
 if(CMAKE_INSTALL_COMPONENT STREQUAL "tools" OR NOT CMAKE_INSTALL_COMPONENT)
-  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/bin" TYPE PROGRAM RENAME "tool" FILES "%(s)s/tool.sh")
+  file(INSTALL DESTINATION "/opt/x/bin" TYPE PROGRAM RENAME "tool" FILES "%(s)s/tool.sh")
 endif()
 ''' % {'s': s})
         write(os.path.join(b, 'install_manifest.txt'), '\n'.join(
@@ -72,6 +76,7 @@ endif()
         self.assertEqual(p['bin/prog-1'][:2], ('prog', 'target'))
         self.assertEqual(p['bin/prog'], ('prog', 'link', 'prog-1'))
         self.assertEqual(p['bin/prog++'], ('prog', 'link', 'prog'))
+        self.assertNotIn('bin/tool', ci.plan(self.b, PREFIX, ['bin/t*']))
         self.assertEqual(p['include/x/sub/b.h'],
                          ('x-headers', 'file',
                           os.path.join(self.s, 'inc/x/sub/b.h')))
@@ -136,6 +141,15 @@ class EmitTest(unittest.TestCase):
                       '${IMPORT_FILES_PREFIX}/bin/tool', mk)
         self.assertIn('\t${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/${f} '
                       '${IMPORT_FILES_PREFIX}/share/${f}', mk)
+
+    def test_patched_files_are_installed_patched(self):
+        t = Target('files', 'install-dev')
+        t.files = [('include/a.h', '@S/a.h'), ('include/b.h', '@Q/b.h')]
+        mk = bsdmk.files_makefile(t, 'test', False)
+        self.assertIn('${IMPORT_SRCDIR}/${f} '
+                      '${IMPORT_FILES_PREFIX}/include/${f}', mk)
+        self.assertIn('${PATCHED_DIR}/${f} '
+                      '${IMPORT_FILES_PREFIX}/include/${f}', mk)
 
 
 if __name__ == '__main__':

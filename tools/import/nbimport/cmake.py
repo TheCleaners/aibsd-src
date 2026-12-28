@@ -57,7 +57,7 @@ from .desc import Source, Target
 from .ninjagraph import (DROP, PIC, ReadError, _BOOKKEEPING, _Copies,  # noqa
                          _check_paths, _clean, _extra, _includes, _libname,
                          _mark, _ninja, _rule, _rule_args, add_sources, rules_of,
-                         common_flags, link_objects, link_only, resolve,
+                         common_flags, is_made, link_objects, link_only, resolve,
                          set_version)
 
 QUERIES = ('codemodel-v2', 'toolchains-v1', 'cache-v2', 'cmakeFiles-v1')
@@ -119,11 +119,27 @@ def _rpath(t, builddir):
     return head + '-rpath,' + ':'.join(keep) if keep else None
 
 
+def _sysroot_flag(t, root):
+    """A flag naming a directory of the cross build's sysroot, made the
+    destdir's (-I, -L) or the installed system's (-rpath); what a -L
+    finds there is found there at run time too."""
+    for opt in ('-I', '-isystem', '-L', '-Wl,-rpath-link,', '-Wl,-rpath,'):
+        if root and t.startswith(opt + root + '/'):
+            d = os.path.normpath(t[len(opt) + len(root) + 1:])
+            if opt == '-Wl,-rpath,':
+                return [opt + '/' + d]
+            return [opt + '@D/' + d] + (
+                ['-Wl,-rpath,/' + d] if opt == '-L' else [])
+    return [t]
+
+
 def _group_flags(g, copies, kept, built, target, warn):
     toks = []
     for f in g.get('compileCommandFragments', []):
         toks += _tokens(f['fragment'])
-    toks = _clean(toks, copies.builddir)
+    root = g.get('sysroot', {}).get('path')
+    toks = [f for t in _clean(toks, copies.builddir)
+            for f in _sysroot_flag(t, root)]
     defs = ['-D' + d['define'] for d in g.get('defines', [])]
     incs = _includes([(i['path'], i.get('isSystem', False))
                       for i in g.get('includes', [])],
@@ -190,7 +206,7 @@ def _link_order(srcs, j, builddir, srcroot):
 
 
 def read(builddir, srcroot, warn=None, targets=None, native=None,
-         install=None):
+         install=None, made=(), leave=()):
     """{target name: Target} for the libraries and programs of the
     configured build tree BUILDDIR, whose sources are under SRCROOT;
     with TARGETS, only those CMake targets and what they link with.
@@ -201,7 +217,10 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
     programs upstream installs (and what they link), each with where
     and how it is installed, and a 'files' target install-<component>
     per component of everything else it installs (cmakeinstall: read
-    after an install, from its manifest)."""
+    after an install, from its manifest).
+    MADE, name patterns: build-tree files that hand-written rules make
+    (import.conf); an object among them is theirs to link too.  LEAVE, name patterns:
+    installed files the import leaves out."""
     import sys
     warn = warn or (lambda m: print('cmake: %s' % m, file=sys.stderr))
     builddir = os.path.realpath(builddir)
@@ -232,7 +251,7 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
         native_names = set(names)
     inst = None
     if install:
-        plan = cmakeinstall.plan(builddir, install)
+        plan = cmakeinstall.plan(builddir, install, leave)
         inst = cmakeinstall.installed(plan, raw, builddir)
         targets = sorted(set(targets or ()) | set(inst))
     if targets is not None:
@@ -253,6 +272,7 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
     else:
         want = set(raw)
     copies = _Copies(builddir, srcroot, warn)
+    copies.made = made
 
     def objfile_owner(path):
         # <build>/.../CMakeFiles/<target>.dir/<source>.o
@@ -277,7 +297,7 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
                     raise CMakeError('%s: precompiled headers; configure '
                                      'with -DCMAKE_DISABLE_PRECOMPILE_'
                                      'HEADERS=ON' % j['name'])
-                made = False
+                copied = False
                 if p.startswith(srcroot + '/'):
                     rel = os.path.relpath(p, srcroot)
                 elif p.startswith(builddir + '/') and not _ninja(
@@ -288,11 +308,14 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
                     # it, so it is kept with the import.
                     kept.add(os.path.relpath(p, builddir))
                     rel = '@K/' + os.path.relpath(p, builddir)
+                elif is_made(os.path.relpath(p, builddir), made):
+                    built.add(os.path.relpath(p, builddir))
+                    rel = '@O/' + os.path.relpath(p, builddir)
                 elif copies.origin(p)[0] == 'copy':
                     # A source under other names, compiled once for
                     # each (compiler-rt's outline atomics, lse.S).
                     rel = os.path.relpath(copies.origin(p)[1], srcroot)
-                    made = True
+                    copied = True
                 else:
                     raise CMakeError('%s: source %s is neither in the '
                                      'source tree nor configured'
@@ -302,12 +325,15 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
                 # Not part of the description: how the link names it.
                 # (a build-tree source's from its build directory).
                 base = os.path.join(builddir, j['paths']['build']) \
-                    if made or rel.startswith('@K/') else \
+                    if copied or rel.startswith(('@K/', '@O/')) else \
                     os.path.join(projtop, j['paths']['source'])
                 src.objpath = '/'.join(
                     '__' if c == '..' else c for c in os.path.relpath(
                         p, base).split('/'))
                 out.append((src, groups[gi]['language'], gflags[gi]))
+            elif p.endswith('.o') and s.get('isGenerated') and \
+                    is_made(os.path.relpath(p, builddir), made):
+                continue
             elif p.endswith('.o') and s.get('isGenerated'):
                 owner = objfile_owner(p)
                 if owner not in raw or raw[owner]['type'] != 'OBJECT_LIBRARY':
@@ -324,9 +350,12 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
     def link_of(j):
         libs, kinds, syslibs, ldflags, whole = [], {}, [], [], []
         inwhole = False
+        root = j.get('link', {}).get('sysroot', {}).get('path')
+        prefix = '-Wl,-rpath,%s/' % (install or '\n')
         for f in j.get('link', {}).get('commandFragments', []):
             role = f.get('role')
-            for t in _tokens(f['fragment']):
+            for t in [x for y in _tokens(f['fragment'])
+                      for x in _sysroot_flag(y, root)]:
                 # Archives linked whole: kept with their libraries, as
                 # the emitter cannot keep a flag between two of them.
                 if t == '-Wl,--whole-archive':
@@ -383,13 +412,15 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
         # again), but not one right after another.
         def squeeze(xs):
             return [x for i, x in enumerate(xs) if i == 0 or xs[i - 1] != x]
+        ldflags = ['-Wl,-rpath,@P/' + t[len(prefix):]
+                   if t.startswith(prefix) else t for t in ldflags]
         return (squeeze(libs), kinds, squeeze(syslibs),
                 list(dict.fromkeys(ldflags)), whole)
 
     rules = {}
 
     def add_rules(t):
-        return rules_of(t, builddir, srcroot, tools, rules)
+        return rules_of(t, builddir, srcroot, tools, rules, made)
 
     out = {}
     while True:
@@ -422,7 +453,9 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
     if inst is not None:
         _install(out, inst, raw, plan, builddir, srcroot, copies, add_rules,
                  native_names)
-    _check_paths(out, builddir, srcroot, projtop)
+    _check_paths(out, builddir, srcroot, projtop, *{
+        s['path'] for j in raw.values() for s in [
+            g.get('sysroot') for g in j.get('compileGroups', [])] if s})
     return out
 
 

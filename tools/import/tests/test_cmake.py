@@ -211,6 +211,15 @@ class CMakeTest(unittest.TestCase):
                if s.path == 'proj/a/one.c'][0]
         self.assertEqual(one.flags, ['-DONE_ONLY'])
 
+    def test_made(self):
+        # A header whose rule is the Makefile.inc's.
+        a = cmake.read(self.build, self.src, targets=['a_static'],
+                       made=['inc/t*.h'])['liba']
+        self.assertEqual((a.made, a.rules), (['inc/table.h'], []))
+        mk = bsdmk.makefile(a, 'test', self.src)
+        self.assertIn('DPSRCS+=\tinc/table.h\n', mk)
+        self.assertNotIn('IMPORT_TOOL', mk)
+
     def test_source_under_other_names(self):
         srcs = self.ts['libn'].sources
         self.assertEqual([(x.path, x.name) for x in srcs],
@@ -499,6 +508,19 @@ class EmitterTest(unittest.TestCase):
         self.assertIn('x.inc: x.h\n', mk)
         self.assertIn('x.h:  ${IMPORT_TOOL.gen}\n', mk)
 
+    def test_made_source(self):
+        # By its name alone, in the objdir: no search path finds it.
+        t = self.lib()
+        src = Source('@O/gen/blob.cpp', 'blob.cpp')
+        src.lang = src.group = 'CXX'
+        t.langflags['CXX'] = []
+        t.sources.append(src)
+        t.built = t.made = ['gen/blob.cpp']
+        mk = bsdmk.makefile(t, 'test', self.tmp)
+        self.assertIn('SRCS+=\t\tblob.cpp\n', mk)
+        self.assertIn('DPSRCS+=\tblob.cpp\n', mk)
+        self.assertNotIn('.PATH', mk)
+
     def test_built_without_rule(self):
         t = self.lib()
         t.built = ['inc/t.h']
@@ -506,6 +528,22 @@ class EmitterTest(unittest.TestCase):
             bsdmk.makefile(t, 'test', self.tmp)
         t.rules = [Rule(['inc/t.h'], 'gen', 'inc', [], [])]
         bsdmk.makefile(t, 'test', self.tmp)
+
+
+class SysrootFlagTest(unittest.TestCase):
+
+    def test_flags(self):
+        def f(t):
+            return cmake._sysroot_flag(t, '/dd')
+        self.assertEqual(f('-I/dd/usr/X/include'), ['-I@D/usr/X/include'])
+        self.assertEqual(f('-L/dd/usr/X/lib'),
+                         ['-L@D/usr/X/lib', '-Wl,-rpath,/usr/X/lib'])
+        self.assertEqual(f('-Wl,-rpath,/dd/usr/X/lib'),
+                         ['-Wl,-rpath,/usr/X/lib'])
+        self.assertEqual(f('-Wl,-rpath,/usr/X/lib'),
+                         ['-Wl,-rpath,/usr/X/lib'])
+        self.assertEqual(f('-I/ddd/x'), ['-I/ddd/x'])
+        self.assertEqual(cmake._sysroot_flag('-I/x', None), ['-I/x'])
 
 
 class RuleArgsTest(unittest.TestCase):

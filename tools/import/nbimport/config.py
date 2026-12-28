@@ -71,6 +71,8 @@
                                   other installed files (headers, CMake
                                   packages, scripts) as one files
                                   target per install component
+    leave    = ["bin/*.bat"]      patterns of installed files, under the
+                                  prefix, that the import leaves out
     target_paths = ["FALLBACK_DATA_DIRS"]
                                   options of the project whose values
                                   are paths on the target (searched at
@@ -98,6 +100,22 @@
                                   kept-<arch>/, which the Makefiles
                                   reach as ${IMPORT_KEPTDIR.md}; any
                                   other kept file must be the same
+    patches  = ["compat/x.patch"] changes to files of dist/ (diff -u,
+                                  with a/ and b/) that no flag or header
+                                  of ours can make: vendor configures a
+                                  copy of dist/ with them (BUILDDIR.src),
+                                  and keeps the changed files the build
+                                  reads, headers too, in the output's
+                                  patched/; its patched.mk, which the
+                                  Makefile.inc includes, puts them in
+                                  dist/'s place, with clang only
+    made     = ["shaders/*.h"]    files of the build tree, headers,
+                                  sources and objects, that rules of
+                                  the hand-written Makefile.inc make,
+                                  as build.sh cannot run upstream's
+                                  commands: headers under the same names
+                                  in the objdir, sources by their name
+                                  alone; an object it also links
     fragment = "x86_64.mk"        write the one target's sources and
     prefix   = "BUILTINS"         flags as PREFIX_ variables to this
                                   file in output (bsdmk.fragment), for
@@ -202,13 +220,42 @@ class CMakeConfig:
     compat: list = field(default_factory=list)
     merge: bool = False
     per_arch: list = field(default_factory=list)
+    patches: list = field(default_factory=list)
+    made: list = field(default_factory=list)
+    leave: list = field(default_factory=list)
+
+
+@dataclass
+class PatchedConfig:
+    """[patched.NAME]: files of dist/ with patches, for hand-written
+    Makefiles (vendor patched)."""
+    name: str
+    output: str
+    patches: list
+    top: bool = False
+
+
+def _patched_configs(conf, where):
+    out = {}
+    for name, c in conf.get('patched', {}).items():
+        if set(c) - {'output', 'patches', 'top'} or not c.get('patches') \
+                or not c.get('output'):
+            raise ConfigError('%s: [patched.%s]: output, patches and top '
+                              'only, the first two needed' % (where, name))
+        for v in c['patches'] + [c['output']]:
+            if os.path.isabs(v) or '..' in v.split('/'):
+                raise ConfigError('%s: [patched.%s]: bad path %s'
+                                  % (where, name, v))
+        out[name] = PatchedConfig(name, c['output'], list(c['patches']),
+                                  bool(c.get('top', False)))
+    return out
 
 
 _CMAKE_KEYS = {'source', 'args', 'targets', 'output', 'host', 'follow',
                'value', 'external', 'includes', 'toolchain', 'monorepo',
                'fragment', 'prefix', 'top', 'native', 'install',
                'switch', 'parts', 'compat', 'merge', 'per_arch',
-               'target_paths'}
+               'target_paths', 'patches', 'made', 'leave'}
 
 
 def _cmake_configs(conf, where):
@@ -271,6 +318,16 @@ def _cmake_configs(conf, where):
             if os.path.isabs(k) or '..' in k.split('/') or not k:
                 raise ConfigError('%s: [cmake.%s]: bad per_arch %s'
                                   % (where, name, k))
+        for k in ('patches', 'made', 'leave'):
+            for v in c.get(k, []):
+                if os.path.isabs(v) or '..' in v.split('/') or not v:
+                    raise ConfigError('%s: [cmake.%s]: bad %s %s'
+                                      % (where, name, k, v))
+            if c.get(k) and (not c.get('toolchain') or c.get('fragment')
+                             or c.get('merge') or c.get('monorepo')):
+                raise ConfigError('%s: [cmake.%s]: %s are for one NetBSD '
+                                  'target\'s Makefiles, without monorepo'
+                                  % (where, name, k))
         if bool(c.get('fragment')) != bool(c.get('prefix')):
             raise ConfigError('%s: [cmake.%s]: fragment and prefix go '
                               'together' % (where, name))
@@ -320,7 +377,10 @@ def _cmake_configs(conf, where):
                                  c.get('parts', {}).items()},
                                 list(c.get('compat', [])),
                                 bool(c.get('merge', False)),
-                                list(c.get('per_arch', [])))
+                                list(c.get('per_arch', [])),
+                                list(c.get('patches', [])),
+                                list(c.get('made', [])),
+                                list(c.get('leave', [])))
     return out
 
 
@@ -496,6 +556,7 @@ class Project:
         self.allowlist = os.path.join(self.dir, allow) if allow else None
         self.cmake = _cmake_configs(conf, self.conf_path)
         self.meson = _meson_configs(conf, self.conf_path)
+        self.patched = _patched_configs(conf, self.conf_path)
 
     @property
     def dist_dir(self):

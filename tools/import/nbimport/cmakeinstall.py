@@ -18,6 +18,7 @@ file, and fails if any is left unexplained:
   - a symbolic link (install_symlink(NAME TARGET DIR ...)).
 """
 
+import fnmatch
 import os
 import re
 
@@ -94,6 +95,7 @@ def statements(builddir):
     def walk(script):
         here = os.path.relpath(os.path.dirname(script), builddir)
         stack = []              # per open if(): its component or None
+        prefix = None
         for name, args in _commands(script):
             if name == 'if':
                 comp = None
@@ -109,9 +111,12 @@ def statements(builddir):
             elif name == 'include' and args and \
                     args[0].endswith('/cmake_install.cmake'):
                 walk(args[0])
+            elif name == 'set' and args[:1] == ['CMAKE_INSTALL_PREFIX'] \
+                    and len(args) == 2:
+                prefix = prefix or args[1].rstrip('/')
             elif name == 'file' and args[:1] == ['INSTALL']:
                 comp = next((c for c in reversed(stack) if c), None)
-                out.append(_install(args, comp, script))
+                out.append(_install(args, comp, script, prefix))
                 out[-1]['dir'] = here
             elif name == 'install_symlink':
                 comp = next((c for c in reversed(stack) if c), None)
@@ -123,7 +128,7 @@ def statements(builddir):
     return out
 
 
-def _install(args, comp, script):
+def _install(args, comp, script, prefix=None):
     kw = {}
     files = []
     i = 1
@@ -141,6 +146,9 @@ def _install(args, comp, script):
             i += 1
     dest = kw.get('DESTINATION', '')
     pre = '${CMAKE_INSTALL_PREFIX}'
+    # A destination the project made absolute names the prefix itself.
+    if prefix and (dest + '/').startswith(prefix + '/'):
+        dest = pre + dest[len(prefix):]
     if not dest.startswith(pre):
         raise InstallError('%s: installs outside the prefix: %s'
                            % (script, dest))
@@ -160,16 +168,18 @@ def manifest(builddir, prefix):
             i = p.find(prefix + '/')
             if i < 0:
                 raise InstallError('installed outside %s: %s' % (prefix, p))
-            out.append(p[i + len(prefix) + 1:])
+            # A DESTINATION of "." is in the name.
+            out.append(os.path.normpath(p[i + len(prefix) + 1:]))
     return out
 
 
-def plan(builddir, prefix):
+def plan(builddir, prefix, leave=()):
     """{installed path under PREFIX: (component, kind, source)}: kind
     'target' (source: the artifact), 'file', 'program', or 'link'
     (source: what the link points at, in the same directory).  The
     manifest lists no link install_symlink() makes; a link among a
-    target's artifacts (clang, to clang-23) it lists as a file."""
+    target's artifacts (clang, to clang-23) it lists as a file.
+    Without the files whose path matches one of LEAVE's patterns."""
     sts = statements(builddir)
     direct, dirs = {}, []
     for s in sts:
@@ -188,7 +198,9 @@ def plan(builddir, prefix):
         else:
             raise InstallError('install of TYPE %s: %s' % (k, s['files']))
     out, lost = {}, []
-    for p in manifest(builddir, prefix):
+    for p in dict.fromkeys(manifest(builddir, prefix)):
+        if any(fnmatch.fnmatchcase(p, m) for m in leave):
+            continue
         if p in direct:
             out[p] = direct[p]
             continue

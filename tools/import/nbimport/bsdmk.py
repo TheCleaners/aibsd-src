@@ -190,6 +190,8 @@ def search_paths(t, srcroot, kept=None):
     def exists(f):
         if f == '@K' or f.startswith('@K/'):
             return os.path.normpath(f[3:]) in kept
+        if f == '@O' or f.startswith('@O/'):
+            return os.path.normpath(f[3:]) in t.made
         return os.path.exists(os.path.join(srcroot, f))
     dirs, order = {}, {}
     plain = [s for s in t.sources if not s.renamed]
@@ -430,7 +432,7 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=(),
     that follow a probe ({lib: variable}), and that some kept headers
     are made by the configuration directory, ${IMPORT_CONFIGDIR}, which
     is searched before the kept directory."""
-    made = {o for r in t.rules for o in r.outputs}
+    made = {o for r in t.rules for o in r.outputs} | set(t.made)
     if set(t.built) - made:
         raise EmitError('%s: no rule makes %s'
                         % (t.name, ' '.join(sorted(set(t.built) - made))))
@@ -487,6 +489,8 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=(),
     for suf, ds in sorted(search_paths(t, srcroot, kept).items(),
                           key=lambda x: SUFFIXES.index(x[0])):
         for d in ds:
+            if d == '@O' or d.startswith('@O/'):
+                continue        # made by its name alone
             if d == '@K' or d.startswith('@K/'):
                 if any(f.startswith(d[3:] + '/' if d[3:] else '')
                        for f in PER_ARCH):
@@ -543,6 +547,11 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=(),
         if other:
             out.append('COPTS.%s+=\t%s' % (s.name, ' '.join(other)))
     out.append('')
+    if t.made:
+        # Their rules are the Makefile.inc's.
+        srcs = {s.path[3:]: s.name for s in t.sources
+                if s.path.startswith('@O/')}
+        out += ['DPSRCS+=\t%s' % srcs.get(f, f) for f in t.made] + ['']
     out += rules(t)
     # The kind upstream linked: an archive by its path (-l would take
     # the shared library where both are built), a shared library by -l.
@@ -585,7 +594,8 @@ def makefile(t, generator, srcroot, host=False, probed=None, external=(),
         words = [re.sub(r'@K/([\w+,./-]*)',
                         lambda m: _kept_top(m[1]) + '/' + m[1], _word(f))
                  .replace('@S/', '${IMPORT_SRCDIR}/')
-                 .replace('@D/', '${DESTDIR}/') for f in ldflags]
+                 .replace('@D/', '${DESTDIR}/')
+                 .replace('@P/', '${IMPORT_INSTALL_PREFIX}/') for f in ldflags]
         out.append('%sLDFLAGS+=\t%s' % ('HOST_' if host else '',
                                          ' '.join(words)))
     if host and t.kind == 'prog' and t.linklang == 'CXX':
@@ -755,15 +765,15 @@ def files_makefile(t, generator, host):
     for dest, origin in t.files:
         var = _switch_file(origin[3:])
         if var:
-            top = {'@K/': _kept_top(origin[3:]), '@S/': '${IMPORT_SRCDIR}'
-                   }.get(origin[:3], '${.OBJDIR}')
+            top = {'@K/': _kept_top(origin[3:]), '@S/': '${IMPORT_SRCDIR}',
+                   '@Q/': '${PATCHED_DIR}'}.get(origin[:3], '${.OBJDIR}')
             switched.setdefault(var, []).append(
                 (os.path.dirname(dest),
                  '\t${IMPORT_INSTALL_%s} %s/%s %s'
                  % ('PROGRAM' if dest in progs else 'FILE', top,
                     origin[3:], _dest(dest))))
             continue
-        top = {'@S/': '${IMPORT_SRCDIR}',
+        top = {'@S/': '${IMPORT_SRCDIR}', '@Q/': '${PATCHED_DIR}',
                '@K/': _kept_top(origin[3:])}.get(origin[:3], '${.OBJDIR}')
         frm = '/'.join(x for x in (top, os.path.dirname(origin[3:])) if x)
         name = os.path.basename(origin[3:])

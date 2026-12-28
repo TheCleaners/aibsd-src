@@ -97,6 +97,82 @@ class Fixture(unittest.TestCase):
         git(self.tree, 'merge', '-q', '--no-ff', '-m', 'merge', tag)
 
 
+class TestPatched(Fixture):
+    """What the patches make of dist/ is kept, and checked."""
+
+    PATCH = b'''--- a/lib/a.c
++++ b/lib/a.c
+@@ -1 +1 @@
+-int a;
++int a = 1;
+'''
+
+    def setUp(self):
+        super().setUp()
+        self.do_import('v1')
+        self.merge('up-v1')
+        write(self.proj + '/import.conf', CONF.replace(
+            'dist = "dist"\n', 'dist = "dist"\ntag = "v1"\n').encode() + b'''
+[cmake.t]
+source = "."
+output = "gen"
+toolchain = "netbsd.cmake"
+args = []
+targets = []
+patches = ["a.patch"]
+''')
+        write(self.proj + '/a.patch', self.PATCH)
+        write(self.proj + '/gen/patched/lib/a.c', b'int a = 1;\n')
+
+    def verify(self):
+        r = subprocess.run([sys.executable, VENDOR, 'verify', self.proj],
+                           capture_output=True, text=True, cwd=self.tree)
+        return r.returncode, r.stdout
+
+    def test_same(self):
+        rc, out = self.verify()
+        self.assertEqual(rc, 0, out)
+
+    def test_kept_file_edited(self):
+        write(self.proj + '/gen/patched/lib/a.c', b'int a = 3;\n')
+        rc, out = self.verify()
+        self.assertEqual(rc, 1)
+        self.assertIn('not dist/ with the patches\tgen/patched/lib/a.c', out)
+
+    def test_dist_changed_under_the_patch(self):
+        # Where the patch still applies, as after an import.
+        write(self.proj + '/dist/lib/a.c', b'int a;\nint more;\n')
+        rc, out = self.verify()
+        self.assertEqual(rc, 1)
+        self.assertIn('gen/patched/lib/a.c', out)
+
+    def test_dist_changed_where_patched(self):
+        write(self.proj + '/dist/lib/a.c', b'long a;\n')
+        rc, out = self.verify()
+        self.assertEqual(rc, 1)
+        self.assertIn('patches of t do not apply', out)
+
+    def test_by_hand(self):
+        conf = open(self.proj + '/import.conf').read().split('[cmake.t]')[0]
+        write(self.proj + '/import.conf', (conf + '[patched.t]\n'
+              'output = "gen"\npatches = ["a.patch"]\n').encode())
+        write(self.proj + '/gen/patched/lib/old.c', b'')
+        rc, out = self.verify()
+        self.assertEqual(rc, 1)
+        subprocess.run([sys.executable, VENDOR, 'patched', self.proj],
+                       check=True, capture_output=True, cwd=self.tree)
+        rc, out = self.verify()
+        self.assertEqual(rc, 0, out)
+        with open(self.proj + '/gen/patched.mk') as f:
+            self.assertIn('PATCHED_FILES=\tlib/a.c\n', f.read())
+
+    def test_no_patch_makes_it(self):
+        write(self.proj + '/gen/patched/lib/b.c', b'')
+        rc, out = self.verify()
+        self.assertEqual(rc, 1)
+        self.assertIn('no patch makes\tgen/patched/lib/b.c', out)
+
+
 class TestImport(Fixture):
 
     def test_import_is_upstream_bytes(self):

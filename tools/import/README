@@ -347,6 +347,31 @@ branch for the host LLVM, against the SPIRV-Headers commit the
 translator names.  It prints the directory to put first on PATH.  The
 host LLVM need not be the target's: the bindings are the same.
 
+A CMake configuration for a NetBSD target takes patches too ([cmake.NAME]
+patches), and there headers can be patched as well.  vendor configures
+and builds a copy of dist/ with the patches, BUILDDIR.src, keeps the
+changed files the build read in the output's patched/, and writes the
+output's patched.mk, for the Makefile.inc to include after IMPORT_SRCDIR
+is set: it gives clang a virtual file system overlay in which each of
+them stands where dist/'s file of that name is.  Every other file is
+read from dist/, and #include "x.h" finds the same files as upstream.
+gcc has no such overlay, so these directories are built with clang.
+vendor verify applies the patches to dist/ again and fails if the result
+is not what patched/ holds: after an import that changed a file under a
+patch, run vendor cmake -c again, and mend the patch if it no longer
+applies.
+
+Where a project is built by Makefiles written by hand, [patched.NAME]
+(output, patches, top) and `vendor patched PROJECT' make the same
+patched/ and patched.mk, of every file the patches change; the flags are
+in PATCHED_FLAGS too.
+
+What a CMake project's own commands make with tools the build of the
+tree has under other names, or in scripts it cannot run (GPU code made
+into C arrays), can be made by rules in the output's Makefile.inc
+instead: [cmake.NAME] made names those files of the build tree.
+[cmake.NAME] leave names installed files that are not wanted.
+
 Rust targets in a meson project become crates of one directory, rust,
 whose Makefile lists them for <bsd.rust.mk>: static archives for C,
 which the libraries that use them link from there, the crates in them,

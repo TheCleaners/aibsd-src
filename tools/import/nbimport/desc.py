@@ -54,6 +54,8 @@ description does not depend on where the tree is checked out.
       built     build-tree files a build-time command makes
       rules     [Rule]: the commands that make them
       upstream_targets  the upstream build's targets it came from
+      made      built files that rules of the output's hand-written
+                Makefile.inc make (import.conf's made)
       importgen {kept file: command}: kept files a command made at
                 import time (a Python generator build.sh cannot run)
 
@@ -209,6 +211,7 @@ class Target:
     # A shared library whose link name is a linker script: what it
     # links besides the library itself (libc++: ['-lc++abi']).
     ldscript: list = field(default_factory=list)
+    made: list = field(default_factory=list)
     importgen: dict = field(default_factory=dict)
     # Installed files ('files' targets: clang's resource headers):
     # (path under the install prefix, '@S/<source path>' or '@B/<built

@@ -9,6 +9,7 @@ target's per-source flags into named sets (common_flags(),
 add_sources()).
 """
 
+import fnmatch
 import os
 import re
 import shlex
@@ -284,6 +285,7 @@ class _Copies:
         # generator): made at import time and kept, like configured
         # files.
         self.importtime = set()
+        self.made = ()                 # import.conf's made
         r = subprocess.run(['ninja', '-C', builddir, '-t', 'deps'],
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                            text=True)
@@ -341,7 +343,8 @@ class _Copies:
             src = [i for i in (resolve(i, self.builddir) for i in inputs)
                    if os.path.isabs(i) and i.startswith(self.srcroot + '/')]
             res = ('built', None)
-            if _made_at_import(self.builddir, rel):
+            if _made_at_import(self.builddir, rel) and \
+                    not is_made(rel, self.made):
                 res = ('configured', None)
             elif len(src) == 1 and os.path.isfile(path) and \
                     _same(path, src[0]):
@@ -481,12 +484,22 @@ def rule_for(builddir, srcroot, f, tools, rules):
     return r
 
 
-def rules_of(t, builddir, srcroot, tools, rules):
+def is_made(rel, made):
+    """Whether build-tree file REL is one import.conf's made names, whose
+    rule is the Makefile.inc's."""
+    return any(fnmatch.fnmatchcase(rel, m) for m in made)
+
+
+def rules_of(t, builddir, srcroot, tools, rules, made=()):
     """T's rules, following built inputs of rules (added to T.built);
-    returns the tools they run."""
+    returns the tools they run.  Files MADE by hand-written rules have
+    none here."""
     need, todo, more = [], list(t.built), set()
     while todo:
         rel = todo.pop()
+        if is_made(rel, made):
+            t.made = sorted(set(t.made) | {rel})
+            continue
         try:
             r = rule_for(builddir, srcroot, rel, tools, rules)
         except ImportGen as g:

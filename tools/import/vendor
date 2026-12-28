@@ -59,6 +59,12 @@ def cmd_verify(args):
     repo = Repo(project.dir)
     src = Repo(args.source) if args.source else None
     diffs = dist.verify(project, repo, src=src, rev=args.rev)
+    patched = _verify_patched(project)
+    for d in patched:
+        print(d)
+    if patched:
+        print('%s: %d patched files are out of date; run vendor cmake -c '
+              'or vendor patched again.' % (project.dist, len(patched)), file=sys.stderr)
     for d in diffs:
         print(d)
     against = (('upstream %s' % (project.commit or project.tag)) if src
@@ -68,7 +74,7 @@ def cmd_verify(args):
               'dist/.' % (project.dist, len(diffs), against), file=sys.stderr)
         return 1
     print('%s is identical to %s.' % (project.dist, against))
-    return 0
+    return 1 if patched else 0
 
 
 def cmd_crates(args):
@@ -275,6 +281,25 @@ def cmake_config(args):
         # Dates the build writes (the man pages') are the import's, the
         # same in every port's run and every rerun.
         env['SOURCE_DATE_EPOCH'] = when
+    patches = [os.path.join(project.dir, p) for p in c.patches]
+    names = []
+    if patches:
+        # Read from here on in place of dist/: a build reads the same
+        # files under the same names from dist/ and patched/.
+        layout = builddir + '.src'
+        if os.path.exists(os.path.join(builddir, 'CMakeCache.txt')):
+            with tempfile.TemporaryDirectory() as new:
+                names = _patched(srcroot, patches, new)
+                bad = [n for n in names if not filecmp.cmp(
+                    os.path.join(new, n), os.path.join(layout, n),
+                    shallow=False)]
+            if bad:
+                print('vendor: %s was patched differently: %s'
+                      % (layout, ' '.join(bad)), file=sys.stderr)
+                return 1
+        else:
+            names = _patched_tree(srcroot, patches, layout)
+        srcroot = layout
     if os.path.exists(os.path.join(builddir, 'CMakeCache.txt')):
         bad = _cache_matches(builddir, c.args)
         if bad:
@@ -333,19 +358,24 @@ def cmake_config(args):
             include=['%s=%s' % kv for kv in c.includes.items()],
             native=c.native, install=prefix, switch=c.switch,
             parts=c.parts, compat=c.compat, per_arch=c.per_arch,
-            arch=os.environ['NETBSD_ARCH'] if c.merge else None)
+            arch=os.environ['NETBSD_ARCH'] if c.merge else None,
+            made=c.made, leave=c.leave,
+            patched=names, installed_patched=[], srcname=project.dist_dir)
         # NetBSD's files in the output, which vendor writes only when
         # missing: the Makefile.inc and each library's shlib_version.
         if os.path.exists(os.path.join(out, 'Makefile.inc')):
             shutil.copy2(os.path.join(out, 'Makefile.inc'), tmp)
-        for d, _, names in os.walk(out) if os.path.isdir(out) else ():
-            if 'shlib_version' in names:
+        for d, _, files in os.walk(out) if os.path.isdir(out) else ():
+            if 'shlib_version' in files:
                 t = os.path.join(tmp, os.path.relpath(d, out))
                 os.makedirs(t, exist_ok=True)
                 shutil.copy2(os.path.join(d, 'shlib_version'), t)
         rc = cmd_cmake(a)
         if rc:
             return rc
+        if patches:
+            _write_patched(builddir, srcroot, names, a.installed_patched, tmp,
+                           'tools/import/vendor cmake')
         if c.merge:
             # The other ports' output kept, this port's replaced.
             merged = tempfile.mkdtemp(prefix='.vendor-',
@@ -418,6 +448,115 @@ def _patched(srcroot, patches, out):
                         'mismatch', '-d', out, '-i', os.path.abspath(p)],
                        check=True)
     return names
+
+
+def _patched_tree(srcroot, patches, out):
+    """OUT: a copy of the tree SRCROOT with PATCHES applied; the names
+    of the files they change."""
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    shutil.copytree(srcroot, out, symlinks=True)
+    return _patched(srcroot, patches, out)
+
+
+# What the generated part of an output with patches is called.
+PATCHED_MK = 'patched.mk'
+
+
+def _write_patched(builddir, layout, names, installed, out, gen):
+    """The files NAMES of LAYOUT (a patched copy of dist/) that the build
+    in BUILDDIR read, and the INSTALLED ones, kept in OUT/patched, and OUT/patched.mk, which has
+    clang read them in place of dist/'s."""
+    r = subprocess.run(['ninja', '-C', builddir, '-t', 'deps'],
+                       capture_output=True, text=True, check=True)
+    read = {os.path.normpath(os.path.join(builddir, line.strip()))
+            for line in r.stdout.splitlines() if line[:1].isspace()}
+    _keep_patched([n for n in sorted(set(names))
+                   if os.path.join(layout, n) in read or n in installed],
+                  layout, out, gen)
+
+
+def _keep_patched(used, layout, out, gen):
+    for n in used:
+        dst = os.path.join(out, 'patched', n)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(os.path.join(layout, n), dst)
+    with open(os.path.join(out, PATCHED_MK), 'w') as f:
+        f.write(_PATCHED_MK % (gen, ' \\\n\t'.join(used)))
+
+
+_PATCHED_MK = """\
+# Generated by %s; do not edit.
+#
+# Files of dist/ with import.conf's patches, in patched/ beside this file
+# (vendor verify compares them).  clang reads each where dist/'s of the
+# same name is asked for: its virtual file system overlay.  It goes on
+# calling it dist/'s, whose directory #include "..." searches.
+
+PATCHED_FILES=	%s
+PATCHED_MK:=	${.PARSEDIR}/${.PARSEFILE}
+PATCHED_DIR:=	${.PARSEDIR}/patched
+
+.for f in ${PATCHED_FILES}
+_PATCHED_ENTRIES+=	'{"type":"file","name":"${IMPORT_SRCDIR}/${f}",' \\
+	'"external-contents":"${PATCHED_DIR}/${f}"},'
+.endfor
+patched.yaml: ${PATCHED_MK} ${PATCHED_FILES:S,^,${PATCHED_DIR}/,}
+	${_MKTARGET_CREATE}
+	printf '%%s\\n' '{"version":0,"use-external-names":false,' \\
+	    '"roots":[' ${_PATCHED_ENTRIES} ']}' \\
+	    > ${.TARGET}.tmp && mv ${.TARGET}.tmp ${.TARGET}
+DPSRCS+=	patched.yaml
+CLEANFILES+=	patched.yaml patched.yaml.tmp
+PATCHED_FLAGS=	-ivfsoverlay ${.OBJDIR}/patched.yaml
+CPPFLAGS+=	${PATCHED_FLAGS}
+"""
+
+
+def cmd_patched(args):
+    """vendor patched: a project's [patched.NAME] output, for Makefiles
+    written by hand."""
+    project = Project(args.project)
+    for c in project.patched.values():
+        out = os.path.join(_output_top(project.dir) if c.top else project.dir,
+                           c.output)
+        with tempfile.TemporaryDirectory() as new:
+            names = _patched(project.dist_dir, [
+                os.path.join(project.dir, p) for p in c.patches], new)
+            shutil.rmtree(os.path.join(out, 'patched'), ignore_errors=True)
+            os.makedirs(out, exist_ok=True)
+            _keep_patched(sorted(set(names)), new, out,
+                          'tools/import/vendor patched')
+        print('%s: %d patched files' % (c.output, len(set(names))))
+    return 0
+
+
+def _verify_patched(project):
+    """What of the outputs' patched/ is not dist/ with the patches: dist/
+    changed under a patch, the patch, or the kept file."""
+    bad = []
+    for c in list(project.cmake.values()) + list(project.patched.values()):
+        if not c.patches:
+            continue
+        out = os.path.join(_output_top(project.dir) if c.top else project.dir,
+                           c.output)
+        kept = os.path.join(out, 'patched')
+        with tempfile.TemporaryDirectory() as new:
+            try:
+                names = _patched(project.dist_dir, [
+                    os.path.join(project.dir, p) for p in c.patches], new)
+            except (OSError, subprocess.CalledProcessError) as e:
+                bad.append('patches of %s do not apply\t%s' % (c.name, e))
+                continue
+            have = {os.path.relpath(os.path.join(d, f), kept)
+                    for d, _, fs in os.walk(kept) for f in fs}
+            bad += ['no patch makes\t%s/patched/%s' % (c.output, n)
+                    for n in sorted(have - set(names))]
+            bad += ['not dist/ with the patches\t%s/patched/%s'
+                    % (c.output, n) for n in sorted(have & set(names))
+                    if not filecmp.cmp(os.path.join(new, n),
+                                       os.path.join(kept, n), shallow=False)]
+    return bad
 
 
 def _meson_layout(srcroot, crates, out, patched=None, names=()):
@@ -799,16 +938,25 @@ def _install_prefix(builddir):
     return ''
 
 
-def _kept_text(data, builddir, srcroot):
+def _kept_text(data, builddir, srcroot, srcname=None):
     """A kept file's bytes without this machine's paths.  CMake writes
     some into configured files (llvm-config's source and build roots,
     a library by full path): the tree's top becomes /usr/src, where the
-    system's sources live (xsrc's /usr/xsrc); the build directory the install prefix it
+    system's sources live (xsrc's /usr/xsrc); a patched copy of dist/ (SRCROOT) is
+    named as dist/ is (SRCNAME); the build directory the install prefix it
     builds for; the sysroot (NETBSD_SYSROOT) nothing, leaving the path
     on the installed system.  Any other path under $HOME is an error."""
     prefix = _install_prefix(builddir)
     subst = [(os.path.realpath(builddir), prefix),
              (os.path.abspath(builddir), prefix)]
+    if srcname and os.path.abspath(srcname) != os.path.abspath(srcroot):
+        at = os.path.abspath(srcname)
+        itop = _installed_top(at)
+        if itop:
+            at = itop[1] + at[len(itop[0]):]
+        subst += [(os.path.realpath(srcroot), at),
+                  (os.path.abspath(srcroot), at)]
+        srcroot = srcname
     top = _installed_top(srcroot)
     if top:
         subst += [(os.path.realpath(top[0]), top[1]), top]
@@ -844,12 +992,23 @@ def cmd_cmake(args):
         kw['install'] = args.install
     if getattr(args, 'crates', None):
         kw['crates'] = args.crates
+    if getattr(args, 'made', None):
+        kw['made'] = args.made
+    if getattr(args, 'leave', None):
+        kw['leave'] = args.leave
     if args.cmd == 'meson':
         kw.update(external=args.external or (),
                   only=getattr(args, 'only', None),
                   without=getattr(args, 'without', ()))
     ts = reader.read(args.builddir, args.srcroot,
                      targets=args.target or None, **kw)
+    # A source file with a patch is installed with it.
+    patched = {'@S/' + n for n in getattr(args, 'patched', None) or ()}
+    for t in ts.values():
+        for i, (dest, origin) in enumerate(t.files):
+            if origin in patched:
+                t.files[i] = (dest, '@Q/' + origin[3:])
+                args.installed_patched.append(origin[3:])
     if args.list:
         for key, t in sorted(ts.items()):
             what = t.kind
@@ -930,7 +1089,8 @@ def cmd_cmake(args):
                            else 'kept', k)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         with open(os.path.join(args.builddir, k), 'rb') as f:
-            data = _kept_text(f.read(), args.builddir, args.srcroot)
+            data = _kept_text(f.read(), args.builddir, args.srcroot,
+                              getattr(args, 'srcname', None))
         if data is None:
             print('vendor: kept file %s holds a local path' % k,
                   file=sys.stderr)
@@ -1079,6 +1239,11 @@ def main():
     kb.add_argument('project')
     kb.add_argument('driver')
     kb.set_defaults(func=cmd_kbuild)
+
+    pt = sub.add_parser('patched', help='write the patched files of '
+                        "import.conf's [patched.NAME]")
+    pt.add_argument('project')
+    pt.set_defaults(func=cmd_patched)
 
     cm = sub.add_parser('cmake', help='read a configured CMake tree, write '
                         'BSD make Makefiles')
