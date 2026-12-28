@@ -259,8 +259,8 @@ def _cmake_configs(conf, where):
                     for d in v['without']):
                 raise ConfigError('%s: [cmake.%s]: part %s: without = '
                                   '[CMake directories]' % (where, name, k))
-        if c.get('merge') and (not c.get('toolchain') or c.get('fragment')
-                               or c.get('top')):
+        if c.get('merge') and (not c.get('toolchain')
+                               or c.get('fragment')):
             raise ConfigError('%s: [cmake.%s]: merge is for a NetBSD '
                               'target\'s Makefiles' % (where, name))
         if c.get('per_arch') and not c.get('merge'):

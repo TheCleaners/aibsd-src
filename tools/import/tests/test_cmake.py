@@ -733,3 +733,11 @@ class TopOutputTest(unittest.TestCase):
             'source': 's', 'args': [], 'targets': ['t'],
             'output': 'o'}}}, 'import.conf')
         self.assertFalse(c['x'].top)
+
+    def test_top_with_merge(self):
+        from nbimport import config
+        c = config._cmake_configs({'cmake': {'x': {
+            'source': 's', 'args': [], 'targets': ['t'], 'merge': True,
+            'toolchain': 'netbsd.cmake', 'per_arch': ['a.h'],
+            'output': 'external/bsd/x', 'top': True}}}, 'import.conf')
+        self.assertTrue(c['x'].top and c['x'].merge)
