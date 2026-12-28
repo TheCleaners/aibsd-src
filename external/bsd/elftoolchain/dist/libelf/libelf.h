@@ -42,7 +42,7 @@
 #include "elfdefinitions.h"
 
 /* Library private data structures */
-typedef struct _Elf Elf;
+typedef struct Elf Elf;
 typedef struct _Elf_Scn Elf_Scn;
 
 /* File types */
