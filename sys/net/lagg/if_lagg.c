@@ -2340,6 +2340,12 @@ lagg_port_setup(struct lagg_softc *sc,
 	    lagg_linkstate_changed, ifp_port);
 
 	IFNET_LOCK(ifp_port);
+	/* another lagg may have taken it since the check above */
+	if (ifp_port->if_lagg != NULL || ifp_port->if_agr != NULL) {
+		error = EBUSY;
+		goto unlock;
+	}
+
 	/* stop packet processing */
 	if (ISSET(ifp_port->if_flags, IFF_RUNNING) &&
 	    ifp_port->if_init != NULL) {
@@ -2453,6 +2459,7 @@ restart:
 			    ifp_port->if_xname);
 		}
 	}
+unlock:
 	IFNET_UNLOCK(ifp_port);
 
 	if_linkstate_change_disestablish(ifp_port,
