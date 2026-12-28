@@ -2269,6 +2269,8 @@ lagg_port_setup(struct lagg_softc *sc,
 			return EEXIST;
 		return EBUSY;
 	}
+	if (ifp_port->if_agr != NULL)
+		return EBUSY;
 
 	switch (ifp_port->if_type) {
 	case IFT_ETHER:

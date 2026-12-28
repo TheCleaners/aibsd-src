@@ -151,7 +151,7 @@ agr_input(struct ifnet *ifp_port, struct mbuf *m)
 	struct agr_port *port;
 	struct ifnet *ifp;
 
-	port = ifp_port->if_lagg;
+	port = ifp_port->if_agr;
 	KASSERT(port);
 	ifp = port->port_agrifp;
 	if ((port->port_flags & AGRPORT_COLLECTING) == 0) {
@@ -236,7 +236,7 @@ agrport_ioctl(struct agr_port *port, u_long cmd, void *arg)
 {
 	struct ifnet *ifp = port->port_ifp;
 
-	KASSERT(ifp->if_lagg == (void *)port);
+	KASSERT(ifp->if_agr == (void *)port);
 	KASSERT(ifp->if_ioctl == agr_ioctl_filter);
 
 	return (*port->port_ioctl)(ifp, cmd, arg);
@@ -542,7 +542,7 @@ agr_addport(struct ifnet *ifp, struct ifnet *ifp_port)
 		goto out;
 	}
 
-	if (ifp_port->if_lagg) {
+	if (ifp_port->if_agr || ifp_port->if_lagg) {
 		error = EBUSY;
 		goto out;
 	}
@@ -623,7 +623,7 @@ agr_addport(struct ifnet *ifp, struct ifnet *ifp_port)
 	AGR_LOCK(sc);
 
 	port->port_ifp = ifp_port;
-	ifp_port->if_lagg = port;
+	ifp_port->if_agr = port;
 	port->port_agrifp = ifp;
 	TAILQ_INSERT_TAIL(&sc->sc_ports, port, port_q);
 	sc->sc_nports++;
@@ -686,12 +686,12 @@ agr_remport(struct ifnet *ifp, struct ifnet *ifp_port)
 	struct agr_port *port;
 	int error = 0;
 
-	if (ifp_port->if_lagg == NULL) {
+	if (ifp_port->if_agr == NULL) {
 		error = ENOENT;
 		return error;
 	}
 
-	port = ifp_port->if_lagg;
+	port = ifp_port->if_agr;
 	if (port->port_agrifp != ifp) {
 		error = EINVAL;
 		return error;
@@ -786,7 +786,7 @@ agrport_cleanup(struct agr_softc *sc, struct agr_port *port)
 
 	AGR_LOCK(sc);
 	if ((port->port_flags & AGRPORT_ATTACHED)) {
-		ifp_port->if_lagg = NULL;
+		ifp_port->if_agr = NULL;
 
 		TAILQ_REMOVE(&sc->sc_ports, port, port_q);
 		sc->sc_nports--;
@@ -823,7 +823,7 @@ agr_ioctl_multi(struct ifnet *ifp, u_long cmd, struct ifreq *ifr)
 static int
 agr_ioctl_filter(struct ifnet *ifp, u_long cmd, void *arg)
 {
-	struct agr_port *port = ifp->if_lagg;
+	struct agr_port *port = ifp->if_agr;
 	int error;
 
 	KASSERT(port);

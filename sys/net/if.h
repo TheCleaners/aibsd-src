@@ -392,7 +392,7 @@ typedef struct ifnet {
 					/* a: */
 	struct mowner	*if_mowner;	/* ?: who owns mbufs for this interface */
 
-	void		*if_lagg;	/* :: lagg or agr structure */
+	void		*if_lagg;	/* :: port of a lagg(4) */
 	void		*if_npf_private;/* ?: associated NPF context */
 
 	/*
@@ -463,6 +463,7 @@ typedef struct ifnet {
 	/* When nd_probe_now() last probed them (time_uptime; 0: never). */
 	volatile unsigned int
 			if_nud_probed;	/* :: */
+	void		*if_agr;	/* :: port of an agr(4) */
 #endif
 } ifnet_t;
 

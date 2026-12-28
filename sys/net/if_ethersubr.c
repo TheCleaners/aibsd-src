@@ -792,7 +792,7 @@ ether_input(struct ifnet *ifp, struct mbuf *m)
 	 * to configure vlan(4).
 	*/
 #if NAGR > 0
-	if (ifp->if_lagg != NULL &&
+	if (ifp->if_agr != NULL &&
 	    __predict_true(etype != ETHERTYPE_SLOWPROTOCOLS)) {
 		m->m_flags &= ~M_PROMISC;
 		agr_input(ifp, m);
@@ -870,14 +870,14 @@ ether_input(struct ifnet *ifp, struct mbuf *m)
 		switch (subtype) {
 #if NAGR > 0
 		case SLOWPROTOCOLS_SUBTYPE_LACP:
-			if (ifp->if_lagg != NULL) {
+			if (ifp->if_agr != NULL) {
 				ieee8023ad_lacp_input(ifp, m);
 				return;
 			}
 			break;
 
 		case SLOWPROTOCOLS_SUBTYPE_MARKER:
-			if (ifp->if_lagg != NULL) {
+			if (ifp->if_agr != NULL) {
 				ieee8023ad_marker_input(ifp, m);
 				return;
 			}
