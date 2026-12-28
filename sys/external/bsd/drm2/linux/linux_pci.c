@@ -56,6 +56,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_pci.c,v 1.30 2024/06/24 21:23:53 riastradh Exp
 #include <linux/mutex.h>
 #include <linux/interrupt.h>
 #include <linux/pci.h>
+#include <linux/sysfs.h>
 
 
 device_t
@@ -84,10 +85,6 @@ pci_name(struct pci_dev *pdev)
 	/* XXX not sure this has the right format */
 	return device_xname(pci_dev_dev(pdev));
 }
-
-const struct bus_type linux_pci_bus_type = {
-	.name = "pci",
-};
 
 /* A pci_dev's storage belongs to NetBSD glue or to pci_dev_put.  */
 static void
@@ -323,7 +320,7 @@ linux_pci_dev_init(struct pci_dev *pdev, device_t dev, device_t parent,
 	 * Registered, as a Linux PCI device is once found -- except the
 	 * transient ones of a search, which pci_dev_put frees unseen.
 	 */
-	if (dev != NULL && device_add(&pdev->dev))
+	if (dev != NULL && linux_pci_device_add(pdev))
 		aprint_error_dev(dev, "unable to add Linux device\n");
 }
 
@@ -2115,6 +2112,7 @@ linux_pci_attach_real(device_t self)
 	int ret, nlocks;
 
 	pdev->driver = drv;
+	(void)linux_sysfs_driver_bind(&pdev->dev, drv->name);
 	if (linux_pci_fail_next_probe) {
 		linux_pci_fail_next_probe = 0;
 		ret = -ENXIO;	/* test hook: as if probe had failed */
@@ -2135,12 +2133,18 @@ linux_pci_attach_real(device_t self)
 	}
 	if (ret) {
 		pdev->driver = NULL;
+		linux_sysfs_driver_unbind(&pdev->dev);
 		aprint_error_dev(self, "%s: probe failed: %d\n", drv->name,
 		    -ret);
 		linux_pci_give_back(self, drv, pdev);
 		return;
 	}
 	sc->lps_probed = true;
+	/* The driver works without its attributes: say so, no more.  */
+	ret = device_add_groups(&pdev->dev, drv->dev_groups);
+	if (ret)
+		aprint_error_dev(self, "attributes not shown in sysfs: "
+		    "error %d\n", -ret);
 	/*
 	 * The console went to this device with the firmware's display;
 	 * if it has none to show (no drmfb took the console), let the
@@ -2201,6 +2205,8 @@ linux_pci_driver_detach(device_t self, int flags)
 		return error;
 	if (sc->lps_probed) {
 		pmf_device_deregister(self);
+		/* The driver's attributes use what remove takes down.  */
+		device_remove_groups(&pdev->dev, drv->dev_groups);
 		if (drv->nb_tryremove != NULL || drv->remove != NULL) {
 			int nlocks;
 
@@ -2218,6 +2224,7 @@ linux_pci_driver_detach(device_t self, int flags)
 				linux_pci_pmf_resume, linux_pci_pmf_shutdown))
 				aprint_error_dev(self,
 				    "unable to establish power handler\n");
+			(void)device_add_groups(&pdev->dev, drv->dev_groups);
 			return error;
 		}
 		if (error != 0) {
@@ -2231,6 +2238,8 @@ linux_pci_driver_detach(device_t self, int flags)
 			aprint_error_dev(self, "forced to go while in use: "
 			    "its memory is not given back\n");
 			(void)deviter_first(&di, 0);
+			/* What is not freed is not shown either.  */
+			linux_sysfs_device_del(&pdev->dev);
 			return 0;
 		}
 		pdev->driver = NULL;

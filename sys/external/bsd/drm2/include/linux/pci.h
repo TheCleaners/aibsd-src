@@ -596,6 +596,7 @@ struct pci_bus {
 #define	pci_enable_atomic_ops_to_root	linux_pci_enable_atomic_ops_to_root
 
 /* NetBSD local additions.  */
+int		linux_pci_device_add(struct pci_dev *);
 void		linux_pci_dev_init(struct pci_dev *, device_t, device_t,
 		    const struct pci_attach_args *, int);
 void		linux_pci_dev_destroy(struct pci_dev *);

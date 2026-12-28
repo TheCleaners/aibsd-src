@@ -200,6 +200,7 @@ drm_linux_test_hwmon_groups(void)
 	struct look l;
 	int n;
 
+	drm_linux_test_setup();
 	hwdev = hwmon_device_register_with_groups(NULL, "testgpu", &scale,
 	    test_groups);
 	CHECK(!IS_ERR(hwdev));
@@ -335,6 +336,7 @@ drm_linux_test_hwmon_info(void)
 	struct device *hwdev;
 	struct look l;
 
+	drm_linux_test_setup();
 	hwdev = hwmon_device_register_with_info(NULL, "testchip", &data,
 	    &chip_info, NULL);
 	CHECK(!IS_ERR(hwdev));
@@ -369,6 +371,7 @@ drm_linux_test_hwmon_churn(void)
 	struct device *hwdev;
 	unsigned i;
 
+	drm_linux_test_setup();
 	for (i = 0; i < 2000; i++) {
 		hwdev = hwmon_device_register_with_groups(NULL, "testgpu",
 		    &scale, test_groups);

@@ -30,9 +30,9 @@
  * Linux kernel objects and devices: lifetime, names, messages.
  *
  * A kobject is named and refcounted; when the last reference goes, its
- * type's release function frees it.  There is no sysfs: kobject_add
- * only records the parent (holding a reference to it) and marks the
- * object added.  A device's lifetime is its kobject's; releasing a
+ * type's release function frees it.  kobject_add records the parent
+ * (holding a reference to it) and makes the object's directory in sysfs
+ * (linux_sysfs.c).  A device's lifetime is its kobject's; releasing a
  * device first releases its managed resources (linux_devres.c), then
  * calls the device's, its type's or its class's release function.
  * Modelled on FreeBSD's LinuxKPI.
@@ -55,6 +55,8 @@
 #include <linux/slab.h>
 #include <linux/sysfs.h>
 
+static const struct kobj_type device_ktype;
+
 /*
  * Kobjects
  */
@@ -62,9 +64,11 @@
 void
 kobject_init(struct kobject *kobj, const struct kobj_type *ktype)
 {
+	struct kset *kset = kobj->kset;
 
 	KASSERT(ktype != NULL);
 	memset(kobj, 0, sizeof(*kobj));
+	kobj->kset = kset;	/* set before, for kobject_init_and_add */
 	kref_init(&kobj->kref);
 	INIT_LIST_HEAD(&kobj->entry);
 	kobj->ktype = ktype;
@@ -99,9 +103,10 @@ kobject_set_name(struct kobject *kobj, const char *fmt, ...)
 }
 
 /* Link kobj under parent, or its kset's kobject, and into its kset.  */
-static void
+static int
 kobject_add_internal(struct kobject *kobj, struct kobject *parent)
 {
+	int ret;
 
 	if (kobj->kset != NULL) {
 		if (parent == NULL)
@@ -112,6 +117,13 @@ kobject_add_internal(struct kobject *kobj, struct kobject *parent)
 	}
 	kobj->parent = kobject_get(parent);
 	kobj->state_in_sysfs = true;
+	/* A device's directory needs more than this: see device_add.  */
+	if (kobj->ktype == &device_ktype)
+		return 0;
+	ret = linux_sysfs_kobject_add(kobj);
+	if (ret)
+		kobject_del(kobj);
+	return ret;
 }
 
 static int
@@ -126,8 +138,7 @@ kobject_add_vargs(struct kobject *kobj, struct kobject *parent,
 	ret = kobject_set_name_vargs(kobj, fmt, va);
 	if (ret)
 		return ret;
-	kobject_add_internal(kobj, parent);
-	return 0;
+	return kobject_add_internal(kobj, parent);
 }
 
 int
@@ -164,6 +175,8 @@ kobject_del(struct kobject *kobj)
 
 	if (kobj == NULL || !kobj->state_in_sysfs)
 		return;
+	/* First: its show functions neither run nor start after this.  */
+	linux_sysfs_kobject_del(kobj);
 	if (kobj->kset != NULL) {
 		spin_lock(&kobj->kset->list_lock);
 		list_del_init(&kobj->entry);
@@ -200,8 +213,7 @@ kset_register(struct kset *kset)
 	kset_init(kset);
 	if (kset->kobj.state_in_sysfs)
 		return -EINVAL;
-	kobject_add_internal(&kset->kobj, kset->kobj.parent);
-	return 0;
+	return kobject_add_internal(&kset->kobj, kset->kobj.parent);
 }
 
 void
@@ -279,6 +291,7 @@ dynamic_kobj_release(struct kobject *kobj)
 
 static const struct kobj_type dynamic_kobj_ktype = {
 	.release = dynamic_kobj_release,
+	.sysfs_ops = &kobj_sysfs_ops,
 };
 
 struct kobject *
@@ -321,6 +334,7 @@ linux_device_release(struct kobject *kobj)
 
 static const struct kobj_type device_ktype = {
 	.release = linux_device_release,
+	.sysfs_ops = &linux_dev_sysfs_ops,
 };
 
 void
@@ -355,6 +369,14 @@ dev_set_name(struct device *dev, const char *fmt, ...)
 int
 device_add(struct device *dev)
 {
+
+	return linux_device_add_at(dev, NULL, NULL);
+}
+
+int
+linux_device_add_at(struct device *dev, const char *root,
+    const char *sysfsname)
+{
 	const char *name;
 	int ret;
 
@@ -375,9 +397,12 @@ device_add(struct device *dev)
 		return ret;
 	/* Keep the parent alive as long as we are added.  */
 	get_device(dev->parent);
+	ret = linux_sysfs_device_add(dev, root, sysfsname);
 	/* On its bus, bound to a driver if one takes it.  */
-	ret = linux_bus_add_device(dev);
+	if (ret == 0)
+		ret = linux_bus_add_device(dev);
 	if (ret) {
+		linux_sysfs_device_del(dev);
 		kobject_del(&dev->kobj);
 		put_device(dev->parent);
 		return ret;
@@ -401,6 +426,7 @@ device_del(struct device *dev)
 	if (!device_is_registered(dev))
 		return;
 	linux_bus_del_device(dev);
+	linux_sysfs_device_del(dev);
 	kobject_del(&dev->kobj);
 	put_device(parent);
 }

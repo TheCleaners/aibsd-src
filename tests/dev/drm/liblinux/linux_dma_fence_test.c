@@ -47,7 +47,9 @@
 #include <linux/idr.h>
 #include <linux/fs.h>
 #include <linux/irq_work.h>
+#include <linux/hwmon.h>
 #include <linux/sched.h>
+#include <linux/sysfs.h>
 #include <linux/workqueue.h>
 #include <linux/rcupdate.h>
 #include <linux/sched.h>
@@ -102,6 +104,8 @@ drm_linux_test_setup(void)
 	linux_sched_init();
 	linux_file_init();
 	linux_idr_module_init();
+	linux_sysfs_init();
+	linux_hwmon_init();
 	linux_irq_work_init();
 	linux_tasklets_init();
 	linux_dma_fences_init();

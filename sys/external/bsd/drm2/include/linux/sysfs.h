@@ -30,10 +30,9 @@
 #define _LINUX_SYSFS_H_
 
 /*
- * sysfs: Linux's file system of kernel object attributes.  NetBSD has
- * none, so creating attributes, groups and links succeeds and does
- * nothing.  The attribute types exist for code that defines them, and
- * sysfs_emit/sysfs_emit_at/sysfs_streq work, for show functions.
+ * sysfs: Linux's file system of kernel object attributes, here on
+ * NetBSD's (sys/fs/sysfs), which is read-only: show and read functions
+ * are called, store and write ones not yet.  See linux_sysfs.c.
  */
 
 #include <sys/types.h>
@@ -148,92 +147,62 @@ struct kobj_attribute {
 
 #define	sysfs_attr_init(attr)	do {} while (0)
 
-static inline int
-sysfs_create_file(struct kobject *kobj, const struct attribute *attr)
-{
-	return 0;
-}
+#define	sysfs_add_file_to_group	linux_sysfs_add_file_to_group
+#define	sysfs_create_bin_file	linux_sysfs_create_bin_file
+#define	sysfs_create_file	linux_sysfs_create_file
+#define	sysfs_create_files	linux_sysfs_create_files
+#define	sysfs_create_group	linux_sysfs_create_group
+#define	sysfs_create_groups	linux_sysfs_create_groups
+#define	sysfs_create_link	linux_sysfs_create_link
+#define	sysfs_merge_group	linux_sysfs_merge_group
+#define	sysfs_remove_bin_file	linux_sysfs_remove_bin_file
+#define	sysfs_remove_file	linux_sysfs_remove_file
+#define	sysfs_remove_file_from_group	linux_sysfs_remove_file_from_group
+#define	sysfs_remove_files	linux_sysfs_remove_files
+#define	sysfs_remove_group	linux_sysfs_remove_group
+#define	sysfs_remove_groups	linux_sysfs_remove_groups
+#define	sysfs_remove_link	linux_sysfs_remove_link
+#define	sysfs_unmerge_group	linux_sysfs_unmerge_group
+#define	sysfs_update_group	linux_sysfs_update_group
 
-static inline int
-sysfs_create_files(struct kobject *kobj, const struct attribute *const *attr)
-{
-	return 0;
-}
+int	sysfs_create_file(struct kobject *, const struct attribute *);
+int	sysfs_create_files(struct kobject *, const struct attribute *const *);
+void	sysfs_remove_file(struct kobject *, const struct attribute *);
+void	sysfs_remove_files(struct kobject *, const struct attribute *const *);
+int	sysfs_create_bin_file(struct kobject *, const struct bin_attribute *);
+void	sysfs_remove_bin_file(struct kobject *, const struct bin_attribute *);
+int	sysfs_create_group(struct kobject *, const struct attribute_group *);
+int	sysfs_create_groups(struct kobject *,
+	    const struct attribute_group **);
+int	sysfs_update_group(struct kobject *, const struct attribute_group *);
+void	sysfs_remove_group(struct kobject *, const struct attribute_group *);
+void	sysfs_remove_groups(struct kobject *,
+	    const struct attribute_group **);
+int	sysfs_merge_group(struct kobject *, const struct attribute_group *);
+void	sysfs_unmerge_group(struct kobject *,
+	    const struct attribute_group *);
+int	sysfs_add_file_to_group(struct kobject *, const struct attribute *,
+	    const char *);
+void	sysfs_remove_file_from_group(struct kobject *,
+	    const struct attribute *, const char *);
+int	sysfs_create_link(struct kobject *, struct kobject *, const char *);
+void	sysfs_remove_link(struct kobject *, const char *);
 
-static inline void
-sysfs_remove_file(struct kobject *kobj, const struct attribute *attr)
-{
-}
+/* For kobject_add, device_add and the like; NetBSD glue.  */
+struct device;
+extern const struct sysfs_ops linux_dev_sysfs_ops;
+void	linux_sysfs_init(void);
+void	linux_sysfs_fini(void);
+int	linux_sysfs_kobject_add(struct kobject *);
+void	linux_sysfs_kobject_del(struct kobject *);
+int	linux_sysfs_device_add(struct device *, const char *, const char *);
+void	linux_sysfs_device_del(struct device *);
+void	linux_sysfs_driver_add(const char *, const char *);
+void	linux_sysfs_driver_remove(const char *, const char *);
+int	linux_sysfs_driver_bind(struct device *, const char *);
+void	linux_sysfs_driver_unbind(struct device *);
 
-static inline void
-sysfs_remove_files(struct kobject *kobj, const struct attribute *const *attr)
-{
-}
-
-static inline int
-sysfs_create_bin_file(struct kobject *kobj, const struct bin_attribute *attr)
-{
-	return 0;
-}
-
-static inline void
-sysfs_remove_bin_file(struct kobject *kobj, const struct bin_attribute *attr)
-{
-}
-
-static inline int
-sysfs_create_group(struct kobject *kobj, const struct attribute_group *grp)
-{
-	return 0;
-}
-
-static inline int
-sysfs_create_groups(struct kobject *kobj,
-    const struct attribute_group **groups)
-{
-	return 0;
-}
-
-static inline int
-sysfs_update_group(struct kobject *kobj, const struct attribute_group *grp)
-{
-	return 0;
-}
-
-static inline void
-sysfs_remove_group(struct kobject *kobj, const struct attribute_group *grp)
-{
-}
-
-static inline void
-sysfs_remove_groups(struct kobject *kobj,
-    const struct attribute_group **groups)
-{
-}
-
-static inline int
-sysfs_merge_group(struct kobject *kobj, const struct attribute_group *grp)
-{
-	return 0;
-}
-
-static inline void
-sysfs_unmerge_group(struct kobject *kobj, const struct attribute_group *grp)
-{
-}
-
-static inline int
-sysfs_create_link(struct kobject *kobj, struct kobject *target,
-    const char *name)
-{
-	return 0;
-}
-
-static inline void
-sysfs_remove_link(struct kobject *kobj, const char *name)
-{
-}
-
+/* Tells pollers of an attribute that it changed: there are none.  */
 static inline void
 sysfs_notify(struct kobject *kobj, const char *dir, const char *attr)
 {
@@ -260,21 +229,5 @@ sysfs_streq(const char *s1, const char *s2)
 #define	sysfs_emit_at		linux_sysfs_emit_at
 int	sysfs_emit(char *, const char *, ...) __printflike(2, 3);
 int	sysfs_emit_at(char *, int, const char *, ...) __printflike(3, 4);
-
-/* No sysfs: adding to and removing from a group succeed.  */
-static inline int
-sysfs_add_file_to_group(struct kobject *kobj, const struct attribute *attr,
-    const char *group)
-{
-	(void)kobj; (void)attr; (void)group;
-	return 0;
-}
-
-static inline void
-sysfs_remove_file_from_group(struct kobject *kobj,
-    const struct attribute *attr, const char *group)
-{
-	(void)kobj; (void)attr; (void)group;
-}
 
 #endif  /* _LINUX_SYSFS_H_ */

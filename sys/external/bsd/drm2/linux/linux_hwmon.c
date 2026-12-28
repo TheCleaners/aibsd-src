@@ -52,6 +52,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/hwmon.h>
+#include <linux/idr.h>
 #include <linux/kernel.h>
 #include <linux/slab.h>
 
@@ -93,6 +94,32 @@ struct hwmon_device {
 	struct sysmon_envsys		*hd_sme;
 	TAILQ_HEAD(, hwmon_channel)	hd_channels;
 	char				*hd_buf;	/* a page */
+
+	/* What sysfs shows: a name, and the driver's groups or info. */
+	int				hd_id;		/* of hwmon<n> */
+	char				*hd_name;	/* the driver's */
+	struct hwmon_info_attr		*hd_infoattrs;
+	unsigned			hd_ninfoattrs;
+	struct attribute_group		hd_infogroup;
+	const struct attribute_group	**hd_groups;
+	unsigned			hd_ngroups;
+};
+
+/* An attribute that sysfs has for one of a chip info's.  */
+struct hwmon_info_attr {
+	struct device_attribute		ia_dattr;
+	const struct hwmon_ops		*ia_ops;
+	enum hwmon_sensor_types		ia_type;
+	u32				ia_attr;
+	int				ia_channel;
+	bool				ia_label;	/* a string */
+	char				ia_name[32];
+};
+
+static struct ida hwmon_ids;
+
+static const struct class hwmon_class = {
+	.name = "hwmon",
 };
 
 #define	NOATTR		UINT32_MAX
@@ -151,6 +178,18 @@ hwmon_device_release(struct device *dev)
 		TAILQ_REMOVE(&hd->hd_channels, hc, hc_entry);
 		kmem_free(hc, sizeof(*hc));
 	}
+	if (hd->hd_groups != NULL)
+		kmem_free(hd->hd_groups,
+		    hd->hd_ngroups * sizeof(hd->hd_groups[0]));
+	if (hd->hd_infogroup.attrs != NULL)
+		kmem_free(hd->hd_infogroup.attrs, (hd->hd_ninfoattrs + 1) *
+		    sizeof(hd->hd_infogroup.attrs[0]));
+	if (hd->hd_infoattrs != NULL)
+		kmem_free(hd->hd_infoattrs,
+		    hd->hd_ninfoattrs * sizeof(hd->hd_infoattrs[0]));
+	if (hd->hd_id >= 0)
+		ida_free(&hwmon_ids, hd->hd_id);
+	kfree(hd->hd_name);
 	if (hd->hd_buf != NULL)
 		uvm_km_free(kernel_map, (vaddr_t)hd->hd_buf, PAGE_SIZE,
 		    UVM_KMF_WIRED);
@@ -468,7 +507,7 @@ hwmon_envsys_attach(struct hwmon_device *hd, const char *name)
 	error = sysmon_envsys_register(sme);
 	if (error == EEXIST && self != NULL) {
 		/* A device's second one, as of one of its parts. */
-		sme->sme_name = dev_name(&hd->hd_dev);
+		sme->sme_name = hd->hd_name;
 		error = sysmon_envsys_register(sme);
 	}
 	if (error == 0)
@@ -477,6 +516,201 @@ hwmon_envsys_attach(struct hwmon_device *hd, const char *name)
 	    error);
 none:	sysmon_envsys_destroy(sme);
 	hd->hd_sme = NULL;
+}
+
+/*
+ * In sysfs: hwmon<n>, with the driver's name for it in a file and the
+ * sensors as Linux has them.  A driver with attributes has them already;
+ * a chip info's are made here.
+ */
+
+static ssize_t
+name_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct hwmon_device *hd = container_of(dev, struct hwmon_device,
+	    hd_dev);
+
+	return sysfs_emit(buf, "%s\n", hd->hd_name);
+}
+static DEVICE_ATTR_RO(name);
+
+static struct attribute *hwmon_name_attrs[] = {
+	&dev_attr_name.attr,
+	NULL
+};
+
+static const struct attribute_group hwmon_name_group = {
+	.attrs = hwmon_name_attrs,
+};
+
+/* The files of each type's attributes, by their number.  */
+static const struct hwmon_files {
+	const char	*prefix;
+	int		first;		/* number of channel 0, or -1: none */
+	const char	*suffix[10];
+} hwmon_files[] = {
+	[hwmon_chip] = { "", -1, {
+		[hwmon_chip_update_interval] = "update_interval",
+	} },
+	[hwmon_temp] = { "temp", 1, {
+		[hwmon_temp_input] = "_input",
+		[hwmon_temp_label] = "_label",
+		[hwmon_temp_max] = "_max",
+		[hwmon_temp_max_hyst] = "_max_hyst",
+		[hwmon_temp_crit] = "_crit",
+		[hwmon_temp_crit_hyst] = "_crit_hyst",
+		[hwmon_temp_emergency] = "_emergency",
+		[hwmon_temp_emergency_hyst] = "_emergency_hyst",
+	} },
+	[hwmon_in] = { "in", 0, {
+		[hwmon_in_input] = "_input",
+		[hwmon_in_label] = "_label",
+		[hwmon_in_min] = "_min",
+		[hwmon_in_max] = "_max",
+	} },
+	[hwmon_curr] = { "curr", 1, {
+		[hwmon_curr_input] = "_input",
+		[hwmon_curr_label] = "_label",
+		[hwmon_curr_crit] = "_crit",
+	} },
+	[hwmon_power] = { "power", 1, {
+		[hwmon_power_input] = "_input",
+		[hwmon_power_average] = "_average",
+		[hwmon_power_label] = "_label",
+		[hwmon_power_cap] = "_cap",
+		[hwmon_power_cap_max] = "_cap_max",
+		[hwmon_power_max] = "_max",
+		[hwmon_power_rated_max] = "_rated_max",
+		[hwmon_power_crit] = "_crit",
+	} },
+	[hwmon_energy] = { "energy", 1, {
+		[hwmon_energy_input] = "_input",
+		[hwmon_energy_label] = "_label",
+	} },
+	[hwmon_fan] = { "fan", 1, {
+		[hwmon_fan_input] = "_input",
+		[hwmon_fan_label] = "_label",
+	} },
+	[hwmon_pwm] = { "pwm", 1, {
+		[hwmon_pwm_input] = "",
+		[hwmon_pwm_enable] = "_enable",
+	} },
+};
+
+static ssize_t
+hwmon_info_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct hwmon_info_attr *ia = container_of(attr,
+	    struct hwmon_info_attr, ia_dattr);
+	const char *label;
+	long val;
+	int error;
+
+	if (ia->ia_label) {
+		error = (*ia->ia_ops->read_string)(dev, ia->ia_type,
+		    ia->ia_attr, ia->ia_channel, &label);
+		return error ? error : sysfs_emit(buf, "%s\n", label);
+	}
+	error = (*ia->ia_ops->read)(dev, ia->ia_type, ia->ia_attr,
+	    ia->ia_channel, &val);
+	return error ? error : sysfs_emit(buf, "%ld\n", val);
+}
+
+/*
+ * Go through what chip says it has: the number of attributes, and the
+ * attributes themselves in ia[] unless that is NULL.
+ */
+static unsigned
+hwmon_info_attrs(struct hwmon_device *hd, const struct hwmon_chip_info *chip,
+    struct hwmon_info_attr *ia)
+{
+	const struct hwmon_channel_info *const *ip, *info;
+	const struct hwmon_files *hf;
+	umode_t mode;
+	unsigned n = 0;
+	u32 attr;
+	int channel;
+
+	for (ip = chip->info; ip != NULL && (info = *ip) != NULL; ip++) {
+		if (info->type >= __arraycount(hwmon_files))
+			continue;
+		hf = &hwmon_files[info->type];
+		for (channel = 0; info->config[channel] != 0; channel++) {
+			for (attr = 0; attr < __arraycount(hf->suffix);
+			     attr++) {
+				const bool label = hf->suffix[attr] != NULL &&
+				    strcmp(hf->suffix[attr], "_label") == 0;
+
+				if (hf->suffix[attr] == NULL ||
+				    !(info->config[channel] & __BIT(attr)) ||
+				    (label ? chip->ops->read_string == NULL :
+					chip->ops->read == NULL))
+					continue;
+				mode = (*chip->ops->is_visible)(
+				    dev_get_drvdata(&hd->hd_dev), info->type,
+				    attr, channel);
+				if (mode == 0)
+					continue;
+				if (ia == NULL) {
+					n++;
+					continue;
+				}
+				if (n == hd->hd_ninfoattrs)
+					return n;	/* changed its mind */
+				ia[n].ia_ops = chip->ops;
+				ia[n].ia_type = info->type;
+				ia[n].ia_attr = attr;
+				ia[n].ia_channel = channel;
+				ia[n].ia_label = label;
+				if (hf->first < 0)
+					strlcpy(ia[n].ia_name,
+					    hf->suffix[attr],
+					    sizeof(ia[n].ia_name));
+				else
+					snprintf(ia[n].ia_name,
+					    sizeof(ia[n].ia_name), "%s%d%s",
+					    hf->prefix, channel + hf->first,
+					    hf->suffix[attr]);
+				ia[n].ia_dattr.attr.name = ia[n].ia_name;
+				ia[n].ia_dattr.attr.mode = mode;
+				ia[n].ia_dattr.show = hwmon_info_show;
+				n++;
+			}
+		}
+	}
+	return n;
+}
+
+static void
+hwmon_sysfs_groups(struct hwmon_device *hd, const struct hwmon_chip_info *chip,
+    const struct attribute_group **groups)
+{
+	unsigned i, n = 0;
+
+	if (chip != NULL)
+		hd->hd_ninfoattrs = hwmon_info_attrs(hd, chip, NULL);
+	if (hd->hd_ninfoattrs != 0) {
+		hd->hd_infoattrs = kmem_zalloc(hd->hd_ninfoattrs *
+		    sizeof(hd->hd_infoattrs[0]), KM_SLEEP);
+		hd->hd_infogroup.attrs = kmem_zalloc((hd->hd_ninfoattrs + 1) *
+		    sizeof(hd->hd_infogroup.attrs[0]), KM_SLEEP);
+		n = hwmon_info_attrs(hd, chip, hd->hd_infoattrs);
+		for (i = 0; i < n; i++)
+			hd->hd_infogroup.attrs[i] =
+			    &hd->hd_infoattrs[i].ia_dattr.attr;
+	}
+
+	for (n = 0; groups != NULL && groups[n] != NULL; n++)
+		continue;
+	hd->hd_ngroups = n + 3;
+	hd->hd_groups = kmem_zalloc(hd->hd_ngroups * sizeof(hd->hd_groups[0]),
+	    KM_SLEEP);
+	for (i = 0; i < n; i++)
+		hd->hd_groups[i] = groups[i];
+	hd->hd_groups[i++] = &hwmon_name_group;
+	if (hd->hd_ninfoattrs != 0)
+		hd->hd_groups[i++] = &hd->hd_infogroup;
+	hd->hd_dev.groups = hd->hd_groups;
 }
 
 /*
@@ -502,9 +736,13 @@ hwmon_device_register_with_info(struct device *dev, const char *name,
 	TAILQ_INIT(&hd->hd_channels);
 	device_initialize(&hd->hd_dev);
 	hd->hd_dev.parent = dev;
+	hd->hd_dev.class = &hwmon_class;
 	hd->hd_dev.release = hwmon_device_release;
 	dev_set_drvdata(&hd->hd_dev, drvdata);
-	error = dev_set_name(&hd->hd_dev, "%s", name);
+	hd->hd_name = kstrdup(name, GFP_KERNEL);
+	hd->hd_id = ida_alloc(&hwmon_ids, GFP_KERNEL);
+	error = hd->hd_name == NULL ? -ENOMEM : hd->hd_id < 0 ? hd->hd_id :
+	    dev_set_name(&hd->hd_dev, "hwmon%d", hd->hd_id);
 	if (error) {
 		put_device(&hd->hd_dev);
 		return ERR_PTR(error);
@@ -516,7 +754,13 @@ hwmon_device_register_with_info(struct device *dev, const char *name,
 	if (chip != NULL)
 		hwmon_scan_info(hd, chip);
 	hwmon_scan_groups(hd, groups);
-	hwmon_envsys_attach(hd, dev_name(&hd->hd_dev));
+	hwmon_sysfs_groups(hd, chip, groups);
+	error = device_add(&hd->hd_dev);
+	if (error) {
+		put_device(&hd->hd_dev);
+		return ERR_PTR(error);
+	}
+	hwmon_envsys_attach(hd, hd->hd_name);
 	return &hd->hd_dev;
 }
 
@@ -543,7 +787,21 @@ hwmon_device_unregister(struct device *hwdev)
 		sysmon_envsys_unregister(hd->hd_sme);
 		hd->hd_sme = NULL;
 	}
-	put_device(hwdev);
+	device_unregister(hwdev);
+}
+
+void
+linux_hwmon_init(void)
+{
+
+	ida_init(&hwmon_ids);
+}
+
+void
+linux_hwmon_fini(void)
+{
+
+	ida_destroy(&hwmon_ids);
 }
 
 static void

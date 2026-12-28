@@ -77,6 +77,14 @@ TC(device_devres, "managed resources released newest first on driver "
     "detach and device release; remove vs release of actions")
 TC(device_sysfs, "sysfs_streq, sysfs_emit and sysfs_emit_at")
 
+TC(sysfs_device, "a device's place, links, files, modes and uevent in "
+    "sysfs, and that they go with it")
+TC(sysfs_kobject, "a driver's own kobjects and sets in sysfs")
+TC(sysfs_hwmon, "sensors in sysfs, from attributes and from chip info")
+TC(sysfs_race, "no show function runs once its device, group or managed "
+    "group is removed")
+TC(sysfs_race_broken, "the race test catches a removal that does not wait")
+
 TC(pci_bridge, "Linux PCI drivers: id matching as Linux does, "
     "registration, system sleep through dev_pm_ops in Linux order with "
     "unwinding")
@@ -91,6 +99,11 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, device_lifetime);
 	ATF_TP_ADD_TC(tp, device_devres);
 	ATF_TP_ADD_TC(tp, device_sysfs);
+	ATF_TP_ADD_TC(tp, sysfs_device);
+	ATF_TP_ADD_TC(tp, sysfs_kobject);
+	ATF_TP_ADD_TC(tp, sysfs_hwmon);
+	ATF_TP_ADD_TC(tp, sysfs_race);
+	ATF_TP_ADD_TC(tp, sysfs_race_broken);
 	ATF_TP_ADD_TC(tp, pci_bridge);
 	ATF_TP_ADD_TC(tp, platform_bus);
 

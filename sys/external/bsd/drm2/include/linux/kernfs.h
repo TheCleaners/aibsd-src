@@ -32,22 +32,18 @@
 #include <sys/types.h>
 
 /*
- * kernfs: the file system under sysfs.  There is no sysfs here, so no
- * kernfs node exists and lookups find nothing.
+ * kernfs: what is under Linux's sysfs.  Here a node is one of NetBSD's
+ * sysfs, and drivers only look children up (linux_sysfs.c).
  */
-struct kernfs_node;
+#define	kernfs_node		sysfs_node
 
-static inline struct kernfs_node *
-kernfs_find_and_get(struct kernfs_node *kn, const char *name)
-{
-	(void)kn; (void)name;
-	return NULL;
-}
+#define	kernfs_find_and_get	linux_kernfs_find_and_get
+#define	kernfs_put		linux_kernfs_put
 
-static inline void
-kernfs_put(struct kernfs_node *kn)
-{
-	(void)kn;
-}
+struct sysfs_node;
+
+struct sysfs_node *
+	kernfs_find_and_get(struct sysfs_node *, const char *);
+void	kernfs_put(struct sysfs_node *);
 
 #endif	/* _LINUX_KERNFS_H_ */

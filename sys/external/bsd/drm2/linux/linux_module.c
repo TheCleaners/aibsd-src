@@ -47,6 +47,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/highmem.h>
 #include <linux/mm.h>
 #include <linux/vmalloc.h>
+#include <linux/hwmon.h>
 #include <linux/idr.h>
 #include <linux/io.h>
 #include <linux/irq_work.h>
@@ -55,6 +56,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/sched.h>
 #include <linux/slab.h>
 #include <linux/static_init_netbsd.h>
+#include <linux/sysfs.h>
 #include <linux/mutex.h>
 #include <linux/rcupdate.h>
 #include <linux/tasklet.h>
@@ -63,7 +65,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/workqueue.h>
 #include <linux/xarray.h>
 
-MODULE(MODULE_CLASS_MISC, drmkms_linux, "i2cexec,sysmon_envsys");
+MODULE(MODULE_CLASS_MISC, drmkms_linux, "i2cexec,sysfs,sysmon_envsys");
 
 static int
 linux_init(void)
@@ -76,6 +78,8 @@ linux_init(void)
 	 */
 	linux_xa_init();
 	linux_bus_init();
+	linux_sysfs_init();
+	linux_hwmon_init();
 	LINUX_STATIC_INIT_RUN();
 
 #if defined(__i386__) || defined(__x86_64__)
@@ -172,6 +176,8 @@ fail3:	linux_rcu_gc_fini();
 fail2:	linux_kmap_fini();
 fail1:	linux_idr_module_fini();
 fail0:	LINUX_STATIC_FINI_RUN();
+	linux_hwmon_fini();
+	linux_sysfs_fini();
 	linux_xa_fini();
 	linux_bus_fini();
 	return error;
@@ -219,6 +225,8 @@ linux_fini(void)
 	linux_kmap_fini();
 	linux_idr_module_fini();
 	LINUX_STATIC_FINI_RUN();
+	linux_hwmon_fini();
+	linux_sysfs_fini();
 	linux_xa_fini();
 	linux_bus_fini();
 }

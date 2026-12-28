@@ -37,6 +37,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/mutex.h>
 #include <linux/pci.h>
 #include <linux/pm.h>
+#include <linux/sysfs.h>
 
 /*
  * PCI drivers: registration, matching and system sleep -- the parts
@@ -125,6 +126,7 @@ pci_register_driver(struct pci_driver *drv)
 	mutex_lock(&pci_drivers_lock);
 	list_add_tail(&drv->nb_link, &pci_drivers);
 	mutex_unlock(&pci_drivers_lock);
+	linux_sysfs_driver_add("pci", drv->name);
 	return 0;
 }
 
@@ -137,6 +139,7 @@ pci_unregister_driver(struct pci_driver *drv)
 {
 	unsigned i, n;
 
+	linux_sysfs_driver_remove("pci", drv->name);
 	mutex_lock(&pci_drivers_lock);
 	list_del(&drv->nb_link);
 	for (i = n = 0; i < linux_pci_nfailed; i++) {

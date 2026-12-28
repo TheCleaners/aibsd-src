@@ -12,6 +12,7 @@ CPPFLAGS+=	-D_RUMPKERNEL
 .PATH:		${NETBSDSRCDIR}/sys/external/bsd/drm2/linux
 .PATH:		${NETBSDSRCDIR}/sys/external/bsd/common/linux
 .PATH:		${NETBSDSRCDIR}/sys/external/bsd/drm2/drm
+.PATH:		${NETBSDSRCDIR}/sys/fs/sysfs
 
 LIB=		rumpdev_drm_linux
 LIBISPRIVATE=	yes
@@ -42,6 +43,8 @@ SRCS+=		linux_dma_stub.c
 SRCS+=		linux_aperture_stub.c
 SRCS+=		linux_dma_buf.c
 SRCS+=		linux_sync_file.c
+SRCS+=		linux_sysfs.c
+SRCS+=		sysfs_subr.c
 SRCS+=		linux_wait.c
 SRCS+=		linux_wait_bit.c
 SRCS+=		linux_kthread.c
@@ -71,6 +74,7 @@ SRCS+=		linux_shrinker_test.c
 SRCS+=		linux_initcall_test.c
 SRCS+=		linux_initcall_fail_test.c
 SRCS+=		linux_device_test.c
+SRCS+=		linux_sysfs_test.c
 SRCS+=		linux_file_test.c
 SRCS+=		linux_dma_buf_test.c
 SRCS+=		linux_backlight_test.c
@@ -82,6 +86,7 @@ SRCS+=		linux_srcu.c
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/common/include
 CPPFLAGS+=	-I${NETBSDSRCDIR}/sys/external/bsd/drm2/include
 CPPFLAGS+=	-DKBUILD_MODNAME_ID=drm_linux_test
+CPPFLAGS+=	-DSYSFS_TEST	# a removal that does not wait, on demand
 # As the kernel build: compiler attributes and Linux's integer model.
 CPPFLAGS+=	-include ${NETBSDSRCDIR}/sys/external/bsd/common/include/linux/compiler_types.h
 

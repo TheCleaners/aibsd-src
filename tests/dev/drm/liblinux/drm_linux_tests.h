@@ -62,6 +62,11 @@
 	X(drm_linux_test_device_lifetime)				      \
 	X(drm_linux_test_device_devres)					      \
 	X(drm_linux_test_device_sysfs)					      \
+	X(drm_linux_test_sysfs_device)				      \
+	X(drm_linux_test_sysfs_kobject)				      \
+	X(drm_linux_test_sysfs_hwmon)					      \
+	X(drm_linux_test_sysfs_race)					      \
+	X(drm_linux_test_sysfs_race_broken)				      \
 	X(drm_linux_test_file_basic)					      \
 	X(drm_linux_test_file_chrdev)					      \
 	X(drm_linux_test_pci_bridge)					      \

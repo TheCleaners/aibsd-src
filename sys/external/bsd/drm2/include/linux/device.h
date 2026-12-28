@@ -83,14 +83,15 @@ struct device_driver;
 struct device_node;
 struct fwnode_handle;
 
+struct kobj_uevent_env;
+
 struct device_type {
 	const char			*name;
 	const struct attribute_group	**groups;
 	void				(*release)(struct device *);
 	const struct dev_pm_ops		*pm;
+	int	(*uevent)(const struct device *, struct kobj_uevent_env *);
 };
-
-struct kobj_uevent_env;
 
 /*
  * A bus: devices added with dev->bus set are bound to the bus's
@@ -203,6 +204,8 @@ kobj_to_dev(struct kobject *kobj)
 
 void	device_initialize(struct device *);
 int	device_add(struct device *);
+/* The same, for a bus with its own ideas of the place and name in sysfs. */
+int	linux_device_add_at(struct device *, const char *, const char *);
 void	device_del(struct device *);
 int	device_register(struct device *);
 void	device_unregister(struct device *);
@@ -274,12 +277,13 @@ dev_pm_set_driver_flags(struct device *dev, uint32_t flags)
 static inline int
 device_create_file(struct device *dev, const struct device_attribute *attr)
 {
-	return 0;
+	return sysfs_create_file(&dev->kobj, &attr->attr);
 }
 
 static inline void
 device_remove_file(struct device *dev, const struct device_attribute *attr)
 {
+	sysfs_remove_file(&dev->kobj, &attr->attr);
 }
 
 static inline int
@@ -297,24 +301,26 @@ device_remove_bin_file(struct device *dev, const struct bin_attribute *attr)
 static inline int
 device_add_group(struct device *dev, const struct attribute_group *grp)
 {
-	return 0;
+	return sysfs_create_group(&dev->kobj, grp);
 }
 
 static inline void
 device_remove_group(struct device *dev, const struct attribute_group *grp)
 {
+	sysfs_remove_group(&dev->kobj, grp);
 }
 
 static inline int
 device_add_groups(struct device *dev, const struct attribute_group **grps)
 {
-	return 0;
+	return sysfs_create_groups(&dev->kobj, grps);
 }
 
 static inline void
 device_remove_groups(struct device *dev,
     const struct attribute_group **grps)
 {
+	sysfs_remove_groups(&dev->kobj, grps);
 }
 
 /*
@@ -466,21 +472,12 @@ devm_kcalloc(struct device *dev, size_t n, size_t size, gfp_t gfp)
 	return devm_kmalloc_array(dev, n, size, gfp | __GFP_ZERO);
 }
 
-/* No sysfs: attribute groups of a device are accepted and not shown.  */
-static inline int
-devm_device_add_group(struct device *dev, const struct attribute_group *grp)
-{
-	(void)dev; (void)grp;
-	return 0;
-}
-
-static inline int
-devm_device_add_groups(struct device *dev,
-    const struct attribute_group **groups)
-{
-	(void)dev; (void)groups;
-	return 0;
-}
+/* Attribute groups that go when the driver detaches; linux_sysfs.c.  */
+#define	devm_device_add_group	linux_devm_device_add_group
+#define	devm_device_add_groups	linux_devm_device_add_groups
+int	devm_device_add_group(struct device *, const struct attribute_group *);
+int	devm_device_add_groups(struct device *,
+	    const struct attribute_group **);
 
 /* A device that can be unplugged (USB4/Thunderbolt): not tracked.  */
 static inline bool

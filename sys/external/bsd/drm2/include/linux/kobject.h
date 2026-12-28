@@ -31,9 +31,9 @@
 
 /*
  * Kernel objects: named, refcounted, with a parent and a type whose
- * release function runs when the last reference goes.  Linux exports
- * them to user space through sysfs and uevents, which NetBSD does not
- * have; here they are only the lifetime part.  See linux_device.c.
+ * release function runs when the last reference goes.  User space sees
+ * them in sysfs (linux_sysfs.c); there are no uevents.  See
+ * linux_device.c.
  */
 
 #include <sys/types.h>
@@ -54,7 +54,7 @@ struct kobj_type {
 };
 
 struct kset;
-struct kernfs_node;
+struct sysfs_node;
 
 struct kobject {
 	char			*name;
@@ -62,7 +62,7 @@ struct kobject {
 	const struct kobj_type	*ktype;
 	struct kset		*kset;		/* set it belongs to, or NULL */
 	struct list_head	entry;		/* in kset->list */
-	struct kernfs_node	*sd;		/* no sysfs: always NULL */
+	struct sysfs_node	*sd;		/* its directory, or NULL */
 	struct kref		kref;
 	bool			state_initialized:1;
 	bool			state_in_sysfs:1;	/* added */
@@ -164,7 +164,8 @@ kobject_uevent_env(struct kobject *kobj, enum kobject_action action,
 /*
  * The environment of a uevent, the message Linux sends user space when
  * a device comes or goes.  NetBSD announces devices itself (drvctl(4),
- * devpubd(8)); a bus's uevent method fills it and nothing reads it.
+ * devpubd(8)); a bus's uevent method fills it, for the uevent file
+ * of the device in sysfs.
  */
 #define	UEVENT_NUM_ENVP		64
 #define	UEVENT_BUFFER_SIZE	2048

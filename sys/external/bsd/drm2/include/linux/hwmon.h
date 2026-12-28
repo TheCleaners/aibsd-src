@@ -38,8 +38,8 @@
  * Hardware monitoring: a driver registers a hwmon device with its
  * sensors, either as sysfs attributes (temp1_input, power1_average,
  * ...) or as channels read through hwmon_ops.  They appear in
- * envsys(4), under the name of the driver's device; envstat(8) shows
- * them.  Units are Linux's: millidegrees Celsius, millivolts,
+ * envsys(4), under the name of the driver's device, where envstat(8)
+ * shows them, and in sysfs as the files Linux has.  Units are Linux's: millidegrees Celsius, millivolts,
  * milliamperes, microwatts, microjoules, Hz, rpm, and 0-255 for a
  * fan's duty (pwm).
  */
@@ -191,5 +191,9 @@ struct device *
 	    void *, const struct hwmon_chip_info *,
 	    const struct attribute_group **);
 void	hwmon_device_unregister(struct device *);
+
+/* NetBSD glue */
+void	linux_hwmon_init(void);
+void	linux_hwmon_fini(void);
 
 #endif	/* _LINUX_HWMON_H_ */
