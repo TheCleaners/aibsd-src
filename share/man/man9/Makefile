@@ -51,8 +51,8 @@ MAN=	accept_filter.9 accf_data.9 accf_http.9 acl.9 \
 	pci_intr.9 \
 	pci_msi.9 pckbport.9 pcmcia.9 pcq.9 pcu.9 \
 	percpu.9 pfil.9 physio.9 pktqueue.9 pmap.9 pmatch.9 pmf.9 pool.9 \
-	pool_cache.9 portfeatures.9 powerhook_establish.9 ppsratecheck.9 \
-	preempt.9 proc_find.9 pserialize.9 pslist.9 psref.9 putter.9 \
+	pool_cache.9 portfeatures.9 power_profile.9 powerhook_establish.9 \
+	ppsratecheck.9 preempt.9 proc_find.9 pserialize.9 pslist.9 psref.9 putter.9 \
 	radio.9 ras.9 rasops.9 ratecheck.9 recmutex.9 resettodr.9 rnd.9 \
 	roundup.9 rssadapt.9 rt_timer.9 rwlock.9 RUN_ONCE.9 STACK.9 \
 	scanc.9 \
@@ -346,7 +346,21 @@ MLINKS+=cpufreq.9 cpufreq_register.9 \
 	cpufreq.9 cpufreq_get_state.9 \
 	cpufreq.9 cpufreq_get_state_index.9 \
 	cpufreq.9 cpufreq_set.9 \
-	cpufreq.9 cpufreq_set_all.9
+	cpufreq.9 cpufreq_set_all.9 \
+	cpufreq.9 cpufreq_domain_of.9 \
+	cpufreq.9 cpufreq_domain_policy.9 \
+	cpufreq.9 cpufreq_domain_rate.9 \
+	cpufreq.9 cpufreq_domain_register.9 \
+	cpufreq.9 cpufreq_domain_resume.9 \
+	cpufreq.9 cpufreq_domain_suspend.9 \
+	cpufreq.9 cpufreq_domain_sustained.9 \
+	cpufreq.9 cpufreq_domain_unregister.9 \
+	cpufreq.9 cpufreq_req_add.9 \
+	cpufreq.9 cpufreq_req_add_cpu.9 \
+	cpufreq.9 cpufreq_req_remove.9 \
+	cpufreq.9 cpufreq_req_update.9 \
+	cpufreq.9 cpufreq_sensor_attach.9 \
+	cpufreq.9 cpufreq_sensor_detach.9
 MLINKS+=ctod.9 dtoc.9 \
 	ctod.9 ctob.9 \
 	ctod.9 btoc.9 \
@@ -806,6 +820,12 @@ MLINKS+=pcu.9 pcu_load.9 \
 	pcu.9 pcu_save_all.9 \
 	pcu.9 pcu_discard.9 \
 	pcu.9 pcu_used_p.9
+MLINKS+=power_profile.9 power_degraded.9 \
+	power_profile.9 power_profile_hook_disestablish.9 \
+	power_profile.9 power_profile_hook_establish.9 \
+	power_profile.9 power_profile_name.9 \
+	power_profile.9 power_source_gone.9 \
+	power_profile.9 power_source_set.9
 MLINKS+=pmf.9 pmf_device_register.9 pmf.9 pmf_device_register1.9 \
 	pmf.9 pmf_device_deregister.9 \
 	pmf.9 pmf_device_suspend.9 pmf.9 pmf_device_resume.9 \

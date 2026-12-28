@@ -1,0 +1,102 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 27, 2026
+.Dt POWER_PROFILE 9
+.Os
+.Sh NAME
+.Nm power_profile ,
+.Nm power_profile_name ,
+.Nm power_profile_hook_establish ,
+.Nm power_profile_hook_disestablish ,
+.Nm power_source_set ,
+.Nm power_source_gone ,
+.Nm power_degraded
+.Nd power profiles
+.Sh SYNOPSIS
+.In sys/power_profile.h
+.Ft u_int
+.Fn power_profile "void"
+.Ft const char *
+.Fn power_profile_name "u_int profile"
+.Ft khook_t *
+.Fn power_profile_hook_establish "void (*func)(void *)" "void *arg"
+.Ft void
+.Fn power_profile_hook_disestablish "khook_t *hook"
+.Ft void
+.Fn power_source_set "const void *who" "bool online"
+.Ft void
+.Fn power_source_gone "const void *who"
+.Ft void
+.Fn power_degraded "u_int reason" "bool on"
+.Sh DESCRIPTION
+A power profile is one choice for the machine between speed and saving
+energy, the variable
+.Li kern.power.profile
+of
+.Xr sysctl 7 .
+A part of the kernel that can trade one for the other follows it.
+.Pp
+.Fn power_profile
+returns the profile in force:
+.Dv POWER_PROFILE_SAVER ,
+.Dv POWER_PROFILE_BALANCED
+or
+.Dv POWER_PROFILE_PERFORMANCE .
+.Fn power_profile_name
+returns its name.
+.Pp
+.Fn power_profile_hook_establish
+has
+.Fa func
+called with
+.Fa arg ,
+in a thread, after the profile may have changed.
+The function may sleep.
+It asks
+.Fn power_profile
+what is in force, and acts on that even if it is what it has seen before:
+another caller may have acted on a profile in between.
+Establish the hook first and look at the profile then, or a change in between
+is lost.
+.Fn power_profile_hook_disestablish
+returns when the function does not run any more.
+.Pp
+.Fn power_source_set
+says that an AC adapter is connected or not;
+.Fa who
+tells the adapters apart.
+.Fn power_source_gone
+says that there is no such adapter any more.
+A driver that uses
+.Fn sysmon_pswitch_event
+with a switch of the type
+.Dv PSWITCH_TYPE_ACADAPTER
+does not call either by itself.
+It should report the state when it attaches and after a suspend, not only
+changes: a machine whose adapter has not said anything counts as one on
+mains.
+.Pp
+.Fn power_degraded
+gives a reason why the machine is slower than the profile allows, or takes
+it back:
+.Dv POWER_DEGRADED_HEAT
+or
+.Dv POWER_DEGRADED_SENSOR .
+Reasons are counted, and a caller takes back what it has given.
+.Pp
+All functions but the last two for hooks may be called with a mutex held that
+has the priority
+.Dv IPL_SOFTCLOCK
+or lower.
+None may be called from a hardware interrupt.
+.Sh CODE REFERENCES
+.Pa sys/kern/kern_power.c
+.Sh SEE ALSO
+.Xr sysctl 7 ,
+.Xr powerd 8 ,
+.Xr cpufreq 9 ,
+.Xr pmf 9

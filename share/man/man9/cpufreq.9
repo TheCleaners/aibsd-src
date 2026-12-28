@@ -25,7 +25,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 1, 2015
+.Dd December 27, 2026
 .Dt CPUFREQ 9
 .Os
 .Sh NAME
@@ -39,8 +39,22 @@
 .Nm cpufreq_get_state ,
 .Nm cpufreq_get_state_index ,
 .Nm cpufreq_set ,
-.Nm cpufreq_set_all
-.Nd interface for CPU frequency scaling
+.Nm cpufreq_set_all ,
+.Nm cpufreq_domain_register ,
+.Nm cpufreq_domain_unregister ,
+.Nm cpufreq_domain_of ,
+.Nm cpufreq_domain_policy ,
+.Nm cpufreq_domain_rate ,
+.Nm cpufreq_domain_sustained ,
+.Nm cpufreq_domain_suspend ,
+.Nm cpufreq_domain_resume ,
+.Nm cpufreq_req_add ,
+.Nm cpufreq_req_add_cpu ,
+.Nm cpufreq_req_update ,
+.Nm cpufreq_req_remove ,
+.Nm cpufreq_sensor_attach ,
+.Nm cpufreq_sensor_detach
+.Nd CPU clock rates
 .Sh SYNOPSIS
 .In sys/cpufreq.h
 .Ft int
@@ -63,11 +77,52 @@
 .Fn cpufreq_set "struct cpu_info *ci" "uint32_t freq"
 .Ft void
 .Fn cpufreq_set_all "uint32_t freq"
-.\" .Ft void
-.\" .Fn cpufreq_set_higher "struct cpu_info *ci"
-.\" .Ft void
-.\" .Fn cpufreq_set_lower "struct cpu_info *ci"
+.Ft struct cpufreq_domain *
+.Fn cpufreq_domain_register "const struct cpufreq_attach_args *ca"
+.Ft void
+.Fn cpufreq_domain_unregister "struct cpufreq_domain *cd"
+.Ft struct cpufreq_domain *
+.Fn cpufreq_domain_of "struct cpu_info *ci"
+.Ft void
+.Fn cpufreq_domain_policy "struct cpufreq_domain *cd" "int policy" "u_int khz"
+.Ft u_int
+.Fn cpufreq_domain_rate "struct cpufreq_domain *cd"
+.Ft void
+.Fn cpufreq_domain_sustained "struct cpufreq_domain *cd" "u_int khz"
+.Ft void
+.Fn cpufreq_domain_suspend "struct cpufreq_domain *cd"
+.Ft void
+.Fn cpufreq_domain_resume "struct cpufreq_domain *cd"
+.Ft struct cpufreq_req *
+.Fn cpufreq_req_add "struct cpufreq_domain *cd" "int kind" "u_int khz" \
+"const char *who"
+.Ft struct cpufreq_req *
+.Fn cpufreq_req_add_cpu "struct cpu_info *ci" "int kind" "u_int khz" \
+"const char *who"
+.Ft void
+.Fn cpufreq_req_update "struct cpufreq_req *cr" "u_int khz"
+.Ft void
+.Fn cpufreq_req_remove "struct cpufreq_req *cr"
+.Ft void
+.Fn cpufreq_sensor_attach "struct cpu_info *ci" "const struct cpufreq_sensor *cs"
+.Ft void
+.Fn cpufreq_sensor_detach "struct cpu_info *ci"
 .Sh DESCRIPTION
+There are two interfaces under this name.
+.Pp
+.Em Clock domains
+are the CPUs that share a clock, the rates it can run at, and one place in
+the kernel that decides which, from the load, from what the administrator
+has set and from what other parts of the kernel ask for.
+A driver for a clock registers a domain, see
+.Sx CLOCK DOMAINS .
+Rates are in kHz.
+.Pp
+The older interface, described first, sets one frequency for all CPUs or for
+one, and decides nothing.
+A driver uses it below a domain, or by itself, and then the frequency
+changes only when somebody sets it.
+.Ss Frequency states
 The machine-independent
 .Nm
 interface provides a framework for
@@ -256,14 +311,6 @@ to
 Sets
 .Fa freq
 for all processors in the system.
-.\" .It Fn cpufreq_set_higher "ci"
-.\" Decrements the current frequency level of
-.\" .Fa ci
-.\" by one state.
-.\" .It Fn cpufreq_set_lower "ci"
-.\" Increases the current frequency state of
-.\" .Fa ci
-.\" by one state.
 .El
 .Pp
 The three functions
@@ -280,12 +327,193 @@ This, and the use of
 .Xr xcall 9 ,
 implies that no memory can be allocated in the backend during the calls.
 Nor should the functions be called from interrupt context.
+.Sh CLOCK DOMAINS
+A driver fills a
+.Vt struct cpufreq_attach_args ,
+all zero to begin with, and passes it to
+.Fn cpufreq_domain_register :
+.Bd -literal -offset indent
+const char	*ca_name;
+const struct kcpuset *ca_cpus;
+const u_int	*ca_rates;
+u_int		ca_nrates;
+u_int		ca_current;
+int		(*ca_set)(void *, u_int);
+int		(*ca_range)(void *, u_int, u_int, u_int);
+u_int		(*ca_get)(void *);
+void		*ca_cookie;
+u_int		ca_sustained;
+.Ed
+.Bl -tag -width ".Va ca_sustained"
+.It Va ca_name
+The name of the domain's node below
+.Li kern.cpufreq .
+.It Va ca_cpus
+The CPUs of the domain;
+.Dv NULL
+for every CPU, also those that attach later.
+.It Va ca_rates , ca_nrates
+The rates, ascending, at least one.
+.It Va ca_set
+Sets the rate, one of
+.Va ca_rates .
+.Va ca_current
+is the rate at the time of the call.
+The kernel measures the load and chooses.
+.It Va ca_range
+For hardware that follows the load by itself, instead of
+.Va ca_set :
+passes on the lowest and the highest rate that it may choose, and what to
+prefer between them, from
+.Dv CPUFREQ_PREF_PERFORMANCE
+to
+.Dv CPUFREQ_PREF_SAVING .
+.Va ca_rates
+holds the lowest and the highest rate of the hardware.
+.It Va ca_get
+Optional: returns the rate now.
+.It Va ca_cookie
+The first argument of the three functions.
+.It Va ca_sustained
+Optional: the highest rate that the CPUs can hold for any length of time,
+where there are higher ones that they cannot hold.
+The power-saver profile does not go above it.
+0 stands for not known, and for hardware without such a difference; then the
+profile makes no request.
+A driver that would have to guess passes 0.
+.El
+.Pp
+The three functions are called by a thread of the domain only, one at a time,
+and may sleep.
+.Va ca_set
+and
+.Va ca_range
+return 0 or an error; a rate that is refused is offered again after a while.
+.Pp
+.Fn cpufreq_domain_register
+may sleep.
+It returns
+.Dv NULL
+if the domain cannot be made.
+.Fn cpufreq_domain_unregister
+returns when none of the functions runs any more.
+.Fn cpufreq_domain_of
+returns the domain of a CPU, or
+.Dv NULL .
+.Fn cpufreq_domain_rate
+returns the present rate.
+.Pp
+.Fn cpufreq_domain_policy
+sets how the rate is chosen:
+.Dv CPUFREQ_POLICY_AUTO
+by the load,
+.Dv CPUFREQ_POLICY_FIXED
+the rate
+.Fa khz ,
+.Dv CPUFREQ_POLICY_MAX
+the highest and
+.Dv CPUFREQ_POLICY_MIN
+the lowest rate allowed.
+.Pp
+.Fn cpufreq_domain_sustained
+gives the domain another
+.Va ca_sustained ,
+for hardware where it can change.
+It may sleep, and must not be called from one of the driver's functions
+above.
+.Pp
+.Fn cpufreq_domain_suspend
+and
+.Fn cpufreq_domain_resume
+are for the
+.Xr pmf 9
+handlers of the driver's devices.
+Between the two none of the functions is called, and the firmware's ceiling
+holds.
+They nest: a driver with a device for each CPU calls them for each, and after
+the last resume the rate or the range is handed down again.
+.Ss Requests
+A request keeps a clock from going below or above a rate for as long as it
+stands:
+.Dv CPUFREQ_REQ_MIN
+or
+.Dv CPUFREQ_REQ_MAX
+as
+.Fa kind .
+.Dv CPUFREQ_REQ_FIRMWARE
+is added where a driver passes on what the firmware asks for; the
+administrator can set these aside.
+.Fa who
+names the origin in
+.Li kern.cpufreq. Ns Ar name Ns Li .requests
+and is not copied.
+.Fn cpufreq_req_add_cpu
+is for a CPU rather than a domain.
+Such a request can be made before the domain is there, and outlives it.
+Requests of the other kind are removed before the domain is.
+These functions may sleep.
+.Pp
+The largest
+.Dv CPUFREQ_REQ_MIN
+and the smallest
+.Dv CPUFREQ_REQ_MAX
+count, and where they contradict each other the ceiling wins.
+There is one exception: the power-saver profile's own request, for
+.Va ca_sustained ,
+gives way to the administrator's
+.Dq not below .
+It is a wish, not a limit of the hardware.
+It does not count either where the administrator has set another policy than
+.Dv CPUFREQ_POLICY_AUTO .
+.Ss Sensors
+.Fn cpufreq_sensor_attach
+gives a CPU a temperature sensor:
+.Bd -literal -offset indent
+u_int	cs_limit;
+bool	(*cs_read)(void *, u_int *, u_int *);
+void	*cs_cookie;
+.Ed
+.Pp
+.Va cs_limit
+is the temperature, in mK, at which the hardware begins to protect itself.
+.Va cs_read
+stores the temperature, in mK, and the mean rate since its last call, or 0 if
+that is not known.
+It returns false if there is no valid reading.
+It is called on the CPU itself, by its clock interrupt, at
+.Dv IPL_SCHED .
+.Pp
+If every CPU of a domain has a sensor, the ceiling can be taken from the
+temperature instead of the firmware.
+A thread looks every 20 ms while a CPU is busy.
+The firmware's ceiling holds again when a sensor does not answer, or the
+thread has not looked for a second.
+.Ss Power profiles
+The profile in force, see
+.Li kern.power
+in
+.Xr sysctl 7 ,
+sets three things in every domain:
+.Bl -column "performance" "preference" "sustained rate" "not above the firmware"
+.It Sy Profile Ta Sy Preference Ta Sy Not above Ta Sy Ceiling
+.It power-saver Ta saving Ta Va ca_sustained Ta firmware
+.It balanced Ta balanced Ta \(em Ta firmware
+.It performance Ta performance Ta \(em Ta temperature
+.El
+.Pp
+.Dq Temperature
+means that the clock may go above the firmware's ceiling as long as the CPUs
+stay 15 degrees below their limit, and only with sensors.
+What the administrator has set for a domain stands above the profile.
 .Sh CODE REFERENCES
-The
-.Nm
-interface is implemented within
-.Pa sys/kern/subr_cpufreq.c .
+The older interface is implemented within
+.Pa sys/kern/subr_cpufreq.c ,
+clock domains within
+.Pa sys/kern/kern_cpufreq.c ,
+power profiles within
+.Pa sys/kern/kern_power.c .
 .Sh SEE ALSO
+.Xr sysctl 7 ,
 .Xr pmf 9 ,
 .Xr xcall 9
 .Rs
@@ -305,7 +533,3 @@ interface first appeared in
 .Sh AUTHORS
 .An Jukka Ruohonen
 .Aq jruohonen@iki.fi
-.Sh BUGS
-The interface does not support different
-.Dq governors
-and policies.
