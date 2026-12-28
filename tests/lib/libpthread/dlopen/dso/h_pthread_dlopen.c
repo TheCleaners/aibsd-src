@@ -46,6 +46,7 @@ __RCSID("$NetBSD: h_pthread_dlopen.c,v 1.1 2013/03/21 16:50:22 christos Exp $");
 int testf_dso_null(void);
 int testf_dso_mutex_lock(pthread_mutex_t *);
 int testf_dso_mutex_unlock(pthread_mutex_t *);
+int testf_dso_cleanup(int *);
 int testf_dso_pthread_create(pthread_t *, const pthread_attr_t *, 
     void *(*)(void *), void *);
 
@@ -69,6 +70,25 @@ testf_dso_mutex_unlock(pthread_mutex_t *mtx)
 {
 	ATF_REQUIRE(mtx != NULL);
 	ATF_REQUIRE(pthread_mutex_unlock(mtx) == 0);
+
+	return 0xcafe;
+}
+
+static void
+cleanup(void *arg)
+{
+
+	++*(int *)arg;
+}
+
+int
+testf_dso_cleanup(int *count)
+{
+
+	pthread_cleanup_push(cleanup, count);
+	pthread_cleanup_push(cleanup, count);
+	pthread_cleanup_pop(0);
+	pthread_cleanup_pop(1);
 
 	return 0xcafe;
 }

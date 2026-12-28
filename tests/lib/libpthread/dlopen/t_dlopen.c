@@ -231,6 +231,28 @@ ATF_TC_BODY(dlopen_mutex_libpthread_lazyglobal, tc)
 	test_dlopen_mutex_libpthread(RTLD_LAZY | RTLD_GLOBAL);
 }
 
+ATF_TC(dlopen_cleanup);
+ATF_TC_HEAD(dlopen_cleanup, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Test cleanup handlers in a -lpthread DSO that dlopen loaded");
+}
+ATF_TC_BODY(dlopen_cleanup, tc)
+{
+	int (*testf_dso_cleanup)(int *);
+	void *handle;
+	int count = 0;
+
+	handle = dlopen(DSO, RTLD_NOW | RTLD_LOCAL);
+	ATF_REQUIRE_MSG(handle != NULL, "dlopen fails: %s", dlerror());
+	testf_dso_cleanup = dlsym(handle, "testf_dso_cleanup");
+	ATF_REQUIRE_MSG(testf_dso_cleanup != NULL,
+	    "dlsym fails: %s", dlerror());
+	ATF_REQUIRE(testf_dso_cleanup(&count) == 0xcafe);
+	ATF_REQUIRE_EQ(count, 1);
+	ATF_REQUIRE(dlclose(handle) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -238,6 +260,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, dlopen_mutex);
 	ATF_TP_ADD_TC(tp, dlopen_mutex_libc);
 	ATF_TP_ADD_TC(tp, dlopen_mutex_libpthread);
+
+	ATF_TP_ADD_TC(tp, dlopen_cleanup);
 
 	ATF_TP_ADD_TC(tp, dlopen_lazyglobal);
 	ATF_TP_ADD_TC(tp, dlopen_mutex_lazyglobal);

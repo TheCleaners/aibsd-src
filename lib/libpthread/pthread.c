@@ -1170,10 +1170,18 @@ pthread__cleanup_push(void (*cleanup)(void *), void *arg, void *store)
 	pthread_t self;
 	struct pt_clean_t *entry;
 
-	self = pthread__self();
 	entry = store;
 	entry->ptc_cleanup = cleanup;
 	entry->ptc_arg = arg;
+
+	/*
+	 * Loaded by dlopen(3): there is no thread structure, and no
+	 * cancellation either, so that only pop can run the handler.
+	 */
+	if (__predict_false(__uselibcstub))
+		return;
+
+	self = pthread__self();
 	PTQ_INSERT_HEAD(&self->pt_cleanup_stack, entry, ptc_next);
 }
 
@@ -1184,10 +1192,12 @@ pthread__cleanup_pop(int ex, void *store)
 	pthread_t self;
 	struct pt_clean_t *entry;
 
-	self = pthread__self();
 	entry = store;
 
-	PTQ_REMOVE(&self->pt_cleanup_stack, entry, ptc_next);
+	if (__predict_true(!__uselibcstub)) {
+		self = pthread__self();
+		PTQ_REMOVE(&self->pt_cleanup_stack, entry, ptc_next);
+	}
 	if (ex)
 		(*entry->ptc_cleanup)(entry->ptc_arg);
 }
