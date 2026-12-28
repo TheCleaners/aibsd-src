@@ -38,6 +38,7 @@ __KERNEL_RCSID(0, "$NetBSD: cpu_subr.c,v 1.7 2026/12/12 15:01:53 skrll Exp $");
 #include <sys/param.h>
 #include <sys/atomic.h>
 #include <sys/cpu.h>
+#include <sys/lock.h>
 #include <sys/paravirt_membar.h>
 #include <sys/reboot.h>
 
@@ -103,6 +104,14 @@ cpu_boot_secondary_processors(void)
 		}
 		/* Add processor to kcpuset */
 		kcpuset_set(kcpuset_attached, cpuno);
+
+		/*
+		 * It still has to enter idle_loop().  Until then it can
+		 * get an LWP, but the interrupt controllers do not send
+		 * it an IPI.
+		 */
+		while (!kcpuset_isset(kcpuset_running, cpuno))
+			SPINLOCK_BACKOFF_HOOK;
 	}
 
 	VPRINTF("%s: secondary processors hatched\n", __func__);
