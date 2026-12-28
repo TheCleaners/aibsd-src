@@ -69,6 +69,10 @@ includes: .PHONY
 .endif
 
 # Local changes, outside the pristine dist/ (see its README.aibsd):
+# futexes, as for x86_64.
+CPPFLAGS+=		-include ${X11SRCDIR}/external/mit/mesa/compat/netbsd_futex.h \
+			-idirafter ${X11SRCDIR}/external/mit/mesa/compat/include
+
 # gallivm's shaders find the libm functions they call
 # (compat/gallivm_libm.cpp).
 .if !empty(.CURDIR:T:Mlibgallium-*)

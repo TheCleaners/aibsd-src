@@ -48,6 +48,7 @@ LDADD+=		-lXext
 LDADD+=		-lXxf86vm
 LDADD+=		-lxcb-shm
 LDADD+=		-lz
+LDADD+=		-lrt
 LDADD+=		-lzstd
 LDADD+=		-lexpat
 LDADD+=		-lxshmfence
