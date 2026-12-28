@@ -1011,6 +1011,15 @@ in which pseudo-terminal slave devices become visible in the file system.
 See
 .Xr mount_ptyfs 8
 for details.
+.It Cd file-system SYSFS
+Includes code for the read-only file system (normally mounted on
+.Pa /sys )
+in which the devices of drivers that come from Linux and their attributes
+become visible in the layout that Linux programs know.
+The tree itself is there with those drivers in any case.
+See
+.Xr mount_sysfs 8
+for details.
 .It Cd file-system TMPFS
 Includes code for the efficient memory file system, normally used over
 .Pa /tmp .

@@ -1,0 +1,129 @@
+.\"	$NetBSD$
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors.
+.\" All rights reserved.
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+.\" ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+.\" IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+.\" ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+.\" FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+.\" DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+.\" OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+.\" HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+.\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+.\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+.\" SUCH DAMAGE.
+.Dd December 28, 2026
+.Dt MOUNT_SYSFS 8
+.Os
+.Sh NAME
+.Nm mount_sysfs
+.Nd mount the file system of kernel objects that Linux programs know as /sys
+.Sh SYNOPSIS
+.Nm
+.Op Fl o Ar options
+.Cm sysfs
+.Ar mount_point
+.Sh DESCRIPTION
+The
+.Nm
+command attaches the tree of kernel objects at
+.Ar mount_point ,
+which is converted to an absolute path before use.
+The conventional mount point is
+.Pa /sys ,
+where native programs such as
+.Xr amd-smi 1
+look for it.
+Linux programs run through
+.Xr compat_linux 8
+see it there as well, unless there is something of that name in
+.Pa /emul/linux ;
+to show it to Linux programs only, mount it on
+.Pa /emul/linux/sys
+instead.
+.Pp
+The tree has the layout of Linux's, as far as there is something to put
+in it: the devices of drivers that come from Linux, which are the graphics
+drivers of
+.Xr drm 4 ,
+their attributes, and their sensors.
+Other devices are not in it; see
+.Xr drvctl 8
+and
+.Xr envstat 8 .
+The tree is the same in every mount, and in no way depends on it being
+mounted.
+.Pp
+The file system is always read-only, even where the mode of a file says
+that it can be written.
+Files that only the superuser may read on Linux are so here.
+Reading a file can take as long as the driver takes to ask the device,
+and gives the driver's error number if that fails.
+A file that is open when its device or driver goes away gives
+.Er ENODEV .
+.Pp
+The option is as follows:
+.Bl -tag -width indent
+.It Fl o Ar options
+A comma separated string of options.
+See
+.Xr mount 8
+for possible options and their meanings.
+.El
+.Sh FILES
+.Bl -tag -width "/sys/class/drm" -compact
+.It Pa /sys/bus/pci/devices
+links to the PCI devices, by address
+.It Pa /sys/class/drm
+links to graphics cards, their render nodes and their connectors
+.It Pa /sys/class/hwmon
+links to the sensors
+.It Pa /sys/dev/char
+links to the devices that have a node in
+.Pa /dev ,
+by its number as Linux has it
+.It Pa /sys/devices
+the devices themselves
+.It Pa /sys/module
+the drivers present
+.El
+.Sh EXAMPLES
+To mount the file system at boot time, make the directory
+.Pa /sys
+and have in
+.Xr fstab 5 :
+.Bd -literal -offset indent
+sysfs /sys sysfs ro
+.Ed
+.Pp
+What a graphics card's driver says about its clocks:
+.Bd -literal -offset indent
+cat /sys/class/drm/card0/device/pp_dpm_sclk
+.Ed
+.Sh SEE ALSO
+.Xr amd-smi 1 ,
+.Xr mount 2 ,
+.Xr unmount 2 ,
+.Xr drm 4 ,
+.Xr envsys 4 ,
+.Xr fstab 5 ,
+.Xr compat_linux 8 ,
+.Xr mount 8
+.Sh BUGS
+Attributes cannot be set.
+Changes are not announced: programs that wait for one with
+.Xr poll 2
+wait in vain.

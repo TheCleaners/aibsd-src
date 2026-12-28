@@ -3144,6 +3144,7 @@
 ./usr/share/man/cat8/mount_qemufwcfg.0		man-sysutil-catman	qemufwcfg,.cat
 ./usr/share/man/cat8/mount_smbfs.0		man-obsolete		obsolete
 ./usr/share/man/cat8/mount_sysctlfs.0		man-puffs-catman	.cat
+./usr/share/man/cat8/mount_sysfs.0		man-sysutil-catman	.cat
 ./usr/share/man/cat8/mount_sysvbfs.0		man-sysutil-catman	sysvbfs,.cat
 ./usr/share/man/cat8/mount_tmpfs.0		man-sysutil-catman	tmpfs,.cat
 ./usr/share/man/cat8/mount_udf.0		man-sysutil-catman	udf,.cat
@@ -6648,6 +6649,7 @@
 ./usr/share/man/man8/mount_qemufwcfg.8		man-sysutil-man		qemufwcfg,.man
 ./usr/share/man/man8/mount_smbfs.8		man-obsolete		obsolete
 ./usr/share/man/man8/mount_sysctlfs.8		man-puffs-man		.man
+./usr/share/man/man8/mount_sysfs.8		man-sysutil-man		.man
 ./usr/share/man/man8/mount_sysvbfs.8		man-sysutil-man		sysvbfs,.man
 ./usr/share/man/man8/mount_tmpfs.8		man-sysutil-man		tmpfs,.man
 ./usr/share/man/man8/mount_udf.8		man-sysutil-man		udf,.man

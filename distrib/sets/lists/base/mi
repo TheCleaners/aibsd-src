@@ -448,6 +448,7 @@
 ./sbin/mount_puffs				base-sysutil-root
 ./sbin/mount_qemufwcfg				base-sysutil-root	qemufwcfg
 ./sbin/mount_smbfs				base-obsolete		obsolete
+./sbin/mount_sysfs				base-sysutil-root
 ./sbin/mount_sysvbfs				base-sysutil-root	sysvbfs
 ./sbin/mount_tmpfs				base-miscfs-root	tmpfs
 ./sbin/mount_udf				base-sysutil-root	udf

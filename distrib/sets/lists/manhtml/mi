@@ -2706,6 +2706,7 @@
 ./usr/share/man/html8/mount_qemufwcfg.html	man-sysutil-htmlman	qemufwcfg,html
 ./usr/share/man/html8/mount_smbfs.html		man-obsolete		obsolete
 ./usr/share/man/html8/mount_sysctlfs.html	man-puffs-htmlman	html
+./usr/share/man/html8/mount_sysfs.html	man-sysutil-htmlman	html
 ./usr/share/man/html8/mount_sysvbfs.html	man-sysutil-htmlman	sysvbfs,html
 ./usr/share/man/html8/mount_tmpfs.html		man-sysutil-htmlman	tmpfs,html
 ./usr/share/man/html8/mount_udf.html		man-sysutil-htmlman	udf,html

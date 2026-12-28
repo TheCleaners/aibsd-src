@@ -70,6 +70,7 @@ SUBDIR+= mount_hfs
 
 .if (${MKKERNFS} != "no")
 SUBDIR+= mount_kernfs
+SUBDIR+= mount_sysfs
 .endif
 
 .if (${MKLFS} != "no")

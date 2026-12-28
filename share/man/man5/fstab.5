@@ -84,6 +84,7 @@ in the special file name.
 (Note that for some file systems, e.g.,
 .Em kernfs ,
 .Em procfs ,
+.Em sysfs ,
 and
 .Em tmpfs ,
 this field has no applicable use, and any string may be supplied as a
@@ -172,6 +173,8 @@ a local file system of process information.
 a pseudo-terminal device file system.
 .It Em swap
 a disk partition to be used for swapping and paging.
+.It Em sysfs
+kernel objects and their attributes, as Linux programs know them.
 .It Em tmpfs
 an efficient memory file system.
 .It Em umap

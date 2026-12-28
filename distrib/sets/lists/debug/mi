@@ -415,6 +415,7 @@
 ./usr/libdata/debug/sbin/mount_puffs.debug	comp-sysutil-debug	debug
 ./usr/libdata/debug/sbin/mount_qemufwcfg.debug	comp-sysutil-debug	qemufwcfg,debug
 ./usr/libdata/debug/sbin/mount_smbfs.debug	comp-obsolete		obsolete
+./usr/libdata/debug/sbin/mount_sysfs.debug	comp-sysutil-debug	debug
 ./usr/libdata/debug/sbin/mount_sysvbfs.debug	comp-sysutil-debug	sysvbfs,debug
 ./usr/libdata/debug/sbin/mount_tmpfs.debug	comp-miscfs-debug	tmpfs,debug
 ./usr/libdata/debug/sbin/mount_udf.debug	comp-sysutil-debug	udf,debug
@@ -1823,6 +1824,7 @@
 ./usr/libdata/debug/usr/tests/fs/puffs/t_basic.debug			tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/puffs/t_fuzz.debug			tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/puffs/t_io.debug			tests-fs-debug		debug,atf,rump
+./usr/libdata/debug/usr/tests/fs/sysfs/t_sysfs.debug			tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/tmpfs/h_tools.debug			tests-fs-debug		tmpfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/tmpfs/t_limit.debug		tests-fs-debug		tmpfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/tmpfs/t_renamerace.debug		tests-fs-debug		tmpfs,debug,atf,rump
