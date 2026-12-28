@@ -164,6 +164,7 @@ struct lacp_softc {
 	TAILQ_HEAD(, lacp_aggregator)
 				 lsc_aggregators;
 	struct workqueue	*lsc_workq;
+	struct workqueue	*lsc_txworkq;
 	struct lagg_work	 lsc_work_tick;
 	struct lagg_work	 lsc_work_rcvdu;
 	struct lagg_work	 lsc_work_linkspeed;
@@ -194,6 +195,12 @@ struct lacp_softc {
  *   protected by both pserialize (lsc_psz) and psref (lp_psref)
  * - Updates for lsc_activemap and lsc_portmaps is serialized by
  *   sc_lock in struct lagg_softc
+ * - Works on lsc_workq may take LAGG_LOCK.  lp_work_smtx and
+ *   lp_work_marker run on lsc_txworkq and must not take it:
+ *   lacp_freeport() waits for them with LAGG_LOCK held, and
+ *   workqueue_wait() waits for everything that runs on the queue
+ * - A holder of lp_psref must not take LAGG_LOCK, as the port is
+ *   destroyed with LAGG_LOCK held
  * - Other locking notes are described in if_laggproto.h
  */
 
@@ -502,6 +509,16 @@ lacp_attach(struct lagg_softc *sc, struct lagg_proto_softc **lscp)
 		goto destroy_lock;
 	}
 
+	snprintf(xnamebuf, sizeof(xnamebuf), "%s.lacptx",
+	    sc->sc_if.if_xname);
+	lsc->lsc_txworkq = lagg_workq_create(xnamebuf,
+	    PRI_SOFTNET, IPL_SOFTNET, WQ_MPSAFE);
+	if (lsc->lsc_txworkq == NULL) {
+		LAGG_LOG(sc, LOG_ERR, "workqueue create failed\n");
+		error = ENOMEM;
+		goto destroy_workq;
+	}
+
 	lsc->lsc_psz = pserialize_create();
 
 	callout_init(&lsc->lsc_tick, CALLOUT_MPSAFE);
@@ -521,6 +538,8 @@ lacp_attach(struct lagg_softc *sc, struct lagg_proto_softc **lscp)
 
 	*lscp = (struct lagg_proto_softc *)lsc;
 	return 0;
+destroy_workq:
+	lagg_workq_destroy(lsc->lsc_workq);
 destroy_lock:
 	mutex_destroy(&lsc->lsc_lock);
 	pcq_destroy(lsc->lsc_du_q);
@@ -553,6 +572,7 @@ lacp_detach(struct lagg_proto_softc *xlsc)
 	evcnt_detach(&lsc->lsc_nolaggport);
 	evcnt_detach(&lsc->lsc_duq_nospc);
 	lagg_workq_destroy(lsc->lsc_workq);
+	lagg_workq_destroy(lsc->lsc_txworkq);
 	pserialize_destroy(lsc->lsc_psz);
 	mutex_destroy(&lsc->lsc_lock);
 	pcq_destroy(lsc->lsc_du_q);
@@ -758,8 +778,8 @@ lacp_freeport(struct lagg_proto_softc *xlsc, struct lagg_port *lp)
 	KASSERT(LAGG_LOCKED(lsc->lsc_softc));
 	KASSERT(IFNET_LOCKED(lp->lp_ifp));
 
-	lagg_workq_wait(lsc->lsc_workq, &lacpp->lp_work_smtx);
-	lagg_workq_wait(lsc->lsc_workq, &lacpp->lp_work_marker);
+	lagg_workq_wait(lsc->lsc_txworkq, &lacpp->lp_work_smtx);
+	lagg_workq_wait(lsc->lsc_txworkq, &lacpp->lp_work_marker);
 
 	if (lacpp->lp_added_multi) {
 		lacp_mcastaddr(&ifr, LACP_PORT_XNAME(lacpp));
@@ -1119,12 +1139,9 @@ static int
 lacp_marker_recv_response(struct lacp_softc *lsc, struct lacp_port *lacpp,
     struct markerdu_info *mi_res)
 {
-	struct lagg_softc *sc;
-	struct lagg_port *lp0;
+	struct lacp_aggregator *la;
 	struct lacp_port *lacpp0;
 	bool pending;
-
-	sc = lsc->lsc_softc;
 
 	LACP_LOCK(lsc);
 	if (marker_cmp(mi_res, lsc, lacpp) != 0) {
@@ -1132,18 +1149,18 @@ lacp_marker_recv_response(struct lacp_softc *lsc, struct lacp_port *lacpp,
 		return -1;
 	}
 	CLR(lacpp->lp_flags, LACP_PORT_MARK);
-	LACP_UNLOCK(lsc);
-
-	LAGG_LOCK(sc);
-	LACP_LOCK(lsc);
 
 	if (lsc->lsc_suppress_distributing) {
+		/*
+		 * Markers are sent on ports of an aggregator only.
+		 * Do not walk sc_ports: that needs LAGG_LOCK, and the
+		 * caller has a reference to the port.
+		 */
 		pending = false;
-		LAGG_PORTS_FOREACH(sc, lp0) {
-			lacpp0 = lp0->lp_proto_ctx;
-			if (ISSET(lacpp0->lp_flags, LACP_PORT_MARK)) {
-				pending = true;
-				break;
+		TAILQ_FOREACH(la, &lsc->lsc_aggregators, la_q) {
+			LIST_FOREACH(lacpp0, &la->la_ports, lp_entry_la) {
+				if (ISSET(lacpp0->lp_flags, LACP_PORT_MARK))
+					pending = true;
 			}
 		}
 
@@ -1153,9 +1170,7 @@ lacp_marker_recv_response(struct lacp_softc *lsc, struct lacp_port *lacpp,
 			lsc->lsc_suppress_distributing = false;
 		}
 	}
-
 	LACP_UNLOCK(lsc);
-	LAGG_UNLOCK(sc);
 
 	return 0;
 }
@@ -1478,7 +1493,7 @@ lacp_sm_tx(struct lacp_softc *lsc, struct lacp_port *lacpp)
 	if (!lacp_port_need_to_tell(lacpp))
 		return;
 
-	lagg_workq_add(lsc->lsc_workq, &lacpp->lp_work_smtx);
+	lagg_workq_add(lsc->lsc_txworkq, &lacpp->lp_work_smtx);
 }
 
 static void
@@ -2572,7 +2587,7 @@ lacp_suppress_distributing(struct lacp_softc *lsc)
 	LIST_FOREACH(lacpp, &la->la_ports, lp_entry_la) {
 		if (ISSET(lacpp->lp_actor.lpi_state,
 		    LACP_STATE_DISTRIBUTING)) {
-			lagg_workq_add(lsc->lsc_workq,
+			lagg_workq_add(lsc->lsc_txworkq,
 			    &lacpp->lp_work_marker);
 			marker_scheduled = true;
 		}
