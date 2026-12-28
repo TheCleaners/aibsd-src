@@ -74,6 +74,10 @@
 	X(drm_linux_test_shrinker_reclaim)				      \
 	X(drm_linux_test_dmabuf_basic)					      \
 	X(drm_linux_test_backlight_brightness)				      \
+	X(drm_linux_test_hwmon_groups)					      \
+	X(drm_linux_test_hwmon_info)					      \
+	X(drm_linux_test_hwmon_churn)					      \
+	X(drm_linux_test_hwmon_timer)					      \
 	X(drm_linux_test_node_numbers)					      \
 	X(drm_linux_test_node_zero_size)				      \
 	X(drm_linux_test_node_schedule)					      \

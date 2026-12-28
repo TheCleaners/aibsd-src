@@ -1,6 +1,6 @@
 #       $NetBSD: files.drmkms_linux,v 1.43 2022/07/09 17:59:27 riastradh Exp $
 
-define	drmkms_linux: i2cexec, i2c_bitbang
+define	drmkms_linux: i2cexec, i2c_bitbang, sysmon_envsys
 
 makeoptions 	drmkms_linux	"CPPFLAGS.drmkms_linux"+="-I$S/external/bsd/common/include"
 makeoptions 	drmkms_linux	"CPPFLAGS.drmkms_linux"+="-I$S/external/bsd/drm2/include"

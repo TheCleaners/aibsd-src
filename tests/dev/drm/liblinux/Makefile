@@ -55,6 +55,7 @@ SRCS+=		linux_tasklet.c
 SRCS+=		linux_pci_driver.c
 SRCS+=		linux_shrinker.c
 SRCS+=		linux_backlight.c
+SRCS+=		linux_hwmon.c
 SRCS+=		drm_sysctl.c
 
 # Kernel-side test code (see drm_linux_tests.h).
@@ -73,6 +74,7 @@ SRCS+=		linux_device_test.c
 SRCS+=		linux_file_test.c
 SRCS+=		linux_dma_buf_test.c
 SRCS+=		linux_backlight_test.c
+SRCS+=		linux_hwmon_test.c
 SRCS+=		linux_node_test.c
 SRCS+=		linux_srcu.c
 

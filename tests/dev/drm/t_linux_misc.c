@@ -114,6 +114,11 @@ TC(shrinker_reclaim, "shrinkers on UVM reclaim hooks: batches, "
     "proportional shares, SHRINK_STOP, SHRINK_EMPTY, unregistering")
 TC(backlight_brightness, "panel brightness for wscons: 0-255 scaling, "
     "clamping, key steps, the first backlight registered")
+TC(hwmon_groups, "sensors given as sysfs attributes, in envsys(4): names, "
+    "units, limits, a sleeping device, unregistering")
+TC(hwmon_info, "sensors given as channels with hwmon_ops, in envsys(4)")
+TC(hwmon_churn, "sensors that go while their registration is under way")
+TC(hwmon_timer, "sensors that go while they are being checked")
 
 TC(node_numbers, "memory nodes: numbers, sets, walks and table indices "
     "agree with each other")
@@ -169,6 +174,10 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, shrinker_list_lru);
 	ATF_TP_ADD_TC(tp, shrinker_reclaim);
 	ATF_TP_ADD_TC(tp, backlight_brightness);
+	ATF_TP_ADD_TC(tp, hwmon_groups);
+	ATF_TP_ADD_TC(tp, hwmon_info);
+	ATF_TP_ADD_TC(tp, hwmon_churn);
+	ATF_TP_ADD_TC(tp, hwmon_timer);
 
 	return atf_no_error();
 }

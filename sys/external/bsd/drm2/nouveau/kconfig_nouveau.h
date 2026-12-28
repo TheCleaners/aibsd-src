@@ -40,6 +40,9 @@
 #define	CONFIG_DRM_NOUVEAU			1
 #define	CONFIG_DRM_NOUVEAU_BACKLIGHT		1
 
+/* Temperature, fan, voltage and power, in envsys(4). */
+#define	CONFIG_HWMON				1
+
 /* Message levels: compiled in up to info (5), shown from warn (3).  */
 #define	CONFIG_NOUVEAU_DEBUG			5
 #define	CONFIG_NOUVEAU_DEBUG_DEFAULT		3

@@ -17,6 +17,6 @@ LDADD+=		-Wl,--whole-archive -lrumpdev_drm_linux -Wl,--no-whole-archive
 DPADD+=		${LIBLINUXDIR}/librumpdev_drm_linux.a
 DPADD+=		${ATF_C}
 
-LDADD+=		${LIBRUMPBASE} -latf-c
+LDADD+=		-lrumpdev_sysmon -lrumpdev ${LIBRUMPBASE} -latf-c
 
 .include <bsd.prog.mk>
