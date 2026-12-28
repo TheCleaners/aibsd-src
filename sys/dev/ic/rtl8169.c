@@ -156,6 +156,9 @@ static void re_netcons_attach(struct rtk_softc *);
 static void re_netcons_detach(struct rtk_softc *);
 #endif
 
+/* Reset the chip if frames are not sent within this time, in seconds. */
+#define RE_TX_TIMEOUT		5
+
 #define RE_LOCK(sc)		mutex_enter(&(sc)->sc_lock)
 #define RE_UNLOCK(sc)		mutex_exit(&(sc)->sc_lock)
 #define RE_ASSERT_LOCKED(sc)	KASSERT(mutex_owned(&(sc)->sc_lock))
@@ -179,8 +182,8 @@ static int re_ifflags_cb(struct ethercom *);
 static int re_init(struct ifnet *);
 static int re_init_locked(struct rtk_softc *);
 static void re_stop(struct ifnet *, int);
-static void re_stop_locked(struct rtk_softc *, int);
-static void re_watchdog(struct ifnet *);
+static void re_stop_locked(struct rtk_softc *);
+static void re_reset_handler(struct work *, void *);
 
 static int re_enable(struct rtk_softc *);
 static void re_disable(struct rtk_softc *);
@@ -485,15 +488,14 @@ re_diag(struct rtk_softc *sc)
 	static const uint8_t dst[] = { 0x00, 'h', 'e', 'l', 'l', 'o' };
 	static const uint8_t src[] = { 0x00, 'w', 'o', 'r', 'l', 'd' };
 
-	RE_LOCK(sc);
-
 	/* Allocate a single mbuf */
 
 	MGETHDR(m0, M_DONTWAIT, MT_DATA);
-	if (m0 == NULL) {
-		RE_UNLOCK(sc);
+	if (m0 == NULL)
 		return ENOBUFS;
-	}
+
+	IFNET_LOCK(ifp);
+	RE_LOCK(sc);
 
 	/*
 	 * Initialize the NIC in test mode. This sets the chip up
@@ -507,7 +509,7 @@ re_diag(struct rtk_softc *sc)
 	ifp->if_flags |= IFF_PROMISC;
 	sc->re_testmode = 1;
 	re_init_locked(sc);
-	re_stop_locked(sc, 0);
+	re_stop_locked(sc);
 	DELAY(100000);
 	re_init_locked(sc);
 
@@ -597,10 +599,11 @@ re_diag(struct rtk_softc *sc)
 
 	sc->re_testmode = 0;
 	ifp->if_flags &= ~IFF_PROMISC;
-	re_stop_locked(sc, 0);
+	re_stop_locked(sc);
 	m_freem(m0);
 
 	RE_UNLOCK(sc);
+	IFNET_UNLOCK(ifp);
 
 	return error;
 }
@@ -923,6 +926,16 @@ re_attach(struct rtk_softc *sc)
 		}
 	}
 
+	error = workqueue_create(&sc->re_reset_wq, device_xname(sc->sc_dev),
+	    re_reset_handler, sc, PRI_SOFTNET, IPL_NET, WQ_MPSAFE);
+	if (error) {
+		aprint_error_dev(sc->sc_dev,
+		    "can't create workqueue, error = %d\n", error);
+		goto fail_8;
+	}
+	callout_init(&sc->rtk_tick_ch, CALLOUT_MPSAFE);
+	callout_setfunc(&sc->rtk_tick_ch, re_tick, sc);
+
 	/*
 	 * Record interface as attached. From here, we should not fail.
 	 */
@@ -953,14 +966,11 @@ re_attach(struct rtk_softc *sc)
 	    IFCAP_CSUM_UDPv4_Tx | IFCAP_CSUM_UDPv4_Rx |
 	    IFCAP_TSOv4;
 
-	ifp->if_watchdog = re_watchdog;
 	ifp->if_init = re_init;
 	ifp->if_capenable = ifp->if_capabilities;
 	IFQ_SET_MAXLEN(&ifp->if_snd, RE_IFQ_MAXLEN);
 	IFQ_SET_READY(&ifp->if_snd);
 
-	callout_init(&sc->rtk_tick_ch, CALLOUT_MPSAFE);
-	callout_setfunc(&sc->rtk_tick_ch, re_tick, sc);
 
 	/* Do MII setup */
 	mii->mii_ifp = ifp;
@@ -968,8 +978,8 @@ re_attach(struct rtk_softc *sc)
 	mii->mii_writereg = re_miibus_writereg;
 	mii->mii_statchg = re_miibus_statchg;
 	sc->ethercom.ec_mii = mii;
-	ifmedia_init(&mii->mii_media, IFM_IMASK, ether_mediachange,
-	    ether_mediastatus);
+	ifmedia_init_with_lock(&mii->mii_media, IFM_IMASK, ether_mediachange,
+	    ether_mediastatus, &sc->sc_lock);
 	mii_attach(sc->sc_dev, mii, 0xffffffff, MII_PHY_ANY,
 	    MII_OFFSET_ANY, 0);
 	ifmedia_set(&mii->mii_media, IFM_ETHER | IFM_AUTO);
@@ -1075,7 +1085,17 @@ re_detach(struct rtk_softc *sc)
 #if defined(NETCONS) || defined(NETCONS_NOAUTH)
 	re_netcons_detach(sc);
 #endif
+	IFNET_LOCK(ifp);
+	sc->re_detaching = true;
 	re_stop(ifp, 1);
+	IFNET_UNLOCK(ifp);
+
+	/*
+	 * Neither the interrupt handler nor the callout can ask for a
+	 * reset any more, since the chip is not running.
+	 */
+	workqueue_destroy(sc->re_reset_wq);
+	callout_destroy(&sc->rtk_tick_ch);
 
 	/* Detach all PHYs. */
 	mii_detach(&sc->mii, MII_PHY_ANY, MII_OFFSET_ANY);
@@ -1563,12 +1583,9 @@ re_txeof(struct rtk_softc *sc)
 
 	sc->re_ldata.re_txq_considx = idx;
 
-	if ((sc->sc_if_flags & IFF_OACTIVE) != 0 &&
-	    sc->re_ldata.re_txq_free > 0 &&
-	    sc->re_ldata.re_tx_free >= RE_NTXDESC_RSVD) {
-		ifp->if_flags &= ~IFF_OACTIVE;
-		sc->sc_if_flags = ifp->if_flags;
-	}
+	if (sc->re_ldata.re_txq_free > 0 &&
+	    sc->re_ldata.re_tx_free >= RE_NTXDESC_RSVD)
+		sc->re_txfull = false;
 
 	/*
 	 * If not all descriptors have been released reaped yet,
@@ -1581,7 +1598,47 @@ re_txeof(struct rtk_softc *sc)
 			CSR_WRITE_4(sc, RTK_TIMERCNT, 1);
 
 	} else
-		ifp->if_timer = 0;
+		sc->re_tx_sending = false;
+}
+
+/*
+ * Set up the chip again.  Its interrupt handler and the callout ask for
+ * that, but it takes IFNET_LOCK to keep the interface from being stopped
+ * or changed meanwhile.
+ */
+static void
+re_schedule_reset(struct rtk_softc *sc)
+{
+
+	RE_ASSERT_LOCKED(sc);
+
+	if (sc->re_reset_pending)
+		return;
+	sc->re_reset_pending = true;
+	workqueue_enqueue(sc->re_reset_wq, &sc->re_reset_work, NULL);
+}
+
+static void
+re_reset_handler(struct work *wk, void *arg)
+{
+	struct rtk_softc *sc = arg;
+	struct ifnet *ifp = &sc->ethercom.ec_if;
+	int error = 0;
+
+	IFNET_LOCK(ifp);
+	RE_LOCK(sc);
+	sc->re_reset_pending = false;
+	if (sc->re_running)
+		error = re_init_locked(sc);
+	RE_UNLOCK(sc);
+	if (error) {
+		ifp->if_flags &= ~IFF_RUNNING;
+		printf("%s: interface not running\n",
+		    device_xname(sc->sc_dev));
+	}
+	IFNET_UNLOCK(ifp);
+
+	re_start(ifp);
 }
 
 static void
@@ -1590,7 +1647,8 @@ re_tick(void *arg)
 	struct rtk_softc *sc = arg;
 
 	RE_LOCK(sc);
-	re_tick_locked(sc);
+	if (sc->re_running)
+		re_tick_locked(sc);
 	RE_UNLOCK(sc);
 }
 
@@ -1599,6 +1657,16 @@ re_tick_locked(struct rtk_softc *sc)
 {
 	/* XXX: just return for 8169S/8110S with rev 2 or newer phy */
 	mii_tick(&sc->mii);
+
+	/* The chip may be out to lunch. */
+	if (sc->re_tx_sending &&
+	    time_uptime - sc->re_tx_lastsent > RE_TX_TIMEOUT) {
+		printf("%s: watchdog timeout\n", device_xname(sc->sc_dev));
+		if_statinc(&sc->ethercom.ec_if, if_oerrors);
+		re_txeof(sc);
+		re_rxeof(sc);
+		re_schedule_reset(sc);
+	}
 
 	callout_schedule(&sc->rtk_tick_ch, hz);
 }
@@ -1617,13 +1685,21 @@ re_intr(void *arg)
 
 	ifp = &sc->ethercom.ec_if;
 
-	if ((ifp->if_flags & IFF_UP) == 0)
+	/*
+	 * An interrupt of another device on the same line can come before
+	 * sc_lock exists.
+	 */
+	if (!atomic_load_relaxed(&sc->re_running))
 		return 0;
 
 	const uint16_t status_mask = (sc->sc_quirk & RTKQ_IM_HW) ?
 	    RTK_INTRS_IM_HW : RTK_INTRS_CPLUS;
 
 	RE_LOCK(sc);
+	if (!sc->re_running) {
+		RE_UNLOCK(sc);
+		return 0;
+	}
 
 	for (;;) {
 
@@ -1663,8 +1739,12 @@ re_intr(void *arg)
 		    RTK_ISR_TX_DESC_UNAVAIL | RTK_ISR_TX_OK))
 			re_txeof(sc);
 
-		if (status & RTK_ISR_SYSTEM_ERR)
-			re_init_locked(sc);
+		if (status & RTK_ISR_SYSTEM_ERR) {
+			/* Quiet until the reset. */
+			CSR_WRITE_2(sc, RTK_IMR, 0);
+			re_schedule_reset(sc);
+			break;
+		}
 
 		if (status & RTK_ISR_LINKCHG) {
 			callout_stop(&sc->rtk_tick_ch);
@@ -1696,7 +1776,8 @@ re_start(struct ifnet *ifp)
 	struct rtk_softc *sc = ifp->if_softc;
 
 	RE_LOCK(sc);
-	re_start_locked(sc);
+	if (sc->re_running && !sc->re_txfull)
+		re_start_locked(sc);
 	RE_UNLOCK(sc);
 }
 
@@ -1723,8 +1804,7 @@ re_start_locked(struct rtk_softc *sc)
 		if (sc->re_ldata.re_txq_free == 0 ||
 		    sc->re_ldata.re_tx_free == 0) {
 			/* no more free slots left */
-			ifp->if_flags |= IFF_OACTIVE;
-			sc->sc_if_flags = ifp->if_flags;
+			sc->re_txfull = true;
 			break;
 		}
 
@@ -1816,8 +1896,7 @@ re_start_locked(struct rtk_softc *sc)
 			/*
 			 * Not enough free descriptors to transmit this packet.
 			 */
-			ifp->if_flags |= IFF_OACTIVE;
-			sc->sc_if_flags = ifp->if_flags;
+			sc->re_txfull = true;
 			bus_dmamap_unload(sc->sc_dmat, map);
 			break;
 		}
@@ -1961,7 +2040,8 @@ re_start_locked(struct rtk_softc *sc)
 		/*
 		 * Set a timeout in case the chip goes out to lunch.
 		 */
-		ifp->if_timer = 5;
+		sc->re_tx_sending = true;
+		sc->re_tx_lastsent = time_uptime;
 	}
 }
 
@@ -1971,9 +2051,26 @@ re_init(struct ifnet *ifp)
 	struct rtk_softc *sc = ifp->if_softc;
 	int error;
 
-	RE_LOCK(sc);
-	error = re_init_locked(sc);
-	RE_UNLOCK(sc);
+	KASSERT(IFNET_LOCKED(ifp));
+
+	if (sc->re_detaching)
+		return ENXIO;
+
+	/* This can sleep. */
+	error = re_enable(sc);
+	if (error == 0) {
+		RE_LOCK(sc);
+		error = re_init_locked(sc);
+		RE_UNLOCK(sc);
+	}
+
+	if (error) {
+		ifp->if_flags &= ~IFF_RUNNING;
+		printf("%s: interface not running\n",
+		    device_xname(sc->sc_dev));
+	} else
+		ifp->if_flags |= IFF_RUNNING;
+	sc->sc_if_flags = ifp->if_flags;
 
 	return error;
 }
@@ -1990,15 +2087,12 @@ re_init_locked(struct rtk_softc *sc)
 	uint32_t reg;
 #endif
 
-	sc->sc_if_flags = ifp->if_flags;
-
-	if ((error = re_enable(sc)) != 0)
-		goto out;
+	RE_ASSERT_LOCKED(sc);
 
 	/*
 	 * Cancel pending I/O and free all RX/TX buffers.
 	 */
-	re_stop_locked(sc, 0);
+	re_stop_locked(sc);
 
 	re_reset(sc);
 
@@ -2061,8 +2155,8 @@ re_init_locked(struct rtk_softc *sc)
 	 */
 	error = re_rx_list_init(sc);
 	if (error != 0) {
-		re_stop(ifp, 0);
-		goto out;
+		re_stop_locked(sc);
+		return error;
 	}
 	re_tx_list_init(sc);
 
@@ -2238,22 +2332,11 @@ re_init_locked(struct rtk_softc *sc)
 
 	CSR_WRITE_1(sc, RTK_CFG1, RTK_CFG1_DRVLOAD);
 
-	ifp->if_flags |= IFF_RUNNING;
-	ifp->if_flags &= ~IFF_OACTIVE;
-	sc->sc_if_flags = ifp->if_flags;
+	atomic_store_relaxed(&sc->re_running, true);
 
 	callout_schedule(&sc->rtk_tick_ch, hz);
 
- out:
-	if (error) {
-		ifp->if_flags &= ~(IFF_RUNNING | IFF_OACTIVE);
-		sc->sc_if_flags = ifp->if_flags;
-		ifp->if_timer = 0;
-		printf("%s: interface not running\n",
-		    device_xname(sc->sc_dev));
-	}
-
-	return error;
+	return 0;
 }
 
 static int
@@ -2292,9 +2375,9 @@ re_ioctl(struct ifnet *ifp, u_long command, void *data)
 
 		if (command == SIOCSIFCAP)
 			error = (*ifp->if_init)(ifp);
-		else if (command == SIOCADDMULTI || command == SIOCADDMULTI) {
+		else if (command == SIOCADDMULTI || command == SIOCDELMULTI) {
 			RE_LOCK(sc);
-			if (sc->sc_if_flags & IFF_RUNNING)
+			if (sc->re_running)
 				rtk_setmulti(sc);
 			RE_UNLOCK(sc);
 		}
@@ -2321,30 +2404,12 @@ re_ifflags_cb(struct ethercom *ec)
 	if ((change & ~(IFF_CANTCHANGE | IFF_DEBUG)) != 0) {
 		ret = ENETRESET;
 	} else if ((change & IFF_PROMISC) != 0) {
-		if ((sc->sc_if_flags & IFF_RUNNING) != 0)
+		if (sc->re_running)
 			rtk_setmulti(sc);
 	}
 
 	RE_UNLOCK(sc);
 	return ret;
-}
-
-static void
-re_watchdog(struct ifnet *ifp)
-{
-	struct rtk_softc *sc = ifp->if_softc;
-
-	RE_LOCK(sc);
-
-	printf("%s: watchdog timeout\n", device_xname(sc->sc_dev));
-	if_statinc(ifp, if_oerrors);
-
-	re_txeof(sc);
-	re_rxeof(sc);
-
-	re_init_locked(sc);
-
-	RE_UNLOCK(sc);
 }
 
 /*
@@ -2356,18 +2421,31 @@ re_stop(struct ifnet *ifp, int disable)
 {
 	struct rtk_softc *sc = ifp->if_softc;
 
+	KASSERT(IFNET_LOCKED(ifp));
+
+	ifp->if_flags &= ~IFF_RUNNING;
+	sc->sc_if_flags = ifp->if_flags;
+
 	RE_LOCK(sc);
-
-	re_stop_locked(sc, disable);
-
+	re_stop_locked(sc);
 	RE_UNLOCK(sc);
+	callout_halt(&sc->rtk_tick_ch, NULL);
+
+	/* This can sleep. */
+	if (disable)
+		re_disable(sc);
 }
 
 static void
-re_stop_locked(struct rtk_softc *sc, int disable)
+re_stop_locked(struct rtk_softc *sc)
 {
-	struct ifnet *ifp = &sc->ethercom.ec_if;
 	int i;
+
+	RE_ASSERT_LOCKED(sc);
+
+	atomic_store_relaxed(&sc->re_running, false);
+	sc->re_txfull = false;
+	sc->re_tx_sending = false;
 
 	callout_stop(&sc->rtk_tick_ch);
 
@@ -2424,12 +2502,6 @@ re_stop_locked(struct rtk_softc *sc, int disable)
 		}
 	}
 
-	if (disable)
-		re_disable(sc);
-
-	ifp->if_flags &= ~(IFF_RUNNING | IFF_OACTIVE);
-	ifp->if_timer = 0;
-	sc->sc_if_flags = ifp->if_flags;
 }
 
 #if defined(NETCONS) || defined(NETCONS_NOAUTH)
@@ -2454,7 +2526,7 @@ re_netcons_send(void *arg, const void *frame, size_t len)
 	locked = mutex_tryenter(&sc->sc_lock);
 	if (!locked && !netcons_forcing())
 		return EBUSY;
-	if ((ifp->if_flags & IFF_RUNNING) == 0 ||
+	if (!sc->re_running ||
 	    ifp->if_link_state == LINK_STATE_DOWN) {
 		error = ENETDOWN;
 		goto out;
@@ -2512,7 +2584,8 @@ re_netcons_send(void *arg, const void *frame, size_t len)
 	/* Without TX-done interrupts the countdown timer reaps it. */
 	if ((sc->sc_quirk & RTKQ_IM_HW) == 0)
 		CSR_WRITE_4(sc, RTK_TIMERCNT, 1);
-	ifp->if_timer = 5;
+	sc->re_tx_sending = true;
+	sc->re_tx_lastsent = time_uptime;
 out:
 	if (locked)
 		mutex_exit(&sc->sc_lock);
@@ -2524,13 +2597,12 @@ static void
 re_netcons_poll(void *arg)
 {
 	struct rtk_softc *sc = arg;
-	struct ifnet *ifp = &sc->ethercom.ec_if;
 	bool locked;
 
 	locked = mutex_tryenter(&sc->sc_lock);
 	if (!locked && !netcons_forcing())
 		return;
-	if (ifp->if_flags & IFF_RUNNING) {
+	if (sc->re_running) {
 		re_rxeof(sc);
 		re_txeof(sc);
 	}
@@ -2584,7 +2656,9 @@ re_netcons_detach(struct rtk_softc *sc)
 		return;
 	netcons_deregister(&sc->ethercom.ec_if);
 	/* The chip lets go of the buffers before they are freed. */
+	IFNET_LOCK(&sc->ethercom.ec_if);
 	re_stop(&sc->ethercom.ec_if, 1);
+	IFNET_UNLOCK(&sc->ethercom.ec_if);
 	bus_dmamap_unload(sc->sc_dmat, sc->sc_nc_map);
 	bus_dmamap_destroy(sc->sc_dmat, sc->sc_nc_map);
 	bus_dmamem_unmap(sc->sc_dmat, sc->sc_nc_va, size);

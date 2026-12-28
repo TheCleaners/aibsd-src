@@ -300,6 +300,7 @@ re_pci_attach(device_t parent, device_t self, void *aux)
 	}
 	intrstr = pci_intr_string(pc, psc->sc_pihp[0], intrbuf,
 	    sizeof(intrbuf));
+	pci_intr_setattr(pc, &psc->sc_pihp[0], PCI_INTR_MPSAFE, true);
 	psc->sc_ih = pci_intr_establish_xname(pc, psc->sc_pihp[0], IPL_NET,
 	    re_intr, sc, device_xname(sc->sc_dev));
 	if (psc->sc_ih == NULL) {
@@ -309,7 +310,6 @@ re_pci_attach(device_t parent, device_t self, void *aux)
 		aprint_error("\n");
 		return;
 	}
-	pci_intr_setattr(pc, psc->sc_ih, PCI_INTR_MPSAFE, true);
 	aprint_normal_dev(self, "interrupting at %s\n", intrstr);
 
 	re_attach(sc);
@@ -334,20 +334,24 @@ re_pci_detach(device_t self, int flags)
 {
 	struct re_pci_softc *psc = device_private(self);
 	struct rtk_softc *sc = &psc->sc_rtk;
+	struct ifnet *ifp = &sc->ethercom.ec_if;
 	int rv;
 
-	if ((sc->sc_flags & RTK_ATTACHED) != 0)
-		/* re_stop() */
-		sc->ethercom.ec_if.if_stop(&sc->ethercom.ec_if, 0);
+	if ((sc->sc_flags & RTK_ATTACHED) != 0) {
+		IFNET_LOCK(ifp);
+		if_stop(ifp, 0);
+		IFNET_UNLOCK(ifp);
+	}
 
-	rv = re_detach(sc);
-	if (rv)
-		return rv;
-
+	/* re_detach() destroys the lock that the handler takes. */
 	if (psc->sc_ih != NULL) {
 		pci_intr_disestablish(psc->sc_pc, psc->sc_ih);
 		psc->sc_ih = NULL;
 	}
+
+	rv = re_detach(sc);
+	if (rv)
+		return rv;
 
 	if (psc->sc_pihp != NULL) {
 		pci_intr_release(psc->sc_pc, psc->sc_pihp, 1);

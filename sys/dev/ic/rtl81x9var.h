@@ -34,6 +34,7 @@
  *	FreeBSD Id: if_rlreg.h,v 1.9 1999/06/20 18:56:09 wpaul Exp
  */
 
+#include <sys/workqueue.h>
 #include <sys/rndsource.h>
 
 #define RTK_ETHER_ALIGN	2
@@ -231,8 +232,22 @@ struct rtk_softc {
 
 	krndsource_t     rnd_source;
 
+	/*
+	 * For re(4).  sc_lock covers the registers, the rings and the
+	 * fields below, except sc_if_flags and re_detaching, which
+	 * belong to IFNET_LOCK.  Lock order: IFNET_LOCK, sc_lock,
+	 * ETHER_LOCK.
+	 */
 	kmutex_t		sc_lock;
 	u_short			sc_if_flags;
+	bool			re_detaching;
+	bool			re_running;	/* chip is set up */
+	bool			re_txfull;	/* no descriptors left */
+	bool			re_tx_sending;	/* frames in the ring... */
+	time_t			re_tx_lastsent;	/* ...the last since then */
+	struct workqueue	*re_reset_wq;
+	struct work		re_reset_work;
+	bool			re_reset_pending;
 
 	/* Frame buffers for the network console, see re_netcons_send. */
 #define RE_NC_NBUF		8
