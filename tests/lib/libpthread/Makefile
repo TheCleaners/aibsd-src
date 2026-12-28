@@ -28,6 +28,7 @@ TESTS_C+=	t_explicit_sched
 TESTS_C+=	t_fork
 TESTS_C+=	t_fpu
 TESTS_C+=	t_join
+TESTS_C+=	t_key
 TESTS_C+=	t_kill
 TESTS_C+=	t_mutex
 TESTS_C+=	t_mutex_shared

@@ -202,9 +202,13 @@ pthread__add_specific(pthread_t self, pthread_key_t key, const void *value)
 {
 	struct pt_specific *pt;
 
-	pthread__assert(key >= 0 && key < pthread_keys_max);
-
-	pthread__assert(pthread__tsd_destructors[key] != NULL);
+	/*
+	 * A key that was deleted: what libraries do in destructors that run
+	 * at exit, where one may need another that is finished already.
+	 */
+	if (key < 0 || key >= pthread_keys_max ||
+	    pthread__tsd_destructors[key] == NULL)
+		return EINVAL;
 	pt = &self->pt_specific[key];
 	self->pt_havespecific = 1;
 	if (value && !pt->pts_next.ptqe_prev) {
@@ -303,11 +307,15 @@ pthread_key_delete(pthread_key_t key)
 	if (__predict_false(__uselibcstub))
 		return __libc_thr_keydelete_stub(key);
 
-	pthread__assert(key >= 0 && key < pthread_keys_max);
+	if (key < 0 || key >= pthread_keys_max)
+		return EINVAL;
 
 	pthread_mutex_lock(&tsd_mutex);
 
-	pthread__assert(pthread__tsd_destructors[key] != NULL);
+	if (pthread__tsd_destructors[key] == NULL) {
+		pthread_mutex_unlock(&tsd_mutex);
+		return EINVAL;
+	}
 
 	while ((pt = PTQ_FIRST(&pthread__tsd_list[key])) != NULL) {
 		PTQ_REMOVE(&pthread__tsd_list[key], pt, pts_next);

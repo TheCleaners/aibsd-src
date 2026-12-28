@@ -116,7 +116,19 @@ function will return zero.
 Otherwise an error number will be returned to
 indicate the error.
 .Sh ERRORS
-No errors are defined for either function.
+The
+.Fn pthread_setspecific
+function fails if:
+.Bl -tag -width Er
+.It Bq Er EINVAL
+There is no such
+.Fa key :
+it was not obtained from
+.Xr pthread_key_create 3 ,
+or it was deleted.
+The standard leaves this undefined; do not count on it, as the number may
+be that of a newer key by then.
+.El
 .Sh SEE ALSO
 .Xr pthread_key_create 3
 .Sh STANDARDS

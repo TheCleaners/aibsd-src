@@ -175,12 +175,11 @@ Insufficient memory exists to create the key.
 .Pp
 The
 .Fn pthread_key_delete
-function may fail if:
+function fails if:
 .Bl -tag -width Er
 .It Bq Er EINVAL
-The
-.Fa key
-value is invalid.
+There is no such
+.Fa key .
 .El
 .Sh SEE ALSO
 .Xr pthread_getspecific 3
