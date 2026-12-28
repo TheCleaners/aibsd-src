@@ -53,6 +53,7 @@ struct hold {
 static kmutex_t pins_lock;
 static struct hold *pins[NPINS];
 static bool pins_taken[NPINS];		/* also while it is being made */
+static pid_t pins_owner[NPINS];		/* the process that it goes with */
 
 /*
  * Eight bytes of a page, through a mapping of its physical address.
@@ -91,10 +92,9 @@ page_state(struct vm_page *pg, struct pin_req *pr)
 	mutex_enter(&pg->interlock);
 	if (pg->uanon != NULL) {
 		state |= PIN_S_ANON;
-#ifdef VMSWAP
+		/* No #ifdef VMSWAP: a module is not told, the field is there. */
 		if (pg->uanon->an_swslot != 0)
 			state |= PIN_S_SWAP;
-#endif
 	}
 	if (pg->uobject != NULL)
 		state |= PIN_S_OBJECT;
@@ -149,10 +149,8 @@ look_page(struct vm_map *map, vaddr_t va, struct pin_req *pr)
 		pg = anon->an_page;
 		if (pg != NULL)
 			state |= page_state(pg, pr);
-#ifdef VMSWAP
 		else if (anon->an_swslot != 0)
 			state |= PIN_S_SWAP;
-#endif
 	} else if (uobj != NULL) {
 		/* As mapped: tmpfs has the pages in another object. */
 		rw_enter(uobj->vmobjlock, RW_READER);
@@ -301,6 +299,7 @@ do_pin(struct pin_req *pr)
 		return EMFILE;
 	}
 	pins_taken[id] = true;
+	pins_owner[id] = curproc->p_pid;
 	mutex_exit(&pins_lock);
 
 	error = hold_get(pr, &h);
@@ -315,6 +314,53 @@ do_pin(struct pin_req *pr)
 	}
 	mutex_exit(&pins_lock);
 	return error;
+}
+
+/*
+ * A process exits, maybe because its test failed: drop what it still has, or
+ * the tests after it would start from that.
+ */
+static void
+exit_hook(struct proc *p, void *arg)
+{
+	struct hold *h;
+	int id;
+
+	mutex_enter(&pins_lock);
+	for (id = 0; id < NPINS; id++) {
+		/* Another process may be using it just now. */
+		while (pins_taken[id] && pins_owner[id] == p->p_pid &&
+		    pins[id] == NULL)
+			kpause("pinexit", false, 1, &pins_lock);
+		if (!pins_taken[id] || pins_owner[id] != p->p_pid)
+			continue;
+		h = pins[id];
+		pins[id] = NULL;
+		mutex_exit(&pins_lock);
+		hold_put(h);
+		mutex_enter(&pins_lock);
+		pins_taken[id] = false;
+	}
+	mutex_exit(&pins_lock);
+}
+
+/* What a child leaves to its parent stays when the child exits. */
+static int
+do_give(int id)
+{
+	struct proc *parent;
+	pid_t pid;
+
+	mutex_enter(&proc_lock);
+	parent = curproc->p_pptr;
+	pid = parent == initproc ? 0 : parent->p_pid;
+	mutex_exit(&proc_lock);
+	if (pid == 0)
+		return ESRCH;
+	mutex_enter(&pins_lock);
+	pins_owner[id] = pid;
+	mutex_exit(&pins_lock);
+	return 0;
 }
 
 static int
@@ -350,6 +396,10 @@ do_op(struct pin_req *pr)
 	if (h == NULL)
 		return EBADF;
 
+	if (pr->pr_op == PIN_GIVE) {
+		error = do_give(pr->pr_id);
+		goto out;
+	}
 	if (pr->pr_op == PIN_UNPIN) {
 		hold_put(h);
 		h = NULL;
@@ -432,6 +482,7 @@ sysctl_op(SYSCTLFN_ARGS)
 }
 
 static struct sysctllog *clog;
+static void *hook;
 
 MODULE(MODULE_CLASS_MISC, uvm_pin_tester, NULL);
 
@@ -444,6 +495,11 @@ uvm_pin_tester_modcmd(modcmd_t cmd, void *arg)
 	switch (cmd) {
 	case MODULE_CMD_INIT:
 		mutex_init(&pins_lock, MUTEX_DEFAULT, IPL_NONE);
+		hook = exithook_establish(exit_hook, NULL);
+		if (hook == NULL) {
+			mutex_destroy(&pins_lock);
+			return ENOMEM;
+		}
 		error = sysctl_createv(&clog, 0, NULL, &rnode,
 		    CTLFLAG_PERMANENT, CTLTYPE_NODE, "uvm_pin_test",
 		    SYSCTL_DESCR("Pins of user memory test"),
@@ -457,6 +513,7 @@ uvm_pin_tester_modcmd(modcmd_t cmd, void *arg)
 			    CTL_CREATE, CTL_EOL);
 		if (error != 0) {
 			sysctl_teardown(&clog);
+			exithook_disestablish(hook);
 			mutex_destroy(&pins_lock);
 		}
 		return error;
@@ -469,6 +526,7 @@ uvm_pin_tester_modcmd(modcmd_t cmd, void *arg)
 			}
 		}
 		sysctl_teardown(&clog);
+		exithook_disestablish(hook);
 		mutex_destroy(&pins_lock);
 		return 0;
 	default:

@@ -32,6 +32,8 @@ enum pin_op {
 			   pa, value (the state), pins, wirings and loans of
 			   the first */
 	PIN_BUSY,	/* keep the anon's page at va busy for count ms */
+	PIN_GIVE,	/* id is the parent's from now on: what a process has
+			   goes when it exits */
 };
 
 /* state */

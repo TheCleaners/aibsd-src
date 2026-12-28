@@ -108,6 +108,15 @@ unpin(int id)
 	ATF_REQUIRE_EQ_MSG(error, 0, "unpin: %s", strerror(error));
 }
 
+/* To the parent: what a process has pinned goes with it otherwise. */
+static int
+give(int id)
+{
+	struct pin_req pr = { .pr_op = PIN_GIVE, .pr_id = id };
+
+	return request(&pr);
+}
+
 static uint64_t
 dev_read(int id, size_t off)
 {
@@ -229,14 +238,22 @@ fill(volatile uint64_t *p, size_t npages, int k)
 		p[i * WORDS] = PAT(i, k);
 }
 
+/* Of the pages [from, from + npages) of what fill() filled at p. */
 static size_t
-differ(volatile uint64_t *p, size_t npages, int k)
+differ_in(volatile uint64_t *p, size_t from, size_t npages, int k)
 {
 	size_t n = 0;
 
-	for (size_t i = 0; i < npages; i++)
+	for (size_t i = from; i < from + npages; i++)
 		n += p[i * WORDS] != PAT(i, k);
 	return n;
+}
+
+static size_t
+differ(volatile uint64_t *p, size_t npages, int k)
+{
+
+	return differ_in(p, 0, npages, k);
 }
 
 static size_t
@@ -457,6 +474,8 @@ PIN_TC(exit, "The pins outlive the process")
 		fill(p, n, 1);
 		if (try_pin(p, n * pgsz, RW, idp) != 0)
 			_exit(1);
+		if (give(*idp) != 0)
+			_exit(2);
 		_exit(0);
 	}
 	child_ends();
@@ -1319,7 +1338,7 @@ swap_free(void)
  * quarter of the swap space is left: 3, or there is no more to take: 4.
  */
 static int
-take_memory(size_t npages, int64_t swap, atomic_bool *enough)
+take_memory(size_t npages, int64_t swap, atomic_bool *enough, pid_t parent)
 {
 	volatile uint64_t *q;
 
@@ -1331,6 +1350,8 @@ take_memory(size_t npages, int64_t swap, atomic_bool *enough)
 		if (i % 256 == 0) {
 			if (atomic_load(enough))
 				return 0;
+			if (getppid() != parent)	/* it failed */
+				return 5;
 			if (swap_free() < swap / 4)
 				return 3;
 		}
@@ -1346,7 +1367,8 @@ PIN_TC(pressure, "Pinned pages are not paged out")
 	const struct uvmexp_sysctl u = memory();
 	const int64_t swap = swap_free();
 	atomic_bool *enough;
-	size_t away1, away2;
+	const pid_t parent = getpid();
+	size_t away1, away2, kept;
 	pid_t pid;
 	int id, ids, ido, status;
 
@@ -1373,7 +1395,7 @@ PIN_TC(pressure, "Pinned pages are not paged out")
 	child_pid = fork();
 	ATF_REQUIRE(child_pid != -1);
 	if (child_pid == 0)
-		_exit(take_memory(u.npages + swap, swap, enough));
+		_exit(take_memory(u.npages + swap, swap, enough, parent));
 
 	/* The device goes on writing. */
 	while ((pid = waitpid(child_pid, &status, WNOHANG)) == 0) {
@@ -1411,14 +1433,23 @@ PIN_TC(pressure, "Pinned pages are not paged out")
 	ATF_CHECK_EQ_MSG(census(ido, PIN_S_SWAP | PIN_S_CLEAN), 0,
 	    "nobody would see that the device writes");
 	unpin(ido);
-	ATF_CHECK_EQ(differ(o + half * WORDS, half, 3), 0);
-	ATF_REQUIRE_MSG(look(o + half * WORDS, half, PIN_S_SWAP) > 0,
-	    "no page kept its swap slot");
+	ATF_REQUIRE(look(o + half * WORDS, half, PIN_S_AWAY) > 0);
+	ATF_CHECK_EQ(differ_in(o, half, half, 3), 0);
+	kept = look(o + half * WORDS, half, PIN_S_SWAP);
+	away2 = look(o + half * WORDS, half, PIN_S_AWAY);
+	printf("%zu of %zu pages have swap slots after they were read, "
+	    "%zu are out again\n", kept, half, away2);
+	ATF_REQUIRE_MSG(kept > away2, "no page kept its swap slot");
 	ido = pin(o + half * WORDS, half * pgsz, RW);
 	ATF_CHECK_EQ_MSG(census(ido, PIN_S_SWAP | PIN_S_CLEAN), 0,
 	    "nobody would see that the device writes");
+	for (size_t i = 0; i < half; i++) {
+		ATF_CHECK_EQ(dev_read(ido, i * pgsz), PAT(half + i, 3));
+		dev_write(ido, i * pgsz, PAT(half + i, 4));
+	}
 	unpin(ido);
 	ATF_CHECK_EQ(differ(o, half, 3), 0);
+	ATF_CHECK_EQ(differ_in(o, half, half, 4), 0);
 
 	together(p, id, n, 5);
 	together(s, ids, n, 6);
@@ -1474,7 +1505,15 @@ PIN_TC(relocate, "Pinned pages are not moved")
 
 static volatile uint64_t *area;
 static atomic_uint failures;
-static atomic_ulong npins, nmine;
+static atomic_ulong npins, nmine, nmet;
+
+/* One of n.  The low bits of rand_r(3) repeat after a few calls. */
+static unsigned int
+pick(unsigned int *seed, unsigned int n)
+{
+
+	return ((unsigned int)rand_r(seed) >> 16) % n;
+}
 
 static void *
 pinner(void *arg)
@@ -1487,14 +1526,17 @@ pinner(void *arg)
 	while (!atomic_load(&stop)) {
 		/* What all of them use, and one throws away: any outcome but
 		 * a wrong error is good. */
-		at = rand_r(&seed) % AREA;
-		n = 1 + rand_r(&seed) % (AREA - at);
+		at = pick(&seed, AREA);
+		n = 1 + pick(&seed, AREA - at);
 		error = try_pin(area + at * WORDS, n * pgsz,
-		    rand_r(&seed) % 2 ? RW : RD, &id);
+		    pick(&seed, 2) ? RW : RD, &id);
 		if (error == 0) {
 			atomic_fetch_add(&npins, 1);
-			if (rand_r(&seed) % 4 == 0)
+			if (pick(&seed, 4) == 0)
 				sched_yield();
+			/* Pages that were replaced since are nobody's. */
+			if (census(id, PIN_S_ANON) < n)
+				atomic_fetch_add(&nmet, 1);
 			unpin(id);
 		} else if (error != EFAULT && error != EMFILE) {
 			printf("pin: %s\n", strerror(error));
@@ -1536,16 +1578,16 @@ PIN_TC(threads, "Pin, unpin, write, unmap and fork, all at once")
 		ATF_REQUIRE_EQ(pthread_create(&t[i], NULL, pinner,
 		    (void *)(i + 2)), 0);
 	while (time(NULL) < until) {
-		at = rand_r(&seed) % AREA;
-		switch (rand_r(&seed) % 4) {
-		case 0:
+		at = pick(&seed, AREA);
+		switch (pick(&seed, 16)) {
+		case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7:
 			p = mmap(__UNVOLATILE(area + at * WORDS), pgsz,
 			    PROT_READ | PROT_WRITE,
 			    MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
 			ATF_REQUIRE(p != MAP_FAILED);
 			nmaps++;
 			break;
-		case 1:
+		case 8:
 			nforks++;
 			pid = fork();
 			ATF_REQUIRE(pid != -1);
@@ -1566,13 +1608,16 @@ PIN_TC(threads, "Pin, unpin, write, unmap and fork, all at once")
 	for (int i = 0; i < NTHREADS; i++)
 		pthread_join(t[i], NULL);
 	printf("%lu pins of the common area, %lu of a thread's own, "
-	    "%d forks, %d pages replaced\n", atomic_load(&npins),
-	    atomic_load(&nmine), nforks, nmaps);
+	    "%d forks, %d pages replaced, %lu pins had one of those\n",
+	    atomic_load(&npins), atomic_load(&nmine), nforks, nmaps,
+	    atomic_load(&nmet));
 	ATF_CHECK_EQ_MSG(atomic_load(&failures), 0, "%u failures",
 	    atomic_load(&failures));
 	ATF_CHECK(atomic_load(&npins) > 0);
 	ATF_CHECK(atomic_load(&nmine) > 0);
 	ATF_CHECK(nforks > 0 && nmaps > 0);
+	ATF_CHECK_MSG(atomic_load(&nmet) > 0,
+	    "no page was replaced while it was pinned");
 }
 
 ATF_TP_ADD_TCS(tp)
