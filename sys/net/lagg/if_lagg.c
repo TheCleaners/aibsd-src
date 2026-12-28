@@ -1736,12 +1736,11 @@ lagg_pr_detach(struct lagg_softc *sc)
 	LAGG_UNLOCK(sc);
 	pserialize_perform(sc->sc_psz);
 
-	if (var != NULL)
+	if (var != NULL) {
+		psref_target_destroy(&var->lv_psref, lagg_psref_class);
 		lagg_proto_detach(var);
-
-
-	if (var != NULL)
 		kmem_free(var, sizeof(*var));
+	}
 }
 
 static int
