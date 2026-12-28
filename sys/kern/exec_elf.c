@@ -363,8 +363,6 @@ elf_load_psection(struct exec_vmcmd_set *vcset, struct vnode *vp,
 	long diff, offset;
 	int vmprot = 0;
 
-	KASSERT(VOP_ISLOCKED(vp) != LK_NONE);
-
 	/*
 	 * If the user specified an address, then we load there.
 	 */
@@ -787,6 +785,13 @@ exec_elf_makecmds(struct lwp *l, struct exec_package *epp)
 	}
 
 	/*
+	 * That is all we read here.  The probe function looks up paths,
+	 * which must not happen with the lock of a file held: the locks of
+	 * directories come first.  vn_marktext keeps writers out.
+	 */
+	VOP_UNLOCK(epp->ep_vp);
+
+	/*
 	 * On the same architecture, we may be emulating different systems.
 	 * See which one will accept this executable.
 	 *
@@ -800,17 +805,13 @@ exec_elf_makecmds(struct lwp *l, struct exec_package *epp)
 
 		error = (*epp->ep_esch->u.elf_probe_func)(l, epp, eh, interp,
 							  &startp);
-		if (error) {
-			VOP_UNLOCK(epp->ep_vp);
+		if (error)
 			goto bad;
-		}
 		pos = (Elf_Addr)startp;
 	}
 
-	if (is_dyn && (error = elf_placedynexec(epp, eh, ph)) != 0) {
-		VOP_UNLOCK(epp->ep_vp);
+	if (is_dyn && (error = elf_placedynexec(epp, eh, ph)) != 0)
 		goto bad;
-	}
 
 	/*
 	 * Load all the necessary sections
@@ -823,10 +824,8 @@ exec_elf_makecmds(struct lwp *l, struct exec_package *epp)
 		case PT_LOAD:
 			if ((error = elf_load_psection(&epp->ep_vmcmds,
 			    epp->ep_vp, &ph[i], &addr, &size, VMCMD_FIXED))
-			    != 0) {
-				VOP_UNLOCK(epp->ep_vp);
+			    != 0)
 				goto bad;
-			}
 
 			/*
 			 * Consider this as text segment, if it is executable.
@@ -868,9 +867,6 @@ exec_elf_makecmds(struct lwp *l, struct exec_package *epp)
 			break;
 		}
 	}
-
-	/* Now done with the vnode. */
-	VOP_UNLOCK(epp->ep_vp);
 
 	if (epp->ep_vmcmds.evs_used == 0) {
 		/* No VMCMD; there was no PT_LOAD section, or those
@@ -973,8 +969,7 @@ netbsd_elf_signature(struct lwp *l, struct exec_package *epp,
 
 	phsize = eh->e_phnum * sizeof(Elf_Phdr);
 	ph = kmem_alloc(phsize, KM_SLEEP);
-	error = exec_read(l, epp->ep_vp, eh->e_phoff, ph, phsize,
-	    IO_NODELOCKED);
+	error = exec_read(l, epp->ep_vp, eh->e_phoff, ph, phsize, 0);
 	if (error)
 		goto out;
 
@@ -988,8 +983,7 @@ netbsd_elf_signature(struct lwp *l, struct exec_package *epp,
 			continue;
 
 		nlen = ph[i].p_filesz;
-		error = exec_read(l, epp->ep_vp, ph[i].p_offset, nbuf, nlen,
-		    IO_NODELOCKED);
+		error = exec_read(l, epp->ep_vp, ph[i].p_offset, nbuf, nlen, 0);
 		if (error)
 			continue;
 

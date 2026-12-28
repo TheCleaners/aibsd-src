@@ -106,7 +106,7 @@ ELFNAME2(linux,atexit_signature)(
 	shsize = eh->e_shnum * sizeof(Elf_Shdr);
 	sh = (Elf_Shdr *) malloc(shsize, M_TEMP, M_WAITOK);
 	error = exec_read(l, epp->ep_vp, eh->e_shoff, sh, shsize,
-	    IO_NODELOCKED);
+	    0);
 	if (error)
 		goto out;
 
@@ -126,7 +126,7 @@ ELFNAME2(linux,atexit_signature)(
 			continue;
 
 		error = exec_read(l, epp->ep_vp, stroff + s->sh_name, tbuf,
-		    sigsz, IO_NODELOCKED);
+		    sigsz, 0);
 		if (error)
 			goto out;
 		if (!memcmp(tbuf, signature, sigsz)) {
@@ -171,7 +171,7 @@ ELFNAME2(linux,gcc_signature)(
 	shsize = eh->e_shnum * sizeof(Elf_Shdr);
 	sh = (Elf_Shdr *) malloc(shsize, M_TEMP, M_WAITOK);
 	error = exec_read(l, epp->ep_vp, eh->e_shoff, sh, shsize,
-	    IO_NODELOCKED);
+	    0);
 	if (error)
 		goto out;
 
@@ -190,7 +190,7 @@ ELFNAME2(linux,gcc_signature)(
 			continue;
 
 		error = exec_read(l, epp->ep_vp, s->sh_offset, tbuf,
-		    sizeof(signature) - 1, IO_NODELOCKED);
+		    sizeof(signature) - 1, 0);
 		if (error)
 			continue;
 
@@ -231,7 +231,7 @@ ELFNAME2(linux,debuglink_signature)(struct lwp *l, struct exec_package *epp, Elf
 	shsize = eh->e_shnum * sizeof(Elf_Shdr);
 	sh = (Elf_Shdr *) malloc(shsize, M_TEMP, M_WAITOK);
 	error = exec_read(l, epp->ep_vp, eh->e_shoff, sh, shsize,
-	    IO_NODELOCKED);
+	    0);
 	if (error)
 		goto out;
 
@@ -251,7 +251,7 @@ ELFNAME2(linux,debuglink_signature)(struct lwp *l, struct exec_package *epp, Elf
 			continue;
 
 		error = exec_read(l, epp->ep_vp, stroff + s->sh_name, tbuf,
-		    sigsz, IO_NODELOCKED);
+		    sigsz, 0);
 		if (error)
 			goto out;
 		if (!memcmp(tbuf, signature, sigsz)) {
@@ -292,7 +292,7 @@ ELFNAME2(linux,go_rt0_signature)(struct lwp *l, struct exec_package *epp, Elf_Eh
 	shsize = eh->e_shnum * sizeof(Elf_Shdr);
 	sh = malloc(shsize, M_TEMP, M_WAITOK);
 	error = exec_read(l, epp->ep_vp, eh->e_shoff, sh, shsize,
-	    IO_NODELOCKED);
+	    0);
 	if (error)
 		goto out;
 
@@ -312,7 +312,7 @@ ELFNAME2(linux,go_rt0_signature)(struct lwp *l, struct exec_package *epp, Elf_Eh
 			continue;
 
 		error = exec_read(l, epp->ep_vp, stroff + s->sh_name, tbuf,
-		    sigsz, IO_NODELOCKED);
+		    sigsz, 0);
 		if (error)
 			goto out;
 		if (!memcmp(tbuf, signature, sigsz)) {
@@ -332,7 +332,7 @@ ELFNAME2(linux,go_rt0_signature)(struct lwp *l, struct exec_package *epp, Elf_Eh
 
 	tmp = malloc(sh[i].sh_size, M_TEMP, M_WAITOK);
 	error = exec_read(l, epp->ep_vp, sh[i].sh_offset, tmp,
-	    sh[i].sh_size, IO_NODELOCKED);
+	    sh[i].sh_size, 0);
 	if (error)
 		goto out;
 
@@ -379,7 +379,7 @@ ELFNAME2(linux,signature)(struct lwp *l, struct exec_package *epp, Elf_Ehdr *eh,
 	phsize = eh->e_phnum * sizeof(Elf_Phdr);
 	ph = (Elf_Phdr *)malloc(phsize, M_TEMP, M_WAITOK);
 	error = exec_read(l, epp->ep_vp, eh->e_phoff, ph, phsize,
-	    IO_NODELOCKED);
+	    0);
 	if (error)
 		goto out;
 
@@ -395,7 +395,7 @@ ELFNAME2(linux,signature)(struct lwp *l, struct exec_package *epp, Elf_Ehdr *eh,
 
 		np = (Elf_Nhdr *)malloc(ephp->p_filesz, M_TEMP, M_WAITOK);
 		error = exec_read(l, epp->ep_vp, ephp->p_offset, np,
-		    ephp->p_filesz, IO_NODELOCKED);
+		    ephp->p_filesz, 0);
 		if (error)
 			goto next;
 
