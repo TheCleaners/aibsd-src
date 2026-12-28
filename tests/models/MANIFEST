@@ -222,6 +222,11 @@ kern/PszDeferKick.tla	sys/kern/subr_pserialize.c		psz_defer_wake		a1e02dce237a9d
 kern/PszDeferKick.tla	sys/kern/subr_pserialize.c		psz_defer_thread		cce25ad1969ff655a0255e49af785db4204e02e5b505e73d51e378f058f434bd
 kern/PszDeferKick.tla	sys/kern/subr_pserialize.c		pserialize_defer_barrier		d920b53ce4dde7e243cf4ba3c6b6cbee1fde1fa1d66c6899404b4b991961d733
 kern/PszDeferKick.tla	sys/kern/subr_pserialize.c		pserialize_defer_start		6da2b17ff4117a68d8c282a0fc8de4ded176c104aa2e41794e507e8eecd5c4f9
+kern/IpiMbox.genmc.c	sys/arch/arm/pic/pic.c		intr_ipi_send		52a06bd513db5c976e860f17b4bc9fa264976c0c41c4f281a42da91baddd003d
+kern/IpiMbox.genmc.c	sys/kern/subr_ipi.c		ipi_cpu_handler		9d7673e781520b67bff7e553f6f0a31953bc7aa589ce36091baae72cc3dade64
+kern/IpiMbox.genmc.c	sys/kern/subr_ipi.c		ipi_mark_pending		cb5640ca12391c1ef1c0a62dfecd6c438cd28ca363dc53312d357f3a0ac67e78
+kern/IpiMbox.genmc.c	sys/kern/subr_ipi.c		ipi_msg_cpu_handler		6226a4299f0feedf714e67773f1ba40a97a2e7658c264df385d712f8e455ee41
+kern/IpiMbox.genmc.c	sys/kern/subr_ipi.c		put_msg		a32cbd478f38e69f8ce4755a199ce8f2772d2569a0113c0fb4eb1f041ddcb7f0
 kern/IdleIpi.genmc.c	sys/arch/x86/acpi/acpi_cpu_md.c		acpicpu_md_cstate_io		2c4eaf9cbbe7e85cc855b513366524577b359f774f59612e4c86034955431c85
 kern/IdleIpi.genmc.c	sys/arch/x86/x86/x86_machdep.c		cpu_need_resched		29969dc3085ff8ea2726e2525ef4612d81d860171441876055cbcae2443b3e8a
 kern/IdleIpi.genmc.c	sys/kern/kern_runq.c		sched_resched_cpu		cecee18557dfc0e5ac902a5f947d96982223b8a7b0806f458ac8d4a3267b33b7

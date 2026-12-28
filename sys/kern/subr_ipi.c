@@ -201,6 +201,16 @@ ipi_mark_pending(u_int ipi_id, struct cpu_info *ci)
 	KASSERT(ipi_id < IPI_MAXREG);
 	KASSERT(kpreempt_disabled());
 
+	/*
+	 * What the handler is to find must be visible before we look
+	 * whether an earlier interrupt is still to be handled: if it is,
+	 * we send none, and that handler has to see it.  Matches the
+	 * membar_sync in ipi_cpu_handler.
+	 */
+#ifndef __HAVE_ATOMIC_AS_MEMBAR
+	membar_sync();
+#endif
+
 	/* Mark as pending and return true if not previously marked. */
 	if ((atomic_load_acquire(&ci->ci_ipipend[i]) & bitm) == 0) {
 		membar_release();
@@ -315,7 +325,15 @@ ipi_cpu_handler(void)
 			continue;
 		}
 		pending = atomic_swap_32(&ci->ci_ipipend[i], 0);
-		membar_acquire();
+		/*
+		 * From here on the senders interrupt us again.  Clear the
+		 * bits before looking for work, or one that still saw its
+		 * bit set could leave something that we do not see.
+		 * Matches the membar_sync in ipi_mark_pending.
+		 */
+#ifndef __HAVE_ATOMIC_AS_MEMBAR
+		membar_sync();
+#endif
 		while ((bit = ffs(pending)) != 0) {
 			const u_int ipi_id = (i << IPI_BITW_SHIFT) | --bit;
 			ipi_intr_t *ipi_hdl = &ipi_intrs[ipi_id];

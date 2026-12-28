@@ -167,6 +167,12 @@ kern/PszDeferKick.tla	The wakeup and barrier of pserialize_defer:
 			without the kick, with the kick cleared after the
 			take, and with the barrier waiting one batch only.
 
+kern/IpiMbox.genmc.c	Messages to another CPU and the interrupt that
+			announces them, in C under weak memory: when no
+			interrupt is pending, no message is left behind.
+			Fails without the full barrier on either side
+			and without the one before the interrupt.
+
 kern/IdleIpi.genmc.c	Waking an x86 CPU from an idle state that only
 			an interrupt ends, in C under weak memory: the
 			CPU never sleeps while a waker has asked it to

@@ -188,6 +188,14 @@ intr_ipi_send(const kcpuset_t *kcp, u_long ipi)
 	KASSERT(ipi < NIPI);
 	KASSERT(kcp == NULL || kcpuset_countset(kcp) == 1);
 	bool __diagused sent_p = false;
+
+	/*
+	 * The interrupt must not get there before the memory that says
+	 * what it is for.  A write to a device or to a system register is
+	 * ordered after our stores by dsb only.
+	 */
+	dsb(ishst);
+
 	for (size_t slot = 0; slot < PIC_MAXPICS; slot++) {
 		struct pic_softc * const pic = pic_list[slot];
 		if (pic == NULL || pic->pic_cpus == NULL)
