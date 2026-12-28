@@ -65,6 +65,7 @@
 ./usr/X11R7/lib/modules/dri/virtio_gpu_drv_video.so	xbase-MesaLib-va	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-crocus-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-iris-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
+./usr/X11R7/share/drirc.d/00-anv-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-radv-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/01-radv-performance.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/pciids/pci.ids		xbase-obsolete		obsolete
