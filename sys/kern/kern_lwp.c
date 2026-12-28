@@ -1231,6 +1231,14 @@ lwp_exit(struct lwp *l)
 	 */
 	pcu_discard_all(l);
 
+	/*
+	 * From here until this LWP is off its CPU, lwp_free() may wait for
+	 * it with p_lock held: nothing that takes locks may run on top of
+	 * it.  The IPL stays up, as mi_switch() does not return here.
+	 */
+	if (current)
+		(void)splsoftserial();
+
 	lwp_lock(l);
 	l->l_stat = LSZOMB;
 	if (l->l_name != NULL) {
