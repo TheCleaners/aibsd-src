@@ -1739,6 +1739,7 @@ _MKVARS.no= \
 	MKPIGZGZIP \
 	MKRADEONFIRMWARE \
 	MKREPRO \
+	MKRUST \
 	MKSLJIT \
 	MKSOFTFLOAT \
 	MKSTRIPIDENT \
@@ -1859,6 +1860,21 @@ MKLLVMRT:=	no
 # LLVM (the MKLLVMRT component, which MKLLVM needs) is C++ on libc++.
 .if ${MKLLVMRT:Uno} != "no"
 MKLIBCXX:=	yes
+.endif
+
+# Userland code in Rust, on the ports whose Rust target is known here
+# (<bsd.rust.mk>).
+.if ${MACHINE_ARCH} != "x86_64" && ${MACHINE_ARCH} != "aarch64"
+MKRUST:=	no
+.endif
+RUST_TARGET=	${MACHINE_ARCH}-unknown-netbsd
+# The compiler: the one tools/rust installs, or the builder's own.
+.if defined(RUSTC)
+TOOL_RUSTC=	${RUSTC}
+.elif ${USETOOLS} == "yes"
+TOOL_RUSTC=	${TOOLDIR}/rust/bin/rustc
+.else
+TOOL_RUSTC=	rustc
 .endif
 
 # Mesa 26 where its build is generated (external/mit/xorg/lib/mesa/

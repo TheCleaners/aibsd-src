@@ -129,6 +129,11 @@ SUBDIR+= stat .WAIT config
 SUBDIR+= xz-bin
 .endif
 
+# Unpacked with pax and xz, checked with cksum.
+.if ${MKRUST} != "no"
+SUBDIR+= .WAIT rust
+.endif
+
 .if ${MKLLVM} != "no" || ${MKLLVMRT} != "no"
 SUBDIR+= \
 	libz libzstd .WAIT \

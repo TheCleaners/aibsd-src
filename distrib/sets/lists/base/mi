@@ -5760,6 +5760,7 @@
 ./usr/share/mk/bsd.port.subdir.mk		base-obsolete		obsolete
 ./usr/share/mk/bsd.prog.mk			base-mk-share		share
 ./usr/share/mk/bsd.rpc.mk			base-mk-share		share
+./usr/share/mk/bsd.rust.mk			base-mk-share		share
 ./usr/share/mk/bsd.sanitizer.mk			base-mk-share		share
 ./usr/share/mk/bsd.shlib.mk			base-mk-share		share
 ./usr/share/mk/bsd.subdir.mk			base-mk-share		share

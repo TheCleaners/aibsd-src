@@ -2229,6 +2229,29 @@ on
 .Dq yes
 on other platforms.
 .
+.It Sy MKRUST
+.YorN
+Indicates whether to build the parts written in Rust: of Mesa
+.Pq Sy MKX11 ,
+NVK, the Vulkan driver for NVIDIA's GPUs on
+.Xr nouveau 4 .
+Only for amd64 and aarch64;
+.Dq no
+elsewhere.
+.Pp
+The compiler is not in the source tree.
+With
+.Sy MKRUST=yes ,
+.Pa tools/rust
+takes a fixed version of the Rust project's own binaries, from
+.Sy RUSTDISTDIR
+or else from the network, checks their SHA-256 and installs them into
+.Sy TOOLDIR .
+There is none for aarch64 targets, or for some build hosts:
+set
+.Sy RUSTC .
+.DFLTn
+.
 .It Sy MKSANITIZER
 .YorN
 Indicates whether to use the sanitizer to compile userland programs,
@@ -2972,6 +2995,26 @@ indicates whether
 .Xr rumpkernel 7
 kernels are built with
 .Fl DVNODE_LOCKDEBUG .
+.DFLTu
+.
+.It Sy RUSTC
+With
+.Sy MKRUST=yes ,
+the absolute path of a
+.Ic rustc
+to use instead of the one
+.Pa tools/rust
+installs.
+It must have the standard libraries of the build host and of
+.Va ${MACHINE_ARCH} Ns Li -unknown-netbsd .
+.DFLTu
+.
+.It Sy RUSTDISTDIR
+A directory with the Rust project's archives that
+.Pa tools/rust
+installs, for a build without a network.
+.Pa tools/rust/versions.mk
+lists them; the build names one that is missing.
 .DFLTu
 .
 .It Sy TOOLCHAIN_MISSING

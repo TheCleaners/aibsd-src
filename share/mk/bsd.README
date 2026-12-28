@@ -132,7 +132,7 @@ The supported mk.conf(5) make variables are:
 	MKOBJDIRS, MKOVERLAYFS, MKPAM, MKPCC, MKPF, MKPIC, MKPICINSTALL,
 	MKPICLIB, MKPIE, MKPIGZGZIP, MKPOSTFIX, MKPROCFS, MKPROFILE, MKPTYFS,
 	MKQEMUFWCFG, MKRADEONFIRMWARE, MKRAID, MKRELR, MKRELRO, MKREPRO,
-	MKREPRO_TIMESTAMP, MKRUMP, MKSANITIZER, MKSHARE, MKSKEY, MKSLJIT,
+	MKREPRO_TIMESTAMP, MKRUMP, MKRUST, MKSANITIZER, MKSHARE, MKSKEY, MKSLJIT,
 	MKSOFTFLOAT, MKSSH, MKSTATICLIB, MKSTATICPIE, MKSTRIPIDENT, MKSTRIPSYM,
 	MKSYSVBFS, MKTEGRAFIRMWARE, MKTMPFS, MKTPM, MKUDF, MKUMAPFS, MKUNBOUND,
 	MKUNIONFS, MKUNPRIVED, MKUPDATE, MKUSB, MKV7FS, MKWLAN, MKX11,
@@ -140,7 +140,8 @@ The supported mk.conf(5) make variables are:
 	NETBSD_OFFICIAL_RELEASE, NOCLEANDIR, NODISTRIBDIRS, NOINCLUDES,
 	OBJMACHINE, RELEASEDIR, RUMPUSER_THREADS, RUMP_CURLWP, RUMP_DEBUG,
 	RUMP_DIAGNOSTIC, RUMP_KTRACE, RUMP_LOCKDEBUG, RUMP_LOCKS_UP,
-	RUMP_NBCOMPAT, RUMP_VIRTIF, RUMP_VNODE_LOCKDEBUG, TOOLCHAIN_MISSING,
+	RUMP_NBCOMPAT, RUMP_VIRTIF, RUMP_VNODE_LOCKDEBUG, RUSTC, RUSTDISTDIR,
+	TOOLCHAIN_MISSING,
 	TOOLDIR, USETOOLS, USE_FORT, USE_HESIOD, USE_INET6, USE_JEMALLOC,
 	USE_KERBEROS, USE_LDAP, USE_LIBCSANITIZER, USE_PAM, USE_PIGZGZIP,
 	USE_SANITIZER, USE_SKEY, USE_SSP, USE_XZ_SETS, USE_YP, X11MOTIFPATH,
@@ -1734,6 +1735,55 @@ RPC_SVCFILES	construct _svc.c from .x file
 RPC_SVCFLAGS	Additional options passed to builds of RPC_SVCFILES.
 
 RPC_XDIR	Directory containing .x/.h files
+
+
+=-=-=-=-=   bsd.rust.mk   =-=-=-=-=
+
+The include file <bsd.rust.mk> compiles Rust crates with rustc, without
+cargo.  It installs nothing: a library or program links the static
+libraries it makes.  A Makefile that includes it is for MKRUST=yes only.
+
+It has no targets of its own; 'all' makes the crates in .OBJDIR, those for
+the build host in its subdirectory host.  What a crate's compile read (its
+modules, the files it includes) is recorded as for C.
+
+It sets/uses the following variables:
+
+RUST_CRATES	Names of the crates to make, each with the variables below.
+		A name need only be unique in the Makefile.
+
+RUST_SRC.<c>	The crate's first source file (lib.rs).  Required.
+
+RUST_FILES.<c>	For sources of several places, as <path>=<file> words:
+		<file> is copied to <path> in a directory of the crate, which
+		RUST_SRC.<c> is then relative to.
+
+RUST_NAME.<c>	The crate's name in Rust, if it is not <c>.
+
+RUST_TYPE.<c>	rlib (the default), for other crates; staticlib, for C;
+		or proc-macro.
+
+RUST_HOST.<c>	If not "no", the crate is compiled for the build host:
+		what a proc-macro uses.  Always so for a proc-macro.
+
+RUST_DEPS.<c>	The crates of RUST_CRATES it uses.  Those they use are found
+		too, by `extern crate'.
+
+RUST_EDITION.<c>	The edition of the language.  Default: 2024
+
+RUST_OPT.<c>	The optimization level.  Default: 2.  -O0 or -O1 in DBG
+		overrides it.
+
+RUST_LINTS.<c>	The most a lint may do (--cap-lints).  Default: warn.
+		"allow" is for the sources of others.
+
+RUST_FLAGS.<c>	Other flags (--cfg).
+
+RUST_ENV.<c>	Environment of the compile, as NAME=value words.
+
+RUSTFLAGS	Flags for all crates.
+
+RUST_TARGET	Set by <bsd.own.mk>: rustc's name of the target.
 
 
 =-=-=-=-=   bsd.sanitizer.mk   =-=-=-=-=

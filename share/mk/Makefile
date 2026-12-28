@@ -13,7 +13,7 @@ FILES=	bsd.README bsd.buildinstall.mk bsd.clang-analyze.mk bsd.clean.mk \
 	bsd.info.mk bsd.init.mk bsd.ioconf.mk bsd.kernobj.mk bsd.kinc.mk \
 	bsd.klinks.mk bsd.kmodule.mk bsd.lib.mk bsd.links.mk bsd.lua.mk \
 	bsd.man.mk bsd.nls.mk \
-	bsd.obj.mk bsd.own.mk bsd.prog.mk bsd.rpc.mk \
+	bsd.obj.mk bsd.own.mk bsd.prog.mk bsd.rpc.mk bsd.rust.mk \
 	bsd.sanitizer.mk bsd.shlib.mk \
 	bsd.subdir.mk bsd.sys.mk bsd.syscall.mk bsd.test.mk bsd.x11.mk sys.mk
 
