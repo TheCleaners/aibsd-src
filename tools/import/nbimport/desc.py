@@ -70,6 +70,28 @@ description does not depend on where the tree is checked out.
                 @B/<path> in the build tree, others as they are
       inputs    @S/ and @B/ paths it reads (from the build's deps log)
 
+    Crate       one Rust crate (the meson reader); the crates of a
+                build are the `crates' of one Target of kind 'rust'
+      id        its name in the build, the crate's own or, for the
+                build host's one of two of a name, host-<name>
+      name      the crate's name
+      type      'rlib', 'staticlib' or 'proc-macro'
+      host      compiled for the build host (procedural macros, and
+                what they link)
+      root      its first source: source-root relative, @C/<path> in
+                the directory of imported crates, @K/<path> kept,
+                @F/<path> among files
+      files     {path: source} laid out in one directory for the
+                compile (meson's structured sources), the source
+                written as root is
+      edition, opt (the optimization level), lints (--cap-lints)
+      flags     other rustc flags (--cfg, lints)
+      deps      ids of the crates it uses
+      kept      build-tree files it reads, as for a library
+
+    A library's rustlibs are those of its libs that are staticlib
+    crates.
+
     BuildFile   path, license, cls, as for Source
 
 A source is renamed when name differs from its path's basename; the
@@ -125,6 +147,22 @@ class Rule:
 
 
 @dataclass
+class Crate:
+    id: str
+    name: str
+    type: str
+    host: bool
+    root: str
+    edition: str
+    opt: str = ''
+    lints: str = ''
+    flags: list = field(default_factory=list)
+    deps: list = field(default_factory=list)
+    kept: list = field(default_factory=list)
+    files: dict = field(default_factory=dict)
+
+
+@dataclass
 class BuildFile:
     path: str
     license: str = '-'
@@ -161,6 +199,9 @@ class Target:
     # link_whole of static libraries): those libraries, by name, which
     # whatever links it links after it (the reader adds them).
     carries: list = field(default_factory=list)
+    # The crates of a 'rust' target; the libs that are crates.
+    crates: list = field(default_factory=list)
+    rustlibs: list = field(default_factory=list)
     kept: list = field(default_factory=list)
     built: list = field(default_factory=list)
     rules: list = field(default_factory=list)

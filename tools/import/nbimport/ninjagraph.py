@@ -41,16 +41,19 @@ def _ninja(builddir, *args):
 
 
 def resolve(p, builddir):
-    """P with the monorepo links (BUILDDIR/.monorepo, vendor's upstream
-    layout from symbolic links) resolved: what comes through them is
-    upstream source, not the build's.  A directory of links (vendor
-    makes those above the configured one) stands for the one its
-    entries are in."""
-    mono = os.path.join(builddir, '.monorepo') + '/'
-    if not p.startswith(mono):
+    """P with the links of vendor's upstream layouts resolved
+    (BUILDDIR/.monorepo for CMake, BUILDDIR.src for meson with Rust
+    crates): what comes through them is upstream source, not the
+    build's.  A directory of links (vendor makes those above the
+    configured one) stands for the one its entries are in."""
+    for mono in (os.path.join(builddir, '.monorepo') + '/',
+                 builddir + '.src/'):
+        if (p + '/').startswith(mono):
+            break
+    else:
         return p
     p = os.path.realpath(p)
-    if p.startswith(mono) and os.path.isdir(p):
+    if (p + '/').startswith(mono) and os.path.isdir(p):
         for e in sorted(os.listdir(p)):
             if os.path.islink(os.path.join(p, e)):
                 return os.path.dirname(os.path.realpath(
@@ -441,6 +444,7 @@ def _check_paths(ts, *roots):
         flags += [f for s in t.sources for f in s.flags] + t.ldflags
         flags += [a for r in t.rules for a in r.args]
         flags += list(getattr(t, 'importgen', {}).values())
+        flags += [f for c in t.crates for f in c.flags + [c.root]]
         for f in flags:
             for r in roots:
                 if r in f:

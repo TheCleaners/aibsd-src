@@ -36,6 +36,16 @@ or lists for order, as headers) made at import time are kept and
 compiled from the kept directory (@K/), as cmake.py keeps configured
 sources; one made by a program of the build is not handled yet.
 
+Rust targets become crates (desc.Crate), all in one Target, 'rust':
+rustc compiles a crate as a whole, from its first source, and make
+runs one per crate.  What a crate reads is in ninja's deps log; a
+build-tree file among that (bindgen's output, a generated module) is
+kept.  meson's native targets (procedural macros and the crates in
+them) are the build host's.  The C libraries meson has rustc record
+for a crate (-l, -L) are dropped: the shared library that takes the
+crate's archive links them itself.  Crates of other projects come from
+the directory CRATES, not from the source tree.
+
 A cross build's sysroot (the compiler's --sysroot) is the destdir:
 its /usr/include, which pkg-config adds for dependencies, is the
 compiler's default and dropped; other directories in it become @D/<dir>
@@ -50,10 +60,10 @@ import os
 import shlex
 import sys
 
-from .desc import Source, Target
+from .desc import Crate, Source, Target
 from .ninjagraph import (DROP, PIC, ReadError, _Copies, _check_paths,
                          _includes, _libname, _mark, _ninja, add_sources,
-                         rules_of, common_flags, link_objects, link_only,
+                         resolve, rules_of, common_flags, link_objects, link_only,
                          set_version)
 
 MesonError = ReadError
@@ -155,15 +165,17 @@ def _query_sources(builddir, objs):
         elif take and line.startswith('    ') and cur not in out:
             src = line.strip()
             if not src.startswith('|'):
-                out[cur] = os.path.normpath(os.path.join(builddir, src))
+                out[cur] = resolve(os.path.normpath(
+                    os.path.join(builddir, src)), builddir)
             take = False
     return out
 
 
-def read(builddir, srcroot, warn=None, targets=None):
+def read(builddir, srcroot, warn=None, targets=None, crates=None):
     """{key: Target} for the libraries and programs of BUILDDIR, whose
     sources are under SRCROOT; with TARGETS (meson target names), only
-    those and the libraries they link with."""
+    those and the libraries they link with.  CRATES: the directory of
+    imported Rust crates."""
     warn = warn or (lambda m: print('meson: %s' % m, file=sys.stderr))
     builddir = os.path.realpath(builddir)
     srcroot = os.path.realpath(srcroot)
@@ -230,6 +242,10 @@ def read(builddir, srcroot, warn=None, targets=None):
             if capture is not None:
                 words += ['>', _mark(os.path.normpath(
                     os.path.join(builddir, capture)), builddir, srcroot)]
+            if os.path.basename(words[0]) == 'bindgen' and '--' in words:
+                # The rest is the C compiler's, with the importing
+                # machine's paths.
+                words = words[:words.index('--')]
             importgen[rel] = ' '.join(words)
 
     def linkargs(j):
@@ -240,8 +256,14 @@ def read(builddir, srcroot, warn=None, targets=None):
 
     def deps(j):
         """The libraries of the build J links with, and those whose
-        objects a static library J holds (link_whole)."""
+        objects a static library J holds (link_whole); the crates a
+        crate uses."""
         out = []
+        if _rust(j):
+            for _, f in _externs(_rust(j)['parameters']):
+                out.append(byfile[os.path.realpath(
+                    os.path.join(builddir, f))])
+            return out
         for a in linkargs(j):
             f = os.path.realpath(os.path.join(builddir, a))
             if not a.startswith('-') and f in byfile:
@@ -280,9 +302,12 @@ def read(builddir, srcroot, warn=None, targets=None):
     else:
         want = {j['id'] for j in intro}
 
-    out, halves = {}, []
+    out, halves, rust = {}, [], []
     for j in intro:
         if j['id'] not in want or j['type'] not in KINDS:
+            continue
+        if _rust(j):
+            rust.append(j)
             continue
         if _static_half(j, builddir, byfile):
             halves.append(j)
@@ -304,6 +329,13 @@ def read(builddir, srcroot, warn=None, targets=None):
         t.static = True
         t.upstream_targets.append(j['name'])
     _carry(out)
+    if rust:
+        t = out['rust'] = _crates(rust, builddir, srcroot, crates, byfile,
+                                  importgen)
+        for c in t.crates:
+            if c.type == 'staticlib' and 'lib' + c.name in out:
+                raise MesonError('%s: a crate and a library of that name'
+                                 % c.name)
     rules = {}
     for t in out.values():
         for tool in rules_of(t, builddir, srcroot, tools, rules):
@@ -482,7 +514,8 @@ def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
             p, n = a[len(opt):], 1
             if not p and i + 1 < len(params):
                 p, n = params[i + 1], 2
-            p = os.path.realpath(os.path.join(builddir, p))
+            p = resolve(os.path.realpath(os.path.join(builddir, p)),
+                        builddir)
             if _under(p, sysroot) and not _under(p, builddir) and \
                     not _under(p, srcroot):
                 d = os.path.relpath(p, sysroot)
@@ -653,6 +686,147 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
     return key, t
 
 
+def _rust(j):
+    """The Rust compile of target J, or None."""
+    for ts in j['target_sources']:
+        if ts.get('language') == 'rust':
+            return ts
+    return None
+
+
+def _externs(params):
+    """[(crate name, file)] of rustc's --extern arguments."""
+    return [tuple(b.split('=', 1)) for a, b in zip(params, params[1:])
+            if a == '--extern' and '=' in b]
+
+
+# rustc's code generation options meson sets that are <bsd.rust.mk>'s
+# business, and those about a link, which a crate's archive has none of.
+_RUSTC_DROP = ('debug-assertions=', 'overflow-checks=', 'embed-bitcode=',
+               'metadata=', 'linker=', 'link-arg=', 'link-args=',
+               'prefer-dynamic', 'debuginfo=')
+
+
+def _crate(j, builddir, srcroot, crates):
+    """Target J, a crate; its deps are files yet."""
+    ts = _rust(j)
+    rel = os.path.relpath(j['filename'][0], builddir)
+    c = Crate('', '', '', ts.get('machine') == 'build', '', '')
+    p, i = ts['parameters'], 0
+    while i < len(p):
+        a, i = p[i], i + 1
+        if a.startswith(('--color', '-l', '-L')) or a in ('-g', '-O'):
+            # -L alone takes the next argument.
+            i += a == '-L'
+            continue
+        if a in ('--crate-type', '--crate-name', '--edition', '--emit',
+                 '--cap-lints', '--cfg', '--check-cfg', '--extern', '-C'):
+            v, i = p[i], i + 1
+        elif re.match(r'(--(crate-type|crate-name|edition|emit|cap-lints|'
+                      r'cfg|check-cfg|extern)=|-C.)', a):
+            a, v = (('-C', a[2:]) if a.startswith('-C') else
+                    tuple(a.split('=', 1)))
+        elif re.fullmatch(r'-[AWDF][\w:-]+', a):
+            c.flags.append(a)
+            continue
+        else:
+            raise MesonError('%s: rustc argument %s' % (j['name'], a))
+        if a == '--crate-type':
+            c.type = v
+        elif a == '--crate-name':
+            c.name = v
+        elif a == '--edition':
+            c.edition = v
+        elif a == '--cap-lints':
+            c.lints = v
+        elif a in ('--cfg', '--check-cfg'):
+            c.flags += [a, v]
+        elif a == '-C':
+            if v.startswith('opt-level='):
+                c.opt = v.split('=')[1]
+            elif not v.startswith(_RUSTC_DROP):
+                c.flags += [a, v]
+    if c.type not in ('rlib', 'staticlib', 'proc-macro'):
+        raise MesonError('%s: crate type %s' % (j['name'], c.type))
+
+    # So with a compiler for the build host itself, too.
+    c.host = c.host or c.type == 'proc-macro'
+
+    def place(f):
+        f = os.path.realpath(resolve(os.path.normpath(
+            os.path.join(builddir, f)), builddir))
+        if _under(f, builddir):
+            return '@K/' + os.path.relpath(f, builddir)
+        if _under(f, srcroot):
+            return os.path.relpath(f, srcroot)
+        if crates and _under(f, os.path.realpath(crates)):
+            return '@C/' + os.path.relpath(f, os.path.realpath(crates))
+        raise MesonError('%s: reads %s, outside the trees' % (j['name'], f))
+    structured = rel + '.p/structured/'
+
+    def read_from(f):
+        """place(), of what meson copied F from if F is one of its
+        structured sources."""
+        f = os.path.normpath(f)
+        if not f.startswith(structured):
+            return place(f), place(f)
+        q = _ninja(builddir, '-t', 'query', f).splitlines()
+        ins = q[q.index(next(l for l in q if l.startswith('  input:'))) + 1:]
+        c.files[f[len(structured):]] = place(ins[0].strip())
+        return '@F/' + f[len(structured):], place(ins[0].strip())
+    # Its first source is the last argument.
+    c.root = read_from(shlex.split(_command(builddir, rel))[-1])[0]
+    reads = [read_from(l.strip()) for l in
+             _ninja(builddir, '-t', 'deps', rel).splitlines()[1:]
+             if l.strip()]
+    if c.root not in [r for r, _ in reads]:
+        raise MesonError('%s: not built, no deps of %s' % (j['name'], rel))
+    c.kept = sorted(r[3:] for _, r in reads if r.startswith('@K/'))
+    if c.kept and not c.root.startswith(('@K/', '@F/')):
+        raise MesonError('%s: a crate of the source tree reads %s of the '
+                         'build tree' % (j['name'], c.kept[0]))
+    return c
+
+
+def _crates(js, builddir, srcroot, crates, byfile, importgen):
+    """The one Target of the crates JS, each after those it uses."""
+    made = {j['id']: _crate(j, builddir, srcroot, crates)
+            for j in js}
+    names = [c.name for c in made.values()]
+    for c in made.values():
+        c.id = c.name
+        if names.count(c.name) > 1 and c.host:
+            c.id = 'host-' + c.name
+    ids = [c.id for c in made.values()]
+    if len(set(ids)) < len(ids):
+        raise MesonError('two crates of one name: %s' % ' '.join(sorted(
+            {i for i in ids if ids.count(i) > 1})))
+    for j in js:
+        c = made[j['id']]
+        for name, f in _externs(_rust(j)['parameters']):
+            d = made[byfile[os.path.realpath(
+                os.path.join(builddir, f))]['id']]
+            if d.name != name:
+                raise MesonError('%s: uses crate %s as %s'
+                                 % (j['name'], d.name, name))
+            if d.id not in c.deps:
+                c.deps.append(d.id)
+    t = Target('rust', 'rust')
+    left = sorted(made.values(), key=lambda c: c.id)
+    while left:
+        have = {c.id for c in t.crates}
+        ready = [c for c in left if set(c.deps) <= have]
+        if not ready:
+            raise MesonError('crates that use each other: %s'
+                             % ' '.join(c.id for c in left))
+        t.crates += ready
+        left = [c for c in left if c not in ready]
+    t.kept = sorted({k for c in t.crates for k in c.kept})
+    t.importgen = {f: importgen[f] for f in t.kept if f in importgen}
+    t.upstream_targets = [j['name'] for j in js]
+    return t
+
+
 # Link arguments BSD make supplies its own way.
 _LINKDROP = ('-shared', '-Wl,--start-group', '-Wl,--end-group')
 
@@ -752,6 +926,8 @@ def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
             if not ln:
                 raise MesonError('%s: links %s' % (j['name'], a))
             libs.append(ln[0])
+            if _rust(byfile[f]) and ln[0] not in t.rustlibs:
+                t.rustlibs.append(ln[0])
             if inwhole:
                 if ln[1] != 'a':
                     raise MesonError('%s: links %s whole' % (j['name'], a))

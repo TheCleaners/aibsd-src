@@ -59,7 +59,8 @@ class SwitchConfigTest(unittest.TestCase):
     def test_read(self):
         self.assertEqual(self.project(SWITCH).meson['x'].switch, {
             'MKP_CODECS': {'flags': {'-DCODEC_H264=1': '-DCODEC_H264=0'},
-                           'sources': ['src/h264.c']}})
+                           'sources': ['src/h264.c'],
+                           'targets': [], 'files': []}})
 
     def test_refused(self):
         for bad in (
@@ -75,7 +76,7 @@ class SwitchConfigTest(unittest.TestCase):
                 # A source outside the tree.
                 SWITCH.replace('src/h264.c', '../h264.c'),
                 # Unknown key.
-                SWITCH.replace('sources', 'files'),
+                SWITCH.replace('sources', 'other'),
                 # One source under two switches.
                 SWITCH + '[meson.x.switch.MKP_OTHER]\n'
                          'sources = ["src/h264.c"]\n'):

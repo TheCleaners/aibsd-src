@@ -123,6 +123,12 @@
                                   searches last, as the hand-written
                                   Makefile.inc has them
     external = ["z"]              as vendor meson -x
+    crates   = "external/mit/rust-crates"
+                                  the configuration has Rust code: the
+                                  directory, from the top of the
+                                  project's tree, of the crates (the
+                                  subprojects of the project's .wrap
+                                  files), as vendor crates unpacks them
 
     [meson.<name>.switch.<MKVAR>] what of the configuration follows a
                                   build switch, an MK variable that
@@ -133,8 +139,14 @@
                                   picks sources; Mesa's video-codecs)
     flags    = {"-DX=1" = "-DX=0"}  a compile flag as configured, and
                                   what it is with the switch off
+                                  ("": nothing)
     sources  = ["src/a.c", ...]   sources (under source) compiled
                                   only with the switch on
+    targets  = ["vulkan_x", ...]  targets built only with the switch
+                                  on, with what only they need
+    files    = ["src/x.json", ...]  files (under source, or made in the
+                                  build directory) installed only with
+                                  the switch on
 """
 
 import os
@@ -307,12 +319,14 @@ class MesonConfig:
     compiler: str = 'gcc'
     external: list = field(default_factory=list)
     include: list = field(default_factory=list)
-    # {MK variable: {'flags': {on: off}, 'sources': [path, ...]}}
+    # {MK variable: {'flags': {on: off}, 'sources': [path, ...],
+    # 'targets': [name, ...], 'files': [path, ...]}}
     switch: dict = field(default_factory=dict)
+    crates: str = ''
 
 
 _MESON_KEYS = {'source', 'args', 'targets', 'output', 'top', 'compiler',
-               'external', 'include', 'switch'}
+               'external', 'include', 'switch', 'crates'}
 
 # A switched flag is a word make and the shell pass as it is.
 _SWITCH_FLAG = re.compile(r'-[DU][\w=+.,/-]+')
@@ -324,23 +338,32 @@ def _meson_switches(c, where, name):
         what = '%s: [meson.%s.switch.%s]' % (where, name, var)
         if not re.fullmatch(r'MK[A-Z0-9_]+', var):
             raise ConfigError('%s: not an MK variable' % what)
-        if not isinstance(sw, dict) or set(sw) - {'flags', 'sources'}:
-            raise ConfigError('%s: flags and sources' % what)
+        if not isinstance(sw, dict) or set(sw) - {'flags', 'sources',
+                                                  'targets', 'files'}:
+            raise ConfigError('%s: flags, sources, targets and files'
+                              % what)
         flags, sources = sw.get('flags', {}), sw.get('sources', [])
-        if not flags and not sources:
+        targets, files = sw.get('targets', []), sw.get('files', [])
+        if set(targets) - set(c['targets']):
+            raise ConfigError('%s: not among the targets: %s' % (
+                what, ' '.join(sorted(set(targets) - set(c['targets'])))))
+        if not flags and not sources and not targets and not files:
             raise ConfigError('%s: switches nothing' % what)
         for on, off in flags.items():
             if not (_SWITCH_FLAG.fullmatch(on) and isinstance(off, str)
-                    and _SWITCH_FLAG.fullmatch(off)) or on == off:
+                    and (not off or _SWITCH_FLAG.fullmatch(off))) \
+                    or on == off:
                 raise ConfigError('%s: bad flags %s = %s' % (what, on, off))
-        for s in sources:
+        for s in sources + files:
             if os.path.isabs(s) or '..' in s.split('/'):
                 raise ConfigError('%s: bad source %s' % (what, s))
-        out[var] = {'flags': dict(flags), 'sources': list(sources)}
+        out[var] = {'flags': dict(flags), 'sources': list(sources),
+                    'targets': list(targets), 'files': list(files)}
     flags = [f for sw in out.values() for f in sw['flags']]
     sources = [s for sw in out.values() for s in sw['sources']]
-    for x in flags + sources:
-        if (flags + sources).count(x) > 1:
+    rest = [x for sw in out.values() for x in sw['targets'] + sw['files']]
+    for x in flags + sources + rest:
+        if (flags + sources + rest).count(x) > 1:
             raise ConfigError('%s: [meson.%s]: %s follows two switches'
                               % (where, name, x))
     return out
@@ -364,6 +387,10 @@ def _meson_configs(conf, where):
             if os.path.isabs(v) or '..' in v.split('/'):
                 raise ConfigError('%s: [meson.%s]: bad include %s'
                                   % (where, name, v))
+        v = c.get('crates', '')
+        if os.path.isabs(v) or '..' in v.split('/'):
+            raise ConfigError('%s: [meson.%s]: bad crates %s'
+                              % (where, name, v))
         if c.get('compiler', 'gcc') not in ('gcc', 'clang'):
             raise ConfigError('%s: [meson.%s]: compiler is gcc or clang'
                               % (where, name))
@@ -382,7 +409,8 @@ def _meson_configs(conf, where):
                                 c.get('compiler', 'gcc'),
                                 list(c.get('external', [])),
                                 list(c.get('include', [])),
-                                _meson_switches(c, where, name))
+                                _meson_switches(c, where, name),
+                                c.get('crates', ''))
     return out
 
 

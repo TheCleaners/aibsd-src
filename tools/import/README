@@ -347,6 +347,31 @@ branch for the host LLVM, against the SPIRV-Headers commit the
 translator names.  It prints the directory to put first on PATH.  The
 host LLVM need not be the target's: the bindings are the same.
 
+Rust targets in a meson project become crates of one directory, rust,
+whose Makefile lists them for <bsd.rust.mk>: static archives for C,
+which the libraries that use them link from there, the crates in them,
+and the build host's procedural macros.  What generators wrote in Rust
+(bindgen's bindings, at import time) is kept like generated C;
+build.sh runs neither cargo nor bindgen.  Crates of others are
+imported as crates.io serves them, in a directory whose crates.conf
+has their versions and SHA-256:
+
+	tools/import/vendor crates [-v] [-s ARCHIVES] DIRECTORY
+
+unpacks them or, with -v, compares them (nbimport/crates.py).  A
+[meson.NAME] table with a crates key names that directory: vendor
+configures from BUILDDIR.src, links to dist/ with the crates and
+the project's meson.build files for them where meson looks for a .wrap
+file's download.  The compiler is the one tools/rust installs
+(NETBSD_TOOLDIR; or NETBSD_RUSTC), and bindgen and cbindgen are to be on PATH.
+
+A tree builds Rust with MKRUST=yes only, so a switch can also list
+targets and files: the directories only those targets need, and the
+files, are then conditional, the rest is as if they were not there.
+Mesa's NVK (libvulkan_nouveau) is the case.  Import with
+bindgen >= 0.72 (its output is for one architecture and is kept in that
+one's output directory).
+
 For both readers: a shared library's version is NetBSD's, in a
 shlib_version file beside the Makefile (bsd.lib.mk reads it), since
 NetBSD numbers its libraries by its own ABI rules (libdrm.so.3 here,
@@ -392,6 +417,7 @@ Tests
 
 	python3 -m unittest discover -s tools/import/tests
 
+The Rust tests need rustc on the path and are skipped without it.
 The component tests run <bsd.own.mk> through a BSD make: bmake or
 nbmake on the path, $BMAKE, or $TOOLDIR/bin/nbmake; they fail
 without one.

@@ -5,6 +5,7 @@ usage: vendor import -s SOURCE [-b BRANCH] [-t TAGNAME] [-m MSG] PROJECT TAG
        vendor verify [-s SOURCE | -r REV] PROJECT
        vendor license [-s] [-a ALLOWLIST] [-d OBJDIR ...] PROJECT [FILE ...]
        vendor generate [-c] PROJECT
+       vendor crates [-v] [-s DIRECTORY] CRATESDIR
        vendor components [-c | -l]
        vendor kbuild [-a ARCH] -l | -f | -m | -b | -g PROJECT DRIVER
        vendor cmake [-H] [-t TARGET ...] -l | -e OUTDIR BUILDDIR SRCROOT
@@ -16,6 +17,7 @@ SOURCE a git checkout of upstream.  See README.
 """
 
 import argparse
+import configparser
 import dataclasses
 import glob
 import json
@@ -28,7 +30,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from nbimport import (archmerge, bsdmk, cmake, cmakechecks, components, dist,  # noqa: E402
+from nbimport import (archmerge, bsdmk, cmake, cmakechecks, components, crates, dist,  # noqa: E402
                       generate, kbuild, kernmk, license, meson, nvidiamk)
 from nbimport.config import ConfigError, Project        # noqa: E402
 from nbimport.gitrepo import GitError, Repo             # noqa: E402
@@ -65,6 +67,17 @@ def cmd_verify(args):
               'dist/.' % (project.dist, len(diffs), against), file=sys.stderr)
         return 1
     print('%s is identical to %s.' % (project.dist, against))
+    return 0
+
+
+def cmd_crates(args):
+    if args.verify:
+        bad = crates.verify(args.directory, args.source)
+        for line in bad:
+            print(line)
+        return 1 if bad else 0
+    for name in crates.update(args.directory, args.source):
+        print(name)
     return 0
 
 
@@ -363,7 +376,50 @@ MESON_CPU = {
 }
 
 
-def _meson_cross(path, compiler, include=()):
+def _rustc():
+    """The Rust compiler of an import: the one tools/rust installed, or
+    NETBSD_RUSTC."""
+    return os.environ.get('NETBSD_RUSTC') or os.path.join(
+        os.environ['NETBSD_TOOLDIR'], 'rust/bin/rustc')
+
+
+def _meson_native(path):
+    """Write the meson native file of an import with Rust code: the
+    procedural macros run in the target's compiler, so one rustc
+    compiles both."""
+    with open(path, 'w') as f:
+        f.write("[binaries]\nrust = '%s'\n" % _rustc())
+
+
+def _meson_layout(srcroot, crates, out):
+    """OUT: the project's tree SRCROOT as links, with what meson would
+    download for its .wrap files in subprojects/: each crate from
+    CRATES, with the meson.build of the wrap's patch_directory."""
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    sub = os.path.join(srcroot, 'subprojects')
+    os.makedirs(os.path.join(out, 'subprojects'))
+    for e in os.listdir(srcroot):
+        if e != 'subprojects':
+            os.symlink(os.path.join(srcroot, e), os.path.join(out, e))
+    for w in sorted(glob.glob(os.path.join(sub, '*.wrap'))):
+        os.symlink(w, os.path.join(out, 'subprojects', os.path.basename(w)))
+        ini = configparser.ConfigParser(interpolation=None)
+        ini.read(w)
+        name = ini['wrap-file']['directory']
+        have = os.path.join(crates, name)
+        if not os.path.isdir(have):
+            continue        # meson asks for it if it is needed
+        patch = os.path.join(sub, 'packagefiles',
+                             ini['wrap-file']['patch_directory'])
+        d = os.path.join(out, 'subprojects', name)
+        os.mkdir(d)
+        for top in (have, patch):
+            for e in os.listdir(top):
+                os.symlink(os.path.join(top, e), os.path.join(d, e))
+
+
+def _meson_cross(path, compiler, include=(), rust=False):
     """Write a meson cross file for the NetBSD target in the
     environment (TARGET_ENV), as netbsd.cmake reads it: build.sh's
     cross tools, the destdir as sysroot and pkg-config's directory;
@@ -383,15 +439,22 @@ def _meson_cross(path, compiler, include=()):
     first = ['--sysroot=' + root]
     for h in include:
         first += ['-idirafter' if h.endswith('/') else '-include', h]
+    # bindgen reads the headers as the target's compiler does.
+    bindgen = ['--sysroot=' + root, '--target=' + env['NETBSD_TRIPLE']] \
+        + first[1:]
     lines = [
         '[binaries]',
         'c = [%s]' % ', '.join(map(q, [t + '-' + cc] + first)),
         'cpp = [%s]' % ', '.join(map(q, [t + '-' + cxx] + first)),
         'ar = %s' % q(t + '-ar'), 'strip = %s' % q(t + '-strip'),
         "pkg-config = 'pkg-config'",
-    ] + _meson_llvm(root, q) + [
+    ] + ['rust = [%s]' % ', '.join(map(q, [
+        _rustc(), '--target', arch + '-unknown-netbsd', '-C',
+        'link-arg=--sysroot=' + root]))] * rust \
+        + _meson_llvm(root, q) + [
         '', '[properties]',
-        'sys_root = %s' % q(root),
+    ] + ['bindgen_clang_arguments = [%s]' % ', '.join(map(q, bindgen))] \
+        * rust + [        'sys_root = %s' % q(root),
         'pkg_config_libdir = [%s, %s]' % (
             q(root + '/usr/lib/pkgconfig'),
             q(root + '/usr/X11R7/lib/pkgconfig')),
@@ -465,12 +528,17 @@ def meson_config(args):
     c = project.meson[args.config]
     srcroot = project.dist_dir
     include = [os.path.join(project.dir, h) for h in c.include]
+    crates, source = None, os.path.join(srcroot, c.source)
+    if c.crates:
+        top = _installed_top(project.dir)
+        crates = os.path.join(top[0] if top else project.dir, c.crates)
+        source = os.path.join(builddir + '.src', c.source)
     if os.path.exists(os.path.join(builddir, 'meson-info')):
         bad = _meson_mismatches(builddir, c.args)
         # The target and compiler are the cross file's.
         cross = builddir + '.cross'
         if not [v for v in TARGET_ENV if not os.environ.get(v)]:
-            _meson_cross(cross + '.new', c.compiler, include)
+            _meson_cross(cross + '.new', c.compiler, include, bool(crates))
             with open(cross + '.new') as f, open(cross) as g:
                 if f.read() != g.read():
                     bad.append('another target or compiler (%s)' % cross)
@@ -490,9 +558,14 @@ def meson_config(args):
                   % (args.config, ' '.join(need)), file=sys.stderr)
             return 2
         cross = builddir + '.cross'
-        _meson_cross(cross, c.compiler, include)
-        subprocess.run(['meson', 'setup', '--cross-file', cross] + c.args
-                       + [builddir, os.path.join(srcroot, c.source)],
+        _meson_cross(cross, c.compiler, include, bool(crates))
+        native = []
+        if crates:
+            _meson_layout(srcroot, crates, builddir + '.src')
+            _meson_native(builddir + '.native')
+            native = ['--native-file', builddir + '.native']
+        subprocess.run(['meson', 'setup', '--cross-file', cross] + native
+                       + c.args + [builddir, source],
                        check=True, env=_NOBYTECODE)
     subprocess.run(['meson', 'compile', '-C', builddir] + c.targets,
                    check=True, env=_NOBYTECODE)
@@ -504,7 +577,7 @@ def meson_config(args):
         a = argparse.Namespace(
             cmd='meson', builddir=builddir, srcroot=srcroot,
             target=c.targets, list=False, emit=tmp, host=False,
-            external=c.external)
+            external=c.external, crates=crates)
         if os.path.exists(os.path.join(out, 'Makefile.inc')):
             shutil.copy2(os.path.join(out, 'Makefile.inc'), tmp)
         for d, _, names in os.walk(out) if os.path.isdir(out) else ():
@@ -523,7 +596,8 @@ def meson_config(args):
         # A switch describes the configuration: what it names and no
         # Makefile holds is a description gone stale.
         stale = sorted('%s: %s' % (var, x) for var, sw in c.switch.items()
-                       for x in list(sw['flags']) + sw['sources']
+                       for k in ('flags', 'sources', 'targets', 'files')
+                       for x in sw[k]
                        if (var, x) not in used)
         if stale:
             print('vendor: [meson.%s.switch]: in no Makefile: %s'
@@ -687,6 +761,10 @@ def _kept_text(data, builddir, srcroot):
         subst += [(os.path.realpath(top[0]), top[1]), top]
     if os.environ.get('NETBSD_SYSROOT'):
         subst.append((os.path.abspath(os.environ['NETBSD_SYSROOT']), ''))
+    # The layout beside the build directory (_meson_layout), which
+    # generators name relative to that.
+    subst.append(('../%s.src/' % os.path.basename(
+        os.path.abspath(builddir)), ''))
     # Longest first: the build directory or sysroot may lie in the tree.
     for old, new in sorted(set(subst), key=lambda p: -len(p[0])):
         data = data.replace(old.encode(), new.encode())
@@ -711,6 +789,8 @@ def cmd_cmake(args):
         kw['native'] = (os.path.join(args.builddir, '.native'), native)
     if getattr(args, 'install', None):
         kw['install'] = args.install
+    if getattr(args, 'crates', None):
+        kw['crates'] = args.crates
     ts = reader.read(args.builddir, args.srcroot,
                      targets=args.target or None, **kw)
     if args.list:
@@ -892,6 +972,15 @@ def main():
     g.add_argument('-r', '--rev', help='compare with this commit instead')
     v.add_argument('project')
     v.set_defaults(func=cmd_verify)
+
+    c = sub.add_parser('crates', help='unpack the Rust crates of a '
+                       'crates.conf (nbimport/crates.py)')
+    c.add_argument('-v', '--verify', action='store_true',
+                   help='only compare them with their archives')
+    c.add_argument('-s', '--source', help='directory of the archives '
+                   '(<name>-<version>.crate), instead of crates.io')
+    c.add_argument('directory')
+    c.set_defaults(func=cmd_crates)
 
     lc = sub.add_parser('license', help='classify licenses, flag GPL files')
     lc.add_argument('-s', '--summary', action='store_true',
