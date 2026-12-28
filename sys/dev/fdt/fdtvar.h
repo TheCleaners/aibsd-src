@@ -107,6 +107,7 @@ int		fdtbus_get_phandle_with_data(int, const char *, const char *,
 int		fdtbus_get_phandle_from_native(int);
 
 bool		fdtbus_init(const void *);
+void		fdtbus_index_parents(void);
 const void *	fdtbus_get_data(void);
 
 int		fdtbus_phandle2offset(int);

@@ -143,6 +143,9 @@ fdt_attach(device_t parent, device_t self, void *aux)
 	else
 		aprint_normal("\n");
 
+	/* From here on there are many lookups. */
+	fdtbus_index_parents();
+
 	/* Find all child nodes */
 	fdt_add_bus(self, phandle, &sc->sc_faa);
 

@@ -30,6 +30,7 @@
 __KERNEL_RCSID(0, "$NetBSD: fdt_openfirm.c,v 1.2 2015/12/16 12:17:45 jmcneill Exp $");
 
 #include <sys/param.h>
+#include <sys/kmem.h>
 
 #include <libfdt.h>
 #include <dev/fdt/fdtvar.h>
@@ -92,6 +93,78 @@ OF_child(int phandle)
 	return 0;
 }
 
+/*
+ * The nodes in the order of their offsets, each with its parent.
+ * fdt_parent_offset() scans the tree from its start, and autoconfiguration
+ * asks for the parents of each node many times.
+ *
+ * The tree does not change once this exists: the phandles are offsets.
+ */
+static struct fdt_parent {
+	int	off;
+	int	parent;
+} *fdt_parents;
+static u_int fdt_nparents;
+
+#define	FDT_PARENT_DEPTH	32
+
+/*
+ * Build the index, once.  The first bus does this, when there is an
+ * allocator and still only one thread that looks at the tree.
+ */
+void
+fdtbus_index_parents(void)
+{
+	const void *fdt_data = fdtbus_get_data();
+	struct fdt_parent *index;
+	int stack[FDT_PARENT_DEPTH];
+	int off, depth;
+	u_int i, n;
+
+	if (fdt_data == NULL || fdt_parents != NULL)
+		return;
+
+	n = 0;
+	for (off = 0, depth = 0; off >= 0 && depth >= 0;
+	    off = fdt_next_node(fdt_data, off, &depth)) {
+		if (depth >= FDT_PARENT_DEPTH)
+			return;
+		n++;
+	}
+	if (n == 0)
+		return;
+
+	index = kmem_alloc(n * sizeof(*index), KM_SLEEP);
+	for (i = 0, off = 0, depth = 0; i < n;
+	    off = fdt_next_node(fdt_data, off, &depth), i++) {
+		stack[depth] = off;
+		index[i].off = off;
+		index[i].parent = depth > 0 ? stack[depth - 1] :
+		    -FDT_ERR_NOTFOUND;
+	}
+	fdt_nparents = n;
+	fdt_parents = index;
+}
+
+static int
+fdt_find_parent(const void *fdt_data, int off)
+{
+	u_int lo = 0, hi = fdt_nparents;
+
+	while (lo < hi) {
+		const u_int mid = lo + (hi - lo) / 2;
+
+		if (fdt_parents[mid].off == off)
+			return fdt_parents[mid].parent;
+		if (fdt_parents[mid].off < off)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+
+	return fdt_parent_offset(fdt_data, off);
+}
+
 int
 OF_parent(int phandle)
 {
@@ -107,7 +180,7 @@ OF_parent(int phandle)
 		return -1;
 	}
 
-	off = fdt_parent_offset(fdt_data, off);
+	off = fdt_find_parent(fdt_data, off);
 	if (off < 0) {
 		return -1;
 	}
