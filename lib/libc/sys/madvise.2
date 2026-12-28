@@ -105,6 +105,14 @@ A large page fits where its first address is a multiple of its size;
 .Xr mmap 2
 places private anonymous memory that way if its length is a multiple of that
 size.
+.It Dv MADV_DISCARD
+Forgets what private mappings in the range hold of their own.
+This is not a hint: afterwards anonymous memory reads as zeroes, and a private
+mapping of a file shows the file, as if they had just been mapped.
+Shared mappings stay as they are.
+It is what
+.Dv MADV_DONTNEED
+does on Linux.
 .El
 .Pp
 Portable programs that call the
@@ -130,7 +138,13 @@ will fail if:
 was given and part of the range is wired
 .Pq see Xr mlock 2 .
 .It Bq Er EINVAL
-Invalid parameters were provided.
+Invalid parameters were provided, or
+.Dv MADV_DISCARD
+was given and part of the range is wired.
+.It Bq Er ENOMEM
+.Dv MADV_DISCARD
+was given and part of the range is not mapped.
+The rest has been discarded.
 .El
 .Sh SEE ALSO
 .Xr mincore 2 ,

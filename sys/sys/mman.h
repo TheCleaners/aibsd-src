@@ -203,6 +203,7 @@ typedef	__off_t		off_t;		/* file offset */
 #define	MADV_FREE		6	/* Pages are empty, free them */
 #define	MADV_HUGEPAGE		3001	/* Use large pages where possible */
 #define	MADV_NOHUGEPAGE		3002	/* Use no large pages */
+#define	MADV_DISCARD		3003	/* Private pages: as just mapped */
 
 /*
  * Flags to minherit

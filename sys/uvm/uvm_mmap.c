@@ -769,6 +769,11 @@ sys_madvise(struct lwp *l, const struct sys_madvise_args *uap,
 		    PGO_FREE);
 		break;
 
+	case MADV_DISCARD:
+		error = uvm_map_discard(&p->p_vmspace->vm_map, addr,
+		    addr + size);
+		break;
+
 	case MADV_SPACEAVAIL:
 
 		/*

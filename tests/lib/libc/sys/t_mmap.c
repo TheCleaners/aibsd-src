@@ -856,11 +856,68 @@ ATF_TC_BODY(mmap_tryfixed, tc)
 	ATF_REQUIRE(close(fd) == 0);
 }
 
+ATF_TC_WITH_CLEANUP(madvise_discard);
+ATF_TC_HEAD(madvise_discard, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "MADV_DISCARD: private mappings are as if just made");
+}
+
+ATF_TC_BODY(madvise_discard, tc)
+{
+	char *anon, *priv, *shared, *hole;
+	int fd, status;
+	pid_t pid;
+
+	ATF_REQUIRE((fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600)) >= 0);
+	ATF_REQUIRE(ftruncate(fd, 2 * page) == 0);
+	ATF_REQUIRE(pwrite(fd, "file", 4, 0) == 4);
+
+	anon = mmap(NULL, 3 * page, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_PRIVATE, -1, 0);
+	priv = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+	shared = mmap(NULL, page, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_SHARED, -1, 0);
+	ATF_REQUIRE(anon != MAP_FAILED && priv != MAP_FAILED &&
+	    shared != MAP_FAILED);
+	anon[0] = anon[page] = anon[2 * page] = 1;
+	priv[0] = 'F';
+	shared[0] = 1;
+
+	ATF_REQUIRE(madvise(anon + page, page, MADV_DISCARD) == 0);
+	ATF_REQUIRE(madvise(priv, page, MADV_DISCARD) == 0);
+	ATF_REQUIRE(madvise(shared, page, MADV_DISCARD) == 0);
+	ATF_CHECK(anon[0] == 1 && anon[page] == 0 && anon[2 * page] == 1);
+	ATF_CHECK_EQ(priv[0], 'f');
+	ATF_CHECK_EQ(shared[0], 1);
+
+	/* What a child has a copy of stays there. */
+	ATF_REQUIRE((pid = fork()) != -1);
+	if (pid == 0)
+		_exit(madvise(anon, page, MADV_DISCARD) == 0 && anon[0] == 0 &&
+		    anon[2 * page] == 1 ? 0 : 1);
+	ATF_REQUIRE(waitpid(pid, &status, 0) == pid);
+	ATF_CHECK_EQ(status, 0);
+	ATF_CHECK_EQ(anon[0], 1);
+
+	/* A hole is an error, but the rest is done. */
+	hole = anon + page;
+	ATF_REQUIRE(munmap(hole, page) == 0);
+	ATF_CHECK_ERRNO(ENOMEM, madvise(anon, 3 * page, MADV_DISCARD) == -1);
+	ATF_CHECK(anon[0] == 0 && anon[2 * page] == 0);
+	ATF_REQUIRE(close(fd) == 0);
+}
+ATF_TC_CLEANUP(madvise_discard, tc)
+{
+	(void)unlink(path);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	page = sysconf(_SC_PAGESIZE);
 	ATF_REQUIRE(page >= 0);
 
+	ATF_TP_ADD_TC(tp, madvise_discard);
 	ATF_TP_ADD_TC(tp, mmap_around_private);
 	ATF_TP_ADD_TC(tp, mmap_around_shared);
 	ATF_TP_ADD_TC(tp, mmap_block);
