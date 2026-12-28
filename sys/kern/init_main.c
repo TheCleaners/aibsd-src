@@ -196,8 +196,8 @@ extern void *_binary_splash_image_end;
 #endif /* NVERIEXEC > 0 */
 #ifdef KTRACE
 #include <sys/ktrace.h>
-#include <sys/kuserpage.h>
 #endif
+#include <sys/kuserpage.h>
 #include <sys/kauth.h>
 #include <net80211/legacy/ieee80211_netbsd.h>
 #include <sys/cprng.h>
