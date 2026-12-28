@@ -444,7 +444,10 @@ ATF_TC_HEAD(percent_m, tc)
 	atf_tc_set_md_var(tc, "descr", "%%m writes the message for errno");
 }
 
-/* Not literals: the compiler may know %m only for syslog(3).  */
+/*
+ * Not literals: the compiler may know %m only for syslog(3).  Those without
+ * other conversions get an unused argument, for -Wformat-security.
+ */
 static const char *volatile m_plain = "<%m>";
 static const char *volatile m_args = "%d %m %s";
 static const char *volatile m_width = "[%60m][%-60m][%.3m]";
@@ -458,7 +461,7 @@ ATF_TC_BODY(percent_m, tc)
 
 	msg = strerror(ENOENT);
 	errno = ENOENT;
-	n = snprintf(got, sizeof(got), m_plain);
+	n = snprintf(got, sizeof(got), m_plain, 0);
 	snprintf(want, sizeof(want), "<%s>", msg);
 	ATF_CHECK_STREQ(got, want);
 	ATF_CHECK_EQ(n, (int)strlen(want));
@@ -469,7 +472,7 @@ ATF_TC_BODY(percent_m, tc)
 	ATF_CHECK_STREQ(got, want);
 
 	errno = ENOENT;
-	snprintf(got, sizeof(got), m_width);
+	snprintf(got, sizeof(got), m_width, 0);
 	snprintf(want, sizeof(want), "[%60s][%-60s][%.3s]", msg, msg, msg);
 	ATF_CHECK_STREQ(got, want);
 
@@ -479,7 +482,7 @@ ATF_TC_BODY(percent_m, tc)
 	ATF_CHECK_STREQ(got, want);
 
 	errno = 12345;
-	snprintf(got, sizeof(got), m_plain);
+	snprintf(got, sizeof(got), m_plain, 0);
 	snprintf(want, sizeof(want), "<%s>", strerror(12345));
 	ATF_CHECK_STREQ(got, want);
 }
