@@ -592,8 +592,9 @@ lagg_fail_linkspeed_work(struct lagg_work *_lw __unused, void *xpsc)
 	struct lagg_port *lp;
 	struct psref psref;
 	uint64_t linkspeed;
+	int bound;
 
-	kpreempt_disable();
+	bound = curlwp_bind();
 	lp = lagg_link_active(psc, NULL, &psref);
 	if (lp != NULL) {
 		pport = lp->lp_proto_ctx;
@@ -604,7 +605,7 @@ lagg_fail_linkspeed_work(struct lagg_work *_lw __unused, void *xpsc)
 	} else {
 		linkspeed = 0;
 	}
-	kpreempt_enable();
+	curlwp_bindx(bound);
 
 	LAGG_LOCK(psc->psc_softc);
 	lagg_set_linkspeed(psc->psc_softc, linkspeed);
