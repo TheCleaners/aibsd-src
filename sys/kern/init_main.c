@@ -259,6 +259,7 @@ static void start_init(void *);
 static void configure(void);
 static void configure2(void);
 static void configure3(void);
+static bool wait_netroot(char *, size_t, int *);
 void main(void);
 
 /*
@@ -273,7 +274,8 @@ main(void)
 	struct timespec time;
 	struct lwp *l;
 	struct proc *p;
-	int s, error;
+	int s, error, netwait;
+	char netroot[DEVICE_XNAME_SIZE];
 #ifdef NVNODE_IMPLICIT
 	int usevnodes;
 #endif
@@ -700,10 +702,14 @@ main(void)
 	cpu_dumpconf();
 
 	/* Mount the root file system. */
+	netwait = 0;
+	netroot[0] = '\0';
 	do {
 		domountroothook(root_device);
 		if ((error = vfs_mountroot())) {
 			printf("cannot mount root, error = %d\n", error);
+			if (wait_netroot(netroot, sizeof(netroot), &netwait))
+				continue;
 			boothowto |= RB_ASKNAME;
 			setroot(root_device,
 			    (rootdev != NODEV) ? DISKPART(rootdev) : 0);
@@ -865,6 +871,34 @@ configure2(void)
 	 * devices that want interrupts enabled.
 	 */
 	config_create_interruptthreads();
+}
+
+/*
+ * Mounting the root file system failed.  If it comes over the network, the
+ * server may be back later, and there may be nobody at the console: unless
+ * the boot asked for the prompt, wait and say to try again, with a new
+ * address from the network, too.  The interface, called name after the
+ * first time, can go away meanwhile and come back.
+ */
+static bool
+wait_netroot(char *name, size_t size, int *seconds)
+{
+
+	if (boothowto & RB_ASKNAME)
+		return false;
+	if (name[0] == '\0') {
+		if (root_device == NULL ||
+		    device_class(root_device) != DV_IFNET)
+			return false;
+		strlcpy(name, device_xname(root_device), size);
+	}
+	*seconds = MIN(MAX(2 * *seconds, 2), 30);
+	printf("%s: trying again in %d seconds (boot with -a to be asked)\n",
+	    name, *seconds);
+	do {
+		kpause("netroot", false, *seconds * hz, NULL);
+	} while ((root_device = device_find_by_xname(name)) == NULL);
+	return true;
 }
 
 static void
