@@ -43,14 +43,17 @@ __KERNEL_RCSID(0, "$NetBSD: linux_wait_bit.c,v 1.5 2021/12/19 12:36:09 riastradh
 #include <linux/sched.h>
 #include <linux/wait_bit.h>
 
+/* PAGE_SIZE is no constant everywhere, for one not in a rump kernel. */
+#define	WAITBITTAB_BYTES	4096
+
 static struct {
 	struct waitbitentry {
 		kmutex_t	lock;
 		kcondvar_t	cv;
 	}		ent;
 	char		pad[CACHE_LINE_SIZE - sizeof(struct waitbitentry)];
-} waitbittab[PAGE_SIZE/CACHE_LINE_SIZE] __cacheline_aligned;
-CTASSERT(sizeof(waitbittab) == PAGE_SIZE);
+} waitbittab[WAITBITTAB_BYTES/CACHE_LINE_SIZE] __cacheline_aligned;
+CTASSERT(sizeof(waitbittab) == WAITBITTAB_BYTES);
 CTASSERT(sizeof(waitbittab[0]) == CACHE_LINE_SIZE);
 
 int

@@ -565,8 +565,11 @@ irqs_disabled(void)
 	if (cpu_intr_p())
 		return true;
 	kpreempt_disable();
-	off = curcpu()->ci_mtx_count != 0 ||
-	    linux_irq_off[cpu_index(curcpu())].lio_off;
+	off = linux_irq_off[cpu_index(curcpu())].lio_off;
+#ifndef _RUMPKERNEL	/* no interrupt levels, and mutexes that count none */
+	if (curcpu()->ci_mtx_count != 0)
+		off = true;
+#endif
 	kpreempt_enable();
 	return off;
 }
