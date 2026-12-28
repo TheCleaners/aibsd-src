@@ -80,6 +80,9 @@ static const char *efi_memory_type[] = {
         [EfiPersistentMemory]           = "Persistent Memory",
 };
 
+/* Seconds before a network boot that found nothing starts over */
+#define	NETRETRY_DELAY	10
+
 static char default_device[32];
 static int default_fstype = FS_UNUSED;
 static char initrd_path[255];
@@ -568,7 +571,9 @@ boot(void)
 {
 	char pathbuf[80];
 	int currname, c;
+	const bool named = netbsd_path[0] != '\0';
 
+again:
 	if (bootcfg_path(pathbuf, sizeof(pathbuf)) == 0) {
 		twiddle_toggle = 1;
 		parsebootconf(pathbuf);
@@ -604,6 +609,23 @@ boot(void)
 		efi_block_set_readahead(true);
 		exec_netbsd(netbsd_path, netbsd_args);
 		efi_block_set_readahead(false);
+	}
+
+	/*
+	 * The server may be away for a moment, and nobody may be at this
+	 * machine: start over, with boot.cfg, until it is back.
+	 */
+	if (strncmp(default_device, "net", 3) == 0 ||
+	    strncmp(default_device, "nfs", 3) == 0 ||
+	    strncmp(default_device, "tftp", 4) == 0) {
+		printf("Nothing to boot was found on the network.\n"
+		    "Press any key for the boot prompt; trying again in ");
+		if (awaitkey(NETRETRY_DELAY, 1) == '\0') {
+			/* begin with the first name again */
+			if (!named)
+				set_bootfile("");
+			goto again;
+		}
 	}
 
 	bootprompt();	/* does not return */

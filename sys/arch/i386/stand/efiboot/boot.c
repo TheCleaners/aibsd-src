@@ -65,6 +65,9 @@ static const char * const names[][2] = {
 #define NUMNAMES	__arraycount(names)
 #define DEFFILENAME	names[0][0]
 
+/* Seconds before a network boot that found nothing starts over */
+#define	NETRETRY_DELAY	10
+
 #ifndef	EFIBOOTCFG_FILENAME
 #define	EFIBOOTCFG_FILENAME	"esp:/EFI/NetBSD/boot.cfg"
 #endif
@@ -315,6 +318,7 @@ boot(void)
 #endif
 	default_fsname = "ufs";
 
+again:
 	if (!(boot_params.bp_flags & X86_BP_FLAGS_NOBOOTCONF)) {
 #ifdef EFIBOOTCFG_FILENAME
 		int rv = EINVAL;
@@ -380,6 +384,17 @@ boot(void)
 		bootit(names[currname][0], 0);
 		/* since it failed, try compressed bootfile. */
 		bootit(names[currname][1], AB_VERBOSE);
+	}
+
+	/*
+	 * The server may be away for a moment, and nobody may be at this
+	 * machine: start over, with boot.cfg, until it is back.
+	 */
+	if (efi_bootdp_type == BOOT_DEVICE_TYPE_NET) {
+		printf("Nothing to boot was found on the network.\n"
+		    "Press any key for the boot prompt; trying again in ");
+		if (awaitkey(NETRETRY_DELAY, 1) == '\0')
+			goto again;
 	}
 
 	bootmenu();	/* does not return */

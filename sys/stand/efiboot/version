@@ -37,3 +37,5 @@ is taken as the current.
 2.14:	Arm64: check cpu support for big endian kernel.
 2.15:	Arm64: Use 1:1 PA to VA mappings for RT services.
 2.16:	Arm: disable RT support.
+2.17:	A network boot that finds nothing starts over instead of waiting at the
+	prompt.

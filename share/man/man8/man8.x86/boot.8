@@ -32,7 +32,7 @@
 .\"
 .\"     @(#)boot_i386.8	8.2 (Berkeley) 4/19/94
 .\"
-.Dd December 25, 2026
+.Dd December 28, 2026
 .Dt BOOT 8 x86
 .Os
 .Sh NAME
@@ -132,6 +132,11 @@ enter interactive mode.
 When using a short or 0 timeout, it is often useful to interrupt the boot
 by holding down a shift key, as some BIOSes and BIOS extensions will drain the
 keystroke buffer at various points during POST.
+.Pp
+The EFI boot loader that was started over the network and finds nothing to
+boot there starts over after 10 seconds, with
+.Pa boot.cfg ,
+until the server answers or a key is pressed.
 .Pp
 If present, the file
 .Pa /boot.cfg

@@ -16,3 +16,5 @@ is taken as the current.
 1.4:	KERNEL_DIR support added.
 1.5:	ucom(4) support added.
 1.6:	Add support for cd9660 on hard drive media.
+1.7:	A network boot that finds nothing starts over instead of waiting at the
+	prompt.
