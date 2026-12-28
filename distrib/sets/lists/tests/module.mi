@@ -94,10 +94,13 @@
 ./usr/tests/modules/taskqueue_tester/taskqueue_tester.kmod tests-sys-tests	atf,rump
 ./usr/tests/modules/t_threadpool		tests-sys-tests		atf,rump
 ./usr/tests/modules/t_ufetchstore		tests-sys-tests		atf,rump
+./usr/tests/modules/t_uvm_mirror		tests-sys-tests		atf,rump
 ./usr/tests/modules/t_uvm_pin			tests-sys-tests		atf,rump
 ./usr/tests/modules/threadpool_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/threadpool_tester/threadpool_tester.kmod tests-sys-tests	atf,rump
 ./usr/tests/modules/ufetchstore_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/ufetchstore_tester/ufetchstore_tester.kmod tests-sys-tests	atf,rump
+./usr/tests/modules/uvm_mirror_tester		tests-sys-tests		atf,rump
+./usr/tests/modules/uvm_mirror_tester/uvm_mirror_tester.kmod tests-sys-tests	atf,rump
 ./usr/tests/modules/uvm_pin_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/uvm_pin_tester/uvm_pin_tester.kmod	tests-sys-tests	atf,rump

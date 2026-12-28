@@ -517,6 +517,7 @@
 ./usr/libdata/debug/usr/tests/modules/t_modctl.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_reclaim.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_ufetchstore.debug		tests-sys-debug	debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/t_uvm_mirror.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_uvm_pin.debug			tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/recmutex_tester			tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/recmutex_tester/recmutex_tester.kmod.debug	tests-sys-debug	atf,debug,rump
@@ -532,5 +533,7 @@
 ./usr/libdata/debug/usr/tests/modules/threadpool_tester/threadpool_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/ufetchstore_tester		tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/ufetchstore_tester/ufetchstore_tester.kmod.debug	tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/uvm_mirror_tester		tests-sys-debug	atf,debug,rump
+./usr/libdata/debug/usr/tests/modules/uvm_mirror_tester/uvm_mirror_tester.kmod.debug	tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/uvm_pin_tester		tests-sys-debug	atf,debug,rump
 ./usr/libdata/debug/usr/tests/modules/uvm_pin_tester/uvm_pin_tester.kmod.debug	tests-sys-debug	atf,debug,rump

@@ -31,6 +31,9 @@ TESTS_C+=	t_pszdefer
 TESTS_C+=	t_modmap
 TESTS_C+=	t_uncached
 TESTS_C+=	t_uvm_pin
+TESTS_C+=	t_uvm_mirror
+LDADD.t_uvm_mirror=	-lpthread -lrt
+DPADD.t_uvm_mirror=	${LIBPTHREAD} ${LIBRT}
 LDADD.t_uvm_pin=	-lpthread -lrt
 DPADD.t_uvm_pin=	${LIBPTHREAD} ${LIBRT}
 CPPFLAGS.t_ufetchstore.c+=-I${.CURDIR}/ufetchstore
@@ -116,6 +119,7 @@ SUBDIR+=	taskqueue_tester
 SUBDIR+=	threadpool_tester
 SUBDIR+=	ufetchstore
 SUBDIR+=	uvm_pin_tester
+SUBDIR+=	uvm_mirror_tester
 SUBDIR+=	wlan_tester
 .if ${MACHINE} == "amd64"
 TESTS_SH+=	t_msi
