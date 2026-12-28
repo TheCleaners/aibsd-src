@@ -504,6 +504,7 @@
 ./usr/tests/usr.sbin/makefs
 ./usr/tests/usr.sbin/mtree
 ./usr/tests/usr.sbin/opensnoop
+./usr/tests/usr.sbin/pkg_install
 ./usr/tests/usr.sbin/stdethers
 ./usr/tests/usr.sbin/stdhosts
 ./usr/tests/usr.sbin/tcpdump

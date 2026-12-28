@@ -117,9 +117,10 @@ verify_signature_read_cb(struct archive *archive, void *cookie, const void **buf
 	if (state->sign_cur_block >= state->sign_block_number)
 		return 0;
 
-	/* The following works for sign_block_len > 1 */
+	/* The last block is what remains, which can be a full block. */
 	if (state->sign_cur_block + 1 == state->sign_block_number)
-		expected = state->pkg_size % state->sign_block_len;
+		expected = state->pkg_size -
+		    (off_t)state->sign_cur_block * state->sign_block_len;
 	else
 		expected = state->sign_block_len;
 
@@ -555,7 +556,7 @@ pkg_sign_x509(const char *name, const char *output, const char *key_file, const 
 		if (i + (off_t)sizeof(block) < archive_entry_size(entry))
 			block_len = sizeof(block);
 		else
-			block_len = archive_entry_size(entry) % sizeof(block);
+			block_len = archive_entry_size(entry) - i;
 		if (read(fd, block, block_len) != (ssize_t)block_len)
 			err(2, "short read");
 		hash_block(block, block_len, hash);
@@ -603,7 +604,7 @@ pkg_sign_x509(const char *name, const char *output, const char *key_file, const 
 		if (i + (off_t)sizeof(block) < size)
 			block_len = sizeof(block);
 		else
-			block_len = size % sizeof(block);
+			block_len = size - i;
 		if (read(fd, block, block_len) != (ssize_t)block_len)
 			err(2, "short read");
 		archive_write_data(pkg, block, block_len);
@@ -648,8 +649,7 @@ pkg_sign_gpg(const char *name, const char *output)
 		if (i + (off_t)sizeof(block) < size)
 			block_len = sizeof(block);
 		else
-			block_len = size % sizeof(block) ?
-			    size % sizeof(block) : sizeof(block);
+			block_len = size - i;
 		if (read(fd, block, block_len) != (ssize_t)block_len)
 			err(2, "short read");
 		hash_block(block, block_len, hash);
@@ -696,7 +696,7 @@ pkg_sign_gpg(const char *name, const char *output)
 		if (i + (off_t)sizeof(block) < size)
 			block_len = sizeof(block);
 		else
-			block_len = size % sizeof(block) ? size % sizeof(block) : sizeof(block);
+			block_len = size - i;
 		if (read(fd, block, block_len) != (ssize_t)block_len)
 			err(2, "short read");
 		archive_write_data(pkg, block, block_len);

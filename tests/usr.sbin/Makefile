@@ -12,6 +12,7 @@ TESTS_SUBDIRS+= inetd
 TESTS_SUBDIRS+= makefs
 TESTS_SUBDIRS+= mtree
 TESTS_SUBDIRS+= opensnoop
+TESTS_SUBDIRS+= pkg_install
 TESTS_SUBDIRS+= stdethers
 TESTS_SUBDIRS+= stdhosts
 TESTS_SUBDIRS+= tcpdump
