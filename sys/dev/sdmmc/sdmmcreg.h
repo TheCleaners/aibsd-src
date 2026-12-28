@@ -112,6 +112,12 @@
 #define MMC_OCR_1_65V_1_95V		(1<<7)
 
 /* R1 response type bits */
+#define MMC_R1_ADDRESS_ERROR		(1<<30)	/* misaligned address */
+#define MMC_R1_BLOCK_LEN_ERROR		(1<<29)	/* wrong block length */
+#define MMC_R1_WP_VIOLATION		(1<<26)	/* write to protected block */
+#define MMC_R1_CARD_ECC_FAILED		(1<<21)	/* could not correct data */
+#define MMC_R1_CC_ERROR			(1<<20)	/* card controller error */
+#define MMC_R1_ERROR			(1<<19)	/* general error */
 #define MMC_R1_READY_FOR_DATA		(1<<8)	/* ready for next transfer */
 #define MMC_R1_SWITCH_ERROR		(1<<7)	/* switch command failed */
 #define MMC_R1_APP_CMD			(1<<5)	/* app. commands supported */

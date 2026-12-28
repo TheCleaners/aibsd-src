@@ -52,8 +52,10 @@ __KERNEL_RCSID(0, "$NetBSD: sdmmc_mem.c,v 1.82 2026/11/07 02:52:13 thorpej Exp $
 #endif
 
 #include <sys/param.h>
+#include <sys/callout.h>
 #include <sys/kernel.h>
 #include <sys/malloc.h>
+#include <sys/proc.h>
 #include <sys/systm.h>
 #include <sys/device.h>
 #include <sys/bitops.h>
@@ -68,6 +70,23 @@ __KERNEL_RCSID(0, "$NetBSD: sdmmc_mem.c,v 1.82 2026/11/07 02:52:13 thorpej Exp $
 #else
 #define DPRINTF(s)	do {} while (/*CONSTCOND*/0)
 #endif
+
+/*
+ * How long to wait for a busy card, in microseconds.  No specification
+ * allows a transfer more than a second, but a flush of the cache may take
+ * as long as the card likes.
+ */
+#define	SDMMC_BUSY_LIMIT	10000000
+#define	SDMMC_FLUSH_LIMIT	60000000
+
+/*
+ * What a card reports after a write that it accepted and then could not
+ * do.  Not MMC_R1_OUT_OF_RANGE, which a transfer that ends with the last
+ * block may set.
+ */
+#define	SDMMC_WRITE_ERRORS						      \
+	(MMC_R1_ADDRESS_ERROR | MMC_R1_BLOCK_LEN_ERROR | MMC_R1_WP_VIOLATION |\
+	 MMC_R1_CARD_ECC_FAILED | MMC_R1_CC_ERROR | MMC_R1_ERROR)
 
 typedef struct { uint32_t _bits[512/32]; } __packed __aligned(4) sdmmc_bitfield512_t;
 
@@ -94,6 +113,8 @@ static int sdmmc_mem_write_extr_single(struct sdmmc_softc *, struct sdmmc_functi
     uint8_t, uint8_t, uint32_t, uint8_t, bool);
 static int sdmmc_set_bus_width(struct sdmmc_function *, int);
 static int sdmmc_mem_sd_switch(struct sdmmc_function *, int, int, int, sdmmc_bitfield512_t *);
+static int sdmmc_mem_wait_ready(struct sdmmc_function *, u_int, u_int,
+    uint32_t *);
 static int sdmmc_mem_mmc_switch(struct sdmmc_function *, uint8_t, uint8_t,
     uint8_t, bool);
 static int sdmmc_mem_signal_voltage(struct sdmmc_softc *, int);
@@ -1737,6 +1758,7 @@ sdmmc_mem_write_extr_single(struct sdmmc_softc *sc, struct sdmmc_function *sf,
 	uint16_t buflen = sizeof(buf);
 	void *ptr = NULL;
 	int rseg;
+	uint32_t status = 0;
 	int error = 0;
 
 	if (ISSET(sc->sc_caps, SMC_CAPS_DMA)) {
@@ -1796,21 +1818,8 @@ dmamem_free:
 	}
 
 	if (!error) {
-		do {
-			memset(&cmd, 0, sizeof(cmd));
-			cmd.c_opcode = MMC_SEND_STATUS;
-			cmd.c_arg = MMC_ARG_RCA(sf->rca);
-			cmd.c_flags = SCF_CMD_AC | SCF_RSP_R1 | SCF_RSP_SPI_R2 |
-				      SCF_TOUT_OK;
-			if (poll) {
-				cmd.c_flags |= SCF_POLL;
-			}
-			error = sdmmc_mmc_command(sc, &cmd);
-			if (error)
-				break;
-			/* XXX time out */
-		} while (!ISSET(MMC_R1(cmd.c_resp), MMC_R1_READY_FOR_DATA));
-
+		error = sdmmc_mem_wait_ready(sf, SDMMC_FLUSH_LIMIT,
+		    SCF_TOUT_OK | (poll ? SCF_POLL : 0), &status);
 		if (error) {
 			aprint_error_dev(sc->sc_dev,
 			    "error waiting for data ready after ext write : %d\n",
@@ -1819,6 +1828,52 @@ dmamem_free:
 	}
 
 	return error;
+}
+
+/*
+ * Wait until the card is ready for data again.  All status bits that it
+ * reports meanwhile are added to *statusp, since it reports an error only
+ * once.  The limit is in microseconds and counts only the pauses, so that
+ * it works without a running clock.
+ */
+static int
+sdmmc_mem_wait_ready(struct sdmmc_function *sf, u_int limit, u_int flags,
+    uint32_t *statusp)
+{
+	struct sdmmc_softc *sc = sf->sc;
+	struct sdmmc_command cmd;
+	u_int pause, waited = 0;
+	int error;
+
+	for (;;) {
+		memset(&cmd, 0, sizeof(cmd));
+		cmd.c_opcode = MMC_SEND_STATUS;
+		if (!ISSET(sc->sc_caps, SMC_CAPS_SPI_MODE))
+			cmd.c_arg = MMC_ARG_RCA(sf->rca);
+		cmd.c_flags = SCF_CMD_AC | SCF_RSP_R1 | SCF_RSP_SPI_R2 | flags;
+		error = sdmmc_mmc_command(sc, &cmd);
+		if (error)
+			return error;
+		*statusp |= MMC_R1(cmd.c_resp);
+		if (ISSET(MMC_R1(cmd.c_resp), MMC_R1_READY_FOR_DATA))
+			return 0;
+		if (waited >= limit)
+			return ETIMEDOUT;
+
+		/*
+		 * Wait a quarter longer each time: a short write is noticed
+		 * soon, and a long one takes few commands.
+		 */
+		pause = MIN(MAX(waited / 4, 10), 10000);
+		if (pause < 100 || cold || panicstr != NULL ||
+		    ISSET(flags, SCF_POLL))
+			sdmmc_delay(pause);
+		else
+			kpause_ns("sdmmcbsy", false, callout_nsecuptime() +
+			    (uint64_t)pause * 1000, (uint64_t)pause * 100,
+			    NULL);
+		waited += pause;
+	}
 }
 
 static int
@@ -1942,6 +1997,7 @@ sdmmc_mem_mmc_switch(struct sdmmc_function *sf, uint8_t set, uint8_t index,
 {
 	struct sdmmc_softc *sc = sf->sc;
 	struct sdmmc_command cmd;
+	uint32_t status = 0;
 	int error;
 
 	memset(&cmd, 0, sizeof(cmd));
@@ -1958,24 +2014,14 @@ sdmmc_mem_mmc_switch(struct sdmmc_function *sf, uint8_t set, uint8_t index,
 		return error;
 
 	if (index == EXT_CSD_FLUSH_CACHE || (index == EXT_CSD_HS_TIMING && value >= 2)) {
-		do {
-			memset(&cmd, 0, sizeof(cmd));
-			cmd.c_opcode = MMC_SEND_STATUS;
-			if (!ISSET(sc->sc_caps, SMC_CAPS_SPI_MODE))
-				cmd.c_arg = MMC_ARG_RCA(sf->rca);
-			cmd.c_flags = SCF_CMD_AC | SCF_RSP_R1 | SCF_RSP_SPI_R2;
-			if (poll)
-				cmd.c_flags |= SCF_POLL;
-			error = sdmmc_mmc_command(sc, &cmd);
-			if (error)
-				break;
-			if (ISSET(MMC_R1(cmd.c_resp), MMC_R1_SWITCH_ERROR)) {
-				aprint_error_dev(sc->sc_dev, "switch error\n");
-				return EINVAL;
-			}
-			/* XXX time out */
-		} while (!ISSET(MMC_R1(cmd.c_resp), MMC_R1_READY_FOR_DATA));
-
+		status = 0;
+		error = sdmmc_mem_wait_ready(sf,
+		    index == EXT_CSD_FLUSH_CACHE ? SDMMC_FLUSH_LIMIT :
+		    SDMMC_BUSY_LIMIT, poll ? SCF_POLL : 0, &status);
+		if (ISSET(status, MMC_R1_SWITCH_ERROR)) {
+			aprint_error_dev(sc->sc_dev, "switch error\n");
+			return EINVAL;
+		}
 		if (error) {
 			aprint_error_dev(sc->sc_dev,
 			    "error waiting for data ready after switch command: %d\n",
@@ -2117,6 +2163,7 @@ sdmmc_mem_read_block_subr(struct sdmmc_function *sf, bus_dmamap_t dmap,
 {
 	struct sdmmc_softc *sc = sf->sc;
 	struct sdmmc_command cmd;
+	uint32_t status = 0;
 	int error;
 
 	if (!ISSET(sc->sc_caps, SMC_CAPS_SPI_MODE)) {
@@ -2168,17 +2215,7 @@ sdmmc_mem_read_block_subr(struct sdmmc_function *sf, bus_dmamap_t dmap,
 	}
 
 	if (!ISSET(sc->sc_caps, SMC_CAPS_SPI_MODE)) {
-		do {
-			memset(&cmd, 0, sizeof(cmd));
-			cmd.c_opcode = MMC_SEND_STATUS;
-			if (!ISSET(sc->sc_caps, SMC_CAPS_SPI_MODE))
-				cmd.c_arg = MMC_ARG_RCA(sf->rca);
-			cmd.c_flags = SCF_CMD_AC | SCF_RSP_R1 | SCF_RSP_SPI_R2;
-			error = sdmmc_mmc_command(sc, &cmd);
-			if (error)
-				break;
-			/* XXX time out */
-		} while (!ISSET(MMC_R1(cmd.c_resp), MMC_R1_READY_FOR_DATA));
+		error = sdmmc_mem_wait_ready(sf, SDMMC_BUSY_LIMIT, 0, &status);
 	}
 
 out:
@@ -2358,6 +2395,7 @@ sdmmc_mem_write_block_subr(struct sdmmc_function *sf, bus_dmamap_t dmap,
 {
 	struct sdmmc_softc *sc = sf->sc;
 	struct sdmmc_command cmd;
+	uint32_t status = 0;
 	int error;
 
 	if (!ISSET(sc->sc_caps, SMC_CAPS_SPI_MODE)) {
@@ -2416,21 +2454,24 @@ sdmmc_mem_write_block_subr(struct sdmmc_function *sf, bus_dmamap_t dmap,
 			error = sdmmc_mmc_command(sc, &cmd);
 			if (error)
 				goto out;
+			status = MMC_R1(cmd.c_resp);
 		}
 	}
 
 	if (!ISSET(sc->sc_caps, SMC_CAPS_SPI_MODE)) {
-		do {
-			memset(&cmd, 0, sizeof(cmd));
-			cmd.c_opcode = MMC_SEND_STATUS;
-			if (!ISSET(sc->sc_caps, SMC_CAPS_SPI_MODE))
-				cmd.c_arg = MMC_ARG_RCA(sf->rca);
-			cmd.c_flags = SCF_CMD_AC | SCF_RSP_R1 | SCF_RSP_SPI_R2;
-			error = sdmmc_mmc_command(sc, &cmd);
-			if (error)
-				break;
-			/* XXX time out */
-		} while (!ISSET(MMC_R1(cmd.c_resp), MMC_R1_READY_FOR_DATA));
+		error = sdmmc_mem_wait_ready(sf, SDMMC_BUSY_LIMIT, 0, &status);
+
+		/*
+		 * The card accepts the data before it programs them, and
+		 * reports here that it could not.
+		 */
+		if (error == 0 && ISSET(status, SDMMC_WRITE_ERRORS)) {
+			aprint_error_dev(sc->sc_dev,
+			    "write failed, block %u, status %#x\n",
+			    blkno, status);
+			sc->sc_ev_xfer_error.ev_count++;
+			error = EIO;
+		}
 	}
 
 out:
