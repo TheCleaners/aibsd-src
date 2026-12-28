@@ -34,9 +34,9 @@
  * On Linux this comes from KFD, amdgpu's interface for compute, which is
  * not in this kernel.  AMD's management library finds GPUs in no other
  * way, though, and all it needs to know of them the graphics driver
- * knows as well.  A node here has only what is known: no memory banks,
- * caches or links, and no proc directory, which would list KFD's
- * processes.  There is no /dev/kfd.
+ * knows as well.  A node here has only what is known: the directories
+ * of memory banks, caches and links are empty, and there is no proc
+ * directory, which would list KFD's processes.  There is no /dev/kfd.
  */
 
 #include <sys/cdefs.h>
@@ -216,7 +216,28 @@ static struct attribute *topology_attrs[] = {
 	&topology_properties,
 	NULL
 };
-ATTRIBUTE_GROUPS(topology);
+static const struct attribute_group topology_group = {
+	.attrs = topology_attrs,
+};
+
+/* Programs take a node without these directories for a broken one.  */
+static struct attribute *topology_no_attrs[] = { NULL };
+static const struct attribute_group topology_io_links = {
+	.name = "io_links", .attrs = topology_no_attrs
+};
+static const struct attribute_group topology_mem_banks = {
+	.name = "mem_banks", .attrs = topology_no_attrs
+};
+static const struct attribute_group topology_caches = {
+	.name = "caches", .attrs = topology_no_attrs
+};
+static const struct attribute_group *topology_groups[] = {
+	&topology_group,
+	&topology_io_links,
+	&topology_mem_banks,
+	&topology_caches,
+	NULL
+};
 
 static ssize_t
 topology_show(struct kobject *kobj, struct attribute *attr, char *buf)
