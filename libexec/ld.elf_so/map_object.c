@@ -490,10 +490,6 @@ _rtld_obj_free(Obj_Entry *obj)
 	Objlist_Entry *elm;
 	Name_Entry *entry;
 
-#if defined(__HAVE_TLS_VARIANT_I) || defined(__HAVE_TLS_VARIANT_II)
-	if (obj->tls_static)
-		_rtld_tls_offset_free(obj);
-#endif
 #if defined(RTLD_GLIBC_PATH) && defined(RTLD_LOADER)
 	if (__predict_false(obj == _rtld_glibc))
 		_rtld_glibc = NULL;

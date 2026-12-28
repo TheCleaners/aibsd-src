@@ -439,6 +439,35 @@ ATF_TC_BODY(opencloseloop_use, tc)
 	    *pdef, *puse);
 }
 
+ATF_TC(opencloseloop_static);
+ATF_TC_HEAD(opencloseloop_static, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Testing opening and closing a library"
+	    " with static TLS in a loop, then using it");
+}
+ATF_TC_BODY(opencloseloop_static, tc)
+{
+	unsigned i;
+	void *def;
+	int *(*fdef)(void);
+
+	/*
+	 * There are a few hundred bytes for the static TLS of libraries
+	 * that dlopen loads.
+	 */
+	for (i = 0; i < 1000; i++) {
+		def = dlopen("libh_def_static.so", 0);
+		ATF_REQUIRE_MSG(def != NULL, "dlopen %u: %s", i, dlerror());
+		ATF_REQUIRE_EQ_MSG(dlclose(def), 0,
+		    "dlclose(def): %s", dlerror());
+	}
+	ATF_REQUIRE_DL(def = dlopen("libh_def_static.so", 0));
+	ATF_REQUIRE_DL(fdef = dlsym(def, "fdef"));
+	ATF_CHECK_EQ(*(*fdef)(), 0);
+	*(*fdef)() = 123;
+	ATF_CHECK_EQ(*(*fdef)(), 123);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -455,6 +484,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, onlydef_dynamic_static_lazy);
 	ATF_TP_ADD_TC(tp, onlydef_static_dynamic_eager);
 	ATF_TP_ADD_TC(tp, onlydef_static_dynamic_lazy);
+	ATF_TP_ADD_TC(tp, opencloseloop_static);
 	ATF_TP_ADD_TC(tp, opencloseloop_use);
 	ATF_TP_ADD_TC(tp, static_abusedef);
 	ATF_TP_ADD_TC(tp, static_abusedefnoload);

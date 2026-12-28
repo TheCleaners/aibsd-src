@@ -1800,8 +1800,14 @@ dlopen(const char *name, int mode)
 			    (now || obj->z_now)) == -1) {
 				obj->dl_refcount--;
 				_rtld_unload_object(&mask, obj, false);
+#if defined(__HAVE_TLS_VARIANT_I) || defined(__HAVE_TLS_VARIANT_II)
+				_rtld_tls_offset_reclaim();
+#endif
 				obj = NULL;
 			} else {
+#if defined(__HAVE_TLS_VARIANT_I) || defined(__HAVE_TLS_VARIANT_II)
+				_rtld_tls_offset_keep();
+#endif
 				_rtld_call_init_functions(obj, &mask);
 			}
 		}

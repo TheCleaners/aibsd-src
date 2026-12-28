@@ -107,6 +107,7 @@ static void *_rtld_tls_module_allocate(struct tls_tcb *, size_t);
 #endif
 
 static size_t _rtld_tls_static_space;	/* Static TLS space allocated */
+static size_t _rtld_tls_static_initial;	/* What initial objects have of it */
 static size_t _rtld_tls_static_offset =
 	_RTLD_TLS_INITIAL_OFFSET;	/* Next offset for static TLS to use */
 static size_t _rtld_tls_static_max_align =
@@ -245,6 +246,7 @@ _rtld_tls_initial_allocation(void)
 {
 	struct tls_tcb *tcb;
 
+	_rtld_tls_static_initial = _rtld_tls_static_offset;
 	_rtld_tls_static_space = _rtld_tls_static_offset +
 	    RTLD_STATIC_TLS_RESERVATION;
 
@@ -568,9 +570,8 @@ _rtld_tls_offset_allocate(Obj_Entry *obj)
 	/*
 	 * Check if the static allocation was already done.
 	 * This happens if dynamically loaded modules want to use
-	 * static TLS space.
-	 *
-	 * XXX Keep an actual free list and callbacks for initialisation.
+	 * static TLS space.  See _rtld_tls_offset_keep for how long they
+	 * have it.
 	 */
 	if (_rtld_tls_static_space) {
 		if (obj->tlsinitsize) {
@@ -586,6 +587,7 @@ _rtld_tls_offset_allocate(Obj_Entry *obj)
 			    obj->path);
 			return -1;
 		}
+		obj->tls_late = 1;
 	}
 	if (obj->tlsalign > _rtld_tls_static_max_align) {
 		_rtld_tls_static_max_align = obj->tlsalign;
@@ -608,25 +610,62 @@ _rtld_tls_offset_allocate(Obj_Entry *obj)
 }
 
 /*
- * _rtld_tls_offset_free(obj)
+ * _rtld_tls_offset_keep()
  *
- *	Free a static thread-local storage offset for obj.
+ *	Objects that dlopen has loaded are about to run.  Keep those with
+ *	static TLS until the process exits: their space can't be given to
+ *	others, as nobody knows all threads to clear it in, and to lose
+ *	some with each dlclose would use it up in programs that load and
+ *	unload the same library over and over.
  *
- *	Called by dlclose (via _rtld_unload_object -> _rtld_obj_free).
- *
- *	Since static thread-local storage is normally not used by
- *	dlopened objects (with the exception of Mesa), this doesn't do
- *	anything to recycle the space right now.
+ *	Caller must hold the rtld exclusive lock.
  */
 void
-_rtld_tls_offset_free(Obj_Entry *obj)
+_rtld_tls_offset_keep(void)
 {
+	Obj_Entry *obj;
 
-	/*
-	 * XXX See above.
-	 */
-	obj->tls_static = 0;
-	return;
+	if (_rtld_tls_static_offset == _rtld_tls_static_initial)
+		return;
+	for (obj = _rtld_objlist; obj != NULL; obj = obj->next) {
+		if (!obj->tls_late || obj->ref_nodel)
+			continue;
+		dbg(("%s: has static tls, nodelete", obj->path));
+		++obj->refcount;
+		obj->z_nodelete = obj->ref_nodel = true;
+	}
+}
+
+/*
+ * _rtld_tls_offset_reclaim()
+ *
+ *	dlopen failed and has unloaded what it loaded.  Nothing of that
+ *	ran, so the static TLS space it got is still clear.
+ *
+ *	Caller must hold the rtld exclusive lock.
+ */
+void
+_rtld_tls_offset_reclaim(void)
+{
+	const Obj_Entry *obj;
+	size_t end = _rtld_tls_static_initial;
+
+	for (obj = _rtld_objlist; obj != NULL; obj = obj->next) {
+		size_t objend;
+
+		if (!obj->tls_late)
+			continue;
+		objend = obj->tlsoffset;
+#ifdef __HAVE_TLS_VARIANT_I
+		objend += obj->tlssize;
+#ifndef __HAVE___LWP_GETTCB_FAST
+		objend += sizeof(struct tls_tcb);
+#endif
+#endif
+		if (objend > end)
+			end = objend;
+	}
+	_rtld_tls_static_offset = end;
 }
 
 #if defined(__HAVE_COMMON___TLS_GET_ADDR) && defined(RTLD_LOADER)

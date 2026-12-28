@@ -163,6 +163,8 @@ The same behaviour may be requested by
 .Fl z Cm nodelete
 option of the static linker
 .Xr ld 1 .
+Objects that have thread-local storage of the initial-exec model are never
+unloaded.
 .It Dv RTLD_NOLOAD
 Only return valid handle for the object if it is already loaded in
 the process address space, otherwise do not load the object and return

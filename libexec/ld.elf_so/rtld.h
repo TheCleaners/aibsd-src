@@ -252,6 +252,8 @@ typedef struct Struct_Obj_Entry {
 					 * has been allocated */
 			tls_dynamic:1,	/* True if any non-static DTV entry
 					 * has been allocated */
+			tls_late:1,	/* True if the static TLS offset is
+					 * in the space for dlopen */
 #endif
 			ref_nodel:1,	/* Refcount increased to prevent dlclose */
 			sysv_hash:1,	/* SysV Hash available */
@@ -633,7 +635,8 @@ _rtld_fetch_ventry(const Obj_Entry *obj, unsigned long symnum)
 void *_rtld_tls_get_addr(void *, size_t, size_t);
 void _rtld_tls_initial_allocation(void);
 int _rtld_tls_offset_allocate(Obj_Entry *);
-void _rtld_tls_offset_free(Obj_Entry *);
+void _rtld_tls_offset_keep(void);
+void _rtld_tls_offset_reclaim(void);
 
 extern size_t _rtld_tls_dtv_generation;
 extern size_t _rtld_tls_max_index;
