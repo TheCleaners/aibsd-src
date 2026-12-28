@@ -140,8 +140,8 @@ static prop_object_t
 static prop_object_t
 		_prop_dictionary_get(prop_dictionary_t, const char *, bool);
 
-static void _prop_dictionary_lock(void);
-static void _prop_dictionary_unlock(void);
+static void _prop_dict_keysym_lock(void);
+static void _prop_dict_keysym_unlock(void);
 
 static const struct _prop_object_type _prop_object_type_dictionary = {
 	.pot_type		=	PROP_TYPE_DICTIONARY,
@@ -150,8 +150,6 @@ static const struct _prop_object_type _prop_object_type_dictionary = {
 	.pot_extern		=	_prop_dictionary_externalize,
 	.pot_equals		=	_prop_dictionary_equals,
 	.pot_equals_finish	=	_prop_dictionary_equals_finish,
-	.pot_lock 	        =       _prop_dictionary_lock,
-	.pot_unlock 	        =       _prop_dictionary_unlock,
 };
 
 static _prop_object_free_rv_t
@@ -169,6 +167,8 @@ static const struct _prop_object_type _prop_object_type_dict_keysym = {
 	.pot_free	=	_prop_dict_keysym_free,
 	.pot_extern	=	_prop_dict_keysym_externalize,
 	.pot_equals	=	_prop_dict_keysym_equals,
+	.pot_lock	=	_prop_dict_keysym_lock,
+	.pot_unlock	=	_prop_dict_keysym_unlock,
 };
 
 #define	prop_object_is_dictionary(x)		\
@@ -402,17 +402,21 @@ _prop_dictionary_free(prop_stack_t stack, prop_object_t *obj)
 }
 
 
+/*
+ * A key symbol is found through the tree without a reference, so the last
+ * reference goes away, and the symbol leaves the tree, in one step.  It is
+ * the symbol's type that has the lock, not the dictionary's: symbols are
+ * released one by one too.
+ */
 static void
-_prop_dictionary_lock(void)
+_prop_dict_keysym_lock(void)
 {
 
-	/* XXX: once necessary or paranoia? */
-	_PROP_ONCE_RUN(_prop_dict_init_once, _prop_dict_init);
 	_PROP_MUTEX_LOCK(_prop_dict_keysym_tree_mutex);
 }
 
 static void
-_prop_dictionary_unlock(void)
+_prop_dict_keysym_unlock(void)
 {
 	_PROP_MUTEX_UNLOCK(_prop_dict_keysym_tree_mutex);
 }

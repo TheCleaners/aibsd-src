@@ -37,6 +37,8 @@ __COPYRIGHT("@(#) Copyright (c) 2008, 2020\
 __RCSID("$NetBSD: t_proplib.c,v 1.5 2025/09/23 22:35:40 rillig Exp $");
 
 #include <limits.h>
+#include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <prop/proplib.h>
@@ -956,6 +958,64 @@ ATF_TC_BODY(prop_dict_util, tc)
 	prop_object_release(dict);
 }
 
+/*
+ * All dictionaries share one tree of key symbols.  Each thread has its own
+ * dictionary, but the same few keys as the others, so that symbols come and
+ * go all the time, and one thread finds what another is about to free.
+ */
+#define	KEY_THREADS	4
+#define	KEY_ROUNDS	200000
+
+static void *
+key_thread(void *arg)
+{
+	const unsigned int id = *(const unsigned int *)arg;
+	prop_dictionary_t dict;
+	unsigned int i, val;
+	char key[16];
+
+	dict = prop_dictionary_create();
+	if (dict == NULL)
+		return arg;
+	for (i = 0; i < KEY_ROUNDS; i++) {
+		snprintf(key, sizeof(key), "key%u", (i + id) % 5);
+		if (!prop_dictionary_set_uint(dict, key, i) ||
+		    !prop_dictionary_get_uint(dict, key, &val) || val != i)
+			return arg;
+		prop_dictionary_remove(dict, key);
+		if (prop_dictionary_get(dict, key) != NULL ||
+		    prop_dictionary_count(dict) != 0)
+			return arg;
+	}
+	prop_object_release(dict);
+	return NULL;
+}
+
+ATF_TC(prop_dictionary_keys_threads);
+ATF_TC_HEAD(prop_dictionary_keys_threads, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Threads add and remove the same keys in dictionaries of their own");
+	atf_tc_set_md_var(tc, "timeout", "120");
+}
+
+ATF_TC_BODY(prop_dictionary_keys_threads, tc)
+{
+	pthread_t t[KEY_THREADS];
+	unsigned int i, id[KEY_THREADS];
+	void *failed;
+
+	for (i = 0; i < KEY_THREADS; i++) {
+		id[i] = i;
+		ATF_REQUIRE_EQ(pthread_create(&t[i], NULL, key_thread, &id[i]),
+		    0);
+	}
+	for (i = 0; i < KEY_THREADS; i++) {
+		ATF_REQUIRE_EQ(pthread_join(t[i], &failed), 0);
+		ATF_CHECK_MSG(failed == NULL, "thread %u: wrong contents", i);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -967,6 +1027,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, prop_number_basic);
 	ATF_TP_ADD_TC(tp, prop_number_range_check);
 	ATF_TP_ADD_TC(tp, prop_string_basic);
+	ATF_TP_ADD_TC(tp, prop_dictionary_keys_threads);
 
 	return atf_no_error();
 }

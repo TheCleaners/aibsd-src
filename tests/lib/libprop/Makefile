@@ -6,7 +6,8 @@ NOMAN=		# defined
 
 TESTSDIR=	${TESTSBASE}/lib/libprop
 
-LDADD+=		-lprop
+LDADD+=		-lprop -lpthread
+DPADD+=		${LIBPROP} ${LIBPTHREAD}
 
 TESTS_C=	t_proplib
 
