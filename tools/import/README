@@ -393,6 +393,10 @@ which have to be in the sysroot, a copy of a destdir:
 	$X/mesa/compat/rusticl-sysroot.sh B1 B2 B3
 	tools/import/vendor meson -c x86_64 $X/mesa B4
 
+For aarch64 the same with that port's environment and Mesa's -c
+aarch64: the Makefiles of the two SPIRV projects come out the same, and
+B3 is for every port.
+
 spirv.sh makes libclc's SPIR-V, spirv-mesa3d-.spv and
 spirv64-mesa3d-.spv, with the tree's clang and the translator's
 llvm-spirv, which it builds for the host.  That is done at import, and

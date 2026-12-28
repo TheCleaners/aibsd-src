@@ -7,10 +7,35 @@
 realall: ${DPSRCS}
 
 install-files: .PHONY realall
+	mkdir -p ${IMPORT_FILES_PREFIX}/bin
 	mkdir -p ${IMPORT_FILES_PREFIX}/share/drirc.d
 	mkdir -p ${IMPORT_FILES_PREFIX}/share/glvnd/egl_vendor.d
+	mkdir -p ${IMPORT_FILES_PREFIX}/share/vulkan/explicit_layer.d
+	mkdir -p ${IMPORT_FILES_PREFIX}/share/vulkan/icd.d
+	mkdir -p ${IMPORT_FILES_PREFIX}/share/vulkan/implicit_layer.d
+.for f in radeon_icd.aarch64.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/amd/vulkan/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/icd.d/${f}
+.endfor
+.for f in broadcom_icd.aarch64.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/broadcom/vulkan/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/icd.d/${f}
+.endfor
 .for f in 50_mesa.json
 	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/egl/${f} ${IMPORT_FILES_PREFIX}/share/glvnd/egl_vendor.d/${f}
+.endfor
+.for f in VkLayer_MESA_device_select.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/vulkan/device-select-layer/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/implicit_layer.d/${f}
+.endfor
+.for f in VkLayer_MESA_overlay.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/vulkan/overlay-layer/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/explicit_layer.d/${f}
+.endfor
+.for f in VkLayer_MESA_vram_report_limit.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/vulkan/vram-report-limit-layer/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/explicit_layer.d/${f}
+.endfor
+.for f in 00-radv-defaults.conf 01-radv-performance.conf
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/amd/vulkan/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
+.endfor
+.for f in 00-v3dv-defaults.conf
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/broadcom/vulkan/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
 .endfor
 .for f in 00-r300-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/r300/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
@@ -30,6 +55,13 @@ install-files: .PHONY realall
 .for f in 00-mesa-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/util/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
 .endfor
+.for f in mesa-overlay-control.py
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/vulkan/overlay-layer/${f} ${IMPORT_FILES_PREFIX}/bin/${f}
+.endfor
+.if ${MKRUST:Uyes} != "no"
+	mkdir -p ${DESTDIR}/etc/OpenCL/vendors
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/gallium/targets/rusticl/rusticl.icd ${DESTDIR}/etc/OpenCL/vendors/rusticl.icd
+.endif
 
 .include <bsd.obj.mk>
 .include <bsd.clean.mk>

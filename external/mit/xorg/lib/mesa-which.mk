@@ -21,8 +21,8 @@ LIBVA_GEN:=	libva/${XORG_MACHINE_ARCH:U${MACHINE_ARCH}}
 .endif
 .endif
 
-# Vulkan, where Mesa is generated with a Vulkan driver (radv, on
-# x86_64): the headers and the loader (libvulkan).
+# Vulkan, where Mesa is generated with Vulkan drivers (radv is among
+# them on each such port): the headers and the loader (libvulkan).
 VULKAN_GEN=
 .if !empty(MESA_GEN) && exists(${.PARSEDIR}/${MESA_GEN}/libvulkan_radeon)
 VULKAN_GEN:=	vulkan-headers vulkan-loader

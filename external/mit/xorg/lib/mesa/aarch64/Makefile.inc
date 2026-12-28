@@ -15,6 +15,7 @@ AVAILABLE_COMPILER=	clang
 IMPORT_TOP:=		${.PARSEDIR}
 IMPORT_SRCDIR=		${X11SRCDIR}/external/mit/mesa/dist
 IMPORT_KEPTDIR=		${IMPORT_TOP}/kept
+IMPORT_CRATESDIR=	${X11SRCDIR}/external/mit/rust-crates
 
 LIBDIR=			${X11USRLIBDIR}
 # Each library's link has the run-time path of what it links from the
@@ -22,10 +23,19 @@ LIBDIR=			${X11USRLIBDIR}
 
 # What applications link (libGL, libEGL, libGLESv1_CM, libGLESv2,
 # libgbm), the drivers they reach through it (libgallium), and what is
-# loaded by name: libgbm's backend, the DRI driver stub.  The rest are
-# parts of those, not installed.
+# loaded by name: libgbm's backend, the DRI driver stub, and what the
+# Vulkan loader opens by the path in a manifest (share/vulkan): the
+# Vulkan drivers, v3dv (the Raspberry Pi's) and radv, and Mesa's layers;
+# and rusticl, the OpenCL driver that libOpenCL opens by
+# /etc/OpenCL/vendors/rusticl.icd.
+# The rest are parts of those, not installed.
+#
+# rusticl follows MKRUST in the generated Makefiles, with all that only
+# it needs: it is in Rust, in part.
 _MESA_INSTALLED=	libGLX_mesa libEGL_mesa libgbm libgallium-* dri_gbm \
-			libdril_dri
+			libdril_dri libvulkan_broadcom libvulkan_radeon \
+			libRusticlOpenCL \
+			libVkLayer_MESA_*
 .if empty(_MESA_INSTALLED:@p@${.CURDIR:T:M${p}}@)
 LIBISPRIVATE=		yes
 .endif
@@ -46,7 +56,8 @@ SYMLINKS+=		libdril_dri.so.${SHLIB_MAJOR} ${LIBDIR}/${d}_dri.so
 .endfor
 .endif
 
-# Headers, pkg-config files (install-devel), and Mesa's drirc defaults
+# Headers, pkg-config files (install-devel), and Mesa's drirc defaults,
+# the Vulkan manifests and the overlay layer's control script
 # (install-runtime), under the X11 prefix.  The headers are installed
 # with the other X11 headers, before any library is built.
 IMPORT_FILES_PREFIX=	${DESTDIR}${X11ROOTDIR}
@@ -58,9 +69,45 @@ includes: install-files
 .if ${.CURDIR:T} == "install-runtime"
 install: install-files
 includes: .PHONY
+# The overlay layer's control script is a program (meson's install_mode
+# r-xr-xr-x), which meson's install plan does not record.
+install: install-overlay-control
+install-overlay-control: .PHONY install-files
+	${INSTALL_FILE} -o ${BINOWN} -g ${BINGRP} -m ${BINMODE} \
+	    ${IMPORT_SRCDIR}/src/vulkan/overlay-layer/mesa-overlay-control.py \
+	    ${IMPORT_FILES_PREFIX}/bin/mesa-overlay-control.py
 .endif
 
 # Local changes, outside the pristine dist/ (see its README.aibsd):
+# every file is compiled with futexes (compat/netbsd_futex.h in place
+# of util/futex.h); util/futex.c makes Linux's system call, which
+# compat/include/linux/futex.h turns into __futex(2).
+CPPFLAGS+=		-include ${X11SRCDIR}/external/mit/mesa/compat/netbsd_futex.h \
+			-idirafter ${X11SRCDIR}/external/mit/mesa/compat/include
+
+# bindgen's C half of the Rust bindings includes the header it read by
+# its path in Mesa.
+.if ${.CURDIR:T} == "librusticl_c"
+CPPFLAGS+=		-I${IMPORT_SRCDIR}
+.endif
+
+# rusticl's compiler, clang and these, built beside Mesa and private:
+# SPIRV-Tools and LLVM's translator to SPIR-V, whose header Mesa
+# includes as installed (compat/include/LLVMSPIRVLib).
+.if ${.CURDIR:T} == "liblibmesaclc"
+CPPFLAGS+=		-I${X11SRCDIR}/external/mit/spirv-tools/dist/include \
+			-I${X11SRCDIR}/external/mit/spirv-llvm-translator/dist/include
+.endif
+_SPIRV_TOOLS=		${.OBJDIR}/../../../spirv-tools
+IMPORT_LIB.SPIRV-Tools=	${_SPIRV_TOOLS}/libSPIRV-Tools/libSPIRV-Tools.a
+.for l in opt link
+IMPORT_LIB.SPIRV-Tools-${l}= ${_SPIRV_TOOLS}/libSPIRV-Tools-${l}/libSPIRV-Tools-${l}.a
+.endfor
+IMPORT_LIB.LLVMSPIRVLib= ${.OBJDIR}/../../../spirv-llvm-translator/libLLVMSPIRVLib/libLLVMSPIRVLib.a
+.if ${.CURDIR:T} == "libRusticlOpenCL"
+VERSION_MAP=		${IMPORT_SRCDIR}/src/gallium/targets/rusticl/rusticl.sym
+.endif
+
 # gallivm's shaders find the libm functions they call
 # (compat/gallivm_libm.cpp).
 .if !empty(.CURDIR:T:Mlibgallium-*)
