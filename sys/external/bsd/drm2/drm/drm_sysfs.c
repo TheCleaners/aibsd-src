@@ -62,12 +62,16 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysfs.c,v 1.9 2021/12/19 12:30:31 riastradh Exp 
 #include "../dist/drm/drm_internal.h"
 
 /*
- * BSD replacement for Linux's drm_sysfs.c (GPL-2.0).  Linux publishes
- * DRM devices and connectors in sysfs and sends udev events; NetBSD
- * has neither, so these do nothing yet -- except that each minor gets
- * its device in the compat driver model (drm_sysfs_minor_alloc), as
- * DRM's minor registration expects.
+ * BSD replacement for Linux's drm_sysfs.c (GPL-2.0).  Minors and
+ * connectors are devices of the class drm in the compat driver model,
+ * which sysfs shows; output changes are events of drvctl(4) instead of
+ * udev's.
  */
+
+static struct class drm_sysfs_class = {
+	.name = "drm",
+};
+struct class *drm_class = &drm_sysfs_class;
 
 /*
  * The device of a minor, with what hw.drm2.pciinfo.<minor> or
@@ -176,21 +180,181 @@ drm_sysfs_destroy(void)
 	mutex_destroy(&drm_minor_kdevs_lock);
 }
 
+/* A device below nobody's, for global settings.  */
 int
 drm_class_device_register(struct device *dev)
 {
-	return 0;
+
+	dev->class = drm_class;
+	return device_register(dev);
 }
 
 void
 drm_class_device_unregister(struct device *dev)
 {
+
+	device_unregister(dev);
+}
+
+/*
+ * A connector's device, card<n>-<name>, below the card's.  Its files
+ * tell what is connected, without asking the hardware: status is what
+ * the last probe found.
+ */
+
+static ssize_t
+status_show(struct device *kdev, struct device_attribute *attr, char *buf)
+{
+	struct drm_connector *connector = dev_get_drvdata(kdev);
+
+	return sysfs_emit(buf, "%s\n",
+	    drm_get_connector_status_name(READ_ONCE(connector->status)));
+}
+static DEVICE_ATTR_RO(status);
+
+static ssize_t
+enabled_show(struct device *kdev, struct device_attribute *attr, char *buf)
+{
+	struct drm_connector *connector = dev_get_drvdata(kdev);
+
+	/* An encoder is all that says it is in use without locks.  */
+	return sysfs_emit(buf, "%s\n",
+	    READ_ONCE(connector->encoder) != NULL ? "enabled" : "disabled");
+}
+static DEVICE_ATTR_RO(enabled);
+
+static ssize_t
+dpms_show(struct device *kdev, struct device_attribute *attr, char *buf)
+{
+	struct drm_connector *connector = dev_get_drvdata(kdev);
+
+	return sysfs_emit(buf, "%s\n",
+	    drm_get_dpms_name(READ_ONCE(connector->dpms)));
+}
+static DEVICE_ATTR_RO(dpms);
+
+/* The names of the modes, one to a line.  */
+static ssize_t
+modes_show(struct device *kdev, struct device_attribute *attr, char *buf)
+{
+	struct drm_connector *connector = dev_get_drvdata(kdev);
+	struct drm_display_mode *mode;
+	ssize_t n = 0;
+
+	mutex_lock(&connector->dev->mode_config.mutex);
+	list_for_each_entry(mode, &connector->modes, head)
+		n += sysfs_emit_at(buf, n, "%s\n", mode->name);
+	mutex_unlock(&connector->dev->mode_config.mutex);
+	return n;
+}
+static DEVICE_ATTR_RO(modes);
+
+static ssize_t
+connector_id_show(struct device *kdev, struct device_attribute *attr,
+    char *buf)
+{
+	struct drm_connector *connector = dev_get_drvdata(kdev);
+
+	return sysfs_emit(buf, "%d\n", connector->base.id);
+}
+static DEVICE_ATTR_RO(connector_id);
+
+static ssize_t
+edid_read(struct file *file, struct kobject *kobj,
+    const struct bin_attribute *attr, char *buf, loff_t off, size_t len)
+{
+	struct drm_connector *connector = dev_get_drvdata(kobj_to_dev(kobj));
+	const struct drm_property_blob *blob;
+	ssize_t n = 0;
+
+	mutex_lock(&connector->dev->mode_config.mutex);
+	blob = connector->edid_blob_ptr;
+	if (blob != NULL && off >= 0 && off < blob->length) {
+		n = MIN(len, blob->length - off);
+		memcpy(buf, (const char *)blob->data + off, n);
+	}
+	mutex_unlock(&connector->dev->mode_config.mutex);
+	return n;
+}
+static const struct bin_attribute bin_attr_edid = {
+	.attr = { .name = "edid", .mode = 0444 },
+	.read = edid_read,
+};
+
+static struct attribute *drm_connector_attrs[] = {
+	&dev_attr_status.attr,
+	&dev_attr_enabled.attr,
+	&dev_attr_dpms.attr,
+	&dev_attr_modes.attr,
+	&dev_attr_connector_id.attr,
+	NULL
+};
+
+static const struct bin_attribute *const drm_connector_bin_attrs[] = {
+	&bin_attr_edid,
+	NULL
+};
+
+static const struct attribute_group drm_connector_group = {
+	.attrs = drm_connector_attrs,
+	.bin_attrs = drm_connector_bin_attrs,
+};
+
+static const struct attribute_group *drm_connector_groups[] = {
+	&drm_connector_group,
+	NULL
+};
+
+static int
+drm_connector_uevent(const struct device *kdev, struct kobj_uevent_env *env)
+{
+	const struct drm_connector *connector = dev_get_drvdata(kdev);
+
+	return add_uevent_var(env, "CONNECTOR_ID=%d", connector->base.id);
+}
+
+static const struct device_type drm_connector_type = {
+	.name = "drm_connector",
+	.uevent = drm_connector_uevent,
+};
+
+static void
+drm_connector_kdev_release(struct device *kdev)
+{
+
+	kfree(kdev);
 }
 
 int
 drm_sysfs_connector_add(struct drm_connector *connector)
 {
-	connector->kdev = connector->dev->dev; /* XXX */
+	struct drm_device *dev = connector->dev;
+	struct device *kdev;
+	int error;
+
+	if (connector->kdev != NULL)
+		return 0;
+	kdev = kzalloc(sizeof(*kdev), GFP_KERNEL);
+	if (kdev == NULL)
+		return -ENOMEM;
+	/* Messages about it are about the device: it has a NetBSD name. */
+	kdev->bsddev = dev->dev->bsddev;
+	device_initialize(kdev);
+	kdev->class = drm_class;
+	kdev->type = &drm_connector_type;
+	kdev->parent = dev->primary->kdev;
+	kdev->groups = drm_connector_groups;
+	kdev->release = drm_connector_kdev_release;
+	dev_set_drvdata(kdev, connector);
+	error = dev_set_name(kdev, "card%d-%s", dev->primary->index,
+	    connector->name);
+	if (error == 0)
+		error = device_add(kdev);
+	if (error) {
+		put_device(kdev);
+		return error;
+	}
+	connector->kdev = kdev;
 	return 0;
 }
 
@@ -208,6 +372,11 @@ drm_sysfs_connector_remove_early(struct drm_connector *connector)
 void
 drm_sysfs_connector_remove(struct drm_connector *connector)
 {
+
+	if (connector->kdev == NULL)
+		return;
+	device_unregister(connector->kdev);
+	connector->kdev = NULL;
 }
 
 /*
@@ -272,6 +441,20 @@ drm_sysfs_lease_event(struct drm_device *dev)
 
 	drm_sysfs_event(dev, "LEASE", NULL, NULL);
 }
+
+static int
+drm_minor_uevent(const struct device *kdev, struct kobj_uevent_env *env)
+{
+
+	return add_uevent_var(env, "DEVNAME=%s/%s",
+	    strncmp(dev_name(kdev), "accel", 5) == 0 ? "accel" : "dri",
+	    dev_name(kdev));
+}
+
+static const struct device_type drm_minor_type = {
+	.name = "drm_minor",
+	.uevent = drm_minor_uevent,
+};
 
 static void
 drm_sysfs_minor_release(struct device *kdev)
@@ -388,6 +571,8 @@ drm_sysfs_minor_alloc(struct drm_minor *minor)
 	}
 	if (minor->type != DRM_MINOR_ACCEL)
 		kdev->devt = MKDEV(DRM_MAJOR, minor->index);
+	kdev->class = drm_class;
+	kdev->type = &drm_minor_type;
 	kdev->parent = minor->dev->dev;
 	kdev->release = drm_sysfs_minor_release;
 	dev_set_drvdata(kdev, minor);
