@@ -654,7 +654,8 @@ ${IMGBASE}.img:	${WORKLABEL}
 .endif
 
 ${IMGBASE}.img:	${TARGET_BLOCKS}
-	${CAT} ${TARGET_BLOCKS} > ${WORKIMG}
+	# most of it is zeros: leave holes there
+	${CAT} ${TARGET_BLOCKS} | dd of=${WORKIMG} bs=64k conv=sparse
 .if ${USE_GPT} != "no"
 .if ${USE_GPTMBR} != "no"
 	${TOOL_GPT} ${GPT_TIMESTAMP} ${WORKIMG} biosboot -i 2		\
