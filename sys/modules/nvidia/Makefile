@@ -15,7 +15,10 @@ WARNS=		3
 
 .PATH:		${S}/external/mit/nvidia-open/nvidia
 SRCS+=		nvidia_netbsd.c
-NV_GLUE_SRCS=	nv_glue.c
+NV_GLUE_SRCS=	nv_glue.c nv_sensors.c nv_sensors_rm.c
+# The resource manager's own interface, for the sensors.
+CPPFLAGS.nv_sensors_rm.c+=	-idirafter ${NVIDIA_OPEN}/dist/src/common/sdk/nvidia/inc \
+			-idirafter ${NVIDIA_OPEN}/dist/src/nvidia/arch/nvalloc/unix/include
 NV_GLUE_H=	nvidia_rm_glue.h
 
 .include "srcs.mk"

@@ -32,6 +32,7 @@ static int	nvidia_detach(device_t, int);
 void nv_pci_handles_free(void);
 int nv_glue_remove(struct pci_dev *, void (*)(struct pci_dev *));
 void nv_glue_quiesce(struct pci_dev *);
+void nv_sensors_attach(struct pci_dev *);
 void nvidia_user_add(struct module *);
 void nvidia_user_remove(struct module *);
 CFATTACH_DECL3_NEW(nvidia, sizeof(struct linux_pci_softc),
@@ -54,6 +55,8 @@ nvidia_probe_unlocked(struct pci_dev *pdev, const struct pci_device_id *id)
 
 	KERNEL_UNLOCK_ALL(NULL, &n);
 	error = (*nv_probe)(pdev, id);
+	if (error == 0)
+		nv_sensors_attach(pdev);
 	KERNEL_LOCK(n, NULL);
 	return error;
 }

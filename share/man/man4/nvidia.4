@@ -56,6 +56,7 @@ NVIDIA's libraries and programs, such as
 and CUDA, are Linux programs.
 They run with
 .Xr compat_linux 8 ,
+.Xr envstat 8 ,
 and must be of the same version as the driver.
 .Ss Firmware
 The driver starts no card without two firmware files of its own version.
@@ -106,6 +107,11 @@ When
 takes a card that has the console of the firmware, the kernel loads
 .Nm nvidia_drm
 by itself: without it the screen would stay dark.
+.Ss Sensors
+.Xr envstat 8
+shows the temperature of a card while something has it open, as
+.Nm nvidia_drm
+has.
 .Ss Unloading
 A module that a program uses cannot be unloaded, and a card in use cannot
 be detached.
@@ -157,6 +163,7 @@ A program has a device of the driver open.
 .Xr genfb 4 ,
 .Xr rc.conf 5 ,
 .Xr compat_linux 8 ,
+.Xr envstat 8 ,
 .Xr modload 8
 .Sh BUGS
 After

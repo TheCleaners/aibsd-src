@@ -182,6 +182,8 @@ nv_pci_handle(int dom, int bus, int devfn)
  * any more, without waiting for ever: vendor is NVIDIA's shutdown method,
  * which does all that remove does, or gives up if the card is in use.
  */
+void nv_sensors_detach(struct pci_dev *);
+
 int
 nv_glue_remove(struct pci_dev *pdev, void (*vendor)(struct pci_dev *))
 {
@@ -202,6 +204,7 @@ nv_glue_remove(struct pci_dev *pdev, void (*vendor)(struct pci_dev *))
 		    (long long)atomic64_read(&nvl->usage_count));
 		return EBUSY;
 	}
+	nv_sensors_detach(pdev);
 	(*vendor)(pdev);
 	return pci_get_drvdata(pdev) != NULL ? EBUSY : 0;
 }
