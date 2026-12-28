@@ -243,6 +243,8 @@ parse_hash_file(const char *hash_file, char **pkgname,
 		if (!isgraph((unsigned char)(*pkgname)[i]))
 			goto cleanup;
 	}
+	if (hash_file[len] != '\n')
+		goto cleanup;
 	hash_file += len + 1;
 
 	if (strncmp(hash_file, block2, strlen(block2)) != 0)
@@ -281,6 +283,11 @@ parse_hash_file(const char *hash_file, char **pkgname,
 		goto cleanup;
 	state->sign_block_number = (state->pkg_size +
 	    state->sign_block_len - 1) / state->sign_block_len;
+
+	/* There is a line for each block. */
+	if (state->sign_block_number > strlen(hash_file) /
+	    (SHA512_DIGEST_LENGTH * 2 + 1))
+		goto cleanup;
 
 	state->sign_buf = xmalloc(state->sign_block_len);
 	state->sign_blocks = xcalloc(state->sign_block_number, sizeof(char *));
