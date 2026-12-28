@@ -35,14 +35,40 @@
 
 #include <linux/gfp.h>
 
+/*
+ * A Linux mm_struct has two counts, and so has a vmspace.  mmgrab keeps
+ * only the structure: the process can exit, and its mappings, and the
+ * files that these keep open, go.  mmget keeps the mappings too: only
+ * for the time of an access, or a driver that waits for its last close
+ * may keep the file open itself.
+ */
 static inline void
 mmgrab(struct vmspace *vm)
 {
-	uvmspace_addref(vm);
+	uvmspace_hold(vm);
 }
 
 static inline void
 mmdrop(struct vmspace *vm)
+{
+	uvmspace_drop(vm);
+}
+
+static inline void
+mmget(struct vmspace *vm)
+{
+	uvmspace_addref(vm);
+}
+
+/* For a vmspace from mmgrab: false if the process has gone. */
+static inline bool
+mmget_not_zero(struct vmspace *vm)
+{
+	return uvmspace_tryaddref(vm);
+}
+
+static inline void
+mmput(struct vmspace *vm)
 {
 	uvmspace_free(vm);
 }
