@@ -613,13 +613,17 @@ CLEANFILES+=	${_YLSRCS}
 
 ${STOBJS} ${POBJS} ${GOBJS} ${SOBJS} ${LOBJS}: ${DPSRCS}
 
-${_LIB.a}:: ${STOBJS} __archivebuild
+# A library may have no objects, only archives it links whole.  A `::'
+# target without sources is always out of date, so it gets this file.
+_NOOBJS:=	${.PARSEDIR}/${.PARSEFILE}
 
-${_LIB_p.a}:: ${POBJS} __archivebuild
+${_LIB.a}:: ${"${STOBJS:M*}" == "":?${_NOOBJS}:${STOBJS}} __archivebuild
 
-${_LIB_pic.a}:: ${SOBJS} __archivebuild
+${_LIB_p.a}:: ${"${POBJS:M*}" == "":?${_NOOBJS}:${POBJS}} __archivebuild
 
-${_LIB_g.a}:: ${GOBJS} __archivebuild
+${_LIB_pic.a}:: ${"${SOBJS:M*}" == "":?${_NOOBJS}:${SOBJS}} __archivebuild
+
+${_LIB_g.a}:: ${"${GOBJS:M*}" == "":?${_NOOBJS}:${GOBJS}} __archivebuild
 
 
 _LIBLDOPTS=
