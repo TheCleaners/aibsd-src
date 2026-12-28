@@ -2713,7 +2713,36 @@ pmap_free_ptp(struct pmap *pmap, struct vm_page *ptp, vaddr_t va,
 				break;
 		}
 	} while (++level < PTP_LEVELS);
+
+	/*
+	 * The above is for the recursive mappings of the PTPs.  This is for
+	 * what the CPUs keep of the PDEs for user addresses: it takes an
+	 * address that these were for, after they were cleared.
+	 */
+	pmap_tlb_shootdown(pmap, va, 0, TLBSHOOT_FREE_PTP);
 	pmap_pte_flush();
+}
+
+/*
+ * pmap_gc_shootnow: process pending TLB shootdowns if there are PTPs on
+ * pm_gc_ptp
+ *
+ * => to be called by who put PTPs there, before pm_lock is released: the
+ *    list belongs to who has the lock, and the shootdowns to this CPU
+ */
+static void
+pmap_gc_shootnow(struct pmap *pmap)
+{
+
+	KASSERT(mutex_owned(&pmap->pm_lock));
+
+	if (LIST_EMPTY(&pmap->pm_gc_ptp))
+		return;
+
+	/* If we were preempted, pmap_deactivate() has done it.  */
+	kpreempt_disable();
+	pmap_tlb_shootnow();
+	kpreempt_enable();
 }
 
 /*
@@ -2756,6 +2785,10 @@ pmap_get_ptp(struct pmap *pmap, struct pmap_ptparray *pt, vaddr_t va,
 			/* This page was queued to be freed; dequeue it. */
 			LIST_REMOVE(pt->pg[i], mdpage.mp_pp.pp_link);
 			pt->alloced[i] = true;
+#ifndef XENPV
+			/* pmap_zap_ptp() leaves the old PTEs in it. */
+			pmap_zero_page(VM_PAGE_TO_PHYS(pt->pg[i]));
+#endif
 		}
 		PMAP_DUMMY_UNLOCK(pmap);
 		if (pt->pg[i] == NULL) {
@@ -3543,6 +3576,7 @@ pmap_remove_all(struct pmap *pmap)
 		pmap_unmap_ptes(pmap, pmap2);
 		pmap_drain_pv(pmap);
 		pmap_tlb_shootdown(pmap, -1L, 0, TLBSHOOT_REMOVE_ALL);
+		pmap_gc_shootnow(pmap);
 		mutex_exit(&pmap->pm_lock);
 
 		/* Process deferred frees. */
@@ -4636,6 +4670,7 @@ pmap_remove(struct pmap *pmap, vaddr_t sva, vaddr_t eva)
 
 	mutex_enter(&pmap->pm_lock);
 	pmap_remove_locked(pmap, sva, eva);
+	pmap_gc_shootnow(pmap);
 	mutex_exit(&pmap->pm_lock);
 }
 
@@ -6110,6 +6145,7 @@ pmap_enter_gnt(struct pmap *pmap, vaddr_t va, vaddr_t sva, int nentries,
 	}
 
 	pmap_drain_pv(pmap);
+	pmap_gc_shootnow(pmap);
 	mutex_exit(&pmap->pm_lock);
 	return op->status;
 }
@@ -6192,6 +6228,7 @@ pmap_remove_gnt(struct pmap *pmap, vaddr_t sva, vaddr_t eva)
 			pmap_free_ptp(pmap, ptp, va, ptes, pdes);
 		pmap_unmap_ptes(pmap, pmap2);
 	}
+	pmap_gc_shootnow(pmap);
 	mutex_exit(&pmap->pm_lock);
 }
 #endif /* XEN && DOM0OPS */
@@ -6526,7 +6563,8 @@ pmap_update(struct pmap *pmap)
 	/*
 	 * Now that shootdowns are complete, process deferred frees.  This
 	 * is an unlocked check, but is safe as we're only interested in
-	 * work done in this LWP - we won't get a false negative.
+	 * work done in this LWP - we won't get a false negative.  For what
+	 * others put on the list see pmap_gc_shootnow().
 	 */
 	if (atomic_load_relaxed(&pmap->pm_gc_ptp.lh_first) == NULL) {
 		return;
@@ -6827,6 +6865,9 @@ pmap_ept_free_ptp(struct pmap *pmap, struct vm_page *ptp, vaddr_t va)
 				break;
 		}
 	} while (++level < PTP_LEVELS);
+
+	/* The one for the PTE came before the PDEs were cleared. */
+	pmap_tlb_shootdown(pmap, va, 0, TLBSHOOT_FREE_PTP);
 	pmap_pte_flush();
 }
 
@@ -7313,6 +7354,7 @@ pmap_ept_remove(struct pmap *pmap, vaddr_t sva, vaddr_t eva)
 
 	kpreempt_enable();
 	pmap_drain_pv(pmap);
+	pmap_gc_shootnow(pmap);
 	mutex_exit(&pmap->pm_lock);
 }
 
