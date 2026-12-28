@@ -7,12 +7,12 @@ SRCS=		h_cldriver.c
 SHLIB_MAJOR=	1
 LIBDIR=		${TESTSBASE}/usr.bin/clinfo
 SHLIBDIR=	${LIBDIR}
-NODEBUGLIB=	# defined
-NOLINT=		# defined
+MKDEBUGLIB=	no
+MKLINT=		no
+MKPICINSTALL=	no
+MKPROFILE=	no
+MKSTATICLIB=	no
 NOMAN=		# defined
-NOPICINSTALL=	# defined
-NOPROFILE=	# defined
-NOSTATICLIB=	# defined
 
 CPPFLAGS+=	-DCL_TARGET_OPENCL_VERSION=300
 CPPFLAGS+=	-I${NETBSDSRCDIR}/external/apache2/opencl-headers/dist

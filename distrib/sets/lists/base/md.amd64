@@ -4,7 +4,7 @@
 ./dev/mms0					base-obsolete		obsolete
 ./usr/bin/fdformat				base-util-bin
 ./usr/bin/pmc					base-obsolete		obsolete
-./usr/lib/glibc					base-sys-shlib		libglibc
+./usr/lib/glibc					base-sys-shlib
 ./usr/lib/glibc/ld-linux-x86-64.so.2		base-sys-shlib		libglibc
 ./usr/lib/glibc/libEGL.so.1			base-sys-shlib		libglibc
 ./usr/lib/glibc/libGL.so.1			base-sys-shlib		libglibc
@@ -33,6 +33,7 @@
 ./usr/lib/libx86_64.so.0			base-sys-shlib		pic
 ./usr/lib/libx86_64.so.0.0			base-sys-shlib		pic
 ./usr/lib/openssl/engines/padlock.so		base-crypto-usr		pic
+./usr/libdata/debug/usr/lib/glibc		base-sys-usr
 ./usr/lkm/aps.o					base-obsolete		obsolete
 ./usr/lkm/compat_linux.o			base-obsolete		obsolete
 ./usr/lkm/exec_linux_elf.o			base-obsolete		obsolete
