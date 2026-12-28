@@ -1,0 +1,217 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors.
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 28, 2026
+.Dt UVM_MIRROR 9
+.Os
+.Sh NAME
+.Nm uvm_mirror ,
+.Nm uvm_mirror_create ,
+.Nm uvm_mirror_remove ,
+.Nm uvm_mirror_hold ,
+.Nm uvm_mirror_rele ,
+.Nm uvm_mirror_read_begin ,
+.Nm uvm_mirror_getpages
+.Nd let a device use a process's memory for as long as the process has it
+.Sh SYNOPSIS
+.In uvm/uvm.h
+.In uvm/uvm_pin.h
+.In uvm/uvm_mirror.h
+.Bd -literal
+struct uvm_mirror_ops {
+	void (*umo_invalidate)(void *arg, vaddr_t start, vaddr_t end,
+	    enum uvm_mirror_why why, u_long seq);
+};
+.Ed
+.Pp
+.Ft int
+.Fn uvm_mirror_create "struct vmspace *vm" "vaddr_t start" "vsize_t len" "const struct uvm_mirror_ops *ops" "void *arg" "struct uvm_mirror **ump" "u_long *seqp"
+.Ft void
+.Fn uvm_mirror_remove "struct uvm_mirror *um"
+.Ft void
+.Fn uvm_mirror_hold "struct uvm_mirror *um"
+.Ft void
+.Fn uvm_mirror_rele "struct uvm_mirror *um"
+.Ft u_long
+.Fn uvm_mirror_read_begin "struct uvm_mirror *um"
+.Ft int
+.Fn uvm_mirror_getpages "struct uvm_mirror *um" "vaddr_t va" "u_long npages" "int flags" "u_long seq" "uintptr_t *slots"
+.Sh DESCRIPTION
+A mirror is a range of a process's address space that a device uses through
+page tables of its own.
+The device has the pages that the process has there: before the process gets
+others, or loses them, the driver is called to stop the device, and it asks
+for the pages again when it needs them.
+.Pp
+With
+.Xr uvm_pin 9
+alone a device keeps the pages that it was given, whatever the process does to
+its mappings.
+That is right for a transfer, and for memory that is registered; it is not for
+a buffer that the process may unmap, map again and expect the device to see.
+.Pp
+.Fn uvm_mirror_create
+makes a mirror of
+.Fa len
+bytes at
+.Fa start ,
+which need not be mapped.
+The driver stores
+.Fa *seqp
+as the number of the state that its device has, which has no pages yet.
+.Ss Getting pages
+.Fn uvm_mirror_getpages
+pins
+.Fa npages
+pages from
+.Fa va
+on, as
+.Fa flags
+say:
+.Dv UVM_PIN_READ ,
+and
+.Dv UVM_PIN_WRITE
+if the device writes.
+Each of
+.Fa slots
+gets a page,
+.Fn UVM_MIRROR_PAGE slot ,
+and the flag
+.Dv UVM_MIRROR_WRITE
+if it may be written to.
+.Pp
+The pages may be called back while they are being got.
+So the driver does this:
+.Bd -literal -offset indent
+again:
+	seq = uvm_mirror_read_begin(um);
+	error = uvm_mirror_getpages(um, va, npages, flags, seq, slots);
+	if (error == EBUSY)
+		goto again;
+	...
+	mutex_enter(&sc->sc_lock);
+	if (sc->sc_seq != seq) {
+		mutex_exit(&sc->sc_lock);
+		goto again;
+	}
+	/* enter the pages into the device's page tables */
+	mutex_exit(&sc->sc_lock);
+.Ed
+.Pp
+.Fn uvm_mirror_read_begin
+waits for a change that is under way.
+.Ss Calling them back
+.Fa umo_invalidate
+sets
+.Li sc_seq
+to
+.Fa seq
+under the driver's lock, removes the pages from the device's page tables, and
+returns when the device has finished with them.
+The mirror then gives up its pins in the range by itself.
+.Fa why
+is one of
+.Bl -tag -width UVM_MIRROR_RECLAIM -compact
+.It Dv UVM_MIRROR_UNMAP
+The mappings go.
+.It Dv UVM_MIRROR_PROTECT
+They get another protection.
+.It Dv UVM_MIRROR_CLEAR
+The pages go and the mappings stay, as when a file is cut short.
+.It Dv UVM_MIRROR_FORK
+The process forks.
+.It Dv UVM_MIRROR_EXIT
+The address space ends.
+There are no more calls, and
+.Fn uvm_mirror_getpages
+fails from then on.
+.It Dv UVM_MIRROR_RECLAIM
+Memory is short.
+.El
+.Ss The end
+.Fn uvm_mirror_remove
+waits for calls that are being made; afterwards there are none.
+The process may do with its mappings what it likes, but the pages that the
+mirror has stay pinned until the last
+.Fn uvm_mirror_rele
+if there have been calls to
+.Fn uvm_mirror_hold .
+A driver holds the mirror for as long as its device may still use the pages.
+.Ss Limits
+Mirrored pages can be had back, so they do not count against
+.Dv RLIMIT_MEMLOCK ,
+nor against the pages that may be wired, but have a limit of their own.
+When memory is short a kernel thread calls mirrors back, the one that has gone
+longest without asking for pages first.
+A mirror that wants its pages back at once waits as long as memory is short,
+but no more than a second, and is then left alone for a time that doubles
+whenever it happens again.
+These
+.Xr sysctl 7
+variables exist:
+.Bl -tag -width vm.pin.mirrored_max
+.It Li vm.pin.mirrored
+How many pages mirrors have.
+.It Li vm.pin.mirrored_max
+How many they may have; 0, the default, stands for three quarters of memory.
+.It Li vm.pin.reclaims
+How often one was called because memory was short.
+.It Li kern.uidinfo.mirrorcnt
+How many pages mirrors have that the user made.
+.El
+.Sh CONTEXT
+All of these functions may sleep, but for
+.Fn uvm_mirror_hold .
+The caller of
+.Fn uvm_mirror_create ,
+.Fn uvm_mirror_getpages
+and
+.Fn uvm_mirror_read_begin
+must not hold the lock of a map, amap, object or page, nor any lock that
+.Fa umo_invalidate
+takes.
+The first two need a reference to the address space.
+.Pp
+.Fa umo_invalidate
+runs in the thread that makes the change, or in a kernel thread.
+The map of the process may be locked: it must not touch the memory of any
+process, nor wait for somebody who does, nor for memory.
+.Sh RETURN VALUES
+.Fn uvm_mirror_create
+and
+.Fn uvm_mirror_getpages
+return 0 or an error.
+What is in
+.Fa slots
+after an error means nothing.
+.Sh ERRORS
+Those of
+.Fn uvm_pin_getpages ,
+and:
+.Bl -tag -width Er
+.It Bq Er EBUSY
+.Fa seq
+is out of date.
+.It Bq Er EFAULT
+The address space has ended.
+.It Bq Er ENOMEM
+There would be too many mirrored pages.
+.El
+.Sh CODE REFERENCES
+.Pa sys/uvm/uvm_mirror.c ;
+a model of it is
+.Pa tests/models/uvm/UvmMirror.tla .
+.Sh SEE ALSO
+.Xr sysctl 7 ,
+.Xr uvm 9 ,
+.Xr uvm_map 9 ,
+.Xr uvm_pin 9
+.Sh BUGS
+As with
+.Xr uvm_pin 9 ,
+a device cannot write to shared mappings of files that have a vnode, other than
+those of
+.Xr tmpfs 5 .

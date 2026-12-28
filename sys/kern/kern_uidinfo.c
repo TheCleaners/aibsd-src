@@ -69,6 +69,7 @@ sysctl_kern_uidinfo_cnt(SYSCTLFN_ARGS)
 		_MEM(semcnt),
 		_MEM(sbsize),
 		_MEM(pincnt),
+		_MEM(mirrorcnt),
 #undef _MEM
 	};
 
@@ -138,6 +139,13 @@ sysctl_kern_uidinfo_setup(void)
 		       CTLFLAG_PERMANENT,
 		       CTLTYPE_QUAD, "pincnt",
 		       SYSCTL_DESCR("Pages pinned by drivers for the current user"),
+		       sysctl_kern_uidinfo_cnt, 0, NULL, 0,
+		       CTL_CREATE, CTL_EOL);
+	sysctl_createv(&kern_uidinfo_sysctllog, 0, &rnode, &cnode,
+		       CTLFLAG_PERMANENT,
+		       CTLTYPE_QUAD, "mirrorcnt",
+		       SYSCTL_DESCR("Pages of the current user that devices "
+			   "give back when asked to"),
 		       sysctl_kern_uidinfo_cnt, 0, NULL, 0,
 		       CTL_CREATE, CTL_EOL);
 }

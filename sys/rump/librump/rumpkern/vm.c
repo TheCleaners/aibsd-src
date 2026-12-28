@@ -73,6 +73,7 @@ __KERNEL_RCSID(0, "$NetBSD: vm.c,v 1.203 2026/08/24 20:47:01 riastradh Exp $");
 #include <uvm/uvm.h>
 #include <uvm/uvm_ddb.h>
 #include <uvm/uvm_pdpolicy.h>
+#include <uvm/uvm_mirror.h>
 #include <uvm/uvm_pin.h>
 #include <uvm/uvm_prot.h>
 #include <uvm/uvm_readahead.h>
@@ -819,6 +820,61 @@ uvm_pin_getpages(struct vmspace *vm, vaddr_t va, u_long npages, int flags,
 
 	*donep = 0;
 	return EOPNOTSUPP;
+}
+
+int
+uvm_mirror_create(struct vmspace *vm, vaddr_t start, vsize_t len,
+    const struct uvm_mirror_ops *ops, void *arg, struct uvm_mirror **ump,
+    u_long *seqp)
+{
+
+	return EOPNOTSUPP;
+}
+
+void
+uvm_mirror_remove(struct uvm_mirror *um)
+{
+
+	panic("%s: unimplemented", __func__);
+}
+
+void
+uvm_mirror_hold(struct uvm_mirror *um)
+{
+
+	panic("%s: unimplemented", __func__);
+}
+
+void
+uvm_mirror_rele(struct uvm_mirror *um)
+{
+
+	panic("%s: unimplemented", __func__);
+}
+
+u_long
+uvm_mirror_read_begin(struct uvm_mirror *um)
+{
+
+	panic("%s: unimplemented", __func__);
+}
+
+int
+uvm_mirror_getpages(struct uvm_mirror *um, vaddr_t va, u_long npages,
+    int flags, u_long seq, uintptr_t *slots)
+{
+
+	panic("%s: unimplemented", __func__);
+}
+
+void
+uvm_mirror_object_begin(struct uvm_object *uobj, voff_t start, voff_t end)
+{
+}
+
+void
+uvm_mirror_object_end(struct uvm_object *uobj)
+{
 }
 
 int

@@ -23,6 +23,8 @@ struct vmspace;
 /* What the holder does with the pages: either or both. */
 #define	UVM_PIN_READ	0x1
 #define	UVM_PIN_WRITE	0x2
+/* Only for uvm_mirror.c, to uvm_pin_getpages(). */
+#define	UVM_PIN_MIRROR	0x4
 
 int	uvm_pin(struct vmspace *, vaddr_t, vsize_t, int, struct uvm_pin **);
 void	uvm_unpin(struct uvm_pin *);

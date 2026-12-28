@@ -74,7 +74,7 @@ MAN+=	secmodel_suser.9 \
 	usbd_status.9 usbdi.9 usbnet.9 \
 	userret.9 ustore.9 \
 	uvm.9 uvm_hotplug.9 uvm_km.9 uvm_map.9 uvm_obj_wirepages.9 \
-	uvm_pin.9 \
+	uvm_mirror.9 uvm_pin.9 \
 	vattr.9 veriexec.9 vcons.9 versioningsyscalls.9 \
 	vfs.9 vfs_hooks.9 vfsops.9 vfssubr.9 \
 	video.9 vme.9 vnfileops.9 vnode.9 vnodeops.9 vnsubr.9 vmem.9  \
@@ -1128,6 +1128,10 @@ MLINKS+=uvm_map.9 uvm_unmap.9 uvm_map.9 uvm_map_pageable.9 \
 	uvm_map.9 uvmspace_tryaddref.9 uvm_map.9 uvmspace_hook.9 \
 	uvm_map.9 uvmspace_unhook.9 uvm_map.9 uvmspace_hooked.9
 MLINKS+=uvm_obj_wirepages.9 uvm_obj_unwirepages.9
+MLINKS+=uvm_mirror.9 uvm_mirror_create.9 uvm_mirror.9 uvm_mirror_remove.9 \
+	uvm_mirror.9 uvm_mirror_hold.9 uvm_mirror.9 uvm_mirror_rele.9 \
+	uvm_mirror.9 uvm_mirror_read_begin.9 \
+	uvm_mirror.9 uvm_mirror_getpages.9
 MLINKS+=uvm_pin.9 uvm_unpin.9 uvm_pin.9 uvm_pin_npages.9 \
 	uvm_pin.9 uvm_pin_pages.9 uvm_pin.9 uvm_pin_charge.9 \
 	uvm_pin.9 uvm_pin_uncharge.9 uvm_pin.9 uvm_pin_getpages.9 \

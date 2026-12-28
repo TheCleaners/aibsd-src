@@ -50,6 +50,7 @@ __KERNEL_RCSID(0, "$NetBSD: genfs_io.c,v 1.106 2026/06/03 15:01:00 yamt Exp $");
 #include <miscfs/specfs/specdev.h>
 
 #include <uvm/uvm.h>
+#include <uvm/uvm_mirror.h>
 #include <uvm/uvm_pager.h>
 #include <uvm/uvm_page_array.h>
 
@@ -859,8 +860,32 @@ genfs_putpages(void *v)
 	    ap->a_flags, NULL);
 }
 
+static int genfs_do_putpages1(struct vnode *, off_t, off_t, int,
+    struct vm_page **);
+
 int
 genfs_do_putpages(struct vnode *vp, off_t startoff, off_t endoff,
+    int origflags, struct vm_page **busypg)
+{
+	struct uvm_object * const uobj = &vp->v_uobj;
+	int error;
+
+	/*
+	 * Pages that are freed may be in use by a device: not those that the
+	 * page daemon frees, which are not pinned.
+	 */
+	if ((origflags & PGO_FREE) == 0 || uvm_lwp_is_pagedaemon(curlwp))
+		return genfs_do_putpages1(vp, startoff, endoff, origflags,
+		    busypg);
+
+	uvm_mirror_object_begin(uobj, startoff, endoff);
+	error = genfs_do_putpages1(vp, startoff, endoff, origflags, busypg);
+	uvm_mirror_object_end(uobj);
+	return error;
+}
+
+static int
+genfs_do_putpages1(struct vnode *vp, off_t startoff, off_t endoff,
     int origflags, struct vm_page **busypg)
 {
 	struct uvm_object * const uobj = &vp->v_uobj;

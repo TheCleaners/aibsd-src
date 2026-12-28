@@ -50,6 +50,7 @@ struct uidinfo {
 	u_long	ui_inotifycnt;	/* Number of inotify descriptors */
 	u_long	ui_inotifywatchcnt; /* Number of inotify watches */
 	u_long	ui_pincnt;	/* Pages pinned by drivers, uvm_pin(9) */
+	u_long	ui_mirrorcnt;	/* Pages mirrored by devices, uvm_mirror(9) */
 };
 
 int	chgproccnt(uid_t, int);

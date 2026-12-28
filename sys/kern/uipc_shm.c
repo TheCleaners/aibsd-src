@@ -88,6 +88,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <uvm/uvm_aobj.h>
 #include <uvm/uvm_extern.h>
+#include <uvm/uvm_mirror.h>
 #include <uvm/uvm_object.h>
 
 static int shm_read(file_t *, off_t *, struct uio *, kauth_cred_t, int);
@@ -577,7 +578,9 @@ shm_setsize_locked(struct shmobj *so, off_t length)
 		 * and growing again shows zeros, not the old data.
 		 */
 		rw_enter(uobj->vmobjlock, RW_WRITER);
+		uvm_mirror_object_begin(uobj, round_page(length), 0);
 		uao_truncate(uobj, length);
+		uvm_mirror_object_end(uobj);
 		rw_exit(uobj->vmobjlock);
 	}
 	so->so_size = length;

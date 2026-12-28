@@ -383,6 +383,7 @@ void uvm_pagewire(struct vm_page *);
 int uvm_page_pin(struct vm_page *);
 int uvm_page_repin(struct vm_page *);
 void uvm_page_unpin(struct vm_page *);
+void uvm_page_unpin_to(struct vm_page *, uint32_t);
 void uvm_pagezero(struct vm_page *);
 bool uvm_pageismanaged(paddr_t);
 bool uvm_page_owner_locked_p(struct vm_page *, bool);

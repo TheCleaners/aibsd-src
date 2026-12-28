@@ -228,6 +228,7 @@ struct vm_map {
 	struct vm_map_entry *	hint;		/* hint for quick lookups */
 	struct vm_map_entry *	first_free;	/* First free space hint */
 	unsigned int		timestamp;	/* Version number */
+	struct uvm_mirror_space *mirrors;	/* uvm_mirror(9), or NULL */
 };
 
 #if defined(_KERNEL)

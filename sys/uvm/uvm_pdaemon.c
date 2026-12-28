@@ -84,6 +84,7 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_pdaemon.c,v 1.141 2026/08/23 22:08:41 riastradh 
 #include <sys/kthread.h>
 
 #include <uvm/uvm.h>
+#include <uvm/uvm_mirror.h>
 #include <uvm/uvm_pdpolicy.h>
 #include <uvm/uvm_reclaim.h>
 #include <uvm/uvm_pgflcache.h>
@@ -684,6 +685,12 @@ uvm_pageout(void *arg)
 
 		if (!needsfree && !kmem_va_starved)
 			continue;
+
+		/*
+		 * have devices give memory back.
+		 */
+		if (needsfree)
+			uvm_mirror_kick();
 
 		/*
 		 * kick the pool drainer thread.

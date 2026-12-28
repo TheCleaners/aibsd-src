@@ -76,6 +76,7 @@ uvm_obj_init(struct uvm_object *uo, const struct uvm_pagerops *ops,
 	LIST_INIT(&uo->uo_ubc);
 	uo->uo_npages = 0;
 	uo->uo_refs = refs;
+	uo->uo_mirror = 0;
 	radix_tree_init_tree(&uo->uo_pages);
 }
 

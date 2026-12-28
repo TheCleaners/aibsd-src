@@ -59,6 +59,7 @@ struct uvm_object {
 	const struct uvm_pagerops *pgops;	/* pager ops */
 	int			uo_npages;	/* # of pages in uo_pages */
 	unsigned		uo_refs;	/* reference count */
+	unsigned		uo_mirror;	/* atomic, uvm_mirror.h */
 	struct radix_tree	uo_pages;	/* tree of pages */
 	LIST_HEAD(,ubc_map)	uo_ubc;		/* ubc mappings */
 };

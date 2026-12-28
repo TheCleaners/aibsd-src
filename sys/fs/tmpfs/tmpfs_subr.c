@@ -91,6 +91,7 @@ __KERNEL_RCSID(0, "$NetBSD: tmpfs_subr.c,v 1.118 2026/09/26 15:40:55 riastradh E
 
 #include <uvm/uvm_aobj.h>
 #include <uvm/uvm_extern.h>
+#include <uvm/uvm_mirror.h>
 #include <uvm/uvm_object.h>
 
 #include <miscfs/specfs/specdev.h>
@@ -933,6 +934,14 @@ tmpfs_reg_resize(struct vnode *vp, off_t newsize)
 		ubc_zerorange(uobj, newsize, zerolen, UBC_VNODE_FLAGS(vp));
 	}
 
+	/* The pages are the aobj's: uvm_vnp_setsize() does not know it. */
+	if (newpages < oldpages) {
+		rw_enter(uobj->vmobjlock, RW_WRITER);
+		uvm_mirror_object_begin(uobj, (voff_t)newpages << PAGE_SHIFT,
+		    0);
+		rw_exit(uobj->vmobjlock);
+	}
+
 	node->tn_spec.tn_reg.tn_aobj_pages = newpages;
 	node->tn_size = newsize;
 	uvm_vnp_setsize(vp, newsize);
@@ -943,6 +952,7 @@ tmpfs_reg_resize(struct vnode *vp, off_t newsize)
 	if (newpages < oldpages) {
 		rw_enter(uobj->vmobjlock, RW_WRITER);
 		uao_dropswap_range(uobj, newpages, oldpages);
+		uvm_mirror_object_end(uobj);
 		rw_exit(uobj->vmobjlock);
 
 		/* Decrease the used-memory counter. */

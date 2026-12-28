@@ -65,6 +65,7 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_vnode.c,v 1.123 2026/08/23 22:08:41 riastradh Ex
 #include <miscfs/specfs/specdev.h>
 
 #include <uvm/uvm.h>
+#include <uvm/uvm_mirror.h>
 #include <uvm/uvm_readahead.h>
 #include <uvm/uvm_page_array.h>
 
@@ -439,6 +440,7 @@ uvm_vnp_setsize(struct vnode *vp, voff_t newsize)
 	struct uvm_object *uobj = &vp->v_uobj;
 	voff_t pgend = round_page(newsize);
 	voff_t oldsize;
+	bool shrink;
 	UVMHIST_FUNC(__func__); UVMHIST_CALLED(ubchist);
 
 	rw_enter(uobj->vmobjlock, RW_WRITER);
@@ -465,19 +467,23 @@ uvm_vnp_setsize(struct vnode *vp, voff_t newsize)
 	    (unsigned long long)newsize);
 
 	oldsize = vp->v_writesize;
+	shrink = oldsize > pgend && oldsize != VSIZENOTSET && pgend >= 0;
 
 	/*
 	 * check whether size shrinks
 	 * if old size hasn't been set, there are no pages to drop
 	 * if there was an integer overflow in pgend, then this is no shrink
 	 */
-	if (oldsize > pgend && oldsize != VSIZENOTSET && pgend >= 0) {
+	if (shrink) {
+		uvm_mirror_object_begin(uobj, pgend, 0);
 		(void) uvn_put(uobj, pgend, 0, PGO_FREE | PGO_SYNCIO);
 		rw_enter(uobj->vmobjlock, RW_WRITER);
 	}
 	mutex_enter(vp->v_interlock);
 	vp->v_size = vp->v_writesize = newsize;
 	mutex_exit(vp->v_interlock);
+	if (shrink)
+		uvm_mirror_object_end(uobj);
 	rw_exit(uobj->vmobjlock);
 }
 

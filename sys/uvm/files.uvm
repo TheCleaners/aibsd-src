@@ -35,6 +35,7 @@ file	uvm/uvm_km.c			uvm
 file	uvm/uvm_loan.c			uvm
 file	uvm/uvm_map.c			uvm
 file	uvm/uvm_meter.c			uvm
+file	uvm/uvm_mirror.c		uvm
 file	uvm/uvm_mmap.c			uvm
 file	uvm/uvm_mremap.c		uvm
 file	uvm/uvm_object.c		uvm

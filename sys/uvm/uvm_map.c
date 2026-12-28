@@ -95,6 +95,7 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_map.c,v 1.432 2026/08/14 03:02:41 riastradh Exp 
 #include <sys/shm.h>
 
 #include <uvm/uvm.h>
+#include <uvm/uvm_mirror.h>
 #include <uvm/uvm_readahead.h>
 
 #if defined(DDB) || defined(DEBUGPRINT)
@@ -2334,6 +2335,8 @@ uvm_unmap_remove(struct vm_map *map, vaddr_t start, vaddr_t end,
 
 	uvm_map_check(map, "unmap_remove entry");
 
+	uvm_mirror_begin(map, start, end, UVM_MIRROR_UNMAP);
+
 	/*
 	 * find first entry
 	 */
@@ -2484,6 +2487,8 @@ uvm_unmap_remove(struct vm_map *map, vaddr_t start, vaddr_t end,
 		first_entry = entry;
 		entry = next;
 	}
+
+	uvm_mirror_end(map);
 
 	uvm_map_check(map, "unmap_remove leave");
 
@@ -2989,6 +2994,8 @@ uvm_map_extract(struct vm_map *srcmap, vaddr_t start, vsize_t len,
 		entry = orig_entry;
 		fudge = orig_fudge;
 		deadentry = NULL;	/* for UVM_EXTRACT_REMOVE */
+		if (flags & UVM_EXTRACT_REMOVE)
+			uvm_mirror_begin(srcmap, start, end, UVM_MIRROR_UNMAP);
 
 		while (entry->start < end && entry != &srcmap->header) {
 			if (copy_ok) {
@@ -3024,6 +3031,8 @@ uvm_map_extract(struct vm_map *srcmap, vaddr_t start, vsize_t len,
 			fudge = 0;
 		}
 		pmap_update(srcmap->pmap);
+		if (flags & UVM_EXTRACT_REMOVE)
+			uvm_mirror_end(srcmap);
 
 		/*
 		 * unlock dstmap.  we will dispose of deadentry in
@@ -3219,6 +3228,7 @@ uvm_map_protect(struct vm_map *map, vaddr_t start, vaddr_t end,
 
 	/* go back and fix up protections (no need to clip this time). */
 
+	uvm_mirror_begin(map, start, end, UVM_MIRROR_PROTECT);
 	current = entry;
 	while ((current != &map->header) && (current->start < end)) {
 		vm_prot_t old_prot;
@@ -3308,6 +3318,7 @@ uvm_map_protect(struct vm_map *map, vaddr_t start, vaddr_t end,
 		current = current->next;
 	}
 	pmap_update(map->pmap);
+	uvm_mirror_end(map);
 
  out:
 	vm_map_unlock(map);
@@ -3837,7 +3848,7 @@ uvm_map_pageable_all(struct vm_map *map, int flags, vsize_t limit)
 		}
 	}
 
-	if (atop(size) + uvmexp.wired > uvmexp.wiredmax) {
+	if (atop(size) + UVM_WIRED_FIRM() > uvmexp.wiredmax) {
 		vm_map_unlock(map);
 		return ENOMEM;
 	}
@@ -4011,6 +4022,7 @@ uvm_map_discard(struct vm_map *map, vaddr_t start, vaddr_t end)
 		}
 	}
 
+	uvm_mirror_begin(map, start, end, UVM_MIRROR_CLEAR);
 	error = 0;
 	at = start;
 	for (entry = first; entry != &map->header && entry->start < end;
@@ -4048,6 +4060,7 @@ uvm_map_discard(struct vm_map *map, vaddr_t start, vaddr_t end)
 	}
 	if (at < end)
 		error = ENOMEM;
+	uvm_mirror_end(map);
  out:
 	if (excl)
 		vm_map_unlock(map);
@@ -4121,6 +4134,8 @@ uvm_map_clean(struct vm_map *map, vaddr_t start, vaddr_t end, int flags)
 
 	vm_map_busy(map);
 	vm_map_unlock(map);
+	if ((flags & PGO_FREE) != 0)
+		uvm_mirror_begin(map, start, end, UVM_MIRROR_CLEAR);
 	error = 0;
 	for (current = entry; start < end; current = current->next) {
 		amap = current->aref.ar_amap;	/* upper layer */
@@ -4226,6 +4241,8 @@ uvm_map_clean(struct vm_map *map, vaddr_t start, vaddr_t end, int flags)
 		}
 		start += size;
 	}
+	if ((flags & PGO_FREE) != 0)
+		uvm_mirror_end(map);
 	vm_map_unbusy(map);
 	return error;
 }
@@ -4538,6 +4555,10 @@ uvmspace_free(struct vmspace *vm)
 		return;
 	membar_acquire();
 
+	/* nobody may make a device use it any more. */
+	if (__predict_false(map->mirrors != NULL))
+		uvm_mirror_space_exit(map->mirrors);
+
 	/*
 	 * tell those who asked for it (uvmspace_hook), while everything is
 	 * still mapped.
@@ -4627,6 +4648,8 @@ uvmspace_drop(struct vmspace *vm)
 
 	KASSERT(vm->vm_refcnt == 0);
 	KASSERT(map->nentries == 0);
+	if (__predict_false(map->mirrors != NULL))
+		uvm_mirror_space_free(map->mirrors);
 	mutex_destroy(&map->misc_lock);
 	rw_destroy(&map->lock);
 	cv_destroy(&map->cv);
@@ -4955,6 +4978,10 @@ uvmspace_fork(struct vmspace *vm1)
 	vm2->vm_rssmax = 0;		/* it has no pages mapped yet */
 	new_map = &vm2->vm_map;		  /* XXX */
 
+	/* pages of a private mapping are going to be shared. */
+	uvm_mirror_begin(old_map, vm_map_min(old_map), vm_map_max(old_map),
+	    UVM_MIRROR_FORK);
+
 	old_entry = old_map->header.next;
 	new_map->size = old_map->size;
 
@@ -4999,6 +5026,7 @@ uvmspace_fork(struct vmspace *vm1)
 	}
 
 	pmap_update(old_map->pmap);
+	uvm_mirror_end(old_map);
 	vm_map_unlock(old_map);
 
 	if (uvm_shmfork && vm1->vm_shm)
@@ -5148,6 +5176,7 @@ uvm_map_setup(struct vm_map *map, vaddr_t vmin, vaddr_t vmax, int flags)
 	map->hint = &map->header;
 	map->timestamp = 0;
 	map->busy = NULL;
+	map->mirrors = NULL;
 
 	rw_init(&map->lock);
 	cv_init(&map->cv, "vm_map");

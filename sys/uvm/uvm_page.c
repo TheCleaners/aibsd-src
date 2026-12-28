@@ -1986,6 +1986,17 @@ uvm_page_repin(struct vm_page *pg)
 void
 uvm_page_unpin(struct vm_page *pg)
 {
+
+	uvm_page_unpin_to(pg, PQ_INTENT_A);
+}
+
+/*
+ * uvm_page_unpin_to: the same, and say what the page daemon is to do with
+ * the page: PQ_INTENT_A keep it for now, PQ_INTENT_I take it soon
+ */
+void
+uvm_page_unpin_to(struct vm_page *pg, uint32_t intent)
+{
 	bool orphan;
 
 	KASSERT(!cpu_intr_p());
@@ -2010,7 +2021,7 @@ uvm_page_unpin(struct vm_page *pg)
 			 * the owner locked, so that the page has one; this
 			 * one does, and to give it up takes the interlock.
 			 */
-			uvmpdpol_set_intent(pg, PQ_INTENT_A);
+			uvmpdpol_set_intent(pg, intent);
 		}
 	}
 	KASSERT(!orphan || pg->wire_count == 0);

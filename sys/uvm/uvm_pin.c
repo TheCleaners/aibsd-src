@@ -58,6 +58,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/uidinfo.h>
 
 #include <uvm/uvm.h>
+#include <uvm/uvm_mirror.h>
 #include <uvm/uvm_pin.h>
 
 /* Pages to pin before the locks are given up for a moment. */
@@ -208,6 +209,8 @@ uvm_pin_object(struct uvm_object *uobj, voff_t off, int advice, int flags,
 		*accessp = VM_PROT_WRITE;
 		return ERESTART;
 	}
+	if ((flags & UVM_PIN_MIRROR) != 0 && !uvm_mirror_object_use(owner))
+		return EAGAIN;
 
 	error = uvm_page_pin(pg);
 	if (error != 0)
@@ -300,6 +303,7 @@ uvm_pin_entry(struct uvm_faultinfo *ufi, u_long npages, int flags,
  * => nothing may be locked, and the vmspace must not go away.
  * => *donep is how many were pinned, in pgs[], also if there is an error.
  *    What to do with those is up to the caller.
+ * => EAGAIN, only with UVM_PIN_MIRROR: an object is giving up pages.
  */
 int
 uvm_pin_getpages(struct vmspace *vm, vaddr_t va, u_long npages, int flags,
@@ -319,7 +323,7 @@ uvm_pin_getpages(struct vmspace *vm, vaddr_t va, u_long npages, int flags,
 	KASSERT(!VM_MAP_IS_KERNEL(map));
 	KASSERT((va & PAGE_MASK) == 0);
 	KASSERT(prot != 0);
-	KASSERT((flags & ~(UVM_PIN_READ|UVM_PIN_WRITE)) == 0);
+	KASSERT((flags & ~(UVM_PIN_READ|UVM_PIN_WRITE|UVM_PIN_MIRROR)) == 0);
 
 	error = 0;
 	for (done = 0; done < npages; ) {

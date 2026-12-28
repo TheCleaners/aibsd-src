@@ -168,6 +168,9 @@ unpins pages.
 does so for one, and
 .Fn uvm_page_repin
 pins a page once more that the caller has pinned.
+.Pp
+A device that should see what the process does to its mappings needs
+.Xr uvm_mirror 9 .
 .Sh CONTEXT
 .Fn uvm_pin ,
 .Fn uvm_pin_getpages
@@ -218,7 +221,8 @@ a model of it is
 .Xr mlock 2 ,
 .Xr sysctl 7 ,
 .Xr bus_dma 9 ,
-.Xr uvm 9
+.Xr uvm 9 ,
+.Xr uvm_mirror 9
 .Sh CAVEATS
 .Xr fork 2
 of a process with many pinned pages copies them all, and waits if there is no

@@ -63,6 +63,7 @@ __KERNEL_RCSID(0, "$NetBSD: uvm_mmap.c,v 1.189 2026/03/21 03:17:25 yamt Exp $");
 
 #include <uvm/uvm.h>
 #include <uvm/uvm_device.h>
+#include <uvm/uvm_mirror.h>
 
 static int uvm_mmap(struct vm_map *, vaddr_t *, vsize_t, vm_prot_t, vm_prot_t,
     int, int, struct uvm_object *, voff_t, vsize_t);
@@ -822,7 +823,7 @@ sys_mlock(struct lwp *l, const struct sys_mlock_args *uap, register_t *retval)
 	if (round_and_check(&p->p_vmspace->vm_map, &addr, &size))
 		return ENOMEM;
 
-	if (atop(size) + uvmexp.wired > uvmexp.wiredmax)
+	if (atop(size) + UVM_WIRED_FIRM() > uvmexp.wiredmax)
 		return EAGAIN;
 
 	if (size + ptoa(pmap_wired_count(vm_map_pmap(&p->p_vmspace->vm_map))) >
@@ -1032,7 +1033,7 @@ uvm_mmap(struct vm_map *map, vaddr_t *addr, vsize_t size, vm_prot_t prot,
 	}
 	if ((flags & MAP_WIRED) != 0 || (map->flags & VM_MAP_WIREFUTURE) != 0) {
 		vm_map_lock(map);
-		if (atop(size) + uvmexp.wired > uvmexp.wiredmax ||
+		if (atop(size) + UVM_WIRED_FIRM() > uvmexp.wiredmax ||
 		    (locklimit != 0 &&
 		     size + ptoa(pmap_wired_count(vm_map_pmap(map))) >
 		     locklimit)) {
