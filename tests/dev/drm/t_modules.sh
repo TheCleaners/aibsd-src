@@ -112,9 +112,80 @@ radeon_cleanup()
 	modloaded radeon && modunload radeon || :
 }
 
+#
+# A display driver without hardware comes and goes while programs read
+# all that sysfs has of it.  What it shows must be right while it is
+# there, and gone when it is.
+#
+atf_test_case sysfs cleanup
+sysfs_head()
+{
+	atf_set "descr" "a driver's devices in sysfs, read while its module" \
+	    "is loaded and unloaded"
+	atf_set "require.user" "root"
+	atf_set "timeout" "300"
+}
+sysfs_body()
+{
+	local d before card i n
+
+	d=/stand/$(sysctl -n hw.machine)/$(sysctl -n kern.osrelease)/modules
+	modloaded vkms && atf_skip "vkms is built in or already loaded"
+	[ -f $d/vkms/vkms.kmod ] || atf_skip "vkms is not installed"
+	mkdir sys
+	atf_check mount_sysfs sysfs "$PWD/sys"
+	before=$(ls sys/class/drm 2>/dev/null)
+
+	atf_check modload vkms
+	card=$(ls -d sys/devices/faux/vkms/drm/card* | head -n 1)
+	[ -n "$card" ] || atf_fail "vkms has no card in sysfs"
+	n=${card##*/}
+	atf_check -o match:'^DEVTYPE=drm_minor$' \
+	    -o match:"^DEVNAME=dri/$n\$" cat $card/uevent
+	atf_check -o match:'^[0-9]+x[0-9]+$' \
+	    cat sys/class/drm/$n-Virtual-1/modes
+	atf_check -o inline:'connected\n' \
+	    cat sys/class/drm/$n-Virtual-1/status
+	atf_check modunload vkms
+	atf_check_equal "$before" "$(ls sys/class/drm 2>/dev/null)"
+	[ ! -e sys/devices/faux/vkms ] || atf_fail "vkms is still in sysfs"
+
+	for i in 1 2 3; do
+		while [ ! -e stop ]; do
+			cat sys/devices/faux/vkms/drm/card*/uevent \
+			    sys/devices/faux/vkms/drm/card*/*/* \
+			    sys/class/drm/*/uevent 2>/dev/null || :
+		done > seen.$i &
+	done
+	i=0
+	while [ $i -lt 30 ]; do
+		# Long enough for the readers to be in the midst of it.
+		modload vkms && sleep 0.1 && modunload vkms || break
+		i=$((i + 1))
+	done
+	touch stop
+	wait
+	[ $i -eq 30 ] || atf_fail "vkms did not load and unload"
+	# The readers must have met it, or this has shown nothing.
+	for i in 1 2 3; do
+		n=$(grep -c "^DEVNAME=dri/${card##*/}\$" seen.$i)
+		echo "reader $i saw the card $n times"
+		[ $n -gt 0 ] || atf_fail "reader $i never saw vkms"
+	done
+	atf_check_equal "$before" "$(ls sys/class/drm 2>/dev/null)"
+	atf_check umount sys
+}
+sysfs_cleanup()
+{
+	touch stop
+	umount sys 2>/dev/null || :
+	modloaded vkms && modunload vkms || :
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case amdgpu
 	atf_add_test_case nouveau
 	atf_add_test_case radeon
+	atf_add_test_case sysfs
 }
