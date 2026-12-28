@@ -99,5 +99,10 @@ SUBDIR+=mesa/drirc-upgrade
 SUBDIR+=${VULKAN_GEN}
 .endif
 
+# ROCm, computing on AMD GPUs: on libdrm_amdgpu, with OpenGL's headers.
+.if ${MKROCM} != "no" && !defined(MLIBDIR)
+SUBDIR+=.WAIT rocm
+.endif
+
 .include <bsd.buildinstall.mk>
 .include <bsd.subdir.mk>

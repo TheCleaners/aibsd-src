@@ -69,6 +69,10 @@ EXTRA_DIST_FILES+=	NetBSD.dist.dtrace
 EXTRA_DIST_FILES+=	NetBSD.dist.iscsi
 .endif
 
+.if ${MKROCM} != "no" && ${MKX11} != "no"
+EXTRA_DIST_FILES+=	NetBSD.dist.rocm
+.endif
+
 NetBSD.dist:	NetBSD.dist.tmp
 	cmp -s NetBSD.dist.tmp NetBSD.dist || { \
 		echo "Updating NetBSD.dist"; \

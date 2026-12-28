@@ -1,0 +1,22 @@
+#	$NetBSD$
+./usr/X11R7/amdgcn
+./usr/X11R7/amdgcn/bitcode
+./usr/X11R7/include/amd_comgr
+./usr/X11R7/include/hip
+./usr/X11R7/include/hip/amd_detail
+./usr/X11R7/include/hsa
+./usr/X11R7/include/hsakmt
+./usr/X11R7/lib/cmake/AMDDeviceLibs
+./usr/X11R7/lib/cmake/amd_comgr
+./usr/X11R7/lib/cmake/hip
+./usr/X11R7/lib/cmake/hip-lang
+./usr/X11R7/lib/cmake/hip/FindHIP
+./usr/X11R7/lib/cmake/hiprtc
+./usr/X11R7/lib/cmake/hsa-runtime64
+./usr/X11R7/lib/cmake/hsakmt
+./usr/X11R7/share/doc
+./usr/X11R7/share/doc/amd_comgr
+./usr/X11R7/share/doc/hip
+./usr/X11R7/share/doc/hsa-rocr
+./usr/X11R7/share/doc/rocminfo
+./usr/X11R7/share/hip

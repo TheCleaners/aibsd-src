@@ -37,4 +37,8 @@ SUBDIR+=vulkan-tools
 SUBDIR+=../../amdsmi/bin/amd-smi
 .endif
 
+.if ${MKROCM} != "no"
+SUBDIR+=hipcc rocminfo
+.endif
+
 .include <bsd.subdir.mk>

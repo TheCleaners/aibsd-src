@@ -4,6 +4,8 @@
 #
 ./etc/mtree/set.xbase					xbase-sys-root
 ./usr/X11R7						base-x11-root	xorg
+./usr/X11R7/amdgcn				base-x11-root		xorg,rocm
+./usr/X11R7/amdgcn/bitcode			base-x11-root		xorg,rocm
 ./usr/X11R7/bin						base-x11-root	xorg
 ./usr/X11R7/bin/Xmark					xbase-x11perf-bin	xorg
 ./usr/X11R7/bin/appres					xbase-appres-bin	xorg
@@ -263,6 +265,7 @@
 ./usr/X11R7/include/X11/pixmaps/ctwm/xterm.xpm		xbase-ctwm-bin	xorg
 ./usr/X11R7/include/X11/pixmaps/xorg-bw.xpm		xbase-ctwm-bin	xorg
 ./usr/X11R7/include/X11/pixmaps/xorg.xpm		xbase-ctwm-bin	xorg
+./usr/X11R7/include/amd_comgr			base-x11-root		xorg,rocm
 ./usr/X11R7/include/amd_smi				base-x11-root	xorg
 ./usr/X11R7/include/drm					xbase-obsolete	obsolete
 ./usr/X11R7/include/epoxy				base-x11-root	xorg
@@ -278,6 +281,10 @@
 ./usr/X11R7/include/freetype2/internal			xbase-obsolete	obsolete
 ./usr/X11R7/include/freetype2/internal/services		xbase-obsolete	obsolete
 ./usr/X11R7/include/glvnd				base-x11-root	xorg
+./usr/X11R7/include/hip				base-x11-root		xorg,rocm
+./usr/X11R7/include/hip/amd_detail		base-x11-root		xorg,rocm
+./usr/X11R7/include/hsa				base-x11-root		xorg,rocm
+./usr/X11R7/include/hsakmt			base-x11-root		xorg,rocm
 ./usr/X11R7/include/libdrm				base-x11-root	xorg
 ./usr/X11R7/include/libdrm/nouveau			base-x11-root	xorg
 ./usr/X11R7/include/libdrm/nouveau/nvif			base-x11-root	xorg
@@ -1273,7 +1280,15 @@
 ./usr/X11R7/lib/X11/xkb/xkbcomp				xbase-xkbcomp-bin		xorg
 ./usr/X11R7/lib/X11/xman.help				xbase-xman-lib	xorg
 ./usr/X11R7/lib/cmake				base-x11-root		xorg
+./usr/X11R7/lib/cmake/AMDDeviceLibs		base-x11-root		xorg,rocm
 ./usr/X11R7/lib/cmake/VulkanLoader		base-x11-root		xorg
+./usr/X11R7/lib/cmake/amd_comgr			base-x11-root		xorg,rocm
+./usr/X11R7/lib/cmake/hip			base-x11-root		xorg,rocm
+./usr/X11R7/lib/cmake/hip-lang			base-x11-root		xorg,rocm
+./usr/X11R7/lib/cmake/hip/FindHIP		base-x11-root		xorg,rocm
+./usr/X11R7/lib/cmake/hiprtc			base-x11-root		xorg,rocm
+./usr/X11R7/lib/cmake/hsa-runtime64		base-x11-root		xorg,rocm
+./usr/X11R7/lib/cmake/hsakmt			base-x11-root		xorg,rocm
 ./usr/X11R7/lib/gbm					base-x11-root	xorg,compatx11file
 ./usr/X11R7/lib/modules					base-x11-root	xorg,compatx11file
 ./usr/X11R7/lib/modules/dri				base-x11-root	xorg,compatx11file
@@ -1760,6 +1775,11 @@
 ./usr/X11R7/share/aclocal				base-x11-root	xorg
 ./usr/X11R7/share/cmake				base-x11-root		xorg
 ./usr/X11R7/share/cmake/VulkanHeaders		base-x11-root		xorg
+./usr/X11R7/share/doc				base-x11-root		xorg,rocm
+./usr/X11R7/share/doc/amd_comgr			base-x11-root		xorg,rocm
+./usr/X11R7/share/doc/hip			base-x11-root		xorg,rocm
+./usr/X11R7/share/doc/hsa-rocr			base-x11-root		xorg,rocm
+./usr/X11R7/share/doc/rocminfo			base-x11-root		xorg,rocm
 ./usr/X11R7/share/drirc.d				base-x11-root	xorg
 ./usr/X11R7/share/drirc.d/00-mesa-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-r300-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
@@ -1778,6 +1798,7 @@
 ./usr/X11R7/share/glvnd				base-x11-root	xorg
 ./usr/X11R7/share/glvnd/egl_vendor.d			base-x11-root	xorg
 ./usr/X11R7/share/glvnd/egl_vendor.d/50_mesa.json	xbase-MesaLib-share	xorg,mesa_ver=26
+./usr/X11R7/share/hip				base-x11-root		xorg,rocm
 ./usr/X11R7/share/libdrm				base-x11-root	xorg
 ./usr/X11R7/share/mesa				base-x11-root	xorg
 ./usr/X11R7/share/mesa/drirc-upgrade		base-x11-root	xorg

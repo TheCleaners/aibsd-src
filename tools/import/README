@@ -372,6 +372,16 @@ into C arrays), can be made by rules in the output's Makefile.inc
 instead: [cmake.NAME] made names those files of the build tree.
 [cmake.NAME] leave names installed files that are not wanted.
 
+ROCm is imported this way: of X's sources ($X), rocm-llvm holds the
+libraries of GPU code and comgr, rocm-systems the runtimes.  Each is read
+against a destdir that has the ones before it installed:
+
+	tools/import/vendor patched $X/rocm-llvm
+	tools/import/vendor cmake -c comgr $X/rocm-llvm B1
+	tools/import/vendor cmake -c rocr $X/rocm-systems B2
+	tools/import/vendor cmake -c rocminfo $X/rocm-systems B3
+	tools/import/vendor cmake -c clr $X/rocm-systems B4
+
 Rust targets in a meson project become crates of one directory, rust,
 whose Makefile lists them for <bsd.rust.mk>: static archives for C,
 which the libraries that use them link from there, the crates in them,

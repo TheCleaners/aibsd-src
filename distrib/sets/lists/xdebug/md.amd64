@@ -30,6 +30,7 @@
 ./usr/libdata/debug/usr/X11R7/bin/gtf.debug		xdebug-xorg-server-debug	xorg,debug
 ./usr/libdata/debug/usr/X11R7/bin/ioport.debug		xdebug-obsolete	xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/bin/pcitweak.debug	xdebug-obsolete	xorg,obsolete
+./usr/libdata/debug/usr/X11R7/bin/rocminfo.debug	xdebug-rocm-debug	xorg,debug,rocm
 ./usr/libdata/debug/usr/X11R7/bin/scanpci.debug		xdebug-obsolete	xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/bin/vainfo.debug	xdebug-libva-debug		xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/bin/vkcube.debug	xdebug-vulkan-tools-debug	xorg,debug,mesa_ver=26
@@ -42,12 +43,18 @@
 ./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_device_select.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_overlay.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_vram_report_limit.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
+./usr/libdata/debug/usr/X11R7/lib/libamd_comgr.so.3.0.0.debug	xdebug-rocm-llvm-debug	xorg,debug,rocm
 ./usr/libdata/debug/usr/X11R7/lib/libamd_smi.so.26.1.debug	xdebug-amdsmi-debug	xorg,debug
+./usr/libdata/debug/usr/X11R7/lib/libamdhip64.so.7.2.53211.debug	xdebug-rocm-debug	xorg,debug,rocm
+./usr/libdata/debug/usr/X11R7/lib/libamdocl64.so.2.1.debug	xdebug-rocm-debug	xorg,debug,rocm
 ./usr/libdata/debug/usr/X11R7/lib/libchromeXvMC.so.1.0.debug	xdebug-libchromeXvMC-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libchromeXvMCPro.so.1.0.debug	xdebug-libchromeXvMCPro-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libdrm_amdgpu.so.1.4.debug	xdebug-libdrm_amdgpu-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libdrm_intel.so.0.2.debug	xdebug-libdrm_intel-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libdrm_nouveau.so.3.2.debug	xdebug-libdrm_nouveau-debug		xorg,debug,compatx11file
+./usr/libdata/debug/usr/X11R7/lib/libhiprtc-builtins.so.7.2.53211.debug	xdebug-rocm-debug	xorg,debug,rocm
+./usr/libdata/debug/usr/X11R7/lib/libhiprtc.so.7.2.53211.debug	xdebug-rocm-debug	xorg,debug,rocm
+./usr/libdata/debug/usr/X11R7/lib/libhsa-runtime64.so.1.18.0.debug	xdebug-rocm-debug	xorg,debug,rocm
 ./usr/libdata/debug/usr/X11R7/lib/libva-drm.so.2.2400.0.debug	xdebug-libva-debug		xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libva-glx.so.2.2400.0.debug	xdebug-libva-debug		xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libva-x11.so.2.2400.0.debug	xdebug-libva-debug		xorg,debug,mesa_ver=26
