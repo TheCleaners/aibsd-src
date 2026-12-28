@@ -18,12 +18,17 @@
 ./usr/tests/modules/cacheattr_tester/cacheattr_tester.kmod	tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/linux_acpi_tester		tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/linux_acpi_tester/linux_acpi_tester.kmod	tests-sys-tests	atf,kmod,rump
+./usr/tests/modules/h_linux_ioctl			tests-sys-tests	atf,kmod,rump
+./usr/tests/modules/h_linux_ioctl32		tests-sys-tests	atf,kmod,rump,compat
+./usr/tests/modules/linux_ioctl_tester		tests-sys-tests	atf,kmod,rump
+./usr/tests/modules/linux_ioctl_tester/linux_ioctl_tester.kmod	tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/linux_mm_tester		tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/linux_mm_tester/linux_mm_tester.kmod	tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/msi_tester			tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/msi_tester/msi_tester.kmod	tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/t_cacheattr			tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/t_linux_acpi			tests-sys-tests	atf,kmod,rump
+./usr/tests/modules/t_linux_ioctl			tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/t_linux_mm			tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/t_msi			tests-sys-tests	atf,kmod,rump
 ./usr/tests/modules/t_timecounter		tests-sys-tests	atf,kmod,rump

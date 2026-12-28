@@ -43,6 +43,7 @@ LDADD.${i}+=	-lrumpfs_kernfs ${LIBRUMPBASE}
 TESTS_C+=	t_x86_pte
 TESTS_C+=	t_cacheattr
 TESTS_C+=	t_linux_mm
+TESTS_C+=	t_linux_ioctl
 TESTS_C+=	t_linux_acpi
 TESTS_C+=	t_timecounter
 .endif
@@ -72,6 +73,21 @@ MAN.h_midi=	# none
 BINDIR=		${TESTSDIR}
 LDADD.h_devwait=	-lpthread
 DPADD.h_devwait=	${LIBPTHREAD}
+
+.if ${MACHINE} == "amd64"
+PROGS+=		h_linux_ioctl
+MAN.h_linux_ioctl=	# none
+.if ${MKCOMPAT} != "no"
+PROGS+=		h_linux_ioctl32
+MAN.h_linux_ioctl32=	# none
+COPTS.h_linux_ioctl32.c+=	-m32
+CPPFLAGS.h_linux_ioctl32.c+=	-I${.CURDIR}
+LDFLAGS.h_linux_ioctl32+=	-m32
+CLEANFILES+=	h_linux_ioctl32.c
+h_linux_ioctl32.c: h_linux_ioctl.c
+	ln -sf ${.ALLSRC} ${.TARGET}
+.endif
+.endif
 
 SUBDIR=		k_helper
 SUBDIR+=	k_helper2
@@ -106,6 +122,7 @@ TESTS_SH+=	t_msi
 SUBDIR+=	x86_pte_tester
 SUBDIR+=	cacheattr_tester
 SUBDIR+=	linux_mm_tester
+SUBDIR+=	linux_ioctl_tester
 SUBDIR+=	linux_acpi_tester
 SUBDIR+=	msi_tester
 SUBDIR+=	tc_tester

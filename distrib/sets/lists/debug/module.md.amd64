@@ -262,6 +262,8 @@
 ./usr/libdata/debug/usr/tests/modules/cacheattr_tester/cacheattr_tester.kmod.debug	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/linux_acpi_tester	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/linux_acpi_tester/linux_acpi_tester.kmod.debug	tests-sys-debug	debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/linux_ioctl_tester	tests-sys-debug	debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/linux_ioctl_tester/linux_ioctl_tester.kmod.debug	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/linux_mm_tester	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/linux_mm_tester/linux_mm_tester.kmod.debug	tests-sys-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/msi_tester	tests-sys-debug	debug,atf,rump

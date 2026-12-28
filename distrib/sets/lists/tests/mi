@@ -1327,6 +1327,7 @@
 ./usr/tests/compat/linux/h_inotify_single_file		tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_inotify_watch_change		tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_ioctl			tests-compat-tests	compattestfile,atf
+./usr/tests/compat/linux/h_ioctl_fail			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_madvise			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_mmap				tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_openat2			tests-compat-tests	compattestfile,atf

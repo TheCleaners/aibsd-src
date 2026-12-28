@@ -19,6 +19,9 @@
 ./usr/libdata/debug/usr/tests/lib/libnvmm/h_mem_assist.debug	tests-lib-debug	debug,atf,nvmm
 ./usr/libdata/debug/usr/tests/modules/t_cacheattr.debug	tests-sys-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_linux_acpi.debug	tests-sys-debug		debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/h_linux_ioctl.debug	tests-sys-debug		debug,atf,rump
+./usr/libdata/debug/usr/tests/modules/h_linux_ioctl32.debug	tests-sys-debug		debug,atf,rump,compat
+./usr/libdata/debug/usr/tests/modules/t_linux_ioctl.debug	tests-sys-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_linux_mm.debug	tests-sys-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_timecounter.debug	tests-sys-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/modules/t_x86_pte.debug	tests-sys-debug		debug,atf,rump

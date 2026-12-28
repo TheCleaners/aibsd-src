@@ -23,6 +23,7 @@ TC_PROGS+=	h_inotify_watch_change
 TC_PROGS+=	h_auxv
 TC_PROGS+=	h_copy
 TC_PROGS+=	h_ioctl
+TC_PROGS+=	h_ioctl_fail	# run by ../../modules/t_linux_ioctl
 TC_PROGS+=	h_madvise
 TC_PROGS+=	h_mmap
 TC_PROGS+=	h_openat2
