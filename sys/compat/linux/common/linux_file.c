@@ -100,6 +100,13 @@ linux_to_bsd_ioflags(int lflags)
 {
 	int res = 0;
 
+	/* All the other flags mean nothing with it.  */
+	if ((lflags & LINUX_O_PATH) != 0) {
+		res = O_PATH;
+		lflags &= LINUX_O_DIRECTORY | LINUX_O_NOFOLLOW |
+		    LINUX_O_CLOEXEC;
+	}
+
 	res |= cvtto_bsd_mask(lflags, LINUX_O_WRONLY, O_WRONLY);
 	res |= cvtto_bsd_mask(lflags, LINUX_O_RDONLY, O_RDONLY);
 	res |= cvtto_bsd_mask(lflags, LINUX_O_RDWR, O_RDWR);
@@ -126,6 +133,7 @@ bsd_to_linux_ioflags(int bflags)
 {
 	int res = 0;
 
+	res |= cvtto_linux_mask(bflags, O_PATH, LINUX_O_PATH);
 	res |= cvtto_linux_mask(bflags, O_WRONLY, LINUX_O_WRONLY);
 	res |= cvtto_linux_mask(bflags, O_RDONLY, LINUX_O_RDONLY);
 	res |= cvtto_linux_mask(bflags, O_RDWR, LINUX_O_RDWR);
