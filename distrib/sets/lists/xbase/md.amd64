@@ -1,5 +1,6 @@
 # $NetBSD: md.amd64,v 1.24 2026/06/10 05:52:39 mrg Exp $
 #
+./etc/OpenCL/vendors/rusticl.icd		xbase-MesaLib-lib	xorg,mesa_ver=26,rust
 ./usr/X11R7/bin/mesa-overlay-control.py		xbase-MesaLib-bin	xorg,mesa_ver=26
 ./usr/X11R7/bin/vainfo				xbase-libva-bin		xorg,mesa_ver=26
 ./usr/X11R7/bin/vkcube				xbase-vulkan-tools-bin	xorg,mesa_ver=26
@@ -11,6 +12,9 @@
 ./usr/X11R7/lib/libIntelXvMC.so			xbase-libIntelXvMC-lib		xorg,compatx11file
 ./usr/X11R7/lib/libIntelXvMC.so.1		xbase-libIntelXvMC-lib		xorg,compatx11file
 ./usr/X11R7/lib/libIntelXvMC.so.1.0		xbase-libIntelXvMC-lib		xorg,compatx11file
+./usr/X11R7/lib/libRusticlOpenCL.so		xbase-MesaLib-lib	xorg,mesa_ver=26,rust
+./usr/X11R7/lib/libRusticlOpenCL.so.1		xbase-MesaLib-lib	xorg,mesa_ver=26,rust
+./usr/X11R7/lib/libRusticlOpenCL.so.1.0.0		xbase-MesaLib-lib	xorg,mesa_ver=26,rust
 ./usr/X11R7/lib/libVkLayer_MESA_device_select.so	xbase-MesaLib-lib	xorg,mesa_ver=26
 ./usr/X11R7/lib/libVkLayer_MESA_device_select.so.0	xbase-MesaLib-lib	xorg,mesa_ver=26
 ./usr/X11R7/lib/libVkLayer_MESA_device_select.so.0.0	xbase-MesaLib-lib	xorg,mesa_ver=26

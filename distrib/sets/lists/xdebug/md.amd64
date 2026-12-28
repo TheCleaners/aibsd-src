@@ -36,6 +36,7 @@
 ./usr/libdata/debug/usr/X11R7/bin/xorgconfig.debug	xdebug-obsolete	xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/lib/libI810XvMC.so.1.0.debug	xdebug-libI810XvMC-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libIntelXvMC.so.1.0.debug	xdebug-libIntelXvMC-debug		xorg,debug,compatx11file
+./usr/libdata/debug/usr/X11R7/lib/libRusticlOpenCL.so.1.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26,rust
 ./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_device_select.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_overlay.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_vram_report_limit.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26

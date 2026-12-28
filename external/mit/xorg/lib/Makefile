@@ -82,7 +82,10 @@ SUBDIR+=.WAIT libEGL${OLD_SUFFIX}
 # libgbm and the drivers in libgallium, and where it is generated its
 # Vulkan driver and layers, which link libXrandr and xcb-util's
 # libraries.  libva (its GLX display links libGL) loads the VA drivers,
-# which are libgallium.
+# which are libgallium.  Before it, what only its OpenCL driver links.
+.if ${MKRUST} != "no" && exists(${.PARSEDIR}/${MESA_GEN}/libRusticlOpenCL)
+SUBDIR+=spirv-tools spirv-llvm-translator
+.endif
 SUBDIR+=.WAIT ${MESA_GEN} ${LIBVA_GEN}
 # For postinstall(8): an /etc/drirc from before Mesa 26.
 SUBDIR+=mesa/drirc-upgrade
