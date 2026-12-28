@@ -251,8 +251,9 @@ ATF_TC_HEAD(root, tc)
 }
 ATF_TC_BODY(root, tc)
 {
-	int s, in, c, d;
+	int s, in, c, d, top;
 
+	FD(top = open("/", O_RDONLY | O_DIRECTORY));
 	OK(mkdir("jail", 0755));
 	OK(mkdir("jail/deeper", 0755));
 	OK(listen(s = named(SOCK_STREAM, "r"), 5));
@@ -280,6 +281,9 @@ ATF_TC_BODY(root, tc)
 	FAILS(ECONNREFUSED, reach(SOCK_STREAM, "r"));
 	OK(close(in));
 	(void)named(SOCK_STREAM, "r");
+
+	/* The result file is out there. */
+	OK(fchroot(top));
 }
 
 ATF_TC(exit);
