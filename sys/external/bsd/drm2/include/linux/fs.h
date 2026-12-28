@@ -197,8 +197,6 @@ struct file {
 	 * the file was installed at (fd_install), each with a reference.
 	 */
 	volatile unsigned		f_bsdfiles;
-	struct list_head		f_chrdev;	/* open devices */
-	dev_t				f_chrdev_dev;
 	struct selinfo			f_sel;		/* poll */
 	struct wait_queue_head		*f_pollwq[LINUX_FILE_POLLWQ];
 	kmutex_t			f_lock;		/* f_pollwq */
@@ -294,9 +292,15 @@ int	register_chrdev_region(dev_t, unsigned, const char *);
 int	alloc_chrdev_region(dev_t *, unsigned, unsigned, const char *);
 void	unregister_chrdev_region(dev_t, unsigned);
 
-/* Module references are NetBSD's business (module(9)): no-ops.  */
-#define	fops_get(fops)		(fops)
-#define	fops_put(fops)		((void)(fops))
+/*
+ * A file's operations hold a reference to their module, until the file
+ * is released.  fops_get gives NULL if the module is being unloaded.
+ */
+#define	fops_get		linux_fops_get
+#define	fops_put		linux_fops_put
+const struct file_operations *
+	fops_get(const struct file_operations *);
+void	fops_put(const struct file_operations *);
 #define	replace_fops(f, fops)	do {					      \
 	struct file *__rf_file = (f);					      \
 	fops_put(__rf_file->f_op);					      \
@@ -315,10 +319,6 @@ ssize_t	kernel_write(struct file *, const void *, size_t, loff_t *);
  */
 #define	linux_chrdev_open	linux_linux_chrdev_open
 int	linux_chrdev_open(unsigned, dev_t, int);
-
-/* Before a module with the devices goes: EBUSY while files are open.  */
-int	linux_chrdev_suspend(dev_t, unsigned);
-void	linux_chrdev_resume(dev_t, unsigned);
 
 /* For NetBSD glue opening Linux character devices; linux_module.c.  */
 #define	linux_file_alloc	linux_linux_file_alloc

@@ -66,10 +66,46 @@
 	static const char linux_module_firmware_##N[]			      \
 	    __used __section("linux_firmware") __aligned(1) = FIRMWARE
 
-/* Module references are NetBSD's (module(9)); Linux code's are no-ops. */
-#define	try_module_get(m)	((void)(m), true)
-#define	module_put(m)		((void)(m))
-#define	__module_get(m)		((void)(m))
+/*
+ * Module references.  What THIS_MODULE points to counts them: open files
+ * whose operations are the module's (fops->owner), dma-bufs it exported,
+ * and what Linux code takes itself.  NetBSD's module(9) knows nothing of
+ * these, so a driver's unload routine asks first:
+ *
+ *	case MODULE_CMD_FINI:
+ *		error = linux_module_stop(THIS_MODULE);
+ *		if (error)
+ *			return error;		(EBUSY: in use)
+ *
+ * From then on try_module_get fails, so nothing new begins to use the
+ * module.  linux_module_unstop, if it stays after all.
+ *
+ * Not struct module, which is NetBSD's in files with <sys/module.h>.
+ */
+struct linux_module {
+	const char		*lm_name;
+	volatile unsigned	lm_refs;
+};
+#define	LINUX_MODULE_STOPPED	0x80000000U
+
+#define	linux_module_tryget	linux_linux_module_tryget
+#define	linux_module_put	linux_linux_module_put
+#define	linux_module_stop	linux_linux_module_stop
+#define	linux_module_unstop	linux_linux_module_unstop
+#define	linux_module_refcount	linux_linux_module_refcount
+
+struct module;
+bool	linux_module_tryget(struct module *);
+void	linux_module_put(struct module *);
+int	linux_module_stop(struct module *);
+void	linux_module_unstop(struct module *);
+int	linux_module_refcount(struct module *);
+
+#define	try_module_get(m)	linux_module_tryget(m)
+#define	module_put(m)		linux_module_put(m)
+/* The caller has a reference already, so it cannot fail.  */
+#define	__module_get(m)		((void)linux_module_tryget(m))
+#define	module_refcount(m)	linux_module_refcount(m)
 
 /*
  * A symbol of another module, if that module is loaded.  The modules
@@ -95,17 +131,16 @@
  * Which module code belongs to: an address that is the same in all of
  * a module's files and differs between modules.  Linux code compares
  * it (is this dma-buf mine?), so it cannot be null, or everything would
- * belong to everyone.  There is nothing in it but the name.  Weak, as
- * every file has a copy and the linker keeps one.
+ * belong to everyone.  Weak, as every file has a copy and the linker
+ * keeps one.
  */
-struct module;
 #ifdef	KBUILD_MODNAME_ID
 #define	LINUX_THIS_MODULE_NAME_(id)	linux_this_module_##id
 #define	LINUX_THIS_MODULE_NAME(id)	LINUX_THIS_MODULE_NAME_(id)
 #define	LINUX_THIS_MODULE	LINUX_THIS_MODULE_NAME(KBUILD_MODNAME_ID)
-extern char LINUX_THIS_MODULE[];
-char LINUX_THIS_MODULE[] __weak __aligned(8) = KBUILD_MODNAME;
-#define	THIS_MODULE	((struct module *)(void *)LINUX_THIS_MODULE)
+extern struct linux_module LINUX_THIS_MODULE;
+struct linux_module LINUX_THIS_MODULE __weak = { .lm_name = KBUILD_MODNAME };
+#define	THIS_MODULE	((struct module *)(void *)&LINUX_THIS_MODULE)
 #else
 #define	THIS_MODULE	((struct module *)NULL)
 #endif

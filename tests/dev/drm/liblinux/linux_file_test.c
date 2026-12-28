@@ -52,6 +52,7 @@
 #include <linux/cdev.h>
 #include <linux/file.h>
 #include <linux/fs.h>
+#include <linux/module.h>
 #include <linux/poll.h>
 #include <linux/wait.h>
 
@@ -280,6 +281,7 @@ chr_release(struct inode *ip, struct file *f)
 }
 
 static const struct file_operations chr_real_fops = {
+	.owner = THIS_MODULE,
 	.release = chr_release,
 	.poll = t_poll,
 };
@@ -289,13 +291,14 @@ chr_stub_open(struct inode *ip, struct file *f)
 {
 
 	chr_minor = iminor(ip);
-	replace_fops(f, &chr_real_fops);
+	replace_fops(f, fops_get(&chr_real_fops));
 	f->private_data = &chr_obj;
 	chr_opened++;
 	return 0;
 }
 
 static const struct file_operations chr_stub_fops = {
+	.owner = THIS_MODULE,
 	.open = chr_stub_open,
 };
 
@@ -307,6 +310,7 @@ chr_fail_open(struct inode *ip, struct file *f)
 }
 
 static const struct file_operations chr_fail_fops = {
+	.owner = THIS_MODULE,
 	.open = chr_fail_open,
 	.release = chr_release,		/* must not be called */
 };
@@ -409,17 +413,8 @@ chrdev_body(void)
 	    EMOVEFD);
 	CHECK(chr_minor == 8);
 
-	/* A module cannot go while its files are open, nor open more then. */
 	fd = curlwp->l_dupfd;
-	CHECK(linux_chrdev_suspend(MKDEV(TMAJOR + 1, 0), 9) == EBUSY);
-	CHECK(linux_chrdev_suspend(MKDEV(TMAJOR + 1, 0), 8) == 0);
-	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 7), FREAD) == ENXIO);
-	linux_chrdev_resume(MKDEV(TMAJOR + 1, 0), 8);
-	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 7), FREAD) == EACCES);
 	CHECK(close_fd(fd) == 0);
-	CHECK(linux_chrdev_suspend(MKDEV(TMAJOR + 1, 0), 9) == 0);
-	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 8), FREAD) == ENXIO);
-	linux_chrdev_resume(MKDEV(TMAJOR + 1, 0), 9);
 	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 9), FREAD) == ENXIO);
 	cdev_del(&cdev[0]);
 	CHECK(linux_chrdev_open(TMAJOR + 1, makedev(1, 7), FREAD) == ENXIO);
@@ -478,6 +473,41 @@ chrdev_body(void)
 	CHECK(close_fd(fd) == 0);
 	CHECK(chr_obj.released == 1);
 	CHECK(chr_obj.wq.selinfo == NULL);
+
+	/*
+	 * Every open file kept its module, through the switch of the
+	 * operations too; failed opens and closed files keep nothing.
+	 */
+	CHECK(module_refcount(THIS_MODULE) == 0);
+	CHECK(linux_chrdev_open(TMAJOR, makedev(1, 1), FREAD) == EMOVEFD);
+	fd = curlwp->l_dupfd;
+	CHECK(linux_chrdev_open(TMAJOR, makedev(1, 2), FREAD) == EMOVEFD);
+	kq = curlwp->l_dupfd;
+	CHECK(linux_chrdev_open(dyn, makedev(1, 0), FREAD) == EACCES);
+	CHECK(module_refcount(THIS_MODULE) == 2);
+	CHECK(linux_module_stop(THIS_MODULE) == EBUSY);
+	CHECK(close_fd(fd) == 0);
+	CHECK((f = fget(kq)) != NULL);
+	CHECK(close_fd(kq) == 0);
+	CHECK(linux_module_stop(THIS_MODULE) == EBUSY);
+	chr_obj.released = 0;
+	fput(f);
+	CHECK(chr_obj.released == 1);
+
+	/* A module on its way out: no new files.  */
+	chr_opened = 0;
+	CHECK(linux_module_stop(THIS_MODULE) == 0);
+	CHECK(!try_module_get(THIS_MODULE));
+	CHECK(try_module_get(NULL));
+	CHECK(linux_chrdev_open(TMAJOR, makedev(1, 1), FREAD) == ENXIO);
+	CHECK(chr_opened == 0);
+	CHECK(anon_inode_getfile("t", &chr_real_fops, NULL, O_RDWR) ==
+	    ERR_PTR(-ENOENT));
+	CHECK(module_refcount(THIS_MODULE) == 0);
+	linux_module_unstop(THIS_MODULE);
+	CHECK(linux_chrdev_open(TMAJOR, makedev(1, 1), FREAD) == EMOVEFD);
+	CHECK(close_fd(curlwp->l_dupfd) == 0);
+	CHECK(module_refcount(THIS_MODULE) == 0);
 
 	unregister_chrdev(dyn, "dyn");
 	unregister_chrdev(TMAJOR, "t");

@@ -67,6 +67,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_dma_buf.c,v 1.17 2024/05/20 11:35:10 riastradh
 #include <linux/err.h>
 #include <linux/file.h>
 #include <linux/fs.h>
+#include <linux/module.h>
 #include <linux/poll.h>
 #include <linux/sched.h>
 #include <linux/slab.h>
@@ -97,6 +98,7 @@ static int
 dma_buf_file_release(struct inode *inode, struct file *file)
 {
 	struct dma_buf *dmabuf = file->private_data;
+	struct module *owner = dmabuf->owner;
 	bool internal = dma_buf_has_internal_resv(dmabuf);
 
 	KASSERTMSG(list_empty(&dmabuf->attachments),
@@ -111,6 +113,7 @@ dma_buf_file_release(struct inode *inode, struct file *file)
 	if (internal)
 		dma_resv_fini(dmabuf->resv);
 	kmem_free(dmabuf, dma_buf_alloc_size(internal));
+	module_put(owner);
 	return 0;
 }
 
@@ -359,9 +362,14 @@ dma_buf_export(const struct dma_buf_export_info *info)
 	if ((info->ops->pin == NULL) != (info->ops->unpin == NULL))
 		return ERR_PTR(-EINVAL);
 
+	/* The exporter's operations are needed as long as the buffer is.  */
+	if (!try_module_get(info->owner))
+		return ERR_PTR(-ENOENT);
 	inode = alloc_anon_inode(NULL);
-	if (IS_ERR(inode))
+	if (IS_ERR(inode)) {
+		module_put(info->owner);
 		return ERR_CAST(inode);
+	}
 	inode->i_size = info->size;
 
 	dmabuf = kmem_zalloc(dma_buf_alloc_size(internal), KM_SLEEP);
@@ -389,6 +397,7 @@ dma_buf_export(const struct dma_buf_export_info *info)
 		if (internal)
 			dma_resv_fini(dmabuf->resv);
 		kmem_free(dmabuf, dma_buf_alloc_size(internal));
+		module_put(info->owner);
 		return ERR_PTR(-ENOMEM);
 	}
 	dmabuf->file = file;

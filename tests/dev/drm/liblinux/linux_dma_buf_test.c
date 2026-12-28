@@ -50,6 +50,7 @@
 #include <linux/file.h>
 #include <linux/fs.h>
 #include <linux/iosys-map.h>
+#include <linux/module.h>
 #include <linux/sync_file.h>
 
 #include <rump/rump.h>
@@ -181,6 +182,17 @@ dmabuf_body(void)
 	info.ops = &ex_ops;
 	info.size = 4096;
 	info.priv = &e;
+
+	/* The exporter's module stays as long as the buffer.  */
+	d = dma_buf_export(&info);
+	CHECK(!IS_ERR(d));
+	CHECK(linux_module_stop(THIS_MODULE) == EBUSY);
+	dma_buf_put(d);
+	CHECK(linux_module_stop(THIS_MODULE) == 0);
+	CHECK(dma_buf_export(&info) == ERR_PTR(-ENOENT));
+	linux_module_unstop(THIS_MODULE);
+	memset(&e, 0, sizeof(e));
+
 	d = dma_buf_export(&info);
 	CHECK(!IS_ERR(d));
 	CHECK(d->file != NULL && d->resv != NULL && d->size == 4096);

@@ -126,7 +126,10 @@ struct dma_buf_export_info {
 };
 
 #define	DEFINE_DMA_BUF_EXPORT_INFO(name)				      \
-	struct dma_buf_export_info name = { .exp_name = "unknown" }
+	struct dma_buf_export_info name = {				      \
+		.exp_name = "unknown",					      \
+		.owner = THIS_MODULE,					      \
+	}
 
 #define	dma_buf_attach			linux_dma_buf_attach
 #define	dma_buf_invalidate_mappings	linux_dma_buf_invalidate_mappings
