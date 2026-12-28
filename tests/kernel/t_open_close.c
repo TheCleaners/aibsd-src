@@ -20,6 +20,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -266,11 +267,12 @@ ATF_TC_HEAD(text, tc)
 }
 ATF_TC_BODY(text, tc)
 {
-	const char *argv[] = { "./prog", "1", NULL };
+	const char *argv[] = { "./prog", "600", NULL };
 	pthread_t t[NTHREADS];
 	unsigned i, round;
 	pid_t pid;
-	int fd, status;
+	int fd, status, p[2];
+	char c;
 
 	RL(system("cp /bin/sleep prog"));
 	/* The first bytes are not what opener() wants: only open here. */
@@ -278,20 +280,25 @@ ATF_TC_BODY(text, tc)
 	for (i = 0; i < NTHREADS; i++)
 		RZ(pthread_create(&t[i], NULL, opener, __UNCONST("d")));
 	for (round = 0; round < 3; round++) {
+		/* The write end closes when the program has started. */
+		RL(pipe2(p, O_CLOEXEC));
 		RL(pid = fork());
 		if (pid == 0) {
 			execv(argv[0], __UNCONST(argv));
 			_exit(127);
 		}
-		usleep(300000);
+		RL(close(p[1]));
+		ATF_REQUIRE_EQ(read(p[0], &c, 1), 0);
+		RL(close(p[0]));
 		for (i = 0; i < 1000; i++) {
 			RL(fd = open("prog", O_RDONLY));
 			RL(close(fd));
 			ATF_REQUIRE_ERRNO(ETXTBSY,
 			    open("prog", O_WRONLY) == -1);
 		}
+		RL(kill(pid, SIGKILL));
 		RL(waitpid(pid, &status, 0));
-		ATF_REQUIRE_EQ(status, 0);
+		ATF_REQUIRE_EQ(status, SIGKILL);
 		RL(fd = open("prog", O_WRONLY));
 		RL(close(fd));
 	}
