@@ -38,6 +38,8 @@ __RCSID("$NetBSD: t_mprotect.c,v 1.9 2020/04/18 17:44:53 christos Exp $");
 
 #include <errno.h>
 #include <fcntl.h>
+#include <setjmp.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -438,6 +440,70 @@ ATF_TC_BODY(mprotect_mremap_fork_exec, tc)
 	ATF_REQUIRE(munmap(map2, page) == 0);
 }
 
+static sigjmp_buf sigcode_env;
+static volatile sig_atomic_t sigcode;
+
+static void
+sigcode_handler(int signo, siginfo_t *si, void *ctx)
+{
+
+	sigcode = si->si_code;
+	siglongjmp(sigcode_env, 1);
+}
+
+/* The si_code of the SIGSEGV for reading or writing there; 0 for none. */
+static int
+sigcode_of(volatile char *p, bool write)
+{
+
+	sigcode = 0;
+	if (sigsetjmp(sigcode_env, 1) == 0) {
+		if (write)
+			*p = 1;
+		else
+			(void)*p;
+	}
+	return sigcode;
+}
+
+ATF_TC(mprotect_sigcode);
+ATF_TC_HEAD(mprotect_sigcode, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "SIGSEGV tells pages that may not be "
+	    "accessed from those that aren't there");
+}
+ATF_TC_BODY(mprotect_sigcode, tc)
+{
+	struct sigaction sa;
+	char *map;
+
+#ifndef __x86_64__
+	atf_tc_expect_fail("SEGV_MAPERR for both on most ports");
+#endif
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_sigaction = sigcode_handler;
+	sa.sa_flags = SA_SIGINFO;
+	ATF_REQUIRE(sigaction(SIGSEGV, &sa, NULL) == 0);
+
+	map = mmap(NULL, page * 3, PROT_READ, MAP_ANON | MAP_PRIVATE, -1, 0);
+	ATF_REQUIRE(map != MAP_FAILED);
+
+	/* A page that nobody touched before, and one that is there. */
+	ATF_CHECK_EQ(sigcode_of(map, true), SEGV_ACCERR);
+	ATF_CHECK_EQ(sigcode_of(map, false), 0);
+	ATF_CHECK_EQ(sigcode_of(map, true), SEGV_ACCERR);
+
+	ATF_REQUIRE(mprotect(map, page, PROT_NONE) == 0);
+	ATF_CHECK_EQ(sigcode_of(map, false), SEGV_ACCERR);
+	ATF_REQUIRE(mprotect(map, page, PROT_READ) == 0);
+	ATF_CHECK_EQ(sigcode_of(map, false), 0);
+
+	ATF_REQUIRE(munmap(map + page, page) == 0);
+	ATF_CHECK_EQ(sigcode_of(map + page, false), SEGV_MAPERR);
+	ATF_CHECK_EQ(sigcode_of(map + page, true), SEGV_MAPERR);
+	ATF_REQUIRE(munmap(map, page * 3) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	page = sysconf(_SC_PAGESIZE);
@@ -447,6 +513,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, mprotect_err);
 	ATF_TP_ADD_TC(tp, mprotect_exec);
 	ATF_TP_ADD_TC(tp, mprotect_pax);
+	ATF_TP_ADD_TC(tp, mprotect_sigcode);
 	ATF_TP_ADD_TC(tp, mprotect_write);
 	ATF_TP_ADD_TC(tp, mprotect_mremap_exec);
 	ATF_TP_ADD_TC(tp, mprotect_mremap_fork_exec);

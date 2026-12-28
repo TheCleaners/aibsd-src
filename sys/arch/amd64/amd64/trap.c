@@ -616,8 +616,16 @@ pagefltcommon:
 			    l->l_cred ?  kauth_cred_geteuid(l->l_cred) : -1);
 			break;
 		default:
+			/*
+			 * uvm_fault has EFAULT for both, as system calls
+			 * need it: whether something is mapped there tells.
+			 */
 			ksi.ksi_signo = SIGSEGV;
-			ksi.ksi_code = SEGV_MAPERR;
+			vm_map_lock_read(map);
+			ksi.ksi_code = uvm_map_checkprot(map, va,
+			    va + PAGE_SIZE, VM_PROT_NONE) ?
+			    SEGV_ACCERR : SEGV_MAPERR;
+			vm_map_unlock_read(map);
 			break;
 		}
 
