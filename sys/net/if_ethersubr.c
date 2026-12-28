@@ -1098,6 +1098,7 @@ ether_ifattach(struct ifnet *ifp, const uint8_t *lla)
 	bpf_attach(ifp, DLT_EN10MB, sizeof(struct ether_header));
 	snprintf(xnamebuf, sizeof(xnamebuf),
 	    "%s-ether_ifdetachhooks", ifp->if_xname);
+	ec->ec_ifdetaching = false;
 	ec->ec_ifdetach_hooks = simplehook_create(IPL_NET, xnamebuf);
 #ifdef MBUFTRACE
 	mowner_init_owner(&ec->ec_tx_mowner, ifp->if_xname, "tx");
@@ -1121,9 +1122,14 @@ ether_ifdetach(struct ifnet *ifp)
 	 * call if_init() which can cause panics because the interface
 	 * is in the process of being detached. Return device not configured
 	 * instead.
+	 *
+	 * Refuse new hooks too: the list is walked once, then destroyed.
 	 */
+	IFNET_LOCK(ifp);
+	ec->ec_ifdetaching = true;
 	ifp->if_ioctl = __FPTRCAST(int (*)(struct ifnet *, u_long, void *),
 	    enxio);
+	IFNET_UNLOCK(ifp);
 
 	simplehook_dohooks(ec->ec_ifdetach_hooks);
 	KASSERT(!simplehook_has_hooks(ec->ec_ifdetach_hooks));
@@ -1148,6 +1154,11 @@ ether_ifdetach(struct ifnet *ifp)
 	MOWNER_DETACH(&ec->ec_tx_mowner);
 }
 
+/*
+ * Returns NULL if ifp is being detached.  Otherwise ether_ifdetach() calls
+ * fn before it takes anything apart, and waits for it.  The caller has a
+ * reference to ifp and does not hold IFNET_LOCK(ifp).
+ */
 void *
 ether_ifdetachhook_establish(struct ifnet *ifp,
     void (*fn)(void *), void *arg)
@@ -1159,8 +1170,12 @@ ether_ifdetachhook_establish(struct ifnet *ifp,
 	    ifp->if_type == IFT_L2TP);
 
 	ec = (struct ethercom *)ifp;
-	hk = simplehook_establish(ec->ec_ifdetach_hooks,
-	    fn, arg);
+	IFNET_LOCK(ifp);
+	if (ec->ec_ifdetaching)
+		hk = NULL;
+	else
+		hk = simplehook_establish(ec->ec_ifdetach_hooks, fn, arg);
+	IFNET_UNLOCK(ifp);
 
 	return (void *)hk;
 }

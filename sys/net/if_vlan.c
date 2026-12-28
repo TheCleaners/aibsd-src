@@ -416,6 +416,9 @@ vlan_config(struct ifvlan *ifv, struct ifnet *p, uint16_t tag)
 	int idx;
 	bool omib_cleanup = false;
 	struct psref psref;
+	void *hook;
+
+	KASSERT(IFNET_LOCKED(ifp));
 
 	/* VLAN ID 0 and 4095 are reserved in the spec */
 	if ((vid == 0) || (vid == 0xfff))
@@ -473,9 +476,27 @@ vlan_config(struct ifvlan *ifv, struct ifnet *p, uint16_t tag)
 		goto done;
 	}
 
-	error = ether_add_vlantag(p, tag, NULL);
-	if (error != 0)
+	/*
+	 * Keep ether_ifdetach(p) from going on.  vlan_ifdetach() waits for
+	 * IFNET_LOCK, which our caller holds.
+	 */
+	hook = ether_ifdetachhook_establish(p, vlan_ifdetach, ifp);
+	if (hook == NULL) {
+		error = ENXIO;
 		goto done;
+	}
+
+	error = ether_add_vlantag(p, tag, NULL);
+	if (error != 0) {
+		/* the hook may be running, let it have IFNET_LOCK */
+		IFNET_UNLOCK(ifp);
+		ether_ifdetachhook_disestablish(p, hook, &ifv->ifv_lock);
+		mutex_exit(&ifv->ifv_lock);
+		IFNET_LOCK(ifp);
+		mutex_enter(&ifv->ifv_lock);
+		goto done;
+	}
+	ifv->ifv_ifdetach_hook = hook;
 
 	ec = (struct ethercom *)p;
 	if (ec->ec_capenable & ETHERCAP_VLAN_MTU) {
@@ -530,9 +551,6 @@ vlan_config(struct ifvlan *ifv, struct ifnet *p, uint16_t tag)
 	nmib = NULL;
 	nmib_psref = NULL;
 	omib_cleanup = true;
-
-	ifv->ifv_ifdetach_hook = ether_ifdetachhook_establish(p,
-	    vlan_ifdetach, ifp);
 
 	/*
 	 * We inherit the parents link state.
@@ -922,12 +940,16 @@ vlan_ioctl(struct ifnet *ifp, u_long cmd, void *data)
 			error = EINVAL;		 /* check for valid tag */
 			break;
 		}
-		if ((pr = ifunit(vlr.vlr_parent)) == NULL) {
+		bound = curlwp_bind();
+		if ((pr = if_get(vlr.vlr_parent, &psref)) == NULL) {
+			curlwp_bindx(bound);
 			error = ENOENT;
 			break;
 		}
 
 		error = vlan_config(ifv, pr, vlr.vlr_tag);
+		if_put(pr, &psref);
+		curlwp_bindx(bound);
 		if (error != 0)
 			break;
 

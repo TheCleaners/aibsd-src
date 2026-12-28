@@ -2331,10 +2331,13 @@ lagg_port_setup(struct lagg_softc *sc,
 	stopped = false;
 	lp->lp_softc = sc;
 	lp->lp_prio = LAGG_PORT_PRIO;
-	lp->lp_linkstate_hook = if_linkstate_change_establish(ifp_port,
-	    lagg_linkstate_changed, ifp_port);
+	/* from here on ether_ifdetach() waits for LAGG_LOCK */
 	lp->lp_ifdetach_hook = ether_ifdetachhook_establish(ifp_port,
 	    lagg_ifdetach, lp);
+	if (lp->lp_ifdetach_hook == NULL)
+		return ENXIO;
+	lp->lp_linkstate_hook = if_linkstate_change_establish(ifp_port,
+	    lagg_linkstate_changed, ifp_port);
 
 	IFNET_LOCK(ifp_port);
 	/* stop packet processing */

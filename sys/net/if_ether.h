@@ -206,6 +206,8 @@ struct ethercom {
 	ether_vlancb_t				ec_vlan_cb;
 	/* Hooks called at the beginning of detach of this interface */
 	khook_list_t				*ec_ifdetach_hooks;
+	/* ether_ifdetach() has begun, no more hooks (IFNET_LOCK) */
+	bool					ec_ifdetaching;
 	kmutex_t				*ec_lock;
 	/* Flags used only by the kernel */
 	int					ec_flags;

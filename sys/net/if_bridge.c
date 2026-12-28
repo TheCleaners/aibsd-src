@@ -911,6 +911,15 @@ bridge_ioctl_add(struct bridge_softc *sc, void *arg)
 
 	bif->bif_ifdetach_hook = ether_ifdetachhook_establish(ifs,
 	    bridge_ifdetach, (void *)ifs);
+	if (bif->bif_ifdetach_hook == NULL) {
+		/* ether_ifdetach() was faster, nobody else removes it */
+		BRIDGE_LOCK(sc);
+		bridge_delete_member(sc, bif);
+		BRIDGE_UNLOCK(sc);
+		bif = NULL;
+		error = ENXIO;
+		goto out;
+	}
 
 	bridge_calc_csum_flags(sc);
 	bridge_calc_link_state(sc);
