@@ -24,3 +24,8 @@ LDFLAGS+=		-Wl,-rpath,${X11USRLIBDIR}
 # The X libraries from the tree.
 IMPORT_LIB.X11=		${DESTDIR}${X11USRLIBDIR}/libX11.so
 IMPORT_LIB.xcb=		${DESTDIR}${X11USRLIBDIR}/libxcb.so
+
+# The drivers start threads.  libpthread has to be there from the start; it
+# would come too late with libvulkan, which vulkaninfo doesn't link either.
+LDADD+=			-lpthread
+DPADD+=			${LIBPTHREAD}
