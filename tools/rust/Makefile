@@ -8,7 +8,8 @@
 # host and the target, as ${TOOLDIR}/rust, from the Rust project's
 # archives (versions.mk).  They come from the directory RUSTDISTDIR if
 # that is set, and are downloaded otherwise; either way only an archive
-# with the recorded checksum is used.  With RUSTC set to a compiler of
+# with the recorded checksum is used.  For a target the project makes no
+# library for, it is compiled from its sources.  With RUSTC set to a compiler of
 # the builder's own, there is nothing to install, only to check.
 
 .include <bsd.hostinit.mk>
@@ -31,7 +32,8 @@ _HOST:=		${RUST_HOST.${_UNAME:ts-}}
 .  if empty(_HOST)
 _ERR=		No Rust compiler is recorded for a ${_UNAME} build host \
 		(tools/rust/versions.mk)
-.  elif empty(RUST_SHA256.rust-std.${RUST_TARGET})
+.  elif empty(RUST_SHA256.rust-std.${RUST_TARGET}) && \
+    empty(RUST_STD_BUILD:M${RUST_TARGET})
 _ERR=		The Rust project has no standard library for ${RUST_TARGET}
 .  endif
 
@@ -47,15 +49,21 @@ _DISTDIR=	${RUSTDISTDIR:U${.OBJDIR}}
 # The compiler is first: a new one replaces all that is there.
 _PARTS=		rustc.${_HOST}
 .    for _t in ${_HOST} ${RUST_TARGET}
-.      if empty(_PARTS:Mrust-std.${_t})
+.      if empty(RUST_SHA256.rust-std.${_t})
+_PARTS+=	rust-src
+.      elif empty(_PARTS:Mrust-std.${_t})
 _PARTS+=	rust-std.${_t}
 .      endif
 .    endfor
 
 .    for _p in ${_PARTS}
-_NAME.${_p}:=	${_p:R}-${RUST_VERSION}-${_p:E}
+_NAME.${_p}:=	${_p:R}-${RUST_VERSION}${_p:M*.*:C/^[^.]*\./-/}
 _FILE.${_p}:=	${_DISTDIR}/${_NAME.${_p}}.tar.xz
+.      if ${_p} == "rust-src"
+_STAMP.${_p}:=	${RUSTDIR}/.rust-std-${RUST_VERSION}-${RUST_TARGET}
+.      else
 _STAMP.${_p}:=	${RUSTDIR}/.${_NAME.${_p}}
+.      endif
 
 .      if defined(RUSTDISTDIR)
 .        if !exists(${_FILE.${_p}})
@@ -96,6 +104,20 @@ CLEANDIRFILES+=	${_NAME.${_p}}.ok
 realall: ${_NAME.${_p}}.ok
 realinstall: ${_STAMP.${_p}}
 
+.      if ${_p} == "rust-src"
+# The target's library, compiled with the compiler just installed.
+${_STAMP.${_p}}: ${_NAME.${_p}}.ok ${_STAMP.rust-std.${_HOST}} mkstd.sh
+	${_MKTARGET_INSTALL}
+	@${_CHECK.${_p}}
+	rm -rf ${_NAME.${_p}}
+	${TOOL_XZ} -dc ${_FILE.${_p}} | ${TOOL_PAX} --gnu -r \
+	    -s ',^\([^/]*\)/rust-src/lib/rustlib/src/rust/library/,\1/,' \
+	    -s ',.*,,'
+	${HOST_SH} ${.CURDIR}/mkstd.sh ${RUSTDIR} \
+	    ${.OBJDIR}/${_NAME.${_p}} ${RUST_TARGET} ${RUST_VERSION}
+	rm -rf ${_NAME.${_p}}
+	touch ${.TARGET}
+.      else
 # Only what compiles: no manual pages, rustdoc or debugger scripts.
 ${_STAMP.${_p}}: ${_NAME.${_p}}.ok
 	${_MKTARGET_INSTALL}
@@ -113,6 +135,7 @@ ${_STAMP.${_p}}: ${_NAME.${_p}}.ok
 	${RUSTDIR}/bin/rustc --version
 .      endif
 	touch ${.TARGET}
+.      endif
 .    endfor
 
 .    for _p in ${_PARTS:[2..-1]}
