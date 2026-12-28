@@ -1,4 +1,4 @@
-/* $OpenBSD$ */
+/* $OpenBSD: log.c,v 1.33 2026/05/17 16:02:33 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -135,11 +135,6 @@ log_debug(const char *msg, ...)
 	va_end(ap);
 }
 
-#if __GNUC_PREREQ__(4, 6) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wformat-nonliteral"
-#endif
-
 /* Log a critical error with error string and die. */
 __dead void
 fatal(const char *msg, ...)
@@ -169,7 +164,3 @@ fatalx(const char *msg, ...)
 
 	exit(1);
 }
-
-#if __GNUC_PREREQ__(4, 6) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif

@@ -1,4 +1,4 @@
-/* $OpenBSD$ */
+/* $OpenBSD: input-keys.c,v 1.114 2026/06/15 21:47:01 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -313,12 +313,6 @@ static struct input_key_entry input_key_defaults[] = {
 	{ .key = KEYC_DC|KEYC_BUILD_MODIFIERS,
 	  .data = "\033[3;_~"
 	},
-	{ .key = KEYC_REPORT_DARK_THEME,
-	  .data = "\033[?997;1n"
-	},
-	{ .key = KEYC_REPORT_LIGHT_THEME,
-	  .data = "\033[?997;2n"
-	},
 };
 static const key_code input_key_modifiers[] = {
 	0,
@@ -354,7 +348,7 @@ input_key_get(key_code key)
 
 /* Split a character into two UTF-8 bytes. */
 static size_t
-input_key_split2(u_int c, char *dst)
+input_key_split2(u_int c, u_char *dst)
 {
 	if (c > 0x7f) {
 		dst[0] = (c >> 6) | 0xc0;
@@ -420,7 +414,7 @@ static void
 input_key_write(const char *from, struct bufferevent *bev, const char *data,
     size_t size)
 {
-	log_debug("%s: %.*s", from, (int)size, (const char *)data);
+	log_debug("%s: %.*s", from, (int)size, data);
 	bufferevent_write(bev, data, size);
 }
 
@@ -489,7 +483,7 @@ input_key_vt10x(struct bufferevent *bev, key_code key)
 {
 	struct utf8_data	 ud;
 	key_code		 onlykey;
-	char			*p;
+	const char		*p;
 	static const char	*standard_map[2] = {
 		"1!9(0)=+;:'\",<.>/-8? 2",
 		"119900=+;;'',,..\x1f\x1f\x7f\x7f\0\0",
@@ -506,7 +500,7 @@ input_key_vt10x(struct bufferevent *bev, key_code key)
 	 */
 	if (KEYC_IS_UNICODE(key)) {
 		utf8_to_data(key, &ud);
-                input_key_write(__func__, bev, (const char *)ud.data, ud.size);
+                input_key_write(__func__, bev, ud.data, ud.size);
 		return (0);
 	}
 
@@ -542,7 +536,7 @@ input_key_vt10x(struct bufferevent *bev, key_code key)
 	log_debug("%s: key out %llx", __func__, key);
 
 	ud.data[0] = key & 0x7f;
-	input_key_write(__func__, bev, (const char *)&ud.data[0], 1);
+	input_key_write(__func__, bev, &ud.data[0], 1);
 	return (0);
 }
 
@@ -590,7 +584,7 @@ input_key(struct screen *s, struct bufferevent *bev, key_code key)
 	/* Literal keys go as themselves (can't be more than eight bits). */
 	if (key & KEYC_LITERAL) {
 		ud.data[0] = (u_char)key;
-		input_key_write(__func__, bev, (const char *)ud.data, 1);
+		input_key_write(__func__, bev, &ud.data[0], 1);
 		return (0);
 	}
 
@@ -613,7 +607,7 @@ input_key(struct screen *s, struct bufferevent *bev, key_code key)
 					ud.data[0] = newkey - 0x60;
 			}
 			if (ud.data[0] != 255)
-				input_key_write(__func__, bev, (char *)&ud.data[0], 1);
+				input_key_write(__func__, bev, &ud.data[0], 1);
 			return (0);
 		}
 		key = newkey|(key & (KEYC_MASK_FLAGS|KEYC_MASK_MODIFIERS));
@@ -641,12 +635,12 @@ input_key(struct screen *s, struct bufferevent *bev, key_code key)
 		    key == C0_ESC ||
 		    (key >= 0x20 && key <= 0x7f)) {
 			ud.data[0] = key;
-			input_key_write(__func__, bev, (const char *)&ud.data[0], 1);
+			input_key_write(__func__, bev, &ud.data[0], 1);
 			return (0);
 		}
 		if (KEYC_IS_UNICODE(key)) {
 			utf8_to_data(key, &ud);
-			input_key_write(__func__, bev, (const char *)ud.data, ud.size);
+			input_key_write(__func__, bev, ud.data, ud.size);
 			return (0);
 		}
 	}
@@ -679,8 +673,7 @@ input_key(struct screen *s, struct bufferevent *bev, key_code key)
 	}
 
 	/* Ignore internal function key codes. */
-	if ((key >= KEYC_BASE && key < KEYC_BASE_END) ||
-	    (key >= KEYC_USER && key < KEYC_USER_END)) {
+	if (KEYC_IS_USER(key) || KEYC_IS_SPECIAL(key) || KEYC_IS_MOUSE(key)) {
 		log_debug("%s: ignoring key 0x%llx", __func__, key);
 		return (0);
 	}
@@ -813,7 +806,7 @@ input_key_mouse(struct window_pane *wp, struct mouse_event *m)
 		return;
 	if (cmd_mouse_at(wp, m, &x, &y, 0) != 0)
 		return;
-	if (!window_pane_visible(wp))
+	if (!window_pane_is_visible(wp))
 		return;
 	if (!input_key_get_mouse(s, m, x, y, &buf, &len))
 		return;

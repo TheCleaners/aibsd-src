@@ -10,7 +10,9 @@ BINDIR=		/usr/bin
 PROG=		tmux
 MAN=		tmux.1
 
-WARNS?=	4
+# dist/ is as upstream wrote it: it frees const strings and mixes char and
+# u_char and signed and unsigned numbers.
+WARNS?=	2
 
 SRCS+= \
 alerts.c \
@@ -29,7 +31,6 @@ cmd-copy-mode.c \
 cmd-detach-client.c \
 cmd-display-menu.c \
 cmd-display-message.c \
-cmd-display-panes.c \
 cmd-find-window.c \
 cmd-find.c \
 cmd-if-shell.c \
@@ -40,6 +41,7 @@ cmd-kill-session.c \
 cmd-kill-window.c \
 cmd-list-buffers.c \
 cmd-list-clients.c \
+cmd-list-commands.c \
 cmd-list-keys.c \
 cmd-list-panes.c \
 cmd-list-sessions.c \
@@ -87,18 +89,23 @@ colour.c \
 control-notify.c \
 control.c \
 environ.c \
+events-payload.c \
+events.c \
 file.c \
 format-draw.c \
 format.c \
+fuzzy.c \
 grid-reader.c \
 grid-view.c \
 grid.c \
+hooks.c \
 hyperlinks.c \
 image.c \
 image-sixel.c \
 input-keys.c \
 input.c \
 job.c \
+json.c \
 key-bindings.c \
 key-string.c \
 layout-custom.c \
@@ -107,14 +114,16 @@ layout.c \
 log.c \
 menu.c \
 mode-tree.c \
+monitor.c \
 names.c \
-notify.c \
 options-table.c \
 options.c \
 osdep-netbsd.c \
 paste.c \
 popup.c \
 proc.c \
+prompt-history.c \
+prompt.c \
 regsub.c \
 resize.c \
 screen-redraw.c \
@@ -125,23 +134,29 @@ server-client.c \
 server-fn.c \
 server.c \
 session.c \
+sort.c \
 spawn.c \
 status.c \
 style.c \
 tmux.c \
 tty-acs.c \
+tty-draw.c \
 tty-features.c \
 tty-keys.c \
 tty-term.c \
 tty.c \
 utf8.c \
 utf8-combined.c \
+window-border.c \
 window-buffer.c \
 window-client.c \
 window-clock.c \
 window-copy.c \
 window-customize.c \
+window-panes.c \
+window-switch.c \
 window-tree.c \
+window-visible.c \
 window.c \
 xmalloc.c
 
@@ -158,9 +173,9 @@ SRCS+=		htonll.c
 SRCS+=		ntohll.c
 SRCS+=		recallocarray.c
 SRCS+=		getdtablecount.c
-#SRCS+=		strtonum.c
-#SRCS+=		unvis.c
-#SRCS+=		vis.c
+SRCS+=		getopt_long.c
+SRCS+=		unvis.c
+SRCS+=		vis.c
 
 CPPFLAGS+=	-I${SRCDIR} -I${.CURDIR}
 
@@ -169,24 +184,15 @@ CPPFLAGS+=	-I${SRCDIR} -I${.CURDIR}
 # Would be nicer to stick this in a config.h file, but the upstream code
 # does not use one at this moment.
 
-# ENABLE_SIXEL, HAVE_REALLOCARRAY, HAVE_TREE_H, HAVE_UTEMPTER, HAVE_VIS added manually
+# ENABLE_SIXEL, HAVE_REALLOCARRAY, HAVE_TREE_H and HAVE_UTEMPTER added manually
 #
-# HAVE_BSD_GETOPT:
-# Use the NetBSD libc getopt functions instead of the compat functions
-# provided by tmux (done using a local patch).
-#
-# HAVE_VIS:
-# tmux assumes the OpenBSD variant of strnvis which has arguments
-# swapped compared to FreeBSD & NetBSD, see
-# https://github.com/tmux/tmux/pull/4015
-# We have a local patch that adapts the call to the NetBSD version,
-# so we don't need to use the compat code provided by tmux.
+# HAVE_VIS is not defined: tmux wants OpenBSD's strnvis(3), whose second
+# and third arguments are the other way round here.  It brings its own.
 CPPFLAGS+=	\
 -DENABLE_SIXEL=1 \
 -DHAVE_ASPRINTF=1 \
 -DHAVE_B64_NTOP=1 \
 -DHAVE_BITSTRING_H=1 \
--DHAVE_BSD_GETOPT=1 \
 -DHAVE_CFMAKERAW=1 \
 -DHAVE_CLOCK_GETTIME=1 \
 -DHAVE_CLOSEFROM=1 \
@@ -196,7 +202,6 @@ CPPFLAGS+=	\
 -DHAVE_EVENT2_EVENT_H=1 \
 -DHAVE_FCNTL_CLOSEM=1 \
 -DHAVE_FCNTL_H=1 \
--DHAVE_FGETLN=1 \
 -DHAVE_FLOCK=1 \
 -DHAVE_FORKPTY=1 \
 -DHAVE_GETDTABLESIZE=1 \
@@ -234,21 +239,20 @@ CPPFLAGS+=	\
 -DHAVE_UNISTD_H=1 \
 -DHAVE_UTEMPTER=1 \
 -DHAVE_UTIL_H=1 \
--DHAVE_VIS=1 \
 -DHAVE___PROGNAME=1 \
 -DPACKAGE=\"tmux\" \
 -DPACKAGE_BUGREPORT=\"\" \
 -DPACKAGE_NAME=\"tmux\" \
--DPACKAGE_STRING=\"tmux\ 3.6b\" \
+-DPACKAGE_STRING=\"tmux\ 3.8a\" \
 -DPACKAGE_TARNAME=\"tmux\" \
 -DPACKAGE_URL=\"\" \
--DPACKAGE_VERSION=\"3.6b\" \
+-DPACKAGE_VERSION=\"3.8a\" \
 -DSTDC_HEADERS=1 \
 -DTMUX_CONF='"/etc/tmux.conf:~/.tmux.conf:$$XDG_CONFIG_HOME/tmux/tmux.conf:~/.config/tmux/tmux.conf"' \
 -DTMUX_LOCK_CMD='"lock -np"' \
 -DTMUX_TERM='"tmux-256color"' \
--DTMUX_VERSION='"3.6b"' \
--DVERSION=\"3.6b\" \
+-DTMUX_VERSION='"3.8a"' \
+-DVERSION=\"3.8a\" \
 -D_ALL_SOURCE=1 \
 -D_GNU_SOURCE=1 \
 -D_NETBSD_SOURCE \
@@ -260,13 +264,17 @@ CPPFLAGS+=	\
 LDADD+=		-levent -lterminfo -lutil -lm
 DPADD+=		${LIBEVENT} ${LIBTERMINFO} ${LIBUTIL}
 
-COPTS.format.c+=	-Wno-format-nonliteral
-COPTS.input.c+=		-Wno-sign-compare -Wno-pointer-sign
-COPTS.mode-tree.c+=	-Wno-error=stack-protector
-COPTS.tty.c+=		-Wno-pointer-sign
+# GCC cannot tell that some variables are set before use.
+COPTS+=			${CC_WNO_MAYBE_UNINITIALIZED}
+COPTS+=			-Wno-pointer-sign
+# Pointers serve as 64-bit tags, which are only compared.
+COPTS+=			-Wno-pointer-to-int-cast
+COPTS.format.c+=	-Wno-format-nonliteral -Wno-format-y2k
+COPTS.input.c+=		-Wno-format	# size_t with %lu
+COPTS.log.c+=		-Wno-format-nonliteral
 COPTS.utempter.c+=	${CC_WNO_STRINGOP_TRUNCATION}
-COPTS.window-copy.c+=	${CC_WNO_MAYBE_UNINITIALIZED} -Wno-pointer-sign
-COPTS.cmd-run-shell.c += ${CC_WNO_MAYBE_UNINITIALIZED}
+# realloc(3) failed there, and the old buffer is still good
+COPTS.vis.c+=		${${ACTIVE_CC} == "gcc":? -Wno-use-after-free :}
 
 # The man page needs substitutions, but the dist file usurps the
 # output file suffix.
