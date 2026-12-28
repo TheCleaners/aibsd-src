@@ -123,10 +123,10 @@ bsd_to_linux_statx(struct stat *st, struct linux_statx *stx,
 
 	uint64_t dev;
 
-	/* XXX: STATX_MNT_ID is not supported */
 	unsigned int rmask = STATX_TYPE | STATX_MODE | STATX_NLINK |
 	    STATX_UID | STATX_GID | STATX_ATIME | STATX_MTIME | STATX_CTIME |
-	    STATX_INO | STATX_SIZE | STATX_BLOCKS | STATX_BTIME;
+	    STATX_INO | STATX_SIZE | STATX_BLOCKS | STATX_BTIME |
+	    STATX_MNT_ID;
 
 	memset(stx, 0, sizeof(*stx));
 
@@ -179,6 +179,12 @@ bsd_to_linux_statx(struct stat *st, struct linux_statx *stx,
 		stx->stx_rdev_major = LINUX_DEV_MAJOR(dev);
 		stx->stx_rdev_minor = LINUX_DEV_MINOR(dev);
 	}
+
+	/*
+	 * Each mount has a device number of its own.  It can come back
+	 * after an unmount, so this is not Linux's STATX_MNT_ID_UNIQUE.
+	 */
+	stx->stx_mnt_id = st->st_dev;
 
 	stx->stx_mask = rmask;
 
