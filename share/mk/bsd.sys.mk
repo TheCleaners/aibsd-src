@@ -14,42 +14,59 @@ error2:
 	@(echo "bsd.own.mk must be included before bsd.sys.mk" >& 2; exit 1)
 .endif
 
-# XXX: LLVM does not support -iremap and -fdebug-*
-.if ${MKREPRO:Uno} == "yes" && ${MKLLVM:Uno} != "yes"
+# GCC knows names of environment variables in the maps, and -iremap;
+# clang has the plain prefix map.
+.if ${MKREPRO:Uno} == "yes"
 .export NETBSDSRCDIR DESTDIR X11SRCDIR
 
 .if !empty(DESTDIR)
-CPPFLAGS+=	-Wp,-iremap,${DESTDIR}:
-REPROFLAGS+=	-fdebug-prefix-map=\$$DESTDIR=
-REPROFLAGS+=	-fmacro-prefix-map=\$$DESTDIR=
+_REPRO_CPPFLAGS.gcc+=	-Wp,-iremap,${DESTDIR}:
+REPROFLAGS.gcc+=	-fdebug-prefix-map=\$$DESTDIR=
+REPROFLAGS.gcc+=	-fmacro-prefix-map=\$$DESTDIR=
 .endif
 
-CPPFLAGS+=	-Wp,-fno-canonical-system-headers
-CPPFLAGS+=	-Wp,-iremap,${NETBSDSRCDIR}:/usr/src
-CPPFLAGS+=	-Wp,-iremap,${X11SRCDIR}:/usr/xsrc
+_REPRO_CPPFLAGS.gcc+=	-Wp,-fno-canonical-system-headers
+_REPRO_CPPFLAGS.gcc+=	-Wp,-iremap,${NETBSDSRCDIR}:/usr/src
+_REPRO_CPPFLAGS.gcc+=	-Wp,-iremap,${X11SRCDIR}:/usr/xsrc
+CPPFLAGS+=	${_REPRO_CPPFLAGS.${ACTIVE_CC}}
 
-REPROFLAGS+=	-fdebug-prefix-map=\$$NETBSDSRCDIR=/usr/src
-CREPROFLAGS+=	-fmacro-prefix-map=\$$NETBSDSRCDIR=/usr/src
-REPROFLAGS+=	-fdebug-prefix-map=\$$X11SRCDIR=/usr/xsrc
-CREPROFLAGS+=	-fmacro-prefix-map=\$$X11SRCDIR=/usr/xsrc
+REPROFLAGS.gcc+=	-fdebug-prefix-map=\$$NETBSDSRCDIR=/usr/src
+CREPROFLAGS.gcc+=	-fmacro-prefix-map=\$$NETBSDSRCDIR=/usr/src
+REPROFLAGS.gcc+=	-fdebug-prefix-map=\$$X11SRCDIR=/usr/xsrc
+CREPROFLAGS.gcc+=	-fmacro-prefix-map=\$$X11SRCDIR=/usr/xsrc
 .if defined(MAKEOBJDIRPREFIX)
 NETBSDOBJDIR=	${MAKEOBJDIRPREFIX}${NETBSDSRCDIR}
 .endif
 
 .if defined(NETBSDOBJDIR)
 .export NETBSDOBJDIR
-REPROFLAGS+=	-fdebug-prefix-map=\$$NETBSDOBJDIR=/usr/obj
-REPROFLAGS+=	-fmacro-prefix-map=\$$NETBSDOBJDIR=/usr/obj
+REPROFLAGS.gcc+=	-fdebug-prefix-map=\$$NETBSDOBJDIR=/usr/obj
+REPROFLAGS.gcc+=	-fmacro-prefix-map=\$$NETBSDOBJDIR=/usr/obj
 .endif
 
 LINTFLAGS+=	-R${NETBSDSRCDIR}=/usr/src -R${X11SRCDIR}=/usr/xsrc
 LINTFLAGS+=	-R${DESTDIR}=
 
 # XXX: Cannot handle MAKEOBJDIR, yet.
-REPROFLAGS+=	-fdebug-regex-map='/usr/src/(.*)/obj$$=/usr/obj/\1'
-REPROFLAGS+=	-fdebug-regex-map='/usr/src/(.*)/obj/(.*)=/usr/obj/\1/\2'
-REPROFLAGS+=	-fdebug-regex-map='/usr/src/(.*)/obj\..*=/usr/obj/\1'
-REPROFLAGS+=	-fdebug-regex-map='/usr/src/(.*)/obj\..*/(.*)=/usr/obj/\1/\2'
+REPROFLAGS.gcc+=	-fdebug-regex-map='/usr/src/(.*)/obj$$=/usr/obj/\1'
+REPROFLAGS.gcc+=	-fdebug-regex-map='/usr/src/(.*)/obj/(.*)=/usr/obj/\1/\2'
+REPROFLAGS.gcc+=	-fdebug-regex-map='/usr/src/(.*)/obj\..*=/usr/obj/\1'
+REPROFLAGS.gcc+=	-fdebug-regex-map='/usr/src/(.*)/obj\..*/(.*)=/usr/obj/\1/\2'
+
+# The last map that fits is the one used.  Those of directories end in a
+# slash, for one name may be the beginning of another.
+REPROFLAGS.clang+=	-ffile-prefix-map=${NETBSDOBJDIR:U${.OBJDIR}}=/usr/obj
+.if !empty(DESTDIR)
+REPROFLAGS.clang+=	-ffile-prefix-map=${DESTDIR}/=/
+.endif
+.if !empty(TOOLDIR)
+REPROFLAGS.clang+=	-ffile-prefix-map=${TOOLDIR}/=/usr/tools/
+.endif
+REPROFLAGS.clang+=	-ffile-prefix-map=${NETBSDSRCDIR}/=/usr/src/
+REPROFLAGS.clang+=	-ffile-prefix-map=${X11SRCDIR}/=/usr/xsrc/
+
+REPROFLAGS+=	${REPROFLAGS.${ACTIVE_CC}}
+CREPROFLAGS+=	${CREPROFLAGS.${ACTIVE_CC}}
 
 CFLAGS+=	${REPROFLAGS} ${CREPROFLAGS}
 CXXFLAGS+=	${REPROFLAGS} ${CREPROFLAGS}
