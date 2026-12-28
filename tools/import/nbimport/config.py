@@ -12,7 +12,8 @@
                                   an upstream checkout instead)
 
     [paths]                       upstream path -> path under dist;
-    "drivers/gpu/drm" = "drm"     directories or single files
+    "drivers/gpu/drm" = "drm"     directories or single files;
+                                  "." = "." is all of upstream
 
     [license]
     permissive = ['MIT', ...]     SPDX ids (regular expressions) that
@@ -480,7 +481,8 @@ class Project:
         self.exclude = list(conf.get('exclude', []))
         for e in self.exclude:
             if os.path.isabs(e) or not any(
-                    e == up or e.startswith(up.rstrip('/') + '/')
+                    up == '.' or e == up
+                    or e.startswith(up.rstrip('/') + '/')
                     for up, _ in self.paths):
                 raise ConfigError('%s: exclude %s is under no [paths] entry'
                                   % (self.conf_path, e))

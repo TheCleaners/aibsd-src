@@ -131,6 +131,28 @@ class TestImport(Fixture):
         self.assertEqual(dist.verify(self.project(), Repo(self.tree),
                                      src=Repo(self.up)), [])
 
+    def test_whole_tree(self):
+        head = CONF[:CONF.index('[paths]')]
+        rest = CONF[CONF.index('[paths]'):]
+        rest = '[paths]\n"." = "."\n' + (
+            '\n' + rest[rest.index('[license]'):] if '[license]' in rest
+            else '')
+        conf = head.replace('dist = "dist"\n',
+                            'dist = "dist"\nexclude = ["src/lib/sub"]\n')
+        write(self.proj + '/import.conf', (conf + rest).encode())
+        commit, upstream = self.do_import('v1')
+        self.project().record('v1', upstream)
+        ls = git(self.tree, 'ls-tree', '-r', commit + ':ext/up/dist')
+        up = git(self.up, 'ls-tree', '-r', 'v1')
+        self.assertEqual(ls.splitlines(), [
+            line for line in up.splitlines()
+            if not line.split('\t')[1].startswith('src/lib/sub/')])
+        self.assertIn('\tREADME', ls)
+        self.merge('up-v1')
+        self.assertEqual(dist.verify(self.project(), Repo(self.tree)), [])
+        self.assertEqual(dist.verify(self.project(), Repo(self.tree),
+                                     src=Repo(self.up)), [])
+
     def test_import_changes_only_dist(self):
         self.do_import('v1')
         changed = git(self.tree, 'diff', '--name-only', 'trunk', 'vendor/up')

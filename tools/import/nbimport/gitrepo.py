@@ -41,9 +41,9 @@ class Repo:
     def ls_tree(self, rev, path):
         """Every blob under PATH in REV, recursively, as a list of
         (mode, oid, path) with paths relative to PATH.  PATH may name a
-        single file.  Submodules are an error: an import is files."""
-        out = self.run('ls-tree', '-r', '-z', '--full-tree', rev, '--',
-                       path)
+        single file, or be '.', the whole tree.  Submodules are an error: an import is files."""
+        only = [] if path == '.' else ['--', path]
+        out = self.run('ls-tree', '-r', '-z', '--full-tree', rev, *only)
         entries = []
         for rec in out.split('\0'):
             if not rec:
@@ -52,7 +52,9 @@ class Repo:
             mode, kind, oid = meta.split()
             if kind != 'blob':
                 raise GitError('%s:%s is a %s, not a file' % (rev, name, kind))
-            if name == path:
+            if path == '.':
+                rel = name
+            elif name == path:
                 rel = os.path.basename(path)
             elif name.startswith(path.rstrip('/') + '/'):
                 rel = name[len(path.rstrip('/')) + 1:]

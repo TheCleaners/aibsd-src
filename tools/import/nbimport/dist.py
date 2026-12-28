@@ -26,16 +26,19 @@ def upstream_entries(src, commit, paths, exclude=()):
     leaving out the upstream paths EXCLUDE (and what is under them)."""
     entries = {}
     for up, local in paths:
-        single = src.run('cat-file', '-t', commit + ':' + up).strip() == 'blob'
+        whole = up == '.'
+        single = not whole and src.run(
+            'cat-file', '-t', commit + ':' + up).strip() == 'blob'
         for mode, oid, rel in src.ls_tree(commit, up):
-            if not single and excluded(up.rstrip('/') + '/' + rel, exclude):
+            if not single and excluded(
+                    rel if whole else up.rstrip('/') + '/' + rel, exclude):
                 continue
             if mode not in (MODE_FILE, MODE_EXEC, MODE_LINK):
                 raise GitError('%s: unexpected mode %s' % (up, mode))
             if single:
                 name = local
             else:
-                name = local.rstrip('/') + '/' + rel
+                name = rel if local == '.' else local.rstrip('/') + '/' + rel
             if name in entries:
                 raise GitError('%s is mapped twice' % name)
             entries[name] = (mode, oid)
