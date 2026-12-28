@@ -127,6 +127,15 @@ the files.<driver> part and srcs.mk, -b the build files read with their
 licenses, -g the GPL-only sources and their GPL-free fallbacks.  The reader needs GNU make and a C compiler (for the Kconfig
 headers).
 
+NVIDIA's open kernel modules (sys/external/mit/nvidia-open) have
+makefiles of their own, one style for the part that meets the kernel and
+another for the part common to all systems.  nbimport/nvidiamk.py reads
+both, as import.conf's [nvidia.modules.<module>] tables describe, and
+generate writes sys/modules/<module>/srcs.mk.  NVIDIA's code also asks
+which functions and types the kernel has; tools/import/nvidia-conftest
+runs those tests against the drm2 Linux layer and writes the answers to
+the project's include/conftest.
+
 CMake projects (LLVM) are read by nbimport/cmake.py from a build tree
 configured with the Ninja generator and CMake's file API, and built;
 nbimport/bsdmk.py writes one <bsd.lib.mk> or <bsd.prog.mk> Makefile

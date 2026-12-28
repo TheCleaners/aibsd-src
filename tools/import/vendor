@@ -29,7 +29,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 from nbimport import (archmerge, bsdmk, cmake, cmakechecks, components, dist,  # noqa: E402
-                      generate, kbuild, kernmk, license, meson)
+                      generate, kbuild, kernmk, license, meson, nvidiamk)
 from nbimport.config import ConfigError, Project        # noqa: E402
 from nbimport.gitrepo import GitError, Repo             # noqa: E402
 
@@ -996,7 +996,7 @@ def main():
     try:
         return args.func(args)
     except (ConfigError, GitError, kbuild.KbuildError, cmake.CMakeError,
-            bsdmk.EmitError, ValueError,
+            nvidiamk.NvidiaError, bsdmk.EmitError, ValueError,
             OSError, subprocess.CalledProcessError) as e:
         print('vendor: %s' % e, file=sys.stderr)
         return 1

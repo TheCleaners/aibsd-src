@@ -17,11 +17,14 @@ architectures name -- and generation fails on a difference ifdef does
 not cover.  amdgpu serves
 x86 only: on aarch64 its display code's floating-point files differ
 (`vendor kbuild -a' shows the lists).
+
+For NVIDIA's modules ([nvidia.modules.*]), each gets its srcs.mk; see
+nvidiamk.py.
 """
 
 import os
 
-from . import kbuild, kernmk
+from . import kbuild, kernmk, nvidiamk
 
 ARCH = 'x86_64'
 
@@ -101,4 +104,10 @@ def run(project, check=False, warn=None):
         notes += [(os.path.join(project.dist, s.path), s.cls, s.license)
                   for s in t.sources if not s.skip and not s.replacement
                   and s.cls not in ('permissive', 'gpl', 'gpl-syscall-note')]
+    for path, text in nvidiamk.outputs(project, generator(project)).items():
+        if _read(path) != text:
+            changed.append(path)
+            if not check:
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(text)
     return changed, notes
