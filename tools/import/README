@@ -387,13 +387,18 @@ which have to be in the sysroot, a copy of a destdir:
 
 	tools/import/vendor cmake -c x86_64 $X/spirv-tools B1
 	tools/import/vendor cmake -c x86_64 $X/spirv-llvm-translator B2
-	$X/mesa/compat/rusticl-sysroot.sh B1 B2 LIBCLC
-	tools/import/vendor meson -c x86_64 $X/mesa B3
+	$X/mesa-libclc/spirv.sh B3
+	$X/mesa/compat/rusticl-sysroot.sh B1 B2 B3
+	tools/import/vendor meson -c x86_64 $X/mesa B4
 
-LIBCLC is a directory with libclc's spirv-mesa3d-.spv and
-spirv64-mesa3d-.spv.  The translator's version is that of the tree's
-LLVM; import the three SPIRV projects together, the headers those that
-SPIRV-Tools' DEPS names.
+spirv.sh makes libclc's SPIR-V, spirv-mesa3d-.spv and
+spirv64-mesa3d-.spv, with the tree's clang and the translator's
+llvm-spirv, which it builds for the host.  That is done at import, and
+the result kept as C arrays, because the build of the tree has no
+llvm-link, llvm-spirv or zstd for the host.  The branch of mesa-libclc
+is the one for the tree's LLVM.  The translator's version is that of
+the tree's LLVM; import the three SPIRV projects together, the headers
+those that SPIRV-Tools' DEPS names.
 
 For both readers: a shared library's version is NetBSD's, in a
 shlib_version file beside the Makefile (bsd.lib.mk reads it), since
