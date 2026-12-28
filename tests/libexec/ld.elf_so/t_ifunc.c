@@ -217,6 +217,8 @@ attribute_resolver(void))(void)
 }
 
 int attribute_ifunc(void) __attribute__((__ifunc__("attribute_resolver")));
+static int local_ifunc(void) __attribute__((__ifunc__("attribute_resolver")));
+static int (*volatile local_ptr[])(void) = { local_ifunc, local_ifunc };
 #define	HAVE_ATTRIBUTE_IFUNC
 #endif
 
@@ -240,10 +242,34 @@ ATF_TC_BODY(rtld_ifunc_attribute, tc)
 #endif
 }
 
+/*
+ * A pointer to a local function in data has an IRELATIVE relocation that
+ * is not in the PLT's table.
+ */
+ATF_TC(rtld_ifunc_data);
+
+ATF_TC_HEAD(rtld_ifunc_data, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "pointers to local ifuncs in data are resolved");
+}
+
+ATF_TC_BODY(rtld_ifunc_data, tc)
+{
+#ifdef HAVE_ATTRIBUTE_IFUNC
+	ATF_CHECK_EQ(local_ifunc(), 42);
+	ATF_CHECK_EQ((*local_ptr[0])(), 42);
+	ATF_CHECK_EQ((*local_ptr[1])(), 42);
+#else
+	atf_tc_skip("Missing support for the ifunc attribute");
+#endif
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, rtld_ifunc);
 	ATF_TP_ADD_TC(tp, rtld_ifunc_attribute);
+	ATF_TP_ADD_TC(tp, rtld_ifunc_data);
 	ATF_TP_ADD_TC(tp, rtld_hidden_ifunc);
 	ATF_TP_ADD_TC(tp, rtld_main_ifunc);
 	return atf_no_error();

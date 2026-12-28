@@ -229,7 +229,8 @@ _rtld_relocate_nonplt_objects(Obj_Entry *obj)
 		Elf_Addr	tmp;
 		unsigned long	symnum = ULONG_MAX;
 
-		where = (Elf_Addr *)(obj->relocbase + rela->r_offset);
+		where = (Elf_Addr *)((Elf_Addr)obj->relocbase +
+		    rela->r_offset);
 
 		switch (ELF_R_TYPE(rela->r_info)) {
 		case R_TYPE(ABS64):	/* word S + A */
@@ -287,7 +288,7 @@ _rtld_relocate_nonplt_objects(Obj_Entry *obj)
 			/* FALLTHROUGH */
 
 		case R_TYPE(RELATIVE):	/* word B + A */
-			*where = (Elf_Addr)(obj->relocbase + rela->r_addend);
+			*where = (Elf_Addr)obj->relocbase + rela->r_addend;
 			rdbg(("RELATIVE in %s --> %p", obj->path,
 			    (void *)*where));
 			break;
@@ -362,7 +363,8 @@ _rtld_relocate_plt_lazy(Obj_Entry *obj)
 {
 
 	for (const Elf_Rela *rela = obj->pltrela; rela < obj->pltrelalim; rela++) {
-		Elf_Addr *where = (Elf_Addr *)(obj->relocbase + rela->r_offset);
+		Elf_Addr *where = (Elf_Addr *)((Elf_Addr)obj->relocbase +
+		    rela->r_offset);
 
 		assert(ELF_R_TYPE(rela->r_info) == R_TYPE(JUMP_SLOT) ||
 		       ELF_R_TYPE(rela->r_info) == R_TYPE(TLSDESC) ||
@@ -389,33 +391,12 @@ _rtld_relocate_plt_lazy(Obj_Entry *obj)
 	return 0;
 }
 
-void
-_rtld_call_ifunc(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
-{
-	const Elf_Rela *rela;
-	Elf_Addr *where, target;
-
-	while (obj->ifunc_remaining > 0 && _rtld_objgen == cur_objgen) {
-		rela = obj->pltrelalim - obj->ifunc_remaining;
-		--obj->ifunc_remaining;
-		if (ELF_R_TYPE(rela->r_info) == R_TYPE(IRELATIVE)) {
-			where = (Elf_Addr *)(obj->relocbase + rela->r_offset);
-			target = (Elf_Addr)(obj->relocbase + rela->r_addend);
-			_rtld_exclusive_exit(mask);
-			target = _rtld_resolve_ifunc2(obj, target);
-			_rtld_exclusive_enter(mask);
-			if (*where != target)
-				*where = target;
-		}
-	}
-	_rtld_call_ifunc_symrefs(obj, mask, cur_objgen);
-}
-
 static int
 _rtld_relocate_plt_object(const Obj_Entry *obj, const Elf_Rela *rela,
 	Elf_Addr *tp)
 {
-	Elf_Addr *where = (Elf_Addr *)(obj->relocbase + rela->r_offset);
+	Elf_Addr *where = (Elf_Addr *)((Elf_Addr)obj->relocbase +
+	    rela->r_offset);
 	Elf_Addr new_value;
 	const Elf_Sym  *def;
 	const Obj_Entry *defobj;
@@ -442,7 +423,7 @@ _rtld_relocate_plt_object(const Obj_Entry *obj, const Elf_Rela *rela,
 			}
 			new_value = _rtld_resolve_ifunc(defobj, def);
 		} else {
-			new_value = (Elf_Addr)(defobj->relocbase +
+			new_value = ((Elf_Addr)defobj->relocbase +
 			     def->st_value);
 		}
 		rdbg(("bind now/fixup in %s --> old=%p new=%p",

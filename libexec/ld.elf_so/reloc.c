@@ -473,7 +473,8 @@ _rtld_call_ifunc_symrefs(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 	while (obj->ifunc_remaining_pltsym > 0 &&
 	    _rtld_objgen == cur_objgen) {
 		rel = obj->pltrellim - obj->ifunc_remaining_pltsym--;
-		where = (Elf_Addr *)(obj->relocbase + rel->r_offset);
+		where = (Elf_Addr *)((Elf_Addr)obj->relocbase +
+		    rel->r_offset);
 		if (ELF_R_TYPE(rel->r_info) != R_TYPE(JUMP_SLOT))
 			continue;
 		def = _rtld_find_plt_symdef(ELF_R_SYM(rel->r_info), obj,
@@ -484,7 +485,8 @@ _rtld_call_ifunc_symrefs(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 	while (obj->ifunc_remaining_pltsym > 0 &&
 	    _rtld_objgen == cur_objgen) {
 		rela = obj->pltrelalim - obj->ifunc_remaining_pltsym--;
-		where = (Elf_Addr *)(obj->relocbase + rela->r_offset);
+		where = (Elf_Addr *)((Elf_Addr)obj->relocbase +
+		    rela->r_offset);
 		if (ELF_R_TYPE(rela->r_info) != R_TYPE(JUMP_SLOT))
 			continue;
 		def = _rtld_find_plt_symdef(ELF_R_SYM(rela->r_info), obj,
@@ -505,7 +507,8 @@ _rtld_call_ifunc_symrefs(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 	    _rtld_objgen == cur_objgen) {
 		rel = obj->rellim - obj->ifunc_remaining_symref--;
 		type = ELF_R_TYPE(rel->r_info);
-		where = (Elf_Addr *)(obj->relocbase + rel->r_offset);
+		where = (Elf_Addr *)((Elf_Addr)obj->relocbase +
+		    rel->r_offset);
 		if (!RTLD_IFUNC_SYMREF(type))
 			continue;
 		def = _rtld_find_symdef(ELF_R_SYM(rel->r_info), obj,
@@ -515,7 +518,8 @@ _rtld_call_ifunc_symrefs(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 	    _rtld_objgen == cur_objgen) {
 		rela = obj->relalim - obj->ifunc_remaining_symref--;
 		type = ELF_R_TYPE(rela->r_info);
-		where = (Elf_Addr *)(obj->relocbase + rela->r_offset);
+		where = (Elf_Addr *)((Elf_Addr)obj->relocbase +
+		    rela->r_offset);
 		if (!RTLD_IFUNC_SYMREF(type))
 			continue;
 		def = _rtld_find_symdef(ELF_R_SYM(rela->r_info), obj,
@@ -547,8 +551,7 @@ _rtld_call_ifunc_symrefs(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 
 #if \
     !defined(RTLD_COMMON_CALL_IFUNC_RELA) && \
-    !defined(RTLD_COMMON_CALL_IFUNC_REL) && \
-    !defined(RTLD_ARCH_CALL_IFUNC)
+    !defined(RTLD_COMMON_CALL_IFUNC_REL)
 void
 _rtld_call_ifunc(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 {
@@ -563,6 +566,8 @@ _rtld_call_ifunc(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 void
 _rtld_call_ifunc(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 {
+	/* The relocation base of an ET_EXEC object can be zero. */
+	const Elf_Addr base = (Elf_Addr)obj->relocbase;
 	const Elf_Rela *rela;
 	Elf_Addr *where;
 #ifdef __sparc__
@@ -580,11 +585,11 @@ _rtld_call_ifunc(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 		if (ELF_R_TYPE(rela->r_info) != PLT_IRELATIVE)
 			continue;
 #ifdef __sparc__
-		where2 = (Elf_Word *)(obj->relocbase + rela->r_offset);
+		where2 = (Elf_Word *)(base + rela->r_offset);
 #else
-		where = (Elf_Addr *)(obj->relocbase + rela->r_offset);
+		where = (Elf_Addr *)(base + rela->r_offset);
 #endif
-		target = (Elf_Addr)(obj->relocbase + rela->r_addend);
+		target = base + rela->r_addend;
 		_rtld_exclusive_exit(mask);
 		target = _rtld_resolve_ifunc2(obj, target);
 		_rtld_exclusive_enter(mask);
@@ -600,8 +605,8 @@ _rtld_call_ifunc(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 		rela = obj->relalim - obj->ifunc_remaining_nonplt--;
 		if (ELF_R_TYPE(rela->r_info) != R_TYPE(IRELATIVE))
 			continue;
-		where = (Elf_Addr *)(obj->relocbase + rela->r_offset);
-		target = (Elf_Addr)(obj->relocbase + rela->r_addend);
+		where = (Elf_Addr *)(base + rela->r_offset);
+		target = base + rela->r_addend;
 		_rtld_exclusive_exit(mask);
 		target = _rtld_resolve_ifunc2(obj, target);
 		_rtld_exclusive_enter(mask);
@@ -625,7 +630,8 @@ _rtld_call_ifunc(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 		rel = obj->pltrellim - obj->ifunc_remaining;
 		--obj->ifunc_remaining;
 		if (ELF_R_TYPE(rel->r_info) == R_TYPE(IRELATIVE)) {
-			where = (Elf_Addr *)(obj->relocbase + rel->r_offset);
+			where = (Elf_Addr *)((Elf_Addr)obj->relocbase +
+			    rel->r_offset);
 			_rtld_exclusive_exit(mask);
 			target = _rtld_resolve_ifunc2(obj, *where);
 			_rtld_exclusive_enter(mask);
@@ -637,7 +643,8 @@ _rtld_call_ifunc(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 	while (obj->ifunc_remaining_nonplt > 0 && _rtld_objgen == cur_objgen) {
 		rel = obj->rellim - obj->ifunc_remaining_nonplt--;
 		if (ELF_R_TYPE(rel->r_info) == R_TYPE(IRELATIVE)) {
-			where = (Elf_Addr *)(obj->relocbase + rel->r_offset);
+			where = (Elf_Addr *)((Elf_Addr)obj->relocbase +
+			    rel->r_offset);
 			_rtld_exclusive_exit(mask);
 			target = _rtld_resolve_ifunc2(obj, *where);
 			_rtld_exclusive_enter(mask);
