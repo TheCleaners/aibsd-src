@@ -1230,9 +1230,12 @@ dkwedge_read(struct disk *pdk, struct vnode *vp, daddr_t blkno,
 	 * as physio() only handles user memory.
 	 *
 	 * If the block device has already been opened by a wedge
-	 * use that vnode and temporarily bump the open counter.
+	 * use that vnode.  Otherwise try to open the block device.
 	 *
-	 * Otherwise try to open the block device.
+	 * Hold dk_rawlock until we are done.  The block device can be
+	 * open only once, so a wedge that is opened meanwhile has to
+	 * wait for us, and a wedge that is closed must not close the
+	 * vnode that we use.
 	 */
 
 	bdev = devsw_chr2blk(vp->v_rdev);
@@ -1241,17 +1244,15 @@ dkwedge_read(struct disk *pdk, struct vnode *vp, daddr_t blkno,
 	if (pdk->dk_rawopens != 0) {
 		KASSERT(pdk->dk_rawvp != NULL);
 		isopen = true;
-		++pdk->dk_rawopens;
 		bdvp = pdk->dk_rawvp;
-		error = 0;
 	} else {
 		isopen = false;
 		error = dk_open_parent(bdev, FREAD, &bdvp);
+		if (error) {
+			mutex_exit(&pdk->dk_rawlock);
+			return error;
+		}
 	}
-	mutex_exit(&pdk->dk_rawlock);
-
-	if (error)
-		return error;
 
 	bp = getiobuf(bdvp, true);
 	bp->b_flags = B_READ;
@@ -1267,12 +1268,8 @@ dkwedge_read(struct disk *pdk, struct vnode *vp, daddr_t blkno,
 	error = biowait(bp);
 	putiobuf(bp);
 
-	mutex_enter(&pdk->dk_rawlock);
-	if (isopen) {
-		--pdk->dk_rawopens;
-	} else {
+	if (!isopen)
 		dk_close_parent(bdvp, FREAD);
-	}
 	mutex_exit(&pdk->dk_rawlock);
 
 	return error;

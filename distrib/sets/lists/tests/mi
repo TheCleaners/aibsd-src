@@ -34,6 +34,7 @@
 ./usr/libdata/debug/usr/tests/dev/scsipi		tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/dev/sysmon		tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/dev/usb			tests-fs-debug		compattestfile,atf
+./usr/libdata/debug/usr/tests/dev/vnd			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/cd9660			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/ffs			tests-fs-debug		compattestfile,atf
@@ -1570,6 +1571,10 @@
 ./usr/tests/dev/usb/Atffile				tests-fs-tests		atf,rump
 ./usr/tests/dev/usb/Kyuafile				tests-fs-tests		atf,rump,kyua
 ./usr/tests/dev/usb/t_hid				tests-fs-tests		atf,rump
+./usr/tests/dev/vnd					tests-fs-tests		compattestfile,atf
+./usr/tests/dev/vnd/Atffile				tests-fs-tests		atf,rump
+./usr/tests/dev/vnd/Kyuafile				tests-fs-tests		atf,rump,kyua
+./usr/tests/dev/vnd/t_vnd				tests-fs-tests		atf,rump
 ./usr/tests/examples					tests-obsolete		obsolete
 ./usr/tests/examples/Atffile				tests-obsolete		obsolete
 ./usr/tests/examples/t_asm				tests-obsolete		obsolete

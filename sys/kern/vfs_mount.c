@@ -1499,6 +1499,9 @@ vfs_mountedon(vnode_t *vp)
  *   EINVAL	if it's not a disk
  *   EBUSY	if it's a disk and mounted
  *   0		if it's a disk and not mounted
+ *
+ * If it's a disk and bvpp is not NULL, the vnode of the block device is
+ * returned there with a reference, which the caller has to release.
  */
 int
 rawdev_mounted(vnode_t *vp, vnode_t **bvpp)
@@ -1526,8 +1529,7 @@ rawdev_mounted(vnode_t *vp, vnode_t **bvpp)
 			if (blkdev != NODEV) {
 				if (vfinddev(blkdev, VBLK, &bvp) != 0) {
 					d_type = (cdev->d_flag & D_TYPEMASK);
-					/* XXX: what if bvp disappears? */
-					vrele(bvp);
+					dev = blkdev;
 				}
 			}
 		}
@@ -1544,26 +1546,32 @@ rawdev_mounted(vnode_t *vp, vnode_t **bvpp)
 			d_type = (bdev->d_flag & D_TYPEMASK);
 
 		bvp = vp;
+		vref(bvp);
 
 		break;
 	}
 
 	default:
-		break;
+		return SET_ERROR(EINVAL);
 	}
 
-	if (d_type != D_DISK)
+	if (d_type != D_DISK) {
+		if (bvp != NULL)
+			vrele(bvp);
 		return SET_ERROR(EINVAL);
+	}
 
 	if (bvpp != NULL)
 		*bvpp = bvp;
+	else
+		vrele(bvp);
 
 	/*
 	 * XXX: This is bogus. We should be failing the request
 	 * XXX: not only if this specific slice is mounted, but
 	 * XXX: if it's on a disk with any other mounted slice.
 	 */
-	if (vfs_mountedon(bvp))
+	if (spec_dev_mounted(dev))
 		return SET_ERROR(EBUSY);
 
 	return 0;

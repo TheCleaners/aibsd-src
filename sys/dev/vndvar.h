@@ -111,6 +111,8 @@ struct vnode;
 struct vnd_softc {
 	device_t	 sc_dev;
 	int		 sc_flags;	/* flags */
+	int		 sc_opening;	/* number of opens that wait */
+	int		 sc_ioctls;	/* number of ioctls in progress */
 	uint64_t	 sc_size;	/* size of vnd */
 	struct vnode	*sc_vp;		/* vnode */
 	u_int		 sc_iosize;	/* smallest I/O size for backend */

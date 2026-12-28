@@ -544,6 +544,31 @@ spec_node_getmountedfs(vnode_t *devvp)
 }
 
 /*
+ * Tell whether a file system is mounted on a block device.  Unlike with
+ * spec_node_getmountedfs, the caller needs no vnode, so this is safe also
+ * while the vnodes of the device are being revoked.
+ */
+bool
+spec_dev_mounted(dev_t dev)
+{
+	vnode_t *vp;
+	bool mounted = false;
+
+	mutex_enter(&device_lock);
+	for (vp = specfs_hash[SPECHASH(dev)]; vp; vp = vp->v_specnext) {
+		if (vp->v_type == VBLK && vp->v_rdev == dev) {
+			/* All vnodes of a device share the specdev. */
+			mounted = vp->v_specnode->sn_dev->sd_mountpoint
+			    != NULL;
+			break;
+		}
+	}
+	mutex_exit(&device_lock);
+
+	return mounted;
+}
+
+/*
  * Set the file system mounted on this block device.
  *
  * XXX Caller should hold the vnode lock exclusively so this can't be

@@ -32,11 +32,22 @@ __KERNEL_RCSID(0, "$NetBSD: disk_component.c,v 1.2 2016/01/26 23:12:15 pooka Exp
 #include <sys/conf.h>
 #include <sys/device.h>
 #include <sys/disk.h>
+#include <sys/stat.h>
 
 #include <rump-sys/kern.h>
+#include <rump-sys/vfs.h>
 
 RUMP_COMPONENT(RUMP_COMPONENT_DEV)
 {
+	extern const struct bdevsw dk_bdevsw;
+	extern const struct cdevsw dk_cdevsw;
+	devmajor_t bmaj = NODEVMAJOR, cmaj = NODEVMAJOR;
 
 	dkwedge_init();
+
+	FLAWLESSCALL(devsw_attach("dk", &dk_bdevsw, &bmaj, &dk_cdevsw, &cmaj));
+	FLAWLESSCALL(rump_vfs_makedevnodes(S_IFBLK, "/dev/dk", '0',
+	    bmaj, 0, 10));
+	FLAWLESSCALL(rump_vfs_makedevnodes(S_IFCHR, "/dev/rdk", '0',
+	    cmaj, 0, 10));
 }

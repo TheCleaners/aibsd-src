@@ -168,6 +168,7 @@ struct vndxfer {
 
 static void	vndclear(struct vnd_softc *, int);
 static int	vnddoclear(struct vnd_softc *, int, int, bool);
+static int	vndioctl1(dev_t, u_long, void *, int, struct lwp *);
 static int	vndsetcred(struct vnd_softc *, kauth_cred_t);
 static void	vndthrottle(struct vnd_softc *, struct vnode *);
 static void	vndiodone(struct buf *);
@@ -179,6 +180,7 @@ static void	vndgetdefaultlabel(struct vnd_softc *, struct disklabel *);
 static void	vndgetdisklabel(dev_t, struct vnd_softc *);
 
 static int	vndlock(struct vnd_softc *);
+static int	vndlock1(struct vnd_softc *, int);
 static void	vndunlock(struct vnd_softc *);
 #ifdef VND_COMPRESSION
 static void	compstrategy(struct buf *, off_t);
@@ -287,6 +289,9 @@ vnd_detach(device_t self, int flags)
 		error = vnddoclear(sc, 0, -1, (flags & DETACH_FORCE) != 0);
 		if (error != 0)
 			return error;
+	} else if ((sc->sc_dkdev.dk_openmask != 0 || sc->sc_opening != 0) &&
+	    (flags & DETACH_FORCE) == 0) {
+		return EBUSY;
 	}
 
 	pmf_device_deregister(self);
@@ -346,15 +351,19 @@ vndopen(dev_t dev, int flags, int mode, struct lwp *l)
 		sc->sc_flags = VNF_KLABEL;
 	}
 
-	if ((error = vndlock(sc)) != 0)
+	/* Keep vndclose() from detaching the unit while we wait. */
+	sc->sc_opening++;
+	error = vndlock(sc);
+	sc->sc_opening--;
+	if (error)
 		return error;
 
-	mutex_enter(&sc->sc_dkdev.dk_openlock);
-
 	if ((sc->sc_flags & VNF_CLEARING) != 0) {
-		error = ENXIO;
-		goto done;
+		vndunlock(sc);
+		return ENXIO;
 	}
+
+	mutex_enter(&sc->sc_dkdev.dk_openlock);
 
 	lp = sc->sc_dkdev.dk_label;
 
@@ -422,6 +431,7 @@ vndclose(dev_t dev, int flags, int mode, struct lwp *l)
 	int unit = vndunit(dev);
 	struct vnd_softc *sc;
 	int error = 0, part;
+	bool destroy = false;
 
 #ifdef DEBUG
 	if (vnddebug & VDB_FOLLOW)
@@ -431,8 +441,8 @@ vndclose(dev_t dev, int flags, int mode, struct lwp *l)
 	if (sc == NULL)
 		return ENXIO;
 
-	if ((error = vndlock(sc)) != 0)
-		return error;
+	/* There is no second try, so do not let a signal interrupt us. */
+	(void)vndlock1(sc, PRIBIO);
 
 	mutex_enter(&sc->sc_dkdev.dk_openlock);
 
@@ -455,14 +465,28 @@ vndclose(dev_t dev, int flags, int mode, struct lwp *l)
 	if (sc->sc_dkdev.dk_openmask == 0) {
 		if ((sc->sc_flags & VNF_KLABEL) == 0)
 			sc->sc_flags &= ~VNF_VLABEL;
+
+		/*
+		 * Detach a unit that is not configured, but only now:
+		 * somebody else may have it open, like
+		 * dkwedge_discover() while it reads the disk through
+		 * the block device.  With VNF_CLEARING it can't be
+		 * opened any more.
+		 */
+		if ((sc->sc_flags & (VNF_INITED | VNF_CLEARING)) == 0 &&
+		    sc->sc_opening == 0) {
+			sc->sc_flags |= VNF_CLEARING;
+			destroy = true;
+		}
 	}
 
 	mutex_exit(&sc->sc_dkdev.dk_openlock);
 
 	vndunlock(sc);
 
-	if ((sc->sc_flags & VNF_INITED) == 0) {
+	if (destroy) {
 		if ((error = vnd_destroy(sc->sc_dev)) != 0) {
+			sc->sc_flags &= ~VNF_CLEARING;
 			aprint_error_dev(sc->sc_dev,
 			    "unable to detach instance\n");
 			return error;
@@ -491,7 +515,7 @@ vndstrategy(struct buf *bp)
 	}
 	lp = vnd->sc_dkdev.dk_label;
 
-	if ((vnd->sc_flags & VNF_INITED) == 0) {
+	if ((vnd->sc_flags & (VNF_INITED | VNF_VUNCONF)) != VNF_INITED) {
 		bp->b_error = ENXIO;
 		goto done;
 	}
@@ -565,6 +589,11 @@ vndstrategy(struct buf *bp)
 		    !uvm_lwp_is_pagedaemon(curlwp)) {
 			while (vnd->sc_pending >= VND_MAXPENDING(vnd))
 				tsleep(&vnd->sc_pending, PRIBIO, "vndpc", 0);
+			if ((vnd->sc_flags & (VNF_INITED | VNF_VUNCONF)) !=
+			    VNF_INITED) {
+				bp->b_error = ENXIO;
+				goto done;
+			}
 		}
 		vnd->sc_pending++;
 		KASSERT(vnd->sc_pending > 0);
@@ -1055,6 +1084,7 @@ vnd_cget(struct lwp *l, int unit, int *un, struct vattr *va)
 {
 	int error;
 	struct vnd_softc *vnd;
+	struct vnode *vp;
 
 	if (*un == -1)
 		*un = unit;
@@ -1065,12 +1095,16 @@ vnd_cget(struct lwp *l, int unit, int *un, struct vattr *va)
 	if (vnd == NULL)
 		return -1;
 
-	if ((vnd->sc_flags & VNF_INITED) == 0)
+	if ((vnd->sc_flags & (VNF_INITED | VNF_CLEARING)) != VNF_INITED)
 		return -1;
 
-	vn_lock(vnd->sc_vp, LK_SHARED | LK_RETRY);
-	error = VOP_GETATTR(vnd->sc_vp, va, l->l_cred);
-	VOP_UNLOCK(vnd->sc_vp);
+	/* This may be another unit, which can go away while we sleep. */
+	vp = vnd->sc_vp;
+	vref(vp);
+	vn_lock(vp, LK_SHARED | LK_RETRY);
+	error = VOP_GETATTR(vp, va, l->l_cred);
+	VOP_UNLOCK(vp);
+	vrele(vp);
 	return error;
 }
 
@@ -1082,6 +1116,12 @@ vnddoclear(struct vnd_softc *vnd, int pmask, int minor, bool force)
 	if ((error = vndlock(vnd)) != 0)
 		return error;
 
+	/* Somebody else may have done it while we waited. */
+	if ((vnd->sc_flags & (VNF_INITED | VNF_CLEARING)) != VNF_INITED) {
+		vndunlock(vnd);
+		return ENXIO;
+	}
+
 	/*
 	 * Don't unconfigure if any other partitions are open
 	 * or if both the character and block flavors of this
@@ -1092,18 +1132,31 @@ vnddoclear(struct vnd_softc *vnd, int pmask, int minor, bool force)
 		return EBUSY;
 	}
 
-	/* Delete all of our wedges */
-	dkwedge_delall(&vnd->sc_dkdev);
-
 	/*
 	 * XXX vndclear() might call vndclose() implicitly;
 	 * release lock to avoid recursion
 	 *
 	 * Set VNF_CLEARING to prevent vndopen() from
-	 * sneaking in after we vndunlock().
+	 * sneaking in after we vndunlock().  VNF_INITED stays set
+	 * until everything is torn down, to prevent VNDIOCSET.
 	 */
 	vnd->sc_flags |= VNF_CLEARING;
 	vndunlock(vnd);
+
+	/*
+	 * Wait for the ioctls in progress, which may use the disk
+	 * label or add a wedge.  New ones fail.
+	 */
+	while (vnd->sc_ioctls != 0)
+		tsleep(&vnd->sc_ioctls, PRIBIO, "vndioc", 0);
+
+	/*
+	 * Delete all of our wedges.  This needs dk_rawlock, and who
+	 * has that may be waiting in vndopen() or vndclose() for the
+	 * lock of the unit.
+	 */
+	dkwedge_delall(&vnd->sc_dkdev);
+
 	vndclear(vnd, minor);
 #ifdef DEBUG
 	if (vnddebug & VDB_INIT)
@@ -1115,6 +1168,10 @@ vnddoclear(struct vnd_softc *vnd, int pmask, int minor, bool force)
 
 	/* Detach the disk. */
 	disk_detach(&vnd->sc_dkdev);
+
+	(void)vndlock1(vnd, PRIBIO);
+	vnd->sc_flags &= ~(VNF_INITED | VNF_VUNCONF | VNF_CLEARING);
+	vndunlock(vnd);
 
 	return 0;
 }
@@ -1142,9 +1199,25 @@ vndioctl_get(struct lwp *l, void *data, int unit, struct vattr *va)
 	}
 }
 
-/* ARGSUSED */
 static int
 vndioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
+{
+	struct vnd_softc *vnd = device_lookup_private(&vnd_cd, vndunit(dev));
+	int error;
+
+	/* vnddoclear() waits for all the others. */
+	if (vnd == NULL || cmd == VNDIOCCLR || cmd == VNDIOCCLR50)
+		return vndioctl1(dev, cmd, data, flag, l);
+
+	vnd->sc_ioctls++;
+	error = vndioctl1(dev, cmd, data, flag, l);
+	if (--vnd->sc_ioctls == 0)
+		wakeup(&vnd->sc_ioctls);
+	return error;
+}
+
+static int
+vndioctl1(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 {
 	bool force;
 	int unit = vndunit(dev);
@@ -1241,8 +1314,9 @@ vndioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 			return EBUSY;
 		break;
 	default:
-		/* Must be initialized */
-		if ((vnd->sc_flags & VNF_INITED) == 0)
+		/* Must be initialized, and stay so */
+		if ((vnd->sc_flags & (VNF_INITED | VNF_CLEARING)) !=
+		    VNF_INITED)
 			return ENXIO;
 		break;
 	}
@@ -1256,6 +1330,12 @@ vndioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 	case VNDIOCSET:
 		if ((error = vndlock(vnd)) != 0)
 			return error;
+
+		/* Somebody else may have done it while we waited. */
+		if (vnd->sc_flags & VNF_INITED) {
+			vndunlock(vnd);
+			return EBUSY;
+		}
 
 		fflags = FREAD;
 		if ((vio->vnd_flags & VNDIOF_READONLY) == 0)
@@ -1514,8 +1594,10 @@ vndioctl(dev_t dev, u_long cmd, void *data, int flag, struct lwp *l)
 		/* create the kernel thread, wait for it to be up */
 		error = kthread_create(PRI_NONE, 0, NULL, vndthread, vnd,
 		    &vnd->sc_kthread, "%s", device_xname(vnd->sc_dev));
-		if (error)
+		if (error) {
+			vnd->sc_flags &= ~VNF_INITED;
 			goto close_and_exit;
+		}
 		while ((vnd->sc_flags & VNF_KTHREAD) == 0) {
 			tsleep(&vnd->sc_kthread, PRIBIO, "vndthr", 0);
 		}
@@ -1792,6 +1874,13 @@ vndclear(struct vnd_softc *vnd, int myminor)
 	while (vnd->sc_flags & VNF_KTHREAD)
 		tsleep(&vnd->sc_kthread, PRIBIO, "vnthr", 0);
 
+	/* Fail what came in after the first drain, and who waits to. */
+	s = splbio();
+	bufq_drain(vnd->sc_tab);
+	vnd->sc_pending = 0;
+	wakeup(&vnd->sc_pending);
+	splx(s);
+
 #ifdef VND_COMPRESSION
 	/* free the compressed file buffers */
 	if (vnd->sc_flags & VNF_COMP) {
@@ -1810,8 +1899,7 @@ vndclear(struct vnd_softc *vnd, int myminor)
 	}
 #endif /* VND_COMPRESSION */
 	vnd->sc_flags &=
-	    ~(VNF_INITED | VNF_READONLY | VNF_KLABEL | VNF_VLABEL
-	      | VNF_VUNCONF | VNF_COMP | VNF_CLEARING);
+	    ~(VNF_READONLY | VNF_KLABEL | VNF_VLABEL | VNF_COMP);
 	if (vp == NULL)
 		panic("vndclear: null vp");
 	(void) vn_close(vp, fflags, vnd->sc_cred);
@@ -1964,11 +2052,18 @@ vndgetdisklabel(dev_t dev, struct vnd_softc *sc)
 static int
 vndlock(struct vnd_softc *sc)
 {
+
+	return vndlock1(sc, PRIBIO | PCATCH);
+}
+
+static int
+vndlock1(struct vnd_softc *sc, int pri)
+{
 	int error;
 
 	while ((sc->sc_flags & VNF_LOCKED) != 0) {
 		sc->sc_flags |= VNF_WANTED;
-		if ((error = tsleep(sc, PRIBIO | PCATCH, "vndlck", 0)) != 0)
+		if ((error = tsleep(sc, pri, "vndlck", 0)) != 0)
 			return error;
 	}
 	sc->sc_flags |= VNF_LOCKED;

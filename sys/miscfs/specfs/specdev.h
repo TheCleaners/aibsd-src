@@ -98,6 +98,7 @@ void	spec_node_destroy(vnode_t *);
 int	spec_node_lookup_by_dev(enum vtype, dev_t, int, vnode_t **);
 int	spec_node_lookup_by_mount(struct mount *, vnode_t **);
 struct mount *spec_node_getmountedfs(vnode_t *);
+bool	spec_dev_mounted(dev_t);
 void	spec_node_setmountedfs(vnode_t *, struct mount *);
 void	spec_node_revoke(vnode_t *);
 

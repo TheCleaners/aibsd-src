@@ -963,6 +963,7 @@ veriexec_raw_cb(kauth_cred_t cred, kauth_action_t action, void *cookie,
 		 */
 		vte = veriexec_table_lookup(bvp->v_mount);
 		if (vte == NULL) {
+			vrele(bvp);
 			result = KAUTH_RESULT_DEFER;
 			break;
 		}
@@ -985,6 +986,7 @@ veriexec_raw_cb(kauth_cred_t cred, kauth_action_t action, void *cookie,
 			result = KAUTH_RESULT_DENY;
 			break;
 		}
+		vrele(bvp);
 
 		break;
 		}
