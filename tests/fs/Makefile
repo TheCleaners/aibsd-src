@@ -7,6 +7,7 @@ TESTSDIR=	${TESTSBASE}/fs
 SUBDIR+= 	common .WAIT
 
 TESTS_SUBDIRS+=	ffs fifofs psshfs puffs
+TESTS_SUBDIRS+=	sysfs
 TESTS_SUBDIRS+=	vfs
 
 .if ${MKCD9660FS} != "no"

@@ -185,6 +185,7 @@ SUBDIR+=	slcompress
 SUBDIR+=	spdmem
 SUBDIR+=	spkr
 SUBDIR+=	sppp_subr
+SUBDIR+=	sysfs
 SUBDIR+=	sysmon
 SUBDIR+=	sysmon_envsys
 SUBDIR+=	sysmon_power

@@ -50,6 +50,7 @@
 ./usr/libdata/debug/usr/tests/fs/ptyfs			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/puffs			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/puffs/h_dtfs		tests-fs-debug		compattestfile,atf
+./usr/libdata/debug/usr/tests/fs/sysfs			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/tmpfs			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/umapfs			tests-fs-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/fs/union			tests-fs-debug		compattestfile,atf
@@ -1682,6 +1683,10 @@
 ./usr/tests/fs/puffs/t_fuzz				tests-fs-tests		atf,rump
 ./usr/tests/fs/puffs/t_io				tests-fs-tests		atf,rump
 ./usr/tests/fs/puffs/t_psshfs				tests-obsolete		obsolete
+./usr/tests/fs/sysfs					tests-fs-tests		compattestfile,atf
+./usr/tests/fs/sysfs/Atffile				tests-fs-tests		atf,rump
+./usr/tests/fs/sysfs/Kyuafile				tests-fs-tests		atf,rump,kyua
+./usr/tests/fs/sysfs/t_sysfs				tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs					tests-fs-tests		compattestfile,atf
 ./usr/tests/fs/tmpfs/Atffile				tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs/Kyuafile				tests-fs-tests		atf,rump,kyua

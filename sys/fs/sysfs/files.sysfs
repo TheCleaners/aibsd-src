@@ -1,0 +1,8 @@
+#	$NetBSD$
+
+deffs	SYSFS
+
+define	sysfs: vfs
+file	fs/sysfs/sysfs_subr.c		sysfs
+file	fs/sysfs/sysfs_vfsops.c		sysfs
+file	fs/sysfs/sysfs_vnops.c		sysfs

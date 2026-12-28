@@ -413,6 +413,8 @@
 ./usr/libdata/debug/@MODULEDIR@/sysmon_wdog/sysmon_wdog.kmod.debug	modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/sysv_ipc				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/sysv_ipc/sysv_ipc.kmod.debug		modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/sysfs				modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/sysfs/sysfs.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/sysvbfs				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/sysvbfs/sysvbfs.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/tap				modules-base-kernel	kmod,debug

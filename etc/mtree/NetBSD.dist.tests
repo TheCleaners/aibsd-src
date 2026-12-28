@@ -42,6 +42,7 @@
 ./usr/libdata/debug/usr/tests/fs/ptyfs
 ./usr/libdata/debug/usr/tests/fs/puffs
 ./usr/libdata/debug/usr/tests/fs/puffs/h_dtfs
+./usr/libdata/debug/usr/tests/fs/sysfs
 ./usr/libdata/debug/usr/tests/fs/tmpfs
 ./usr/libdata/debug/usr/tests/fs/umapfs
 ./usr/libdata/debug/usr/tests/fs/union
@@ -240,6 +241,7 @@
 ./usr/tests/fs/ptyfs
 ./usr/tests/fs/puffs
 ./usr/tests/fs/puffs/h_dtfs
+./usr/tests/fs/sysfs
 ./usr/tests/fs/tmpfs
 ./usr/tests/fs/umapfs
 ./usr/tests/fs/union

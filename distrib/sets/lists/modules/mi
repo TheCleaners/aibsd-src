@@ -483,6 +483,8 @@
 ./@MODULEDIR@/sysmon_wdog/sysmon_wdog.kmod	modules-base-kernel	kmod
 ./@MODULEDIR@/sysv_ipc				modules-base-kernel	kmod
 ./@MODULEDIR@/sysv_ipc/sysv_ipc.kmod		modules-base-kernel	kmod
+./@MODULEDIR@/sysfs				modules-base-kernel	kmod
+./@MODULEDIR@/sysfs/sysfs.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/sysvbfs				modules-base-kernel	kmod
 ./@MODULEDIR@/sysvbfs/sysvbfs.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/tap				modules-base-kernel	kmod
