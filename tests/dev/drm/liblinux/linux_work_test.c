@@ -149,7 +149,6 @@ tw_setup(void)
 {
 
 	drm_linux_test_setup();
-	linux_workqueue_init();
 }
 
 static void
