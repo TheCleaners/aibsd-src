@@ -595,6 +595,59 @@ pmap_alloc_pdp(struct pmap *pm, struct vm_page **pgp, int flags, bool waitok)
 	return pa;
 }
 
+/*
+ * Page table pages that were unlinked: they go back to UVM after the TLBI.
+ */
+LIST_HEAD(pdp_list, vm_page);
+
+static void
+pmap_defer_pdp(struct pmap *pm, struct vm_page *pg, struct pdp_list *pdplist)
+{
+
+	KASSERT(pm != pmap_kernel());
+	KASSERT(mutex_owned(&pm->pm_lock));
+	KASSERT(VM_PAGE_TO_PP(pg)->pp_pv.pv_pmap == NULL);
+	KASSERT(VM_PAGE_TO_PP(pg)->pp_pv.pv_next == NULL);
+
+	LIST_REMOVE(pg, pageq.list);
+	pg->wire_count = 0;
+	LIST_INSERT_HEAD(pdplist, pg, pageq.list);
+}
+
+/* free the pages of the list, after the TLBI */
+static void
+pmap_free_pdplist(struct pdp_list *pdplist)
+{
+	struct vm_page *pg;
+
+	while ((pg = LIST_FIRST(pdplist)) != NULL) {
+		LIST_REMOVE(pg, pageq.list);
+		uvm_pagefree(pg);
+		PMAP_COUNT(pdp_free);
+	}
+}
+
+/*
+ * Invalidate va in pm, after _pmap_pdp_delref() with the same va, and free
+ * the page table pages which that unlinked.  Not the last level form of
+ * TLBI: it is for the table descriptors as well.
+ */
+static void
+pmap_tlbi_free_pdplist(struct pmap *pm, vaddr_t va, struct pdp_list *pdplist)
+{
+
+	/*
+	 * First the unlinking, then the ASID is read, which another CPU may
+	 * change.  atomic_swap_64() is no barrier.
+	 */
+	if (!LIST_EMPTY(pdplist))
+		dsb(ish);
+
+	const tlb_asid_t asid = PMAP_PAI(pm, cpu_tlb_info(ci))->pai_asid;
+	AARCH64_TLBI_BY_ASID_VA(asid, va);
+	pmap_free_pdplist(pdplist);
+}
+
 static void
 pmap_free_pdp(struct pmap *pm, struct vm_page *pg)
 {
@@ -617,8 +670,9 @@ _pmap_sweep_pdp(struct pmap *pm)
 	pd_entry_t *ptep_in_parent, opte __diagused;
 	paddr_t pa, pdppa;
 	uint16_t wirecount __diagused;
+	struct pdp_list pdplist = LIST_HEAD_INITIALIZER(pdplist);
 
-	KASSERT(mutex_owned(&pm->pm_lock) || pm->pm_refcnt == 0);
+	KASSERT(mutex_owned(&pm->pm_lock));
 
 	LIST_FOREACH_SAFE(pg, &pm->pm_vmlist, pageq.list, tmp) {
 		if (pg->wire_count != 1)
@@ -631,7 +685,7 @@ _pmap_sweep_pdp(struct pmap *pm)
 		ptep_in_parent = VM_PAGE_TO_MD(pg)->mdpg_ptep_parent;
 		if (ptep_in_parent == NULL) {
 			/* no parent */
-			pmap_free_pdp(pm, pg);
+			pmap_defer_pdp(pm, pg, &pdplist);
 			continue;
 		}
 
@@ -640,7 +694,7 @@ _pmap_sweep_pdp(struct pmap *pm)
 		KASSERT(lxpde_valid(opte));
 		wirecount = --pg->wire_count; /* 1 -> 0 */
 		KASSERT(wirecount == 0);
-		pmap_free_pdp(pm, pg);
+		pmap_defer_pdp(pm, pg, &pdplist);
 
 		/* L3->L2->L1. no need for L0 */
 		pdppa = AARCH64_KVA_TO_PA(trunc_page((vaddr_t)ptep_in_parent));
@@ -658,6 +712,21 @@ _pmap_sweep_pdp(struct pmap *pm)
 		    pm, pg, pg->wire_count);
 	}
 	pm->pm_idlepdp = 0;
+
+	if (LIST_EMPTY(&pdplist))
+		return;
+
+	/*
+	 * The tables were for any address: invalidate all of the pmap.  As
+	 * for the barrier, see pmap_tlbi_free_pdplist().
+	 */
+	dsb(ish);
+	const tlb_asid_t asid = PMAP_PAI(pm, cpu_tlb_info(ci))->pai_asid;
+	if (asid == 0)
+		aarch64_tlbi_all();
+	else
+		aarch64_tlbi_by_asid(asid);
+	pmap_free_pdplist(&pdplist);
 }
 
 static void
@@ -1657,12 +1726,13 @@ _pmap_pdp_addref(struct pmap *pm, paddr_t pdppa, struct vm_page *pdppg_hint)
 
 /*
  * decrement reference counter of the page descriptor page.
- * if reference counter is 1(=empty), pages will be freed, and return true.
- * otherwise return false.
+ * if reference counter is 1(=empty), pages will be unlinked and put on
+ * pdplist, and return true.  otherwise return false.
+ * the caller frees them with pmap_tlbi_free_pdplist().
  * kernel page, or L0 page descriptor page will be never freed.
  */
 static bool
-_pmap_pdp_delref(struct pmap *pm, paddr_t pdppa, bool do_free_pdp)
+_pmap_pdp_delref(struct pmap *pm, paddr_t pdppa, struct pdp_list *pdplist)
 {
 	struct vm_page *pg;
 	bool removed;
@@ -1689,7 +1759,7 @@ _pmap_pdp_delref(struct pmap *pm, paddr_t pdppa, bool do_free_pdp)
 
 	wirecount = --pg->wire_count;
 
-	if (!do_free_pdp) {
+	if (pdplist == NULL) {
 		/*
 		 * pm_idlepdp is counted by only pmap_page_protect() with
 		 * VM_PROT_NONE. it is not correct because without considering
@@ -1707,7 +1777,7 @@ _pmap_pdp_delref(struct pmap *pm, paddr_t pdppa, bool do_free_pdp)
 		ptep_in_parent = VM_PAGE_TO_MD(pg)->mdpg_ptep_parent;
 		if (ptep_in_parent == NULL) {
 			/* no parent */
-			pmap_free_pdp(pm, pg);
+			pmap_defer_pdp(pm, pg, pdplist);
 			removed = true;
 			break;
 		}
@@ -1717,7 +1787,7 @@ _pmap_pdp_delref(struct pmap *pm, paddr_t pdppa, bool do_free_pdp)
 		KASSERT(lxpde_valid(opte));
 		wirecount = atomic_add_32_nv(&pg->wire_count, -1); /* 1 -> 0 */
 		KASSERT(wirecount == 0);
-		pmap_free_pdp(pm, pg);
+		pmap_defer_pdp(pm, pg, pdplist);
 		removed = true;
 
 		/* L3->L2->L1. no need for L0 */
@@ -2021,19 +2091,19 @@ _pmap_enter(struct pmap *pm, vaddr_t va, paddr_t pa, vm_prot_t prot,
 		KASSERT(!kenter);
 		error = _pmap_enter_pv(pp, pm, &spv, va, ptep, pa, flags);
 		if (error != 0) {
+			struct pdp_list pdplist =
+			    LIST_HEAD_INITIALIZER(pdplist);
+
 			/*
 			 * If pmap_enter() fails,
 			 * it must not leave behind an existing pmap entry.
+			 * The L3 table has a reference for this entry, from
+			 * the old mapping or from _pmap_pdp_addref() above.
 			 */
-			if (lxpde_valid(opte)) {
-				KASSERT((vaddr_t)l3 == trunc_page((vaddr_t)ptep));
-				_pmap_pdp_delref(pm, AARCH64_KVA_TO_PA((vaddr_t)l3),
-				    true);
-				struct pmap_asid_info * const pai = PMAP_PAI(pm,
-				    cpu_tlb_info(ci));
-
-				AARCH64_TLBI_BY_ASID_VA(pai->pai_asid, va);
-			}
+			KASSERT((vaddr_t)l3 == trunc_page((vaddr_t)ptep));
+			_pmap_pdp_delref(pm, AARCH64_KVA_TO_PA((vaddr_t)l3),
+			    &pdplist);
+			pmap_tlbi_free_pdplist(pm, va, &pdplist);
 			PMAP_COUNT(pv_entry_cannotalloc);
 			if (flags & PMAP_CANFAIL)
 				goto fail1;
@@ -2205,6 +2275,7 @@ _pmap_remove(struct pmap *pm, vaddr_t sva, vaddr_t eva, bool kremove,
 	vaddr_t va;
 	vsize_t blocksize = 0;
 	bool pdpremoved;
+	struct pdp_list pdplist = LIST_HEAD_INITIALIZER(pdplist);
 
 	UVMHIST_FUNC(__func__);
 	UVMHIST_CALLARGS(pmaphist, "pm=%p, sva=%016lx, eva=%016lx, kremove=%d",
@@ -2243,12 +2314,10 @@ _pmap_remove(struct pmap *pm, vaddr_t sva, vaddr_t eva, bool kremove,
 		pte = atomic_swap_64(ptep, 0);
 		if (!lxpde_valid(pte))
 			continue;
-		struct pmap_asid_info * const pai = PMAP_PAI(pm,
-		    cpu_tlb_info(ci));
 
 		pdpremoved = _pmap_pdp_delref(pm,
-		    AARCH64_KVA_TO_PA(trunc_page((vaddr_t)ptep)), true);
-		AARCH64_TLBI_BY_ASID_VA(pai->pai_asid, va);
+		    AARCH64_KVA_TO_PA(trunc_page((vaddr_t)ptep)), &pdplist);
+		pmap_tlbi_free_pdplist(pm, va, &pdplist);
 		if (blocksize == L3_SIZE)
 			_pmap_sync_uncached(pte);
 
@@ -2314,7 +2383,7 @@ pmap_page_remove(struct pmap_page *pp, vm_prot_t prot)
 		if (lxpde_valid(opte)) {
 			_pmap_pdp_delref(pm,
 			    AARCH64_KVA_TO_PA(trunc_page(
-			    (vaddr_t)pv->pv_ptep)), false);
+			    (vaddr_t)pv->pv_ptep)), NULL);
 			AARCH64_TLBI_BY_ASID_VA(pai->pai_asid, va);
 			_pmap_sync_uncached(opte);
 
