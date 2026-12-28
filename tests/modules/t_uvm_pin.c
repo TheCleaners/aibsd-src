@@ -389,7 +389,7 @@ ATF_TC_HEAD(name, tc)							\
 {									\
 	atf_tc_set_md_var(tc, "descr", text);				\
 	atf_tc_set_md_var(tc, "require.user", "root");			\
-	atf_tc_set_md_var(tc, "timeout", "300");			\
+	atf_tc_set_md_var(tc, "timeout", "900");			\
 }									\
 static void name##_test(void);						\
 ATF_TC_BODY(name, tc)							\
@@ -1332,32 +1332,48 @@ swap_free(void)
 
 /* Swap that has to be free for the test below; it uses 3/4 of what is. */
 #define	PRESSURE_SWAP	((int64_t)128 << 20)
+#define	TAKE_PART	((size_t)512 << 20)	/* by one process */
 
 /*
  * Take memory a little at a time until told to stop: 0.  Or until only a
  * quarter of the swap space is left: 3, or there is no more to take: 4.
+ * There can be more than one process has addresses for: each takes a part
+ * and keeps it while a child, which does not get to see it, goes on.
  */
 static int
-take_memory(size_t npages, int64_t swap, atomic_bool *enough, pid_t parent)
+take_memory(size_t npages, int64_t swap, atomic_bool *enough, pid_t test)
 {
+	const size_t part = MIN(npages, TAKE_PART / pgsz);
 	volatile uint64_t *q;
+	void *m;
+	pid_t pid;
+	int status;
 
-	q = mmap(NULL, npages * pgsz, PROT_READ | PROT_WRITE,
+	m = mmap(NULL, part * pgsz, PROT_READ | PROT_WRITE,
 	    MAP_ANON | MAP_PRIVATE, -1, 0);
-	if (q == MAP_FAILED)
+	if (m == MAP_FAILED || minherit(m, part * pgsz, MAP_INHERIT_NONE) != 0)
 		return 1;
-	for (size_t i = 0; i < npages; i++) {
+	q = m;
+	for (size_t i = 0; i < part; i++) {
 		if (i % 256 == 0) {
 			if (atomic_load(enough))
 				return 0;
-			if (getppid() != parent)	/* it failed */
+			if (kill(test, 0) != 0)		/* it failed */
 				return 5;
 			if (swap_free() < swap / 4)
 				return 3;
 		}
 		q[i * WORDS] = i;
 	}
-	return 4;
+	if (npages == part)
+		return 4;
+	if ((pid = fork()) == -1)
+		return 6;
+	if (pid == 0)
+		_exit(take_memory(npages - part, swap, enough, test));
+	if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status))
+		return 7;
+	return WEXITSTATUS(status);
 }
 
 PIN_TC(pressure, "Pinned pages are not paged out")
