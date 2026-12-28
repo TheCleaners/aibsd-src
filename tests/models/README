@@ -62,6 +62,19 @@ uvm/UvmPin.tla		Long-term pins of user pages by a driver
 			its owner gave up; the counts add up and the limit
 			holds.  The variants named in the file each break
 			one of these.
+uvm/UvmMirror.tla	Memory of a process that devices use as long as the
+			process has it (uvm_mirror(9)): the driver's part, and
+			unmapping, fork, writes, dropped pages, files cut
+			short, exit, the page daemon and the thread that asks
+			for memory back.  Checked: a device has only pages that
+			the process has there, or, once the driver has
+			unsubscribed, pages that are nobody else's; no page is
+			given out that a device has; no call for a mirror that
+			is gone; everybody finishes (UvmMirror_ends.cfg).  The
+			variants named in the file each break one of these.
+			UvmMirror_two.cfg: a second mirror made at any time,
+			which "insertnowait" needs; UvmMirror_va.cfg: two
+			addresses.
 uvm/RelocTlb.tla	A page moved to another physical page while
 			other CPUs write to it through their TLBs
 			(uvm_page_relocate, pmap_page_protect): no
