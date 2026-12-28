@@ -322,6 +322,7 @@ static int
 nvidia_modcmd(modcmd_t cmd, void *arg)
 {
 	static int bmajor = -1, cmajor = -1;
+	bool console;
 	int error;
 
 	switch (cmd) {
@@ -342,11 +343,18 @@ nvidia_modcmd(modcmd_t cmd, void *arg)
 		if (error)
 			goto fail1;
 		aprint_normal("nvidia: character major %d\n", cmajor);
-		linux_pci_evict_firmware_fb("nvidia");
+		console = linux_pci_evict_firmware_fb("nvidia");
 		error = config_init_component(cfdriver_ioconf_nvidia,
 		    cfattach_ioconf_nvidia, cfdata_ioconf_nvidia);
-		if (error == 0)
+		if (error == 0) {
+			/*
+			 * The firmware's console went, and only nvidia_drm
+			 * can draw a new one.
+			 */
+			if (console)
+				(void)module_load_later("nvidia_drm");
 			return 0;
+		}
 		devsw_detach(NULL, &nvidia_cdevsw);
 fail1:		LINUX_EXITCALLS_RUN();
 		flush_scheduled_work();

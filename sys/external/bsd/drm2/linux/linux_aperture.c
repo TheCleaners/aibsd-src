@@ -218,9 +218,9 @@ linux_console_claim(const char *name)
  *	Before the devices of the registered Linux PCI driver called name
  *	attach (module glue: after its init calls, before
  *	config_init_component): detach genfb from the PCI functions the
- *	driver would take.
+ *	driver would take.  True if one of them had the console.
  */
-void
+bool
 linux_pci_evict_firmware_fb(const char *name)
 {
 	const struct pci_driver *drv;
@@ -228,10 +228,11 @@ linux_pci_evict_firmware_fb(const char *name)
 	deviter_t di;
 	device_t d;
 	int n = 0;
+	bool console;
 
 	if ((drv = linux_pci_driver_find(name)) == NULL ||
 	    drv->id_table == NULL)
-		return;
+		return false;
 
 	KERNEL_LOCK(1, NULL);
 	for (d = deviter_first(&di, DEVITER_F_ROOT_FIRST); d != NULL;
@@ -256,8 +257,10 @@ linux_pci_evict_firmware_fb(const char *name)
 			devs[n++] = d;
 	}
 	deviter_release(&di);
-	evict(devs, n, name, NULL);	/* MD code gives the heir its props */
+	/* MD code gives the heir its props */
+	console = evict(devs, n, name, NULL);
 	KERNEL_UNLOCK_ONE(NULL);
+	return console;
 }
 
 /*

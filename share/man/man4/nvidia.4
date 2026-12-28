@@ -100,6 +100,12 @@ and are set when the module is loaded, as in
 which leaves
 .Nm nvidia_drm
 without a console.
+.Ss Console
+When
+.Nm
+takes a card that has the console of the firmware, the kernel loads
+.Nm nvidia_drm
+by itself: without it the screen would stay dark.
 .Ss Unloading
 A module that a program uses cannot be unloaded, and a card in use cannot
 be detached.

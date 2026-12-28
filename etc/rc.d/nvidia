@@ -60,7 +60,14 @@ nvidia_installed()
 
 nvidia_load()
 {
-	nvidia_loaded "$1" || modload "$1"
+	local _e
+
+	nvidia_loaded "$1" && return
+	# The kernel may load nvidia_drm at the same time, for the console.
+	_e=$(modload "$1" 2>&1) || nvidia_loaded "$1" || {
+		echo "$_e" >&2
+		return 1
+	}
 }
 
 # Print the character major number of a loaded driver.  The kernel keeps the
