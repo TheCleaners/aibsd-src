@@ -1,0 +1,3 @@
+#	$NetBSD$
+./usr/libdata/debug/usr/tests/lib/rocm
+./usr/tests/lib/rocm

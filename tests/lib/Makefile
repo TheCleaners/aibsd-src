@@ -48,6 +48,10 @@ TESTS_SUBDIRS+= libusbhid
 TESTS_SUBDIRS+=	mesa
 .endif
 
+.if ${MKX11} != "no" && ${MKROCM} != "no" && !defined(BSD_MK_COMPAT_FILE)
+TESTS_SUBDIRS+=	rocm
+.endif
+
 TESTSDIR=	${TESTSBASE}/lib
 
 .include <bsd.test.mk>

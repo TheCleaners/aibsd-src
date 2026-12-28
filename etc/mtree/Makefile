@@ -71,6 +71,9 @@ EXTRA_DIST_FILES+=	NetBSD.dist.iscsi
 
 .if ${MKROCM} != "no" && ${MKX11} != "no"
 EXTRA_DIST_FILES+=	NetBSD.dist.rocm
+.if ${MKATF} != "no"
+EXTRA_DIST_FILES+=	NetBSD.dist.rocm.tests
+.endif
 .endif
 
 NetBSD.dist:	NetBSD.dist.tmp
