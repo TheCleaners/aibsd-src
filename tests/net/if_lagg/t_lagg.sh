@@ -721,6 +721,50 @@ lagg_lacp_delport_cleanup()
 	cleanup
 }
 
+atf_test_case lagg_lacp_reproto cleanup
+lagg_lacp_reproto_head()
+{
+
+	atf_set "descr" "change the protocol of a lagg that is up"
+	atf_set "require.progs" "rump_server"
+}
+
+lagg_lacp_reproto_body()
+{
+	local atf_ifconfig="atf_check -s exit:0 rump.ifconfig"
+	local sock
+
+	for sock in $SOCK_HOST0 $SOCK_HOST1; do
+		rump_server_start $sock lagg
+		rump_server_add_iface $sock shmif0 $BUS0
+
+		export RUMP_SERVER=$sock
+		$atf_ifconfig shmif0 up
+		$atf_ifconfig lagg0 create
+		$atf_ifconfig lagg0 up
+		$atf_ifconfig lagg0 laggproto lacp laggport shmif0
+	done
+
+	# The protocol came after "up" and runs without another "up"
+	for sock in $SOCK_HOST0 $SOCK_HOST1; do
+		export RUMP_SERVER=$sock
+		wait_for_distributing lagg0 shmif0
+	done
+
+	# and once more, from a protocol that ran
+	export RUMP_SERVER=$SOCK_HOST0
+	$atf_ifconfig lagg0 laggproto none
+	$atf_ifconfig lagg0 laggproto lacp laggport shmif0
+	wait_for_distributing lagg0 shmif0
+}
+
+lagg_lacp_reproto_cleanup()
+{
+
+	$DEBUG && dump
+	cleanup
+}
+
 atf_test_case lagg_lacp_ipv4 cleanup
 lagg_lacp_ipv4_head()
 {
@@ -1506,6 +1550,7 @@ atf_init_test_cases()
 	atf_add_test_case lagg_mtu
 	atf_add_test_case lagg_lacp_basic
 	atf_add_test_case lagg_lacp_delport
+	atf_add_test_case lagg_lacp_reproto
 	atf_add_test_case lagg_lacp_ipv4
 	atf_add_test_case lagg_lacp_ipv6
 	atf_add_test_case lagg_lacp_l2tp_ipv4

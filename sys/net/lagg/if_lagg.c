@@ -1687,6 +1687,13 @@ lagg_pr_attach(struct lagg_softc *sc, lagg_proto pr)
 	newvar->lv_psc = psc;
 	lagg_variant_update(sc, newvar);
 	lagg_set_linkspeed(sc, 0);
+
+	/* lagg_init() started the old protocol only */
+	if (ISSET(sc->sc_if.if_flags, IFF_RUNNING)) {
+		error = lagg_proto_up(sc);
+		if (error != 0)
+			lagg_stop_locked(sc);
+	}
 	LAGG_UNLOCK(sc);
 
 	if (oldvar != NULL) {
@@ -1694,7 +1701,7 @@ lagg_pr_attach(struct lagg_softc *sc, lagg_proto pr)
 		kmem_free(oldvar, sizeof(*oldvar));
 	}
 
-	return 0;
+	return error;
 
 failed:
 	LAGG_UNLOCK(sc);
