@@ -52,7 +52,10 @@
  * enable_work.
  * The worker (linux_workqueue_thread): W1 takes the work item off the
  * queue and gives up the claim, W2 runs it with the lock free, W3
- * marks it done and ends the batch.
+ * marks it done.
+ * A queue may have several workers.  One is enough here: a work item is
+ * run by one at a time (work_next, checked in WorkPool.tla), and this is
+ * about one item.
  *
  * Not modelled: the order in which stores reach other CPUs.  Every
  * step here is seen by all at once; the code gets that for the two
@@ -82,8 +85,8 @@ variables
     claimed = FALSE,    \* work_owner & 1
     disable = 0,        \* work->work_disable
     queued = FALSE,     \* on wq->wq_queue
-    current = FALSE,    \* wq->wq_current_work == work
-    gen = 0,            \* wq->wq_gen
+    current = FALSE,    \* some worker's wk_work == work
+    gen = 0,            \* the run's number, wk_seq
     sealed = 0;         \* ghost: disables returned and not yet enabled
 
 macro acquire(me) begin await lock = "free"; lock := me; end macro;

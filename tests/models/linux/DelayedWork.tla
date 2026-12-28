@@ -51,7 +51,7 @@
  * The callout: T1 it fires, T2 linux_workqueue_timeout with the lock.
  * The worker (linux_workqueue_thread): W1 takes the work item off the
  * queue and gives up the claim, W2 runs it with the lock free, W3
- * marks it done and ends the batch.  A work function that queues its
+ * marks it done.  A work function that queues its
  * own next run is a queuer that runs between W1 and W3.
  *
  * Not modelled: the delay itself (a callout that is armed may fire at
@@ -83,8 +83,8 @@ variables
     disable = 0,        \* dw->work.work_disable
     st = "IDLE",        \* dw->dw_state
     onq = FALSE,        \* on wq->wq_dqueue
-    current = FALSE,    \* wq->wq_current_work == &dw->work
-    gen = 0,            \* wq->wq_gen
+    current = FALSE,    \* some worker's wk_work
+    gen = 0,            \* the run's number, wk_seq
     armed = FALSE,      \* the callout is pending
     firing = FALSE,     \* the callout has fired, its handler not returned
     expired = [t \in Disablers \cup Flushers |-> FALSE],

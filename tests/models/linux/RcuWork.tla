@@ -70,7 +70,7 @@ variables
     claimed = FALSE,    \* the low bit of work_owner
     list = "none",      \* "rcu" (wq_rcu), "queue" (wq_queue) or "none"
     cb = 0,             \* callbacks handed to call_rcu, not yet run
-    running = FALSE,    \* wq_current_work is the item
+    running = FALSE,    \* a worker's wk_work is the item
     dis = 0,            \* work_disable
     held = 0,           \* disables in force whose cancel has been done
     bad = FALSE;

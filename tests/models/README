@@ -473,13 +473,13 @@ x86/SplLower.tla	Lowering the interrupt level on amd64
 			Nothing that the level lets through is left
 			pending, no handler runs that it masks.  The
 			variants named in the file each fail.
-linux/WorkFlush.tla	Waiting for all the work on a queue
-			(flush_workqueue): the worker runs its two
-			lists in batches and counts them; a flush
-			waits for the first batch that starts after
-			it.  Every piece of work that was on a list or
-			running when the flush was called has run when
-			it returns, and every flush returns.
+linux/WorkPool.tla	The workers of a Linux work queue: work that
+			waits for other work on its own queue, a thread
+			that makes workers for those who may not sleep,
+			workers that leave when idle.  No work item is
+			run twice at a time, a flush returns when all
+			that was queued before has run, and all of it
+			does run.
 vfs/HoldPaths.tla	A design model, for code not yet written: a
 			disk whose paths reset and come back, writes
 			held meanwhile, and the software that brings a
