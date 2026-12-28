@@ -1499,6 +1499,11 @@ MKWLAN.m68000?=		no
 #
 .include <bsd.components.mk>
 
+# ROCm is for 64-bit x86; elsewhere it does not select what it needs.
+.if ${MACHINE_ARCH} != "x86_64"
+MKROCM:=	no
+.endif
+
 .for _p in ${PRESET}
 .if empty(_PRESETS:M${_p})
 .error PRESET: no preset ${_p}; the presets are ${_PRESETS}

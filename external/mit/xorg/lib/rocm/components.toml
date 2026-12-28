@@ -1,0 +1,8 @@
+# ROCm: AMD's user space for computing on GPUs.  See
+# tools/import/nbimport/components.py; after a change, run
+# tools/import/vendor components.
+
+[MKROCM]
+description = "ROCm, for computing on AMD's GPUs with HIP and OpenCL (amd64, with X11): its runtimes, GPU libraries, hipcc and rocminfo"
+needs = ["MKLLVM"]
+default = false

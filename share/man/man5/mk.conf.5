@@ -2222,6 +2222,36 @@ the
 option.
 .DFLTu
 .
+.It Sy MKROCM
+.YorN
+Indicates whether ROCm, AMD's user space for computing on its GPUs, is
+built and installed with X11
+.Pq Sy MKX11 :
+the HSA runtime, HIP and its run-time compiler, an OpenCL driver, the
+libraries of GPU code,
+.Xr hipcc 1
+and
+.Xr rocminfo 1 .
+A component (see
+.Sy PRESET ) ;
+it needs
+.Sy MKLLVM ,
+whose compiler makes the programs, and it is an error to set that or
+.Sy MKX11
+to
+.Dq no .
+Only for amd64;
+.Dq no
+elsewhere.
+.Pp
+ROCm is compiled with the
+.Xr clang 1
+of
+.Sy TOOLDIR ,
+also where gcc is the system's compiler: only clang compiles for these
+GPUs.
+.DFLTn
+.
 .It Sy MKRUMP
 .YorN
 Indicates whether the

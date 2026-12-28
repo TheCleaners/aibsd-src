@@ -140,6 +140,14 @@ SUBDIR+= \
 	llvm
 .endif
 
+# Host tools for ROCm's GPU libraries, on tools/llvm's libraries.
+.if ${MKROCM} != "no"
+.if ${MKX11} == "no"
+.error MKROCM=yes needs MKX11=yes: ROCm is installed with X11's libraries
+.endif
+SUBDIR+= .WAIT rocm
+.endif
+
 .if ${MKMAN} != "no" || ${MKDOC} != "no" || ${MKHTML} != "no"
 . if ${MKGROFF} != "no"
 SUBDIR+=	groff

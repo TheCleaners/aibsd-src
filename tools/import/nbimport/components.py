@@ -1,7 +1,7 @@
 """Components and presets: share/mk/bsd.components.mk.
 
 Each imported project may declare its components in <project>/
-components.toml, next to import.conf; the presets every component can
+components.toml, next to import.conf (find()); the presets every component can
 belong to are listed in tools/import/presets.toml.  A component is a
 build switch, an MK variable, owning coarse parts of a project:
 
@@ -90,13 +90,16 @@ class Component:
 
 
 def find(root):
-    """The components.toml files of the tree at ROOT, sorted."""
+    """The components.toml files of the tree at ROOT, sorted: next to an
+    import.conf, or to the build files of a project whose sources and
+    import.conf are in xsrc."""
     out = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard',
                           '--', ':(glob)**/components.toml'],
                          cwd=root, capture_output=True, text=True, check=True)
     return sorted(p for p in out.stdout.split()
                   if os.path.exists(os.path.join(root, os.path.dirname(p),
-                                                 'import.conf')))
+                                                 'import.conf'))
+                  or p.startswith('external/mit/xorg/lib/'))
 
 
 def load(root, files=None):
