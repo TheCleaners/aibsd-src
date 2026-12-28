@@ -135,6 +135,8 @@ TC(bh_disable, 17, "no tasklet runs on the CPU between local_bh_disable "
     "and local_bh_enable, nested too; irqs_disabled")
 TC(gup, 18, "pin_user_pages and get_user_pages: the process's own pages, "
     "with and without the mmap lock, in part, and after it unmapped them")
+TC(userptr, 19, "interval notifiers and hmm_range_fault: calls, retries, and "
+    "pages that stay until the device is idle")
 
 /*
  * mmap of Linux files: the module's test file (see linux_mm_tester.c)
@@ -510,6 +512,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, vmap_owned);
 	ATF_TP_ADD_TC(tp, bh_disable);
 	ATF_TP_ADD_TC(tp, gup);
+	ATF_TP_ADD_TC(tp, userptr);
 	ATF_TP_ADD_TC(tp, mmap_fault);
 	ATF_TP_ADD_TC(tp, mmap_sigbus);
 	ATF_TP_ADD_TC(tp, mmap_split_fork);

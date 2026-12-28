@@ -60,6 +60,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <uvm/uvm.h>
 #include <uvm/uvm_aobj.h>
 #include <uvm/uvm_loan.h>
+#include <uvm/uvm_mirror.h>
 #include <uvm/uvm_pin.h>
 #include <uvm/uvm_swap.h>
 
@@ -75,14 +76,18 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <linux/gfp.h>
 #include <linux/highmem.h>
 #include <linux/anon_inodes.h>
+#include <linux/dma-fence.h>
 #include <linux/fs.h>
+#include <linux/hmm.h>
 #include <linux/io.h>
 #include <linux/mm.h>
 #include <linux/interrupt.h>
 #include <linux/irqflags.h>
+#include <linux/mmu_notifier.h>
 #include <linux/shmem_fs.h>
 #include <linux/spinlock.h>
 #include <linux/vmalloc.h>
+#include <linux/workqueue.h>
 
 #include <asm/pgtable.h>
 #include <asm/set_memory.h>
@@ -1286,6 +1291,252 @@ out:	if (n > 0)
 		uvm_unmap(map, va, va + size);
 }
 
+/*
+ * 19. A buffer on the process's memory, as amdgpu has it: an interval
+ * notifier, hmm_range_fault, a table mapped for DMA; and when the buffer is
+ * freed the notifier goes first, and the mapping when the device is idle.
+ */
+#define	UPTR_NPAGES	6
+
+struct uptr {
+	struct mmu_interval_notifier	u_mni;
+	struct mutex			u_lock;
+	struct sg_table			u_sgt;
+	struct dma_fence		u_fence;
+	struct work_struct		u_delete;
+	unsigned int			u_calls;
+	enum mmu_notifier_event		u_event;
+	unsigned long			u_start, u_end;
+};
+
+static const char *
+uptr_name(struct dma_fence *fence)
+{
+
+	return "userptr";
+}
+
+static const struct dma_fence_ops uptr_fence_ops = {
+	.get_driver_name = uptr_name,
+	.get_timeline_name = uptr_name,
+};
+
+static bool
+uptr_invalidate(struct mmu_interval_notifier *mni,
+    const struct mmu_notifier_range *range, unsigned long seq)
+{
+	struct uptr *const u = container_of(mni, struct uptr, u_mni);
+
+	mutex_lock(&u->u_lock);
+	mmu_interval_set_seq(mni, seq);
+	u->u_calls++;
+	u->u_event = range->event;
+	u->u_start = range->start;
+	u->u_end = range->end;
+	mutex_unlock(&u->u_lock);
+	return true;
+}
+
+static const struct mmu_interval_notifier_ops uptr_ops = {
+	.invalidate = uptr_invalidate,
+};
+
+/* TTM's delayed delete.  */
+static void
+uptr_delete(struct work_struct *work)
+{
+	struct uptr *const u = container_of(work, struct uptr, u_delete);
+
+	(void)dma_fence_wait(&u->u_fence, false);
+	dma_unmap_sgtable(&dev, &u->u_sgt, DMA_BIDIRECTIONAL, 0);
+	sg_free_table(&u->u_sgt);
+}
+
+static int
+uptr_fault(struct uptr *u, unsigned long va, unsigned long req,
+    unsigned long seq, unsigned long *pfns)
+{
+	struct hmm_range range = {
+		.notifier = &u->u_mni,
+		.notifier_seq = seq,
+		.start = va,
+		.end = va + ptoa(UPTR_NPAGES),
+		.hmm_pfns = pfns,
+		.default_flags = req,
+	};
+	int ret;
+
+	mmap_read_lock(u->u_mni.mm);
+	ret = hmm_range_fault(&range);
+	mmap_read_unlock(u->u_mni.mm);
+	return ret;
+}
+
+static int
+uptr_map(struct uptr *u, const unsigned long *pfns, struct page **pgs)
+{
+	int ret;
+
+	for (unsigned int i = 0; i < UPTR_NPAGES; i++)
+		pgs[i] = hmm_pfn_to_page(pfns[i]);
+	ret = sg_alloc_table_from_pages(&u->u_sgt, pgs, UPTR_NPAGES, 0,
+	    ptoa(UPTR_NPAGES), GFP_KERNEL);
+	if (ret != 0)
+		return ret;
+	ret = dma_map_sgtable(&dev, &u->u_sgt, DMA_BIDIRECTIONAL, 0);
+	if (ret != 0)
+		sg_free_table(&u->u_sgt);
+	return ret;
+}
+
+static void
+test_userptr(void)
+{
+	static spinlock_t fence_lock;
+	const vsize_t size = ptoa(UPTR_NPAGES);
+	const unsigned long rw = HMM_PFN_REQ_FAULT | HMM_PFN_REQ_WRITE;
+	struct mm_struct *const mm = current->mm;
+	struct vm_map *const map = &mm->vm_map;
+	const u_long orphaned = uvm_pin_orphaned, mirrored = uvm_mirrored;
+	unsigned long pfns[UPTR_NPAGES], seq;
+	struct page *pgs[UPTR_NPAGES];
+	struct vm_area_struct *vma;
+	struct pglist others;
+	struct vm_page *pg;
+	struct uptr *u;
+	uint64_t v, *p;
+	vaddr_t va = 0;
+	unsigned int i;
+	bool mapped = false, inserted = false, dma = false, fence = false;
+	bool have, reused;
+
+	u = kzalloc(sizeof(*u), GFP_KERNEL);
+	mutex_init(&u->u_lock);
+	INIT_WORK(&u->u_delete, uptr_delete);
+	spin_lock_init(&fence_lock);
+	CHECK(dev_setup() == 0);
+	CHECK(dma_set_mask(&dev, DMA_BIT_MASK(64)) == 0);
+
+	va = curproc->p_emul->e_vm_default_addr(curproc,
+	    (vaddr_t)mm->vm_daddr, size, map->flags & VM_MAP_TOPDOWN);
+	CHECK(uvm_map(map, &va, size, NULL, UVM_UNKNOWN_OFFSET, 0,
+	    UVM_MAPFLAG(UVM_PROT_RW, UVM_PROT_RW, UVM_INH_COPY,
+	    UVM_ADV_NORMAL, UVM_FLAG_COPYONW)) == 0);
+	mapped = true;
+	for (i = 0; i < UPTR_NPAGES; i++) {
+		v = i + 100;
+		CHECK(copyout(&v, (void *)(va + ptoa(i)), sizeof(v)) == 0);
+	}
+	mmap_read_lock(mm);
+	vma = vma_lookup(mm, va + 8);
+	have = vma != NULL && vma->vm_start <= va &&
+	    vma->vm_end >= va + size && vma->vm_file == NULL;
+	mmap_read_unlock(mm);
+	CHECK(have);
+
+	/* The pages are the process's, and stay so.  */
+	CHECK(mmu_interval_notifier_insert(&u->u_mni, mm, va, size,
+	    &uptr_ops) == 0);
+	inserted = true;
+	seq = mmu_interval_read_begin(&u->u_mni);
+	CHECK(uptr_fault(u, va, rw, seq, pfns) == 0);
+	CHECK(uvm_mirrored == mirrored + UPTR_NPAGES);
+	for (i = 0; i < UPTR_NPAGES; i++) {
+		CHECK((pfns[i] & HMM_PFN_FLAGS) ==
+		    (HMM_PFN_VALID | HMM_PFN_WRITE));
+		p = kmap_local_page(hmm_pfn_to_page(pfns[i]));
+		v = *p;
+		*p = i + 200;
+		kunmap_local(p);
+		CHECK(v == i + 100);
+		CHECK(copyin((void *)(va + ptoa(i)), &v, sizeof(v)) == 0);
+		CHECK(v == i + 200);
+	}
+	CHECK(uptr_map(u, pfns, pgs) == 0);
+	dma = true;
+	CHECK(!mmu_interval_read_retry(&u->u_mni, seq));
+	CHECK(u->u_calls == 0);
+
+	/* A change calls, and what was got before it is out of date.  */
+	CHECK(uvm_map_protect(map, va, va + PAGE_SIZE, VM_PROT_READ,
+	    false) == 0);
+	CHECK(u->u_calls == 1);
+	CHECK(u->u_event == MMU_NOTIFY_PROTECTION_VMA);
+	CHECK(u->u_start == va && u->u_end == va + PAGE_SIZE);
+	CHECK(mmu_interval_read_retry(&u->u_mni, seq));
+	CHECK(uptr_fault(u, va, rw, seq, pfns) == -EBUSY);
+	dma_unmap_sgtable(&dev, &u->u_sgt, DMA_BIDIRECTIONAL, 0);
+	sg_free_table(&u->u_sgt);
+	dma = false;
+
+	seq = mmu_interval_read_begin(&u->u_mni);
+	CHECK(uptr_fault(u, va, rw, seq, pfns) == -EFAULT);
+	CHECK(uptr_fault(u, va, HMM_PFN_REQ_FAULT, seq, pfns) == 0);
+	CHECK(uvm_map_protect(map, va, va + PAGE_SIZE, UVM_PROT_RW,
+	    false) == 0);
+	seq = mmu_interval_read_begin(&u->u_mni);
+	CHECK(uptr_fault(u, va, rw, seq, pfns) == 0);
+	CHECK(uptr_map(u, pfns, pgs) == 0);
+	dma = true;
+
+	/* The buffer is freed while the device is at work.  */
+	dma_fence_init(&u->u_fence, &uptr_fence_ops, &fence_lock, 1, 1);
+	fence = true;
+	mmu_interval_notifier_remove(&u->u_mni);
+	inserted = false;
+	dma = false;
+	schedule_work(&u->u_delete);
+	i = u->u_calls;
+	uvm_unmap(map, va, va + size);
+	mapped = false;
+	CHECK(u->u_calls == i);
+
+	/* Nobody else gets the pages.  */
+	reused = false;
+	TAILQ_INIT(&others);
+	CHECK(uvm_pglistalloc(ptoa(4096), 0, ~(paddr_t)0, 0, 0, &others,
+	    4096, 1) == 0);
+	TAILQ_FOREACH(pg, &others, pageq.queue) {
+		for (i = 0; i < UPTR_NPAGES; i++)
+			reused |= pg == &pgs[i]->p_vmp;
+	}
+	uvm_pglistfree(&others);
+	CHECK(!reused);
+	for (i = 0; i < UPTR_NPAGES; i++) {
+		CHECK(pgs[i]->p_vmp.pin_count == 1);
+		CHECK(pgs[i]->p_vmp.uanon == NULL);
+		p = kmap_local_page(pgs[i]);
+		v = *p;
+		kunmap_local(p);
+		CHECK(v == i + 200);
+	}
+	CHECK(uvm_pin_orphaned >= orphaned + UPTR_NPAGES);
+
+	/* Until it is idle.  */
+	dma_fence_signal(&u->u_fence);
+	fence = false;
+	flush_work(&u->u_delete);
+	for (i = 0; i < UPTR_NPAGES; i++)
+		CHECK(pgs[i]->p_vmp.pin_count == 0);
+	CHECK(uvm_mirrored == mirrored);
+	strlcpy(result, "ok", sizeof(result));
+out:	if (fence) {
+		dma_fence_signal(&u->u_fence);
+		flush_work(&u->u_delete);
+	}
+	if (inserted)
+		mmu_interval_notifier_remove(&u->u_mni);
+	if (dma) {
+		dma_unmap_sgtable(&dev, &u->u_sgt, DMA_BIDIRECTIONAL, 0);
+		sg_free_table(&u->u_sgt);
+	}
+	if (mapped)
+		uvm_unmap(map, va, va + size);
+	linux_dma_fini(&dev);
+	mutex_destroy(&u->u_lock);
+	kfree(u);
+}
+
 static int
 run_test(int n)
 {
@@ -1310,6 +1561,7 @@ run_test(int n)
 	case 16: test_vmap_owned();	break;
 	case 17: test_bh_disable();	break;
 	case 18: test_gup();		break;
+	case 19: test_userptr();	break;
 	default: return EINVAL;
 	}
 	return 0;
