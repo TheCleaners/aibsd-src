@@ -75,6 +75,13 @@ struct ffs_inode_ext {
 	daddr_t ffs_first_data_blk;	/* first data block on disk. */
 	daddr_t ffs_first_indir_blk;	/* first indirect block on disk. */
 	struct ffs_pendfree *ffs_pendfree; /* freed when inode is on disk */
+	daddr_t ffs_newbno;		/* the last block it got */
+	uint64_t ffs_newcommit;		/* um_commits at that time */
+	bool ffs_fresh;		/* none of its data was written yet */
+	/* Data the next commit of the log has to write, under um_lock. */
+	TAILQ_ENTRY(inode) ffs_movedlist; /* um_moved, um_movedbusy */
+	off_t ffs_movedlo;		/* the range */
+	off_t ffs_movedhi;		/* or 0: not on a list */
 };
 
 struct ext2fs_inode_ext {
@@ -138,6 +145,12 @@ struct inode {
 #define	i_ffs_first_data_blk	inode_ext.ffs.ffs_first_data_blk
 #define	i_ffs_first_indir_blk	inode_ext.ffs.ffs_first_indir_blk
 #define	i_ffs_pendfree		inode_ext.ffs.ffs_pendfree
+#define	i_ffs_newbno		inode_ext.ffs.ffs_newbno
+#define	i_ffs_newcommit		inode_ext.ffs.ffs_newcommit
+#define	i_ffs_fresh		inode_ext.ffs.ffs_fresh
+#define	i_ffs_movedlist		inode_ext.ffs.ffs_movedlist
+#define	i_ffs_movedlo		inode_ext.ffs.ffs_movedlo
+#define	i_ffs_movedhi		inode_ext.ffs.ffs_movedhi
 #define	i_e2fs_last_lblk	inode_ext.e2fs.ext2fs_last_lblk
 #define	i_e2fs_last_blk		inode_ext.e2fs.ext2fs_last_blk
 	/*

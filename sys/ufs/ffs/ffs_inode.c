@@ -413,6 +413,8 @@ ffs_truncate(struct vnode *ovp, off_t length, int ioflag, kauth_cred_t cred)
 	oip->i_size = length;
 	DIP_ASSIGN(oip, size, length);
 	uvm_vnp_setsize(ovp, length);
+	if (length == 0)
+		oip->i_ffs_fresh = true;
 	/*
 	 * Calculate index into inode's block list of
 	 * last direct and indirect blocks (if any)

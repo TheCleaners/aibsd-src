@@ -38,6 +38,7 @@ __RCSID("$NetBSD$");
 
 #include <sys/types.h>
 #include <sys/mount.h>
+#include <sys/stat.h>
 #include <sys/statvfs.h>
 
 #include <atf-c.h>
@@ -203,6 +204,66 @@ ATF_TC_BODY(log, tc)
 	moved(MNT_LOG);
 }
 
+/* The commit of a log must not be ahead of the data that moved. */
+ATF_TC(data);
+ATF_TC_HEAD(data, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "What a file had on disk before its "
+	    "fragment moved is there after a crash, with a log");
+	atf_tc_set_md_var(tc, "require.progs", "newfs");
+}
+ATF_TC_BODY(data, tc)
+{
+	char path[64], buf[FRAG];
+	int fd, n;
+
+	RZ(system("newfs -q user -q group -O2 -b 16k -f 2k -F -s 32m " IMG
+	    " >/dev/null"));
+	RZ(rump_init());
+	domount("/disk", IMG, "/mnt", MNT_LOG);
+
+	for (int i = 0; i < NFILES; i++) {
+		fd = append('a', i);
+		RL(rump_sys_fsync(fd));
+		RL(rump_sys_close(fd));
+	}
+
+	/* They grow by a write, or by a change of the size. */
+	for (int i = 0; i < NFILES; i++) {
+		if (i % 2 == 0) {
+			RL(rump_sys_close(append('a', i)));
+		} else {
+			snprintf(path, sizeof(path), "/mnt/a%d", i);
+			RL(rump_sys_truncate(path, 3 * FRAG));
+		}
+	}
+
+	/* The log is committed for somebody else. */
+	fd = append('b', 0);
+	RL(rump_sys_fsync(fd));
+	RL(rump_sys_close(fd));
+	RZ(system("cp " IMG " " COPY));
+
+	domount("/crashdisk", COPY, "/crash", MNT_LOG);
+	n = 0;
+	for (int i = 0; i < NFILES; i++) {
+		struct stat st;
+
+		snprintf(path, sizeof(path), "/crash/a%d", i);
+		RL(fd = rump_sys_open(path, O_RDONLY));
+		RL(rump_sys_fstat(fd, &st));
+		n += st.st_size > FRAG;
+		ATF_REQUIRE_EQ((ssize_t)sizeof(buf),
+		    rump_sys_read(fd, buf, sizeof(buf)));
+		ATF_CHECK_MSG(buf[0] == 'a' && buf[FRAG - 1] == 'a',
+		    "a%d lost what it had on disk", i);
+		RL(rump_sys_close(fd));
+	}
+	ATF_CHECK_EQ_MSG(n, NFILES, "only %d files have grown", n);
+	RL(rump_sys_unmount("/crash", 0));
+	RL(rump_sys_unmount("/mnt", 0));
+}
+
 /* The places that are still kept have to be found if space is short. */
 ATF_TC(full);
 ATF_TC_HEAD(full, tc)
@@ -257,6 +318,7 @@ ATF_TP_ADD_TCS(tp)
 
 	ATF_TP_ADD_TC(tp, nolog);
 	ATF_TP_ADD_TC(tp, log);
+	ATF_TP_ADD_TC(tp, data);
 	ATF_TP_ADD_TC(tp, full);
 
 	return atf_no_error();

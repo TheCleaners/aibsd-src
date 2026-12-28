@@ -130,6 +130,12 @@ struct ufsmount {
 	/* Freed fragments an inode on disk may still point to (FFS). */
 	struct	ffs_pendfree *um_pendfree;	/* um_lock */
 	u_int	um_npendfree;			/* um_lock */
+
+	/* Files with data that a commit of the log has to write (FFS). */
+	TAILQ_HEAD(, inode) um_moved;		/* um_lock */
+	TAILQ_HEAD(, inode) um_movedbusy;	/* um_lock; being written */
+	kcondvar_t um_movedcv;
+	uint64_t um_commits;			/* commits of the log begun */
 };
 
 struct ufs_ops {

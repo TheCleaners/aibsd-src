@@ -195,6 +195,9 @@ ffs_wapbl_sync_metadata(struct mount *mp, struct wapbl_dealloc *fdealloc)
 
 	UFS_WAPBL_JLOCK_ASSERT(ump->um_mountp);
 
+	ump->um_commits++;		/* no transaction is open */
+	ffs_moved_commit(ump);
+
 	for (wd = fdealloc; wd != NULL; wd = TAILQ_NEXT(wd, wd_entries)) {
 		/*
 		 * blkfree errors are unreported, might silently fail

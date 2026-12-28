@@ -175,10 +175,18 @@ struct vfsops ffs_vfsops = {
 	.vfs_opv_descs = ffs_vnodeopv_descs
 };
 
+static int
+ffs_gop_write(struct vnode *vp, struct vm_page **pgs, int npages, int flags)
+{
+
+	VTOI(vp)->i_ffs_fresh = false;	/* see ffs_moved_add() */
+	return genfs_gop_write(vp, pgs, npages, flags);
+}
+
 static const struct genfs_ops ffs_genfsops = {
 	.gop_size = ffs_gop_size,
 	.gop_alloc = ufs_gop_alloc,
-	.gop_write = genfs_gop_write,
+	.gop_write = ffs_gop_write,
 	.gop_markupdate = ufs_gop_markupdate,
 	.gop_putrange = genfs_gop_putrange,
 };
@@ -680,7 +688,9 @@ ffs_mount(struct mount *mp, const char *path, void *data, size_t *data_len)
 			 * even if forced: that needs an unmount.
 			 */
 			if (mp->mnt_wapbl) {
+				fstrans_start(mp);
 				error = wapbl_flush(mp->mnt_wapbl, 1);
+				fstrans_done(mp);
 				if (error)
 					return error;
 			}
@@ -1241,6 +1251,9 @@ ffs_mountfs(struct vnode *devvp, struct mount *mp, struct lwp *l)
 
 	ump = kmem_zalloc(sizeof(*ump), KM_SLEEP);
 	mutex_init(&ump->um_lock, MUTEX_DEFAULT, IPL_NONE);
+	TAILQ_INIT(&ump->um_moved);
+	TAILQ_INIT(&ump->um_movedbusy);
+	cv_init(&ump->um_movedcv, "ffsmoved");
 #ifndef FFS_NO_SNAPSHOT
 	error = ffs_snapshot_init(ump);
 #endif
@@ -1692,6 +1705,7 @@ out:
 	if (ump) {
 		if (ump->um_oldfscompat)
 			kmem_free(ump->um_oldfscompat, 512 + 3*sizeof(int32_t));
+		cv_destroy(&ump->um_movedcv);
 		mutex_destroy(&ump->um_lock);
 		kmem_free(ump, sizeof(*ump));
 		mp->mnt_data = NULL;
@@ -1884,6 +1898,7 @@ ffs_unmount(struct mount *mp, int mntflags)
 	kmem_free(fs, fs->fs_sbsize);
 	if (ump->um_oldfscompat != NULL)
 		kmem_free(ump->um_oldfscompat, 512 + 3*sizeof(int32_t));
+	cv_destroy(&ump->um_movedcv);
 	mutex_destroy(&ump->um_lock);
 #ifndef FFS_NO_SNAPSHOT
 	ffs_snapshot_fini(ump);
@@ -2043,6 +2058,10 @@ ffs_sync_selector(void *cl, struct vnode *vp)
  * Go through the disk queues to initiate sandbagged IO;
  * go through the inodes to write those that have been modified;
  * initiate the writing of the super block if it has been modified.
+ *
+ * A commit of the log writes data of files, see ffs_moved_commit().  If it
+ * had to wait there for the end of a suspension, whoever suspends the file
+ * system would wait for the log.  So be in a transaction before.
  */
 int
 ffs_sync(struct mount *mp, int waitfor, kauth_cred_t cred)
@@ -2074,12 +2093,14 @@ ffs_sync(struct mount *mp, int waitfor, kauth_cred_t cred)
 			continue;
 		}
 		if (waitfor == MNT_LAZY) {
+			fstrans_start(mp);
 			error = UFS_WAPBL_BEGIN(vp->v_mount);
 			if (!error) {
 				error = ffs_update(vp, NULL, NULL,
 				    UPDATE_CLOSE);
 				UFS_WAPBL_END(vp->v_mount);
 			}
+			fstrans_done(mp);
 		} else {
 			error = VOP_FSYNC(vp, cred, FSYNC_NOLOG |
 			    (waitfor == MNT_WAIT ? FSYNC_WAIT : 0), 0, 0);
@@ -2090,6 +2111,7 @@ ffs_sync(struct mount *mp, int waitfor, kauth_cred_t cred)
 	}
 	vfs_vnode_iterator_destroy(marker);
 
+	fstrans_start(mp);
 	error = UFS_WAPBL_BEGIN(mp);
 	if (error) {
 		allerror = error;
@@ -2097,6 +2119,7 @@ ffs_sync(struct mount *mp, int waitfor, kauth_cred_t cred)
 		ffs_pendfree_flush(ump);
 		UFS_WAPBL_END(mp);
 	}
+	fstrans_done(mp);
 
 	/*
 	 * Force stale file system control information to be flushed.
@@ -2127,6 +2150,7 @@ ffs_sync(struct mount *mp, int waitfor, kauth_cred_t cred)
 	/*
 	 * Write back modified superblock.
 	 */
+	fstrans_start(mp);
 	error = UFS_WAPBL_BEGIN(mp);
 	if (error) {
 		allerror = error;
@@ -2151,6 +2175,7 @@ ffs_sync(struct mount *mp, int waitfor, kauth_cred_t cred)
 			allerror = error;
 	}
 #endif
+	fstrans_done(mp);
 
 	return (allerror);
 }
@@ -2365,6 +2390,7 @@ ffs_newvnode(struct mount *mp, struct vnode *dvp, struct vnode *vp,
 #endif
 
 	/* Set type and finalize. */
+	ip->i_ffs_fresh = true;
 	ip->i_flags = 0;
 	DIP_ASSIGN(ip, flags, 0);
 	ip->i_mode = mode;

@@ -45,6 +45,7 @@ __KERNEL_RCSID(0, "$NetBSD: ufs_quota.c,v 1.120 2026/01/22 03:24:19 riastradh Ex
 #include <sys/types.h>
 
 #include <sys/file.h>
+#include <sys/fstrans.h>
 #include <sys/kauth.h>
 #include <sys/kernel.h>
 #include <sys/mount.h>
@@ -418,7 +419,10 @@ quota_handle_cmd_put(struct mount *mp, struct lwp *l,
 #endif
 #ifdef QUOTA2
 	if (ump->um_flags & UFS_QUOTA2) {
+		/* The log may be committed, see ffs_sync(). */
+		fstrans_start(mp);
 		error = quota2_handle_cmd_put(ump, qk, qv);
+		fstrans_done(mp);
 	} else
 #endif
 		panic("quota_handle_cmd_get: no support ?");
@@ -459,7 +463,9 @@ quota_handle_cmd_del(struct mount *mp, struct lwp *l,
 			goto err;
 #ifdef QUOTA2
 		if (ump->um_flags & UFS_QUOTA2) {
+			fstrans_start(mp);
 			error = quota2_handle_cmd_del(ump, qk);
+			fstrans_done(mp);
 		} else
 #endif
 			panic("quota_handle_cmd_get: no support ?");

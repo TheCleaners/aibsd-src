@@ -121,6 +121,7 @@ static void ffs_blkfree_common(struct ufsmount *, struct fs *, dev_t, struct buf
     daddr_t, long, bool);
 static void ffs_freefile_common(struct ufsmount *, struct fs *, dev_t, struct buf *, ino_t,
     int, bool);
+static void ffs_moved_add(struct inode *, off_t);
 static void ffs_pendfree_add(struct inode *, daddr_t, int);
 static bool ffs_pendfree_reap(struct inode *);
 
@@ -362,6 +363,113 @@ ffs_pendfree_reap(struct inode *ip)
 }
 
 /*
+ * Data of moved fragments, for file systems with a log.
+ *
+ * The commit of the log makes the new place of a fragment permanent.  What
+ * the file had there before may have been on disk for long: it must be at the
+ * new place by then.  So the commit writes these pages first.  It does so
+ * only then, because a file that grows in small steps moves many times.
+ * A new file has nothing to lose until some of its data are written.
+ */
+
+/*
+ * A fragment of the block at off has moved.
+ *
+ * => called in the transaction that moves it, with the node locked against
+ *    writes of its pages.
+ */
+static void
+ffs_moved_add(struct inode *ip, off_t off)
+{
+	struct ufsmount *ump = ip->i_ump;
+	const off_t end = off + ip->i_fs->fs_bsize;
+
+	if (ip->i_ffs_fresh)
+		return;
+
+	mutex_enter(&ump->um_lock);
+	if (ip->i_ffs_movedhi == 0) {
+		ip->i_ffs_movedlo = off;
+		ip->i_ffs_movedhi = end;
+		TAILQ_INSERT_TAIL(&ump->um_moved, ip, i_ffs_movedlist);
+	} else {
+		ip->i_ffs_movedlo = MIN(ip->i_ffs_movedlo, off);
+		ip->i_ffs_movedhi = MAX(ip->i_ffs_movedhi, end);
+	}
+	mutex_exit(&ump->um_lock);
+}
+
+/*
+ * Write the data: start with all files, then wait for all.
+ *
+ * => called by the commit, which keeps out all transactions.  So nothing is
+ *    added meanwhile.  An inode on um_movedbusy can't go away.
+ * => an error shows up when the file is synchronized.
+ */
+void
+ffs_moved_commit(struct ufsmount *ump)
+{
+	struct inode *ip;
+	struct vnode *vp;
+
+	mutex_enter(&ump->um_lock);
+	while ((ip = TAILQ_FIRST(&ump->um_moved)) != NULL) {
+		TAILQ_REMOVE(&ump->um_moved, ip, i_ffs_movedlist);
+		TAILQ_INSERT_TAIL(&ump->um_movedbusy, ip, i_ffs_movedlist);
+		mutex_exit(&ump->um_lock);
+
+		vp = ITOV(ip);
+		rw_enter(vp->v_uobj.vmobjlock, RW_WRITER);
+		(void)VOP_PUTPAGES(vp, trunc_page(ip->i_ffs_movedlo),
+		    round_page(ip->i_ffs_movedhi),
+		    PGO_CLEANIT | PGO_JOURNALLOCKED);
+
+		mutex_enter(&ump->um_lock);
+	}
+	while ((ip = TAILQ_FIRST(&ump->um_movedbusy)) != NULL) {
+		mutex_exit(&ump->um_lock);
+
+		vp = ITOV(ip);
+		mutex_enter(vp->v_interlock);
+		while (vp->v_numoutput > 0)
+			cv_wait(&vp->v_cv, vp->v_interlock);
+		mutex_exit(vp->v_interlock);
+
+		mutex_enter(&ump->um_lock);
+		TAILQ_REMOVE(&ump->um_movedbusy, ip, i_ffs_movedlist);
+		ip->i_ffs_movedhi = 0;
+		cv_broadcast(&ump->um_movedcv);
+	}
+	mutex_exit(&ump->um_lock);
+}
+
+/*
+ * The inode is reclaimed.  Its data have been written.
+ *
+ * => not called in a transaction.
+ */
+void
+ffs_moved_gone(struct inode *ip)
+{
+	struct ufsmount *ump = ip->i_ump;
+	struct inode *ip2;
+
+	mutex_enter(&ump->um_lock);
+again:
+	TAILQ_FOREACH(ip2, &ump->um_movedbusy, i_ffs_movedlist) {
+		if (ip2 == ip) {
+			cv_wait(&ump->um_movedcv, &ump->um_lock);
+			goto again;
+		}
+	}
+	if (ip->i_ffs_movedhi != 0) {
+		TAILQ_REMOVE(&ump->um_moved, ip, i_ffs_movedlist);
+		ip->i_ffs_movedhi = 0;
+	}
+	mutex_exit(&ump->um_lock);
+}
+
+/*
  * Allocate a block in the file system.
  *
  * The size of the requested block is given, which must be some
@@ -475,6 +583,8 @@ ffs_alloc(struct inode *ip, daddr_t lbn, daddr_t bpref, int size,
 			ip->i_flag |= IN_CHANGE;
 		else
 			ip->i_flag |= IN_CHANGE | IN_UPDATE | IN_DATAMETA;
+		ip->i_ffs_newbno = bno;
+		ip->i_ffs_newcommit = ump->um_commits;
 		*bnp = bno;
 		return (0);
 	}
@@ -719,16 +829,30 @@ ffs_realloccg(struct inode *ip, daddr_t lbprev, daddr_t bprev, daddr_t bpref,
 		 * maximum once per write operation, when fragment is extended
 		 * to longer fragment, or a full block.
 		 */
-		if (ip->i_ump->um_mountp->mnt_wapbl) {
+		if (ip->i_ump->um_mountp->mnt_wapbl != NULL &&
+		    bpp == NULL && ITOV(ip)->v_type == VREG &&
+		    ip->i_ffs_newbno == bprev &&
+		    ip->i_ffs_newcommit == ip->i_ump->um_commits) {
+			/*
+			 * Data in a place it got after the last commit: the
+			 * inode on disk does not know that.
+			 */
+			ffs_blkfree(fs, ip->i_devvp, bprev, osize,
+			    ip->i_number);
+		} else if (ip->i_ump->um_mountp->mnt_wapbl) {
 			/* this should never fail */
 			error = UFS_WAPBL_REGISTER_DEALLOCATION_FORCE(
 			    ip->i_ump->um_mountp, FFS_FSBTODB(fs, bprev),
 			    osize);
 			if (error)
 				panic("ffs_realloccg: dealloc registration failed");
+			if (bpp == NULL && ITOV(ip)->v_type == VREG)
+				ffs_moved_add(ip, ffs_lblktosize(fs, lbprev));
 		} else {
 			ffs_pendfree_add(ip, bprev, osize);
 		}
+		ip->i_ffs_newbno = bno;
+		ip->i_ffs_newcommit = ip->i_ump->um_commits;
 		DIP_ADD(ip, blocks, btodb(nsize - osize));
 		if (flags & IO_EXT)
 			ip->i_flag |= IN_CHANGE;

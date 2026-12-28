@@ -99,6 +99,8 @@ int	ffs_blkalloc_ump(struct ufsmount *, daddr_t, long);
 void	ffs_blkfree(struct fs *, struct vnode *, daddr_t, long, ino_t);
 void	ffs_pendfree_written(struct inode *, bool, bool);
 void	ffs_pendfree_flush(struct ufsmount *);
+void	ffs_moved_commit(struct ufsmount *);
+void	ffs_moved_gone(struct inode *);
 void	*ffs_discard_init(struct vnode *, struct fs *);
 void	ffs_discard_finish(void *, int);
 void	ffs_blkfree_snap(struct fs *, struct vnode *, daddr_t, long, ino_t);

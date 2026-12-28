@@ -362,6 +362,7 @@ WRITE(void *v)
 		off_t newoff;
 
 		if (ioflag & IO_DIRECT) {
+			ip->i_ffs_fresh = false;
 			genfs_directio(vp, uio, ioflag | IO_JOURNALLOCKED);
 		}
 
