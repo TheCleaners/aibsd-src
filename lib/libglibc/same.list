@@ -270,6 +270,11 @@ lldiv
 ldiv
 lrand48
 qsort
+quick_exit
+tdelete
+tfind
+tsearch
+twalk
 rand
 rand_r
 random

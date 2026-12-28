@@ -61,8 +61,16 @@ ${PROG}:
 SYMLINKS+=	${PROG} ${BINDIR}/${l}
 .endfor
 
-# These are the same but for the name; without X11 they lead nowhere.
+# These libraries of ours have the interface that they have on Linux, some
+# by another name; without X11 the links lead nowhere.
+.for l in EGL.so.1 GL.so.1 X11-xcb.so.1 gbm.so.1 xcb-dri3.so.0 \
+    xcb-glx.so.0 xcb-present.so.0 xcb-randr.so.0 xcb-sync.so.1 \
+    xcb-xfixes.so.0
+SYMLINKS+=	${X11USRLIBDIR}/lib${l} ${BINDIR}/lib${l}
+.endfor
 SYMLINKS+=	${X11USRLIBDIR}/libX11.so.7 ${BINDIR}/libX11.so.6
 SYMLINKS+=	${X11USRLIBDIR}/libXext.so.7 ${BINDIR}/libXext.so.6
+SYMLINKS+=	${X11USRLIBDIR}/libdrm.so.3 ${BINDIR}/libdrm.so.2
+SYMLINKS+=	${X11USRLIBDIR}/libxcb.so.2 ${BINDIR}/libxcb.so.1
 
 .include <bsd.prog.mk>

@@ -55,11 +55,18 @@ L(int, pthread_mutex_trylock, (void *));
 L(int, pthread_cond_wait, (void *, void *));
 L(int, pthread_cond_broadcast, (void *));
 L(int, pthread_once, (void *, void (*)(void)));
+L(int, pthread_key_create, (u32 *, void (*)(void *)));
+L(int, pthread_key_delete, (u32));
+L(int, pthread_setspecific, (u32, const void *));
+L(void *, pthread_getspecific, (u32));
 L(void *, dlsym, (void *, const char *));
 L(void *, dlopen, (const char *, int));
 L(char *, dlerror, (void));
 L(int, socket, (int, int, int));
 L(int, bind, (int, const void *, u32));
+L(int, connect, (int, const void *, u32));
+L(int, listen, (int, int));
+L(int, accept, (int, void *, u32 *));
 L(int, getsockname, (int, void *, u32 *));
 L(int, setsockopt, (int, int, int, const void *, u32));
 L(long, sysconf, (int));
@@ -308,6 +315,7 @@ test_threads(void)
 {
 	u64 t[4];
 	void *res;
+	u32 key;
 
 	guard = get_guard();
 	CHECK(guard != 0);
@@ -328,6 +336,13 @@ test_threads(void)
 	CHECK(l_pthread_mutex_lock(&mutex) == 0);
 	CHECK(l_pthread_mutex_trylock(&mutex) == 16);
 	CHECK(l_pthread_mutex_unlock(&mutex) == 0);
+
+	CHECK(l_pthread_key_create(&key, NULL) == 0);
+	CHECK(l_pthread_setspecific(key, &key) == 0);
+	CHECK(l_pthread_getspecific(key) == &key);
+	CHECK(l_pthread_key_delete(key) == 0);
+	CHECK(l_pthread_setspecific(key, &key) == 22);	/* EINVAL */
+	CHECK(l_pthread_key_delete(key) == 22);
 	return NULL;
 }
 
@@ -350,6 +365,44 @@ test_net(void)
 	CHECK(sa.family == 2 && sa.port != 0 && len == 16);
 	CHECK(l_close(s) == 0);
 	CHECK(l_socket(250, 1, 0) == -1 && l_errno == 97);
+	return NULL;
+}
+
+const char *
+test_unixname(void)
+{
+	static struct { u16 family; char path[108]; } sa, sb;
+	u32 len, pid = (u32)l_getpid();
+	int s, c, a;
+
+	/* The name is all bytes, zeros and the end of the field too. */
+	sa.family = 1;
+	__builtin_memcpy(sa.path, "\0h_linux\0x", 10);
+	__builtin_memcpy(sa.path + 10, &pid, 4);
+	sa.path[107] = 'z';
+	CHECK((s = l_socket(1, 5 | 02000000, 0)) >= 0);	/* SEQPACKET */
+	CHECK(l_bind(s, &sa, 110) == 0);
+	CHECK(l_listen(s, 1) == 0);
+	len = sizeof(sb);
+	CHECK(l_getsockname(s, &sb, &len) == 0);
+	CHECK(len == 110 && __builtin_memcmp(&sa, &sb, 110) == 0);
+
+	CHECK((c = l_socket(1, 5, 0)) >= 0);
+	CHECK(l_bind(c, &sa, 110) == -1 && l_errno == 98);
+	CHECK(l_connect(c, &sa, 109) == -1 && l_errno == 111);
+	CHECK(l_connect(c, &sa, 110) == 0);
+	len = sizeof(sb);
+	CHECK((a = l_accept(s, &sb, &len)) >= 0);
+	CHECK(len == 2 && sb.family == 1);
+	CHECK(l_close(a) == 0 && l_close(c) == 0 && l_close(s) == 0);
+
+	/* Only the family: a zero and five digits. */
+	CHECK((s = l_socket(1, 2, 0)) >= 0);
+	CHECK(l_bind(s, &sa, 2) == 0);
+	len = sizeof(sb);
+	CHECK(l_getsockname(s, &sb, &len) == 0);
+	CHECK(len == 8 && sb.path[0] == 0 && sb.path[1] != 0);
+	CHECK(l_close(s) == 0);
 	return NULL;
 }
 

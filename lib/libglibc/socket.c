@@ -84,13 +84,13 @@ to_addr(const void *l, socklen_t len, union addr *a, socklen_t *nlen)
 	if ((f = to_family(a->lfamily)) == -1)
 		return EAFNOSUPPORT;
 	if (f == AF_LOCAL) {
-		/* The others are names that aren't in the file system. */
-		if (len > sizeof(uint16_t) && a->un.sun_path[0] == '\0')
-			return ECONNREFUSED;
-		len = (socklen_t)(offsetof(struct sockaddr_un, sun_path) +
-		    strlen(a->un.sun_path));
-		if (len > sizeof(a->un))
-			return ENAMETOOLONG;
+		/* All bytes count in the others, names that aren't files. */
+		if (len > sizeof(uint16_t) && a->un.sun_path[0] != '\0') {
+			len = (socklen_t)(offsetof(struct sockaddr_un,
+			    sun_path) + strlen(a->un.sun_path));
+			if (len > sizeof(a->un))
+				return ENAMETOOLONG;
+		}
 	}
 	a->sa.sa_len = (uint8_t)len;
 	a->sa.sa_family = (sa_family_t)f;
@@ -107,7 +107,8 @@ from_addr(const union addr *a, socklen_t alen, void *l, socklen_t *len)
 
 	if (l == NULL || len == NULL)
 		return;
-	if (a->sa.sa_family == AF_LOCAL && alen > 2) {
+	if (a->sa.sa_family == AF_LOCAL && alen > 2 &&
+	    (alen == 3 || a->un.sun_path[0] != '\0')) {
 		/* With the zero at the end. */
 		alen = (socklen_t)(offsetof(struct sockaddr_un, sun_path) +
 		    strnlen(a->un.sun_path, alen - 2) + 1);
@@ -157,8 +158,28 @@ GLIBC(int, socketpair, (int f, int type, int proto, int *fds))
 		}							\
 		return E(name(s, &a.sa, len));				\
 	}
-NAMED(bind)
 NAMED(connect)
+
+GLIBC(int, bind, (int s, const void *l, socklen_t len))
+{
+	union addr a;
+	int e;
+
+	if ((e = to_addr(l, len, &a, &len)) != 0) {
+		gl_errno = gl_from_errno(e);
+		return -1;
+	}
+	if (a.sa.sa_family != AF_LOCAL || len != sizeof(uint16_t))
+		return E(bind(s, &a.sa, len));
+
+	/* Only the family: a name of the system's choice, a 0 and 5 digits. */
+	do {
+		(void)snprintf(a.un.sun_path + 1, sizeof(a.un.sun_path) - 1,
+		    "%05x", arc4random_uniform(0x100000));
+		e = bind(s, &a.sa, sizeof(uint16_t) + 6);
+	} while (e == -1 && errno == EADDRINUSE);
+	return E(e);
+}
 
 #define	NAMES(name)							\
 	GLIBC(int, name, (int s, void *l, socklen_t *len))		\

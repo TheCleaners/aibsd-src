@@ -59,6 +59,7 @@ TEST(memory, "mmap(2) and madvise(2)")
 TEST(signals, "numbers of signals, sigaction(2), masks")
 TEST(threads, "pthread(3), thread-local variables, the stack's guard")
 TEST(net, "socket(2) and addresses")
+TEST(unixname, "names of local sockets that aren't files")
 TEST(misc, "sysconf(3), syscall(2), <ctype.h>, printf(3)")
 
 ATF_TC(missing);
@@ -127,6 +128,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, signals);
 	ATF_TP_ADD_TC(tp, threads);
 	ATF_TP_ADD_TC(tp, net);
+	ATF_TP_ADD_TC(tp, unixname);
 	ATF_TP_ADD_TC(tp, misc);
 	ATF_TP_ADD_TC(tp, missing);
 	ATF_TP_ADD_TC(tp, hidden);
