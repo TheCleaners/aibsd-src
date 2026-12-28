@@ -1,6 +1,7 @@
 # $NetBSD: md.amd64,v 1.24 2026/06/10 05:52:39 mrg Exp $
 #
 ./etc/OpenCL/vendors/rusticl.icd		xbase-MesaLib-lib	xorg,mesa_ver=26,rust
+./usr/X11R7/bin/amd-smi				xbase-amdsmi-bin	xorg
 ./usr/X11R7/bin/mesa-overlay-control.py		xbase-MesaLib-bin	xorg,mesa_ver=26
 ./usr/X11R7/bin/vainfo				xbase-libva-bin		xorg,mesa_ver=26
 ./usr/X11R7/bin/vkcube				xbase-vulkan-tools-bin	xorg,mesa_ver=26
@@ -24,6 +25,9 @@
 ./usr/X11R7/lib/libVkLayer_MESA_vram_report_limit.so	xbase-MesaLib-lib	xorg,mesa_ver=26
 ./usr/X11R7/lib/libVkLayer_MESA_vram_report_limit.so.0	xbase-MesaLib-lib	xorg,mesa_ver=26
 ./usr/X11R7/lib/libVkLayer_MESA_vram_report_limit.so.0.0	xbase-MesaLib-lib	xorg,mesa_ver=26
+./usr/X11R7/lib/libamd_smi.so			xbase-amdsmi-lib	xorg
+./usr/X11R7/lib/libamd_smi.so.26		xbase-amdsmi-lib	xorg
+./usr/X11R7/lib/libamd_smi.so.26.1		xbase-amdsmi-lib	xorg
 ./usr/X11R7/lib/libchromeXvMC.so		xbase-libchromeXvMC-lib		xorg,compatx11file
 ./usr/X11R7/lib/libchromeXvMC.so.1		xbase-libchromeXvMC-lib		xorg,compatx11file
 ./usr/X11R7/lib/libchromeXvMC.so.1.0		xbase-libchromeXvMC-lib		xorg,compatx11file
@@ -70,6 +74,9 @@
 ./usr/X11R7/lib/modules/dri/r600_drv_video.so	xbase-MesaLib-va	xorg,mesa_ver=26
 ./usr/X11R7/lib/modules/dri/radeonsi_drv_video.so	xbase-MesaLib-va	xorg,mesa_ver=26
 ./usr/X11R7/lib/modules/dri/virtio_gpu_drv_video.so	xbase-MesaLib-va	xorg,mesa_ver=26
+./usr/X11R7/man/cat1/amd-smi.0			xbase-amdsmi-catman	.cat,xorg
+./usr/X11R7/man/html1/amd-smi.html		xbase-amdsmi-htmlman	html,xorg
+./usr/X11R7/man/man1/amd-smi.1			xbase-amdsmi-man	.man,xorg
 ./usr/X11R7/share/drirc.d/00-crocus-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-iris-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/drirc.d/00-anv-defaults.conf	xbase-MesaLib-share	xorg,mesa_ver=26

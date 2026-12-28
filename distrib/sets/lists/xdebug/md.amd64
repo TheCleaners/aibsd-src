@@ -2,6 +2,7 @@
 #
 ./usr/X11R7/lib/libI810XvMC_g.a				xdebug-libI810XvMC-debuglib	xorg,debuglib,compatx11file
 ./usr/X11R7/lib/libIntelXvMC_g.a			xdebug-libIntelXvMC-debuglib	xorg,debuglib,compatx11file
+./usr/X11R7/lib/libamd_smi_g.a			xdebug-amdsmi-debuglib	xorg,debuglib
 ./usr/X11R7/lib/libchromeXvMCPro_g.a			xdebug-libchromeXvMCPro-debuglib	xorg,debuglib,compatx11file
 ./usr/X11R7/lib/libchromeXvMC_g.a			xdebug-libchromeXvMC-debuglib	xorg,debuglib,compatx11file
 ./usr/X11R7/lib/libdrm_amdgpu_g.a			xdebug-libdrm_amdgpu-debuglib	xorg,debuglib,compatx11file
@@ -25,6 +26,7 @@
 ./usr/X11R7/lib/modules/libxaa_g.a			xdebug-obsolete	xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/bin/Xorg.debug		xdebug-xorg-server-debug	xorg,debug
 ./usr/libdata/debug/usr/X11R7/bin/Xvfb.debug		xdebug-xorg-server-debug	xorg,debug
+./usr/libdata/debug/usr/X11R7/bin/amd-smi.debug	xdebug-amdsmi-debug	xorg,debug
 ./usr/libdata/debug/usr/X11R7/bin/gtf.debug		xdebug-xorg-server-debug	xorg,debug
 ./usr/libdata/debug/usr/X11R7/bin/ioport.debug		xdebug-obsolete	xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/bin/pcitweak.debug	xdebug-obsolete	xorg,obsolete
@@ -40,6 +42,7 @@
 ./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_device_select.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_overlay.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libVkLayer_MESA_vram_report_limit.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
+./usr/libdata/debug/usr/X11R7/lib/libamd_smi.so.26.1.debug	xdebug-amdsmi-debug	xorg,debug
 ./usr/libdata/debug/usr/X11R7/lib/libchromeXvMC.so.1.0.debug	xdebug-libchromeXvMC-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libchromeXvMCPro.so.1.0.debug	xdebug-libchromeXvMCPro-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libdrm_amdgpu.so.1.4.debug	xdebug-libdrm_amdgpu-debug		xorg,debug,compatx11file

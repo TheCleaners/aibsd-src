@@ -1,5 +1,6 @@
 # $NetBSD: md.amd64,v 1.57 2024/07/11 20:41:09 riastradh Exp $
 #
+./usr/X11R7/include/amd_smi/amdsmi.h			xcomp-amdsmi-include	xorg
 ./usr/X11R7/include/intel_bufmgr.h			xcomp-obsolete	obsolete
 ./usr/X11R7/include/libdrm/nouveau/nvif/cl0080.h	xcomp-libdrm-include	xorg
 ./usr/X11R7/include/libdrm/nouveau/nvif/cl9097.h	xcomp-libdrm-include	xorg
@@ -105,6 +106,9 @@
 ./usr/X11R7/lib/libIntelXvMC.a				xcomp-libIntelXvMC-lib	xorg,compatx11file
 ./usr/X11R7/lib/libIntelXvMC_p.a			xcomp-libIntelXvMC-lib	profile,xorg,compatx11file
 ./usr/X11R7/lib/libIntelXvMC_pic.a			xcomp-libIntelXvMC-lib	xorg,picinstall,compatx11file
+./usr/X11R7/lib/libamd_smi.a			xcomp-amdsmi-lib	xorg
+./usr/X11R7/lib/libamd_smi_p.a			xcomp-amdsmi-lib	profile,xorg
+./usr/X11R7/lib/libamd_smi_pic.a		xcomp-amdsmi-lib	xorg,picinstall
 ./usr/X11R7/lib/libchromeXvMC.a				xcomp-libchromeXvMC-lib	xorg,compatx11file
 ./usr/X11R7/lib/libchromeXvMCPro.a			xcomp-libchromeXvMCPro-lib	xorg,compatx11file
 ./usr/X11R7/lib/libchromeXvMCPro_p.a			xcomp-libchromeXvMCPro-lib	profile,xorg,compatx11file

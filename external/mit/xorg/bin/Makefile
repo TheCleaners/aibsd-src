@@ -33,4 +33,8 @@ SUBDIR+=libva-utils/${LIBVA_GEN:T}
 SUBDIR+=vulkan-tools
 .endif
 
+.if ${MACHINE_ARCH} == "x86_64"
+SUBDIR+=../../amdsmi/bin/amd-smi
+.endif
+
 .include <bsd.subdir.mk>

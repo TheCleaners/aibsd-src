@@ -1,0 +1,5 @@
+#	$NetBSD$
+#	The major number is upstream's (AMDSMI_LIB_VERSION_MAJOR).
+#
+major=26
+minor=1

@@ -25,6 +25,7 @@
 ./usr/X11R7/include/X11/fonts
 ./usr/X11R7/include/X11/pixmaps
 ./usr/X11R7/include/X11/pixmaps/ctwm
+./usr/X11R7/include/amd_smi
 ./usr/X11R7/include/epoxy
 ./usr/X11R7/include/fontconfig
 ./usr/X11R7/include/freetype2

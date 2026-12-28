@@ -18,6 +18,10 @@ SUBDIR+=libdrm_intel
 .if ${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "x86_64" || ${MACHINE} == "evbarm"
 SUBDIR+=libdrm_amdgpu libdrm_nouveau
 .endif
+# AMD's system management library, and with it amd-smi(1).
+.if ${MACHINE_ARCH} == "x86_64" && !defined(MLIBDIR)
+SUBDIR+=../../amdsmi/lib/libamd_smi
+.endif
 SUBDIR+=libdrm_radeon pixman
 .if !defined(MLIBDIR)
 SUBDIR+=xkeyboard-config
