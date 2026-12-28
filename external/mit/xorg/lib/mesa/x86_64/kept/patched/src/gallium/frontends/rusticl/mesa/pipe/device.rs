@@ -50,11 +50,11 @@ impl Drop for PipeLoaderDevice {
     }
 }
 
-fn load_devs() -> impl Iterator<Item = PipeLoaderDevice> {
-    let n = unsafe { pipe_loader_probe(ptr::null_mut(), 0, true) };
+fn load_devs(with_zink: bool) -> impl Iterator<Item = PipeLoaderDevice> {
+    let n = unsafe { pipe_loader_probe(ptr::null_mut(), 0, with_zink) };
     let mut devices: Vec<*mut pipe_loader_device> = vec![ptr::null_mut(); n as usize];
     unsafe {
-        pipe_loader_probe(devices.as_mut_ptr(), n, true);
+        pipe_loader_probe(devices.as_mut_ptr(), n, with_zink);
     }
 
     devices.into_iter().filter_map(PipeLoaderDevice::new)
@@ -75,6 +75,7 @@ fn get_enabled_devs() -> HashMap<String, u32> {
         "iris",
         "nouveau",
         "swrast",
+        "zink",
     ];
 
     // I wished we could use different iterators, but that's not really working out.
@@ -120,7 +121,9 @@ fn get_enabled_devs() -> HashMap<String, u32> {
 }
 
 pub fn load_screens() -> impl Iterator<Item = PipeScreenWithLdev> {
-    let devs = load_devs();
+    // zink beside a device's own driver only if asked for, else every
+    // device would be there twice
+    let devs = load_devs(env::var_os("RUSTICL_ENABLE").is_some());
     let mut enabled_devs = get_enabled_devs();
 
     devs.filter(move |dev| {

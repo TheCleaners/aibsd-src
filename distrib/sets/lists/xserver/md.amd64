@@ -67,6 +67,7 @@
 ./usr/X11R7/lib/modules/dri/unichrome_dri.so		xserver-obsolete	obsolete
 ./usr/X11R7/lib/modules/dri/unichrome_dri.so.0		xserver-obsolete	obsolete
 ./usr/X11R7/lib/modules/dri/virtio_gpu_dri.so		xserver-gallium-drivers	xorg,mesa_ver=26,compatx11file
+./usr/X11R7/lib/modules/dri/zink_dri.so			xserver-gallium-drivers	xorg,mesa_ver=26
 ./usr/X11R7/lib/modules/drivers/amdgpu_drv.so		xserver-xf86-video-amdgpu-drivers	xorg,xorg_server_ver=120
 ./usr/X11R7/lib/modules/drivers/amdgpu_drv.so.19	xserver-obsolete	obsolete
 ./usr/X11R7/lib/modules/drivers/amdgpu_drv.so.21	xserver-obsolete	obsolete

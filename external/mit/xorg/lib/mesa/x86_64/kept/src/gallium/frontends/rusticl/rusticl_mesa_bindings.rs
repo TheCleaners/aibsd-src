@@ -46007,6 +46007,13 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
+    #[doc = " Get a list of known DRM devices compatible with zink.\n\n This function is platform-specific.\n\n \\sa pipe_loader_probe"]
+    pub fn pipe_loader_drm_zink_probe(
+        devs: *mut *mut pipe_loader_device,
+        ndev: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int;
+}
+unsafe extern "C" {
     #[doc = " Get the fd of a render-capable device compatible with a given display-only\n device fd."]
     pub fn pipe_loader_get_compatible_render_capable_device_fd(
         kms_only_fd: ::std::os::raw::c_int,

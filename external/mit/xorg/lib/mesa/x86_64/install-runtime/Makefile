@@ -52,6 +52,9 @@ install-files: .PHONY realall
 .for f in 00-virtio_gpu-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/virgl/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
 .endfor
+.for f in 00-zink-defaults.conf
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/zink/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
+.endfor
 .for f in 00-anv-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/intel/vulkan/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
 .endfor
