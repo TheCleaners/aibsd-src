@@ -77,6 +77,7 @@ TESTS_C+=		t_pread
 TESTS_C+=		t_ppoll
 TESTS_C+=		t_ptrace
 TESTS_C+=		t_ptrace_kill
+TESTS_C+=		t_ptrace_offcpu
 TESTS_C+=		t_ptrace_procsig
 TESTS_C+=		t_ptrace_sigchld
 TESTS_C+=		t_ptrace_wait

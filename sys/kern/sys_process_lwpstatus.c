@@ -43,7 +43,10 @@ __KERNEL_RCSID(0, "$NetBSD: sys_process_lwpstatus.c,v 1.10 2026/08/29 12:46:56 r
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/atomic.h>
 #include <sys/errno.h>
+#include <sys/kernel.h>
+#include <sys/lock.h>
 #include <sys/lwp.h>
 #include <sys/proc.h>
 #include <sys/ptrace.h>
@@ -81,11 +84,42 @@ process_read_lwpstatus(struct lwp *l, struct ptrace_lwpstatus *pls)
 	ptrace_read_lwpstatus(l, pls);
 }
 
+/*
+ * The tracer learns that a process has stopped before its last LWP has
+ * switched away.  Until then the LWP changes its l_pflag, and part of its
+ * registers may be in the CPU only: mi_switch() saves them.
+ *
+ * An LWP that is LSONPROC did not stop, or no longer is: the caller, or one
+ * that was told to exit.
+ */
+static void
+ptrace_wait_offcpu(struct lwp *l)
+{
+	unsigned int spins = 0;
+
+	/* Matches atomic_store_release in mi_switch and lwp_startup. */
+	while ((atomic_load_acquire(&l->l_pflag) & LP_RUNNING) != 0 &&
+	    atomic_load_relaxed(&l->l_stat) != LSONPROC) {
+		if (++spins < 1000)
+			SPINLOCK_BACKOFF_HOOK;
+		else
+			(void)kpause("ptrsw", false, 1, NULL);
+	}
+}
+
+/*
+ * ptrace_update_lwp: the LWP lid of t instead of *lt, or *lt if lid is 0
+ *
+ * => t is stopped, neither proc_lock nor t->p_lock is held.
+ * => the LWP has left its CPU, so its registers can be read and written.
+ */
 int
 ptrace_update_lwp(struct proc *t, struct lwp **lt, lwpid_t lid)
 {
-	if (lid == 0 || lid == (*lt)->l_lid || t->p_nlwps == 1)
+	if (lid == 0 || lid == (*lt)->l_lid || t->p_nlwps == 1) {
+		ptrace_wait_offcpu(*lt);
 		return 0;
+	}
 
 	mutex_enter(t->p_lock);
 	lwp_delref2(*lt);
@@ -104,6 +138,7 @@ ptrace_update_lwp(struct proc *t, struct lwp **lt, lwpid_t lid)
 
 	lwp_addref(*lt);
 	mutex_exit(t->p_lock);
+	ptrace_wait_offcpu(*lt);
 
 	return 0;
 }
