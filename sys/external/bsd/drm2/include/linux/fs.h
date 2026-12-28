@@ -317,6 +317,9 @@ ssize_t	kernel_write(struct file *, const void *, size_t, loff_t *);
  * returns EMOVEFD with the new descriptor in curlwp->l_dupfd, or an
  * error.
  */
+#define	compat_ptr_ioctl	linux_compat_ptr_ioctl
+long	compat_ptr_ioctl(struct file *, unsigned int, unsigned long);
+
 #define	linux_chrdev_open	linux_linux_chrdev_open
 int	linux_chrdev_open(unsigned, dev_t, int);
 

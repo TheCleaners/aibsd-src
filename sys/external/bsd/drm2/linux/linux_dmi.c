@@ -32,6 +32,10 @@ __KERNEL_RCSID(0, "$NetBSD: linux_dmi.c,v 1.2 2018/08/27 06:45:44 riastradh Exp 
 #include <sys/types.h>
 #include <sys/pmf.h>
 
+#if defined(__i386__) || defined(__x86_64__)
+#include <dev/smbiosvar.h>
+#endif
+
 #include <linux/dmi.h>
 
 /* The firmware string for slot, from pmf(9)'s platform data, or NULL.  */
@@ -171,4 +175,32 @@ dmi_first_match(const struct dmi_system_id *sysid)
 			return dsi;
 	}
 	return NULL;
+}
+
+/*
+ * dmi_walk(func, cookie)
+ *
+ *	Call func with each structure of the firmware's table.  -ENXIO if
+ *	there is none.  XXX Only x86 kernels keep it.
+ */
+int
+dmi_walk(void (*func)(const struct dmi_header *, void *), void *cookie)
+{
+#if defined(__i386__) || defined(__x86_64__)
+	struct smbtable st;
+	bool found = false;
+	unsigned type;
+
+	CTASSERT(sizeof(struct dmi_header) == sizeof(struct smbtblhdr));
+	for (type = 0; type <= UINT8_MAX; type++) {
+		st.cookie = 0;
+		while (smbios_find_table(type, &st)) {
+			found = true;
+			(*func)((const struct dmi_header *)st.hdr, cookie);
+		}
+	}
+	return found ? 0 : -ENXIO;
+#else
+	return -ENXIO;
+#endif
 }

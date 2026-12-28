@@ -43,6 +43,7 @@ __RCSID("$NetBSD$");
 #include <linux/fs.h>
 #include <linux/io.h>
 #include <linux/mm.h>
+#include <linux/uaccess.h>
 
 int
 linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
@@ -58,4 +59,19 @@ devm_ioremap(struct device *dev, resource_size_t pa, size_t size)
 {
 
 	return NULL;
+}
+
+/* Nor a process's memory for a kernel thread.  */
+int
+linux_kthread_copyin(const void *uaddr, void *kaddr, size_t len)
+{
+
+	return EFAULT;
+}
+
+int
+linux_kthread_copyout(const void *kaddr, void *uaddr, size_t len)
+{
+
+	return EFAULT;
 }

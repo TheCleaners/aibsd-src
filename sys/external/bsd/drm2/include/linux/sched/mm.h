@@ -35,6 +35,8 @@
 
 #include <linux/gfp.h>
 
+struct task_struct;
+
 /*
  * A Linux mm_struct has two counts, and so has a vmspace.  mmgrab keeps
  * only the structure: the process can exit, and its mappings, and the
@@ -67,11 +69,14 @@ mmget_not_zero(struct vmspace *vm)
 	return uvmspace_tryaddref(vm);
 }
 
-static inline void
-mmput(struct vmspace *vm)
-{
-	uvmspace_free(vm);
-}
+/* Does not unmap anything itself: a caller may hold a driver's locks.  */
+#define	mmput	linux_mmput
+void	mmput(struct vmspace *);
+
+/* The address space of t's process, referenced (mmput), or NULL.  */
+#define	get_task_mm	linux_get_task_mm
+struct vmspace *
+	get_task_mm(struct task_struct *);
 
 static inline void
 fs_reclaim_acquire(gfp_t gfp)

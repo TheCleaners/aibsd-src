@@ -197,6 +197,9 @@ print_hex_dump(const char *level, const char *prefix, int prefix_type,
 	}
 }
 
+#define	print_hex_dump_bytes(prefix, type, buf, len)			      \
+	print_hex_dump_debug((prefix), (type), 16, 1, (buf), (len), true)
+
 /* Debug dumps: shown only in debug boots, like pr_debug.  */
 #define	print_hex_dump_debug(prefix, type, rowsize, groupsize, buf, len, ascii) \
 	do {								      \

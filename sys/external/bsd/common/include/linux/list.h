@@ -415,6 +415,7 @@ list_cut_before(struct list_head *list, struct list_head *head,
 #define	hlist_node	pslist_entry
 
 #define	HLIST_HEAD_INIT	PSLIST_INITIALIZER
+#define	HLIST_HEAD(name)	struct hlist_head name = HLIST_HEAD_INIT
 #define	INIT_HLIST_HEAD	PSLIST_INIT
 #define	hlist_empty(h)	(pslist_writer_first(h) == NULL)
 #define	hlist_first	pslist_writer_first
@@ -468,7 +469,8 @@ hlist_del_init(struct hlist_node *node)
 			    FIELD));					      \
 		((VAR) != NULL &&					      \
 		    ((NEXT) = hlist_next(&(VAR)->FIELD), 1));		      \
-	        (VAR) = hlist_entry((NEXT), typeof(*(VAR)), FIELD))
+	        (VAR) = ((NEXT) == NULL ? NULL :			      \
+			hlist_entry((NEXT), typeof(*(VAR)), FIELD)))
 
 static inline void
 hlist_add_behind_rcu(struct hlist_node *node, struct hlist_node *prev)

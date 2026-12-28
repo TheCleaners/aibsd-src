@@ -1262,6 +1262,22 @@ static const struct fileops linux_fileops = {
 };
 
 /*
+ * compat_ptr_ioctl(f, cmd, arg)
+ *
+ *	compat_ioctl method of drivers whose structures are the same for
+ *	32-bit programs.
+ */
+long
+compat_ptr_ioctl(struct file *f, unsigned int cmd, unsigned long arg)
+{
+
+	if (f->f_op->unlocked_ioctl == NULL)
+		return -ENOTTY;
+	/* A user pointer is widened already, and sys_ioctl's buffer isn't one. */
+	return (*f->f_op->unlocked_ioctl)(f, cmd, arg);
+}
+
+/*
  * linux_chrdev_open(linux_major, dev, fflags)
  *
  *	For the d_open of a NetBSD cdevsw whose nodes are a Linux

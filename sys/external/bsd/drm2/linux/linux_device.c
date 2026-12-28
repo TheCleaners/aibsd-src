@@ -41,6 +41,7 @@
 #include <sys/cdefs.h>
 
 #include <sys/param.h>
+#include <sys/queue.h>
 #include <sys/device.h>
 #include <sys/stdarg.h>
 #include <sys/reboot.h>
@@ -437,6 +438,71 @@ device_unregister(struct device *dev)
 
 	device_del(dev);
 	put_device(dev);
+}
+
+struct created_device {
+	struct device		cd_dev;
+	SLIST_ENTRY(created_device) cd_entry;
+};
+static SLIST_HEAD(, created_device) created_devices =
+    SLIST_HEAD_INITIALIZER(created_devices);
+static DEFINE_MUTEX(created_devices_lock);
+
+static void
+created_device_release(struct device *dev)
+{
+
+	kfree(container_of(dev, struct created_device, cd_dev));
+}
+
+struct device *
+device_create(const struct class *class, struct device *parent, dev_t devt,
+    void *data, const char *fmt, ...)
+{
+	struct created_device *cd;
+	va_list va;
+	int ret;
+
+	cd = kzalloc(sizeof(*cd), GFP_KERNEL);
+	if (cd == NULL)
+		return ERR_PTR(-ENOMEM);
+	device_initialize(&cd->cd_dev);
+	cd->cd_dev.class = class;
+	cd->cd_dev.parent = parent;
+	cd->cd_dev.devt = devt;
+	cd->cd_dev.driver_data = data;
+	cd->cd_dev.release = created_device_release;
+	va_start(va, fmt);
+	ret = kobject_set_name_vargs(&cd->cd_dev.kobj, fmt, va);
+	va_end(va);
+	if (ret == 0)
+		ret = device_add(&cd->cd_dev);
+	if (ret) {
+		put_device(&cd->cd_dev);
+		return ERR_PTR(ret);
+	}
+	mutex_lock(&created_devices_lock);
+	SLIST_INSERT_HEAD(&created_devices, cd, cd_entry);
+	mutex_unlock(&created_devices_lock);
+	return &cd->cd_dev;
+}
+
+void
+device_destroy(const struct class *class, dev_t devt)
+{
+	struct created_device *cd;
+
+	mutex_lock(&created_devices_lock);
+	SLIST_FOREACH(cd, &created_devices, cd_entry) {
+		if (cd->cd_dev.class == class && cd->cd_dev.devt == devt) {
+			SLIST_REMOVE(&created_devices, cd, created_device,
+			    cd_entry);
+			break;
+		}
+	}
+	mutex_unlock(&created_devices_lock);
+	if (cd != NULL)
+		device_unregister(&cd->cd_dev);
 }
 
 struct device *

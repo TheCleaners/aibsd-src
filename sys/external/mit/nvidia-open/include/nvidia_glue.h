@@ -77,7 +77,10 @@ static inline const char *kbasename(const char *p) { const char *s = strrchr(p, 
 #include <linux/nodemask.h>
 unsigned long node_start_pfn(int), node_end_pfn(int);
 
-/* CPU sets */
+/* CPU sets: real ones, the layer has only all CPUs and none */
+#include <linux/cpumask.h>
+#undef cpumask_of_node
+#define cpumask glue_cpumask
 struct cpumask { unsigned long bits[256 / 64]; };
 typedef struct cpumask cpumask_t;
 bool cpumask_empty(const struct cpumask *), cpumask_subset(const struct cpumask *, const struct cpumask *);

@@ -77,11 +77,24 @@ kstrtobool_from_user(const char *ubuf, size_t count, bool *vp)
 }
 
 /*
- * Page faults off around copies from user memory that must not sleep.
- * The copies used there, the _inatomic forms in <asm/uaccess.h>, never
- * serve a fault, so there is nothing to switch.
+ * Between these, copy_from_user and copy_to_user serve no page fault: they
+ * fail for what is not mapped, and do not sleep (copyin_nofault).  Do not
+ * nest.
  */
-#define	pagefault_disable()	__nothing
-#define	pagefault_enable()	__nothing
+static inline void
+pagefault_disable(void)
+{
+
+	KASSERT((curlwp->l_pflag & LP_NOFAULT) == 0);
+	curlwp->l_pflag |= LP_NOFAULT;
+}
+
+static inline void
+pagefault_enable(void)
+{
+
+	KASSERT(curlwp->l_pflag & LP_NOFAULT);
+	curlwp->l_pflag &= ~LP_NOFAULT;
+}
 
 #endif  /* _LINUX_UACCESS_H_ */

@@ -81,6 +81,7 @@ struct bus_type;
 struct class;
 struct device_driver;
 struct device_node;
+struct iommu_group;
 struct fwnode_handle;
 
 struct kobj_uevent_env;
@@ -167,6 +168,7 @@ struct device {
 	u64				coherent_dma_mask;
 	struct device_node		*of_node;
 	struct fwnode_handle		*fwnode;
+	struct iommu_group		*iommu_group;	/* NULL: no IOMMU */
 	dev_t				devt;
 	const struct class		*class;
 	const struct attribute_group	**groups;
@@ -212,6 +214,30 @@ void	device_unregister(struct device *);
 struct device *
 	get_device(struct device *);
 void	put_device(struct device *);
+
+/*
+ * A class needs no registration here: its directory is made for its first
+ * device.  device_create makes a device that is only a name and a number;
+ * device_destroy finds it again by the number.
+ */
+#define	device_create	linux_device_create
+#define	device_destroy	linux_device_destroy
+struct device *
+	device_create(const struct class *, struct device *, dev_t, void *,
+	    const char *, ...) __printflike(5, 6);
+void	device_destroy(const struct class *, dev_t);
+
+static inline int
+class_register(const struct class *class __unused)
+{
+
+	return 0;
+}
+
+static inline void
+class_unregister(const struct class *class __unused)
+{
+}
 
 /*
  * A Linux device standing for the NetBSD device bsddev, for NetBSD glue

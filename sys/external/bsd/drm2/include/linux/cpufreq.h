@@ -60,4 +60,18 @@ cpufreq_cpu_put(struct cpufreq_policy *policy)
 
 #include <asm/tsc.h>
 
+/* The highest rate of a CPU, kHz.  */
+static inline unsigned
+cpufreq_quick_get_max(unsigned cpu __unused)
+{
+	struct cpufreq_state cfs;
+
+	/* States are in descending order.  */
+	if (cpufreq_get_state_index(0, &cfs) == 0 &&
+	    cfs.cfs_freq != CPUFREQ_STATE_ENABLED &&
+	    cfs.cfs_freq != CPUFREQ_STATE_DISABLED)
+		return cfs.cfs_freq * 1000;
+	return tsc_khz;
+}
+
 #endif  /* _LINUX_CPUFREQ_H_ */

@@ -83,6 +83,12 @@ jiffies_to_msecs(unsigned int j)
 	return hztoms(j);
 }
 
+static inline uint64_t
+jiffies64_to_msecs(uint64_t j)
+{
+	return j / hz * 1000 + j % hz * 1000 / hz;
+}
+
 static inline unsigned int
 usecs_to_jiffies(unsigned int usec)
 {
@@ -142,6 +148,8 @@ time_before_eq(unsigned long a, unsigned long b)
 {
 	return __linux_time_compare(a, <=, b);
 }
+
+#define	time_is_before_jiffies(a)	time_after(jiffies, (a))
 
 static inline unsigned long
 secs_to_jiffies(unsigned int secs)

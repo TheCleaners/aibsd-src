@@ -38,6 +38,8 @@
 	X(drm_linux_test_task_completion)				      \
 	X(drm_linux_test_task_bit_lock)					      \
 	X(drm_linux_test_task_rwsem)					      \
+	X(drm_linux_test_task_mmu_notifier)				      \
+	X(drm_linux_test_task_mmu_notifier_race)			      \
 	X(drm_linux_test_misc_strings)					      \
 	X(drm_linux_test_misc_lists)					      \
 	X(drm_linux_test_misc_static)					      \

@@ -66,6 +66,13 @@ rounddown_pow_of_two(unsigned long n)
 	return (1UL << (fls64(n) - 1));
 }
 
+static inline int
+__ilog2_u32(uint32_t n)
+{
+
+	return fls32(n) - 1;
+}
+
 static inline unsigned
 __linux_order_base_2(unsigned long n)
 {

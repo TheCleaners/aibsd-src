@@ -1,51 +1,59 @@
-/*-
- * SPDX-License-Identifier: BSD-2-Clause
- *
+/*	$NetBSD$	*/
+
+/*
  * Copyright (c) 2026 The aiBSD contributors.
- * All rights reserved.
  *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions
- * are met:
- * 1. Redistributions of source code must retain the above copyright
- *    notice, this list of conditions and the following disclaimer.
- * 2. Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in the
- *    documentation and/or other materials provided with the distribution.
- *
- * THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
- * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
- * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
- * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
- * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
- * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
- * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
- * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
- * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
- * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
- * SUCH DAMAGE.
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 #ifndef _LINUX_MMU_NOTIFIER_H_
 #define _LINUX_MMU_NOTIFIER_H_
 
+#include <sys/types.h>
+#include <sys/queue.h>
+
+#include <uvm/uvm_extern.h>
+
+#include <linux/mm_types.h>
+#include <linux/srcu.h>
+
 /*
- * MMU notifiers: telling a driver when a process's mappings change, for
- * buffers on process memory (userptr).  Not supported yet (plan, core
- * change 3): none are ever registered, so there is nothing to wait for.
+ * MMU notifiers: telling a driver when a process's mappings change.
+ *
+ * Of that there is one part: the end of an address space
+ * (linux_mmu_notifier.c, on uvmspace_hook(9)), which amdkfd stops a
+ * process's queues at.  Changes of single mappings, which buffers on
+ * process memory (userptr) need, are not reported by UVM yet (plan, core
+ * change 3): an operation that asks for them does not compile, and the
+ * types of interval notifiers are only there for drivers to embed.
  */
-struct mm_struct;
-struct mmu_notifier_ops;
+struct mmu_notifier;
 struct mmu_interval_notifier_ops;
 struct mmu_notifier_range;
 
-/*
- * The types, which drivers embed; registering a notifier needs core
- * change 3 (see the Backlog), and nothing here does.
- */
+struct mmu_notifier_ops {
+	/*
+	 * The address space ends: the last process with it exits or runs
+	 * another program.  Its memory is still mapped, but no program
+	 * runs in it any more.  May sleep.
+	 */
+	void	(*release)(struct mmu_notifier *, struct mm_struct *);
+
+	/* For mmu_notifier_get and mmu_notifier_put.  */
+	struct mmu_notifier *
+		(*alloc_notifier)(struct mm_struct *);
+	void	(*free_notifier)(struct mmu_notifier *);
+};
+
 struct mmu_notifier {
 	const struct mmu_notifier_ops	*ops;
 	struct mm_struct		*mm;
+
+	/* linux_mmu_notifier.c */
+	struct uvmspace_hook		mn_hook;
+	LIST_ENTRY(mmu_notifier)	mn_list;
+	unsigned			mn_users;
+	bool				mn_ended;	/* release is done */
 };
 
 struct mmu_interval_notifier {
@@ -53,11 +61,24 @@ struct mmu_interval_notifier {
 	struct mm_struct		*mm;
 	unsigned long			invalidate_seq;
 };
-struct vmspace;
 
+/* For a callback that is never made.  */
 static inline void
-mmu_notifier_synchronize(void)
+mmu_interval_set_seq(struct mmu_interval_notifier *mni, unsigned long seq)
 {
+	WRITE_ONCE(mni->invalidate_seq, seq);
 }
+
+#define	mmu_notifier_get		linux_mmu_notifier_get
+#define	mmu_notifier_put		linux_mmu_notifier_put
+#define	mmu_notifier_synchronize	linux_mmu_notifier_synchronize
+
+struct mmu_notifier *
+	mmu_notifier_get(const struct mmu_notifier_ops *, struct mm_struct *);
+void	mmu_notifier_put(struct mmu_notifier *);
+void	mmu_notifier_synchronize(void);
+
+void	linux_mmu_notifier_init(void);
+void	linux_mmu_notifier_fini(void);
 
 #endif	/* _LINUX_MMU_NOTIFIER_H_ */

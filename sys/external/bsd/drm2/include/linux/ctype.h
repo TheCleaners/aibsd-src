@@ -34,4 +34,6 @@
 
 #include <lib/libkern/libkern.h>
 
+#define	__tolower(c)	tolower(c)
+
 #endif  /* _LINUX_CTYPE_H_ */

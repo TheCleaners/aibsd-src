@@ -192,6 +192,12 @@ void	finish_wait(wait_queue_head_t *, wait_queue_entry_t *);
 		.func = (function),					      \
 		.entry = LIST_HEAD_INIT((name).entry),			      \
 	}
+#define	init_wait(e) do							      \
+{									      \
+	wait_queue_entry_t *const __iw_e = (e);				      \
+	init_waitqueue_func_entry(__iw_e, autoremove_wake_function);	      \
+	__iw_e->private = current;					      \
+} while (0)
 #define	DEFINE_WAIT(name)	DEFINE_WAIT_FUNC(name, autoremove_wake_function)
 
 #define	init_waitqueue_head	linux_init_waitqueue_head

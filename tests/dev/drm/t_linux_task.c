@@ -87,6 +87,10 @@ TC(task_bit_lock, "wait_on_bit_lock, wake_up_bit: one holder at a time, "
     "nobody left asleep")
 TC(task_rwsem, "down_write_trylock against readers and writers, held and "
     "waiting; rwsem_is_locked")
+TC(task_mmu_notifier, "mmu_notifier_get finds or makes a notifier, the "
+    "last put frees it, release is called at the end of the address space")
+TC(task_mmu_notifier_race, "the last put against the end of the address "
+    "space: freed once, nothing after mmu_notifier_synchronize")
 TC(task_pid, "a pid outlives its process: pid_task answers NULL after "
     "exit, the pid stays valid until the last put_pid")
 
@@ -102,6 +106,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, task_completion);
 	ATF_TP_ADD_TC(tp, task_bit_lock);
 	ATF_TP_ADD_TC(tp, task_rwsem);
+	ATF_TP_ADD_TC(tp, task_mmu_notifier);
+	ATF_TP_ADD_TC(tp, task_mmu_notifier_race);
 
 	return atf_no_error();
 }

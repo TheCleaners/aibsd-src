@@ -34,6 +34,7 @@
 
 #include <sys/kthread.h>	/* before kthread_create becomes Linux's */
 
+#include <linux/mmu_context.h>
 #include <linux/spinlock.h>
 
 #include <drm/drm_wait_netbsd.h>

@@ -82,6 +82,7 @@ linux_x86_init(void)
 	c->x86_stepping = CPUID_TO_STEPPING(sig);
 	c->x86_vfm = VFM_MAKE(c->x86_vendor, c->x86, c->x86_model);
 	c->x86_clflush_size = cpu_info_primary.ci_cflush_lsize;
+	c->topo.apicid = cpu_info_primary.ci_cpuid;
 }
 
 /*

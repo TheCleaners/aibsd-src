@@ -36,6 +36,7 @@
 
 #include <linux/hash.h>
 #include <linux/list.h>
+#include <linux/rculist.h>
 
 #define DECLARE_HASHTABLE(name, bits)					      \
 	struct hlist_head name[1u << (bits)]
@@ -67,8 +68,25 @@ __hash_empty(struct hlist_head *hash, unsigned n)
 #define	hash_empty(h)		__hash_empty((h), __arraycount(h))
 #define	hash_for_each_possible(h, n, f, k)				      \
 	hlist_for_each_entry(n, &(h)[(k) % __arraycount(h)], f)
+/* The arguments' order is Linux's: here the member comes last.  */
+#define	hash_for_each(h, i, n, f)					      \
+	for ((i) = 0; (i) < __arraycount(h); (i)++)			      \
+		hlist_for_each_entry(n, &(h)[i], f)
 #define	hash_for_each_safe(h, i, t, n, f)				      \
 	for ((i) = 0; (i) < __arraycount(h); (i)++)			      \
 		hlist_for_each_entry_safe(n, t, &(h)[i], f)
+
+/* For readers under RCU, or SRCU.  */
+#define	DEFINE_HASHTABLE(name, bits)					      \
+	struct hlist_head name[1u << (bits)] =				      \
+	    { [0 ... ((1u << (bits)) - 1)] = HLIST_HEAD_INIT }
+#define	hash_add_rcu(h, n, k)						      \
+	hlist_add_head_rcu(n, &(h)[(k) % __arraycount(h)])
+#define	hash_del_rcu(n)		hlist_del_init_rcu(n)
+#define	hash_for_each_rcu(h, i, n, f)					      \
+	for ((i) = 0; (i) < __arraycount(h); (i)++)			      \
+		hlist_for_each_entry_rcu(n, &(h)[i], f)
+#define	hash_for_each_possible_rcu(h, n, f, k, ...)			      \
+	hlist_for_each_entry_rcu(n, &(h)[(k) % __arraycount(h)], f)
 
 #endif /*_LINUX_HASHTABLE_H_*/

@@ -85,6 +85,10 @@ struct dmi_header {
 	uint16_t	handle;
 } __packed;
 
+#define	DMI_ENTRY_MEM_DEVICE	17
+
+#define	dmi_walk	linux_dmi_walk
+int dmi_walk(void (*)(const struct dmi_header *, void *), void *);
 int dmi_check_system(const struct dmi_system_id *list);
 const struct dmi_system_id *dmi_first_match(const struct dmi_system_id *);
 bool dmi_match(enum dmi_field, const char[]);

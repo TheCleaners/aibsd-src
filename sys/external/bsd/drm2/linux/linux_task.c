@@ -60,6 +60,7 @@
 #include <sys/mutex.h>
 #include <sys/proc.h>
 #include <sys/pserialize.h>
+#include <sys/signalvar.h>
 #include <sys/specificdata.h>
 #include <sys/systm.h>
 
@@ -68,6 +69,9 @@
 #include <linux/pid.h>
 #include <linux/rcupdate.h>
 #include <linux/sched.h>
+#include <linux/sched/mm.h>
+#include <linux/slab.h>
+#include <linux/workqueue.h>
 
 static specificdata_key_t task_lwp_key = -1;
 static specificdata_key_t task_proc_key = -1;
@@ -172,6 +176,189 @@ pid_task(struct pid *pid, enum pid_type type)
 	return atomic_load_consume(&pid->task);
 }
 
+/*
+ * get_pid_task(pid, type)
+ *
+ *	As pid_task, and a reference to the task (put_task_struct).
+ */
+struct task_struct *
+get_pid_task(struct pid *pid, enum pid_type type)
+{
+	struct task_struct *t;
+	unsigned old, new;
+
+	rcu_read_lock();
+	t = pid_task(pid, type);
+	if (t != NULL && !t->t_static) {
+		/* Not if the last reference has gone: it waits for us only. */
+		for (old = atomic_load_relaxed(&t->t_refs);; old = new) {
+			if (old == 0) {
+				t = NULL;
+				break;
+			}
+			new = atomic_cas_uint(&t->t_refs, old, old + 1);
+			if (new == old)
+				break;
+		}
+	}
+	rcu_read_unlock();
+	return t;
+}
+
+/*
+ * The live process that t is a task of, or NULL.  A process with the same
+ * number that came later has another task.
+ */
+static struct proc *
+task_find_proc(const struct task_struct *t)
+{
+	struct proc *p;
+
+	KASSERT(mutex_owned(&proc_lock));
+	if (t->t_static || (p = proc_find(t->tgid)) == NULL ||
+	    proc_getspecific(p, task_proc_key) != t->group_leader)
+		return NULL;
+	return p;
+}
+
+/*
+ * find_get_pid(nr)
+ *
+ *	The struct pid of process nr, with a reference, or NULL.  A process
+ *	that has never used a Linux driver has none, and is not found.
+ */
+struct pid *
+find_get_pid(pid_t nr)
+{
+	struct task_struct *t;
+	struct pid *pid = NULL;
+	struct proc *p;
+
+	mutex_enter(&proc_lock);
+	if ((p = proc_find(nr)) != NULL && p->p_pid == nr &&
+	    (t = proc_getspecific(p, task_proc_key)) != NULL)
+		pid = get_pid(t->t_pid);
+	mutex_exit(&proc_lock);
+	return pid;
+}
+
+/*
+ * get_task_mm(t)
+ *
+ *	The address space of t's process, with a reference (mmput), or NULL
+ *	if the process has exited or t is a kernel thread's.
+ */
+struct vmspace *
+get_task_mm(struct task_struct *t)
+{
+	struct vmspace *vm = NULL;
+	struct proc *p;
+
+	mutex_enter(&proc_lock);
+	p = task_find_proc(t);
+	if (p != NULL && (p->p_flag & PK_SYSTEM) == 0 &&
+	    proc_vmspace_getref(p, &vm) != 0)
+		vm = NULL;
+	mutex_exit(&proc_lock);
+	return vm;
+}
+
+struct task_mmput {
+	struct work_struct	tm_work;
+	struct vmspace		*tm_vm;
+};
+
+static void
+task_mmput_work(struct work_struct *work)
+{
+	struct task_mmput *tm = container_of(work, struct task_mmput, tm_work);
+
+	uvmspace_free(tm->tm_vm);
+	kfree(tm);
+}
+
+/*
+ * mmput(vm)
+ *
+ *	Give a reference from mmget or get_task_mm back.  If the process
+ *	has exited meanwhile and this is the last one, everything is unmapped
+ *	and drivers are told (mmu_notifier); a driver that calls this with a
+ *	lock held, or from the work that it would then wait for, cannot have
+ *	that happen here.  So it is left to a worker.
+ */
+void
+mmput(struct vmspace *vm)
+{
+	struct task_mmput *tm;
+	unsigned old, new;
+
+	membar_release();	/* as uvmspace_free */
+	for (old = (unsigned)atomic_load_relaxed(&vm->vm_refcnt); old > 1; old = new) {
+		new = atomic_cas_uint((volatile unsigned *)&vm->vm_refcnt,
+		    old, old - 1);
+		if (new == old)
+			return;
+	}
+	tm = kmalloc(sizeof(*tm), GFP_KERNEL|__GFP_NOFAIL);
+	INIT_WORK(&tm->tm_work, task_mmput_work);
+	tm->tm_vm = vm;
+	queue_work(system_unbound_wq, &tm->tm_work);
+}
+
+/*
+ * Signals
+ */
+
+struct task_signal {
+	struct work_struct	ts_work;
+	struct task_struct	*ts_task;
+	int			ts_signo;
+};
+
+static void
+task_signal(struct task_struct *t, int signo)
+{
+	struct proc *p;
+
+	mutex_enter(&proc_lock);
+	if ((p = task_find_proc(t)) != NULL && (p->p_flag & PK_SYSTEM) == 0)
+		psignal(p, signo);
+	mutex_exit(&proc_lock);
+}
+
+static void
+task_signal_work(struct work_struct *work)
+{
+	struct task_signal *ts = container_of(work, struct task_signal,
+	    ts_work);
+
+	task_signal(ts->ts_task, ts->ts_signo);
+	put_task_struct(ts->ts_task);
+	kfree(ts);
+}
+
+int
+send_sig(int signo, struct task_struct *t, int priv __unused)
+{
+	struct task_signal *ts;
+
+	if (linux_can_sleep()) {
+		task_signal(t, signo);
+		return 0;
+	}
+	ts = kmalloc(sizeof(*ts), GFP_ATOMIC);
+	if (ts == NULL) {
+		printf("linux: no memory to send signal %d to process %d\n",
+		    signo, (int)t->tgid);
+		return -ENOMEM;
+	}
+	INIT_WORK(&ts->ts_work, task_signal_work);
+	ts->ts_task = get_task_struct(t);
+	ts->ts_signo = signo;
+	schedule_work(&ts->ts_work);
+	return 0;
+}
+
 static void	task_refresh(struct task_struct *);
 
 bool
@@ -198,6 +385,7 @@ proc_task_dtor(void *cookie)
 	struct task_struct *t = cookie;
 
 	atomic_store_release(&t->t_pid->task, NULL);
+	atomic_store_relaxed(&t->mm, NULL);
 	put_pid(t->t_pid);
 	put_task_struct(t);
 }
@@ -310,8 +498,13 @@ task_refresh(struct task_struct *t)
 	 * exits gives its own up and borrows the kernel's: on Linux it
 	 * has none while its mappings are closed.
 	 */
-	t->mm = (l->l_flag & LW_SYSTEM) || p->p_vmspace == proc0.p_vmspace ?
-	    NULL : p->p_vmspace;
+	if (l->l_flag & LW_SYSTEM) {
+		t->mm = t->t_use_mm;
+	} else {
+		t->mm = p->p_vmspace == proc0.p_vmspace ? NULL : p->p_vmspace;
+		if (atomic_load_relaxed(&t->group_leader->mm) != t->mm)
+			atomic_store_relaxed(&t->group_leader->mm, t->mm);
+	}
 	if (l->l_flag & LW_SYSTEM) {
 		flags |= PF_KTHREAD|PF_NOFREEZE;
 		if (l->l_name != NULL)
@@ -510,6 +703,8 @@ void
 linux_sched_fini(void)
 {
 
+	flush_workqueue(system_wq);		/* task_signal_work */
+	flush_workqueue(system_unbound_wq);	/* task_mmput_work */
 	/* Deleting the keys runs the destructors for every lwp and proc.  */
 	lwp_specific_key_delete(task_lwp_key);
 	proc_specific_key_delete(task_proc_key);

@@ -131,6 +131,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <uvm/uvm_fault_i.h>
 
 #include <linux/fs.h>
+#include <linux/highmem.h>
 #include <linux/interval_tree.h>
 #include <linux/mm.h>
 #include <linux/mm_types.h>
@@ -302,7 +303,13 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 
 	if (file->f_op->mmap == NULL)
 		return ENODEV;
-	if (*offp < 0 || (*offp & (PAGE_SIZE - 1)) != 0 || size == 0)
+	/*
+	 * An offset is only a number to the driver, and may use the top
+	 * bit (KFD's doorbells): it is unsigned, but must not wrap.
+	 */
+	if ((*offp & (PAGE_SIZE - 1)) != 0 || size == 0 ||
+	    round_page(size) < size ||
+	    round_page(size) - 1 > UINT64_MAX - (uint64_t)*offp)
 		return EINVAL;
 
 	if (prot & VM_PROT_READ)
@@ -321,7 +328,7 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 		return EACCES;
 	if (file->f_mode & FMODE_NB_VADDR) {
 		if (size > VM_MAXUSER_ADDRESS ||
-		    *offp > VM_MAXUSER_ADDRESS - round_page(size))
+		    (uint64_t)*offp > VM_MAXUSER_ADDRESS - round_page(size))
 			return EINVAL;
 		flags |= VM_DONTCOPY;
 	}
@@ -337,7 +344,7 @@ linux_file_mmap(struct file *file, off_t *offp, size_t size, int prot,
 	vma->vm_mm = curproc->p_vmspace;
 	vma->vm_flags = flags;
 	vma->vm_page_prot = vm_get_page_prot(flags);
-	vma->vm_pgoff = *offp >> PAGE_SHIFT;
+	vma->vm_pgoff = (uint64_t)*offp >> PAGE_SHIFT;
 	vma->vm_file = get_file(file);
 	vma->vm_nb = lv;
 
@@ -710,6 +717,73 @@ apply_to_page_range(struct mm_struct *mm, unsigned long addr,
 }
 
 /*
+ * linux_kthread_copyin, linux_kthread_copyout
+ *
+ *	copy_from_user and copy_to_user of a kernel thread, on the address
+ *	space it uses (kthread_use_mm); EFAULT without one.
+ *
+ *	A driver's buffers cannot be faulted in from here (linux_vma_fault
+ *	refuses other processes' maps), but what drivers read this way is
+ *	usually in one and mapped: so reading takes pages that are there
+ *	directly, without the map's lock, which the caller may not be able to
+ *	wait for (pagefault_disable).  Such a page can be taken from the
+ *	process meanwhile; what is read is of no use then, but the driver has
+ *	to expect anything from the process anyway.  Writing goes through UVM,
+ *	for copy on write.
+ */
+static bool
+linux_mm_read_mapped(struct vmspace *vm, vaddr_t va, void *buf, size_t len)
+{
+	struct vm_page *pg;
+	paddr_t pa;
+	char *kva;
+
+	KASSERT(trunc_page(va) == trunc_page(va + len - 1));
+	if (!pmap_extract(vm->vm_map.pmap, trunc_page(va), &pa) ||
+	    (pg = PHYS_TO_VM_PAGE(pa)) == NULL)
+		return false;
+	kva = kmap_atomic(container_of(pg, struct page, p_vmp));
+	memcpy(buf, kva + (va & PAGE_MASK), len);
+	kunmap_atomic(kva);
+	return true;
+}
+
+int
+linux_kthread_copyin(const void *uaddr, void *kaddr, size_t len)
+{
+	struct vmspace *const vm = get_current()->t_use_mm;
+	vaddr_t va = (vaddr_t)uaddr;
+	char *buf = kaddr;
+	size_t n;
+	int error;
+
+	if (vm == NULL || va > VM_MAXUSER_ADDRESS ||
+	    len > VM_MAXUSER_ADDRESS - va)
+		return EFAULT;
+	for (; len > 0; va += n, buf += n, len -= n) {
+		n = MIN(len, PAGE_SIZE - (va & PAGE_MASK));
+		if (linux_mm_read_mapped(vm, va, buf, n))
+			continue;
+		if (curlwp->l_pflag & LP_NOFAULT)
+			return EFAULT;
+		error = copyin_vmspace(vm, (const void *)va, buf, n);
+		if (error)
+			return error;
+	}
+	return 0;
+}
+
+int
+linux_kthread_copyout(const void *kaddr, void *uaddr, size_t len)
+{
+	struct vmspace *const vm = get_current()->t_use_mm;
+
+	if (vm == NULL || (curlwp->l_pflag & LP_NOFAULT) != 0)
+		return EFAULT;
+	return copyout_vmspace(vm, kaddr, uaddr, len);
+}
+
+/*
  * Remove the pages entered at [addr, addr + size) of vma, in its fault
  * (after a failed apply_to_page_range).
  */
@@ -1057,10 +1131,10 @@ void
 unmap_mapping_range(struct address_space *mapping, loff_t holebegin,
     loff_t holelen, int even_cows __unused)
 {
-	const unsigned long first = holebegin >> PAGE_SHIFT;
+	const unsigned long first = (uint64_t)holebegin >> PAGE_SHIFT;
 	/* No length, or one beyond any file (~0): up to the end.  */
 	const unsigned long last = holelen <= 0 ? ULONG_MAX :
-	    (unsigned long)((holebegin + holelen + PAGE_SIZE - 1) >>
+	    (unsigned long)(((uint64_t)holebegin + holelen + PAGE_SIZE - 1) >>
 		PAGE_SHIFT);
 	struct linux_revoke *lrv = NULL;
 	struct linux_vma *lv;

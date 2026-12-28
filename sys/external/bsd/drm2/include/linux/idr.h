@@ -79,6 +79,10 @@ int	idr_for_each(struct idr *, int (*)(int, void *, void *), void *);
 #define	idr_for_each_entry(IDR, ENTRY, ID)				      \
 	for ((ID) = 0; ((ENTRY) = idr_get_next((IDR), &(ID))) != NULL; (ID)++)
 
+/* From ID on, itself included.  */
+#define	idr_for_each_entry_continue(IDR, ENTRY, ID)			      \
+	for (; ((ENTRY) = idr_get_next((IDR), &(ID))) != NULL; (ID)++)
+
 struct ida {
 	struct idr	ida_idr;
 };

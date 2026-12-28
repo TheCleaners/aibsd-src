@@ -51,4 +51,11 @@ fatal_signal_pending(struct task_struct *p)
 	    sigispending(curlwp, SIGKILL);
 }
 
+/*
+ * Send a signal to t's process, from the kernel.  Any thread context; if
+ * the caller may not sleep, it is sent soon.
+ */
+#define	send_sig	linux_send_sig
+int	send_sig(int, struct task_struct *, int);
+
 #endif	/* _LINUX_SCHED_SIGNAL_H_ */

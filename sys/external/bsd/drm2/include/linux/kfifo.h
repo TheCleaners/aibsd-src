@@ -208,6 +208,44 @@ _kfifo_out(struct kfifo_meta *meta, const void *buf, void *ptr, size_t size)
 	return n;
 }
 
+/*
+ * For a FIFO with one reader: look at what is next in place, up to the
+ * ring's end, then skip it.
+ */
+#define	kfifo_out_linear_ptr(FIFO, PTRP, SIZE)				      \
+	_kfifo_out_linear_ptr(&(FIFO)->kf_meta, (FIFO)->kf_buf,		      \
+	    (void *)(PTRP), (SIZE))
+#define	kfifo_skip_count(FIFO, SIZE)					      \
+	_kfifo_skip_count(&(FIFO)->kf_meta, (SIZE))
+
+static inline size_t
+_kfifo_out_linear_ptr(struct kfifo_meta *meta, void *buf, void *ptrp,
+    size_t size)
+{
+	void *ptr;
+	size_t n;
+
+	mutex_spin_enter(&meta->kfm_lock);
+	n = MIN(size, MIN(meta->kfm_len, meta->kfm_nbytes - meta->kfm_head));
+	ptr = (char *)buf + meta->kfm_head;
+	mutex_spin_exit(&meta->kfm_lock);
+	memcpy(ptrp, &ptr, sizeof(ptr));
+
+	return n;
+}
+
+static inline void
+_kfifo_skip_count(struct kfifo_meta *meta, size_t size)
+{
+	size_t n;
+
+	mutex_spin_enter(&meta->kfm_lock);
+	n = MIN(size, meta->kfm_len);
+	meta->kfm_head = (meta->kfm_head + n) % meta->kfm_nbytes;
+	meta->kfm_len -= n;
+	mutex_spin_exit(&meta->kfm_lock);
+}
+
 #define	kfifo_in(FIFO, PTR, SIZE)					      \
 	_kfifo_in(&(FIFO)->kf_meta, (FIFO)->kf_buf, (PTR), (SIZE))
 #define	kfifo_in_spinlocked(FIFO, PTR, SIZE, LOCK)			      \

@@ -34,8 +34,10 @@
 enum linux_capability {
 	LINUX_CAP_SYS_ADMIN,
 	LINUX_CAP_SYS_NICE,
+	LINUX_CAP_CHECKPOINT_RESTORE,
 #define	CAP_SYS_ADMIN	LINUX_CAP_SYS_ADMIN
 #define	CAP_SYS_NICE	LINUX_CAP_SYS_NICE
+#define	CAP_CHECKPOINT_RESTORE	LINUX_CAP_CHECKPOINT_RESTORE
 };
 
 static inline bool
@@ -44,6 +46,7 @@ capable(enum linux_capability cap)
 	switch (cap) {
 	case CAP_SYS_ADMIN:
 	case CAP_SYS_NICE:
+	case CAP_CHECKPOINT_RESTORE:
 		return (kauth_authorize_generic(kauth_cred_get(),
 			KAUTH_GENERIC_ISSUSER, NULL) == 0);
 	default:

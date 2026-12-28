@@ -60,10 +60,16 @@ struct pid {
 
 #define	pid_task		linux_pid_task
 #define	put_pid			linux_put_pid
+#define	find_get_pid		linux_find_get_pid
+#define	get_pid_task		linux_get_pid_task
 
 struct task_struct *
 	pid_task(struct pid *, enum pid_type);
 void	put_pid(struct pid *);
+struct pid *
+	find_get_pid(pid_t);
+struct task_struct *
+	get_pid_task(struct pid *, enum pid_type);
 
 static inline struct pid *
 get_pid(struct pid *pid)
@@ -82,6 +88,8 @@ pid_nr(struct pid *pid)
 }
 
 /* No pid namespaces.  */
+struct pid_namespace;
+
 static inline pid_t
 pid_vnr(struct pid *pid)
 {

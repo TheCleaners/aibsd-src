@@ -34,6 +34,7 @@
 
 #include <sys/types.h>
 #include <sys/errno.h>
+#include <sys/lwp.h>
 #include <sys/systm.h>
 
 #include <linux/compiler.h>
@@ -63,6 +64,15 @@ access_ok(const void *uaddr __unused, size_t nbytes __unused)
 #define	linux_ioctl_window	linux_linux_ioctl_window
 void	*linux_ioctl_window(const void *, size_t);
 
+/*
+ * A kernel thread has no user memory of its own, but may use a process's
+ * (kthread_use_mm).
+ */
+#define	linux_kthread_copyin	linux_linux_kthread_copyin
+#define	linux_kthread_copyout	linux_linux_kthread_copyout
+int	linux_kthread_copyin(const void *, void *, size_t);
+int	linux_kthread_copyout(const void *, void *, size_t);
+
 static inline int
 copy_from_user(void *kernel_addr, const void *user_addr, size_t len)
 {
@@ -72,6 +82,10 @@ copy_from_user(void *kernel_addr, const void *user_addr, size_t len)
 		memcpy(kernel_addr, k, len);
 		return 0;
 	}
+	if (__predict_false(curlwp->l_flag & LW_SYSTEM))
+		return -linux_kthread_copyin(user_addr, kernel_addr, len);
+	if (__predict_false(curlwp->l_pflag & LP_NOFAULT))
+		return -copyin_nofault(user_addr, kernel_addr, len);
 	/* XXX errno NetBSD->Linux */
 	return -copyin(user_addr, kernel_addr, len);
 }
@@ -116,6 +130,10 @@ copy_to_user(void *user_addr, const void *kernel_addr, size_t len)
 		memcpy(k, kernel_addr, len);
 		return 0;
 	}
+	if (__predict_false(curlwp->l_flag & LW_SYSTEM))
+		return -linux_kthread_copyout(kernel_addr, user_addr, len);
+	if (__predict_false(curlwp->l_pflag & LP_NOFAULT))
+		return -copyout_nofault(kernel_addr, user_addr, len);
 	/* XXX errno NetBSD->Linux */
 	return -copyout(kernel_addr, user_addr, len);
 }

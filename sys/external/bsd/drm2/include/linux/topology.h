@@ -32,6 +32,7 @@
 #include <sys/param.h>
 #include <sys/cpu.h>
 
+#include <linux/cpumask.h>
 #include <linux/numa.h>
 
 /* Cores per package: not recorded; all CPUs taken as one package.  */

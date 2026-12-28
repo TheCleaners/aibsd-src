@@ -101,7 +101,8 @@ struct task_struct {
 	unsigned		__state;	/* TASK_* */
 	int			exit_code;	/* while PF_EXITING */
 	struct task_struct	*group_leader;
-	struct vmspace		*mm;		/* NULL for kernel threads */
+	/* NULL for kernel threads, but see kthread_use_mm.  */
+	struct vmspace		*mm;
 
 	/* NetBSD */
 	struct lwp		*t_lwp;		/* NULL for a process task */
@@ -114,6 +115,7 @@ struct task_struct {
 	struct list_head	t_fd_reserved;	/* see linux_kfile.c */
 	void			*t_vmfault;	/* see linux_mmap.c */
 	struct vm_area_struct	*t_vma;		/* find_vma_intersection */
+	struct vmspace		*t_use_mm;	/* kthread_use_mm */
 	kmutex_t		t_sleep_lock;	/* __state; spin */
 	kcondvar_t		t_sleep_cv;
 	bool			t_static;	/* never freed */
@@ -150,6 +152,24 @@ task_pid_vnr(struct task_struct *t)
 
 static inline pid_t
 task_tgid_nr(struct task_struct *t)
+{
+	return t->tgid;
+}
+
+static inline struct pid_namespace *
+task_active_pid_ns(struct task_struct *t __unused)
+{
+	return NULL;
+}
+
+static inline pid_t
+task_pid_nr_ns(struct task_struct *t, struct pid_namespace *ns __unused)
+{
+	return t->pid;
+}
+
+static inline pid_t
+task_tgid_nr_ns(struct task_struct *t, struct pid_namespace *ns __unused)
 {
 	return t->tgid;
 }
