@@ -66,6 +66,7 @@ enum envsys_units {
 	ENVSYS_SRELHUMIDITY,		/* relative humidity */
 	ENVSYS_LUX,			/* illuminance in lux */
 	ENVSYS_PRESSURE,		/* pressure in hPa */
+	ENVSYS_SFREQ,			/* frequency in kHz */
 	ENVSYS_NSENSORS
 };
 
@@ -164,7 +165,7 @@ typedef struct envsys_tre_data envsys_tre_data_t;
 #ifdef ENVSYSUNITNAMES
 static const char * const envsysunitnames[] = {
     "degC", "RPM", "VAC", "V", "Ohms", "W",
-    "A", "Wh", "Ah", "bool", "integer", "drive", "%rH", "lux", "Unk"
+    "A", "Wh", "Ah", "bool", "integer", "drive", "%rH", "lux", "hPa", "kHz", "Unk"
 };
 static const char * const envsysdrivestatus[] = {
     "unknown", "empty", "ready", "powering up", "online", "idle", "active",

@@ -54,6 +54,7 @@ static const struct sme_descr_entry sme_units_description[] = {
 	{ ENVSYS_SRELHUMIDITY,	-1,			"relative Humidity" },
 	{ ENVSYS_LUX,		-1,			"Illuminance" },
 	{ ENVSYS_PRESSURE,	-1,			"pressure" },
+	{ ENVSYS_SFREQ,		-1,			"Frequency" },
 	{ -1,			-1,			"unknown" }
 };
 

@@ -1279,6 +1279,8 @@ do {									\
 
 		/* everything else */
 		} else {
+			double scale = 1000000.0;
+
 			if (strcmp(sensor->type, "Voltage DC") == 0)
 				stype = "V";
 			else if (strcmp(sensor->type, "Voltage AC") == 0)
@@ -1295,11 +1297,14 @@ do {									\
 				stype = "Ah";
 			else if (strcmp(sensor->type, "relative Humidity") == 0)
 				stype = "%rH";
-			else
+			else if (strcmp(sensor->type, "Frequency") == 0) {
+				stype = "MHz";
+				scale = 1000.0;		/* kHz */
+			} else
 				stype = "?";
 
 			(void)printf("%s%*.3f", sep, flen,
-			    sensor->cur_value / 1000000.0);
+			    sensor->cur_value / scale);
 
 			ilen = 9;
 
@@ -1318,7 +1323,7 @@ do {									\
 #define PRINTVAL(a)							\
 do {									\
 	if ((a)) {							\
-		(void)printf("%*.3f", (int)ilen, (a) / 1000000.0);	\
+		(void)printf("%*.3f", (int)ilen, (a) / scale);	\
 		ilen = 9;						\
 	} else								\
 		ilen += 9;						\
@@ -1640,6 +1645,8 @@ do {								\
 			    stype, strlen(stype));
 		/* everything else */
 		} else {
+			double scale = 1000000.0;
+
 			if (strcmp(sensor->type, "Voltage DC") == 0)
 				stype = "V";
 			else if (strcmp(sensor->type, "Voltage AC") == 0)
@@ -1656,10 +1663,13 @@ do {								\
 				stype = "Ah";
 			else if (strcmp(sensor->type, "relative Humidity") == 0)
 				stype = "%rH";
-			else
+			else if (strcmp(sensor->type, "Frequency") == 0) {
+				stype = "MHz";
+				scale = 1000.0;		/* kHz */
+			} else
 				stype = "?";
 
-			PRINTFLOAT(sensor->cur_value / 1000000.0, "cur-value");
+			PRINTFLOAT(sensor->cur_value / scale, "cur-value");
 
 			mj_append_field(&this_sensor, "units", "string",
 			    stype, strlen(stype));
@@ -1670,7 +1680,7 @@ do {								\
 do {									\
 	if ((a)) {							\
 		memset(&a_float, 0x0, sizeof(a_float));			\
-		mj_create(&a_float, "number", a / 1000000.0);		\
+		mj_create(&a_float, "number", a / scale);		\
 		mj_append_field(&this_sensor, b, "object", &a_float);	\
 		mj_delete(&a_float);					\
 	}								\
