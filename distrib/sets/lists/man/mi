@@ -109,6 +109,7 @@
 ./usr/share/man/cat1/cksum.0			man-util-catman		.cat
 ./usr/share/man/cat1/cleantags.0		man-util-catman		.cat
 ./usr/share/man/cat1/clear.0			man-util-catman		.cat
+./usr/share/man/cat1/clinfo.0			man-util-catman		.cat
 ./usr/share/man/cat1/cmp.0			man-util-catman		.cat
 ./usr/share/man/cat1/co.0			man-rcs-catman		.cat
 ./usr/share/man/cat1/col.0			man-util-catman		.cat
@@ -3726,6 +3727,7 @@
 ./usr/share/man/man1/cksum.1			man-util-man		.man
 ./usr/share/man/man1/cleantags.1		man-util-man		.man
 ./usr/share/man/man1/clear.1			man-util-man		.man
+./usr/share/man/man1/clinfo.1			man-util-man		.man
 ./usr/share/man/man1/cmp.1			man-util-man		.man
 ./usr/share/man/man1/co.1			man-rcs-man		.man
 ./usr/share/man/man1/col.1			man-util-man		.man

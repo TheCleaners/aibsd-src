@@ -77,5 +77,7 @@
 ./usr/tests/libexec/ld.elf_so/libh_use_dynamic.so.1				tests-libexec-tests	compattestfile,atf
 ./usr/tests/libexec/ld.elf_so/libh_use_static.so				tests-libexec-tests	compattestfile,atf
 ./usr/tests/libexec/ld.elf_so/libh_use_static.so.1				tests-libexec-tests	compattestfile,atf
+./usr/tests/usr.bin/clinfo/libh_cldriver.so			tests-usr.bin-tests	compattestfile,atf
+./usr/tests/usr.bin/clinfo/libh_cldriver.so.1			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/util/id/libfake.so.0		tests-obsolete		obsolete
 ./usr/tests/util/id/libfake.so.0.0		tests-obsolete		obsolete

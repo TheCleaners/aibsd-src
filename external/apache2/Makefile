@@ -6,6 +6,9 @@
 SUBDIR+= llvm
 .endif
 
+# libOpenCL is made from lib.
+SUBDIR+= opencl-headers
+
 .if (${MKMDNS} != "no")
 SUBDIR+= mDNSResponder
 .endif

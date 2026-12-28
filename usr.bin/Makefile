@@ -6,7 +6,7 @@
 SUBDIR= apply asa at atto \
 	banner base64 basename biff \
 	bzip2 bzip2recover c11 c17 c89 c99 cal calendar cap_mkdb cdplay \
-	checknr chflags chpass cksum cmp cleantags col colcrt colrm \
+	checknr chflags chpass cksum clinfo cmp cleantags col colcrt colrm \
 	column comm compress config crunch csplit ctags cut cvslatest \
 	dc deroff db dirname du \
 	eject elf2aout elf2ecoff env error expand extattr \

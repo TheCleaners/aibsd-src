@@ -45,6 +45,8 @@
 ./etc/namedb/nta	type=dir mode=0775 uname=named gname=named
 ./etc/nsd
 ./etc/openldap
+./etc/OpenCL
+./etc/OpenCL/vendors
 ./etc/openssl
 ./etc/openssl/certs
 ./etc/openssl/misc
@@ -244,6 +246,7 @@
 ./usr/include/adosfs
 ./usr/include/altq
 ./usr/include/arpa
+./usr/include/CL
 ./usr/include/atf-c
 ./usr/include/atf-c++
 ./usr/include/c++

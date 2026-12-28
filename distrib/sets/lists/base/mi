@@ -116,6 +116,8 @@
 ./etc/nsd					base-sys-root
 ./etc/obsolete					base-obsolete		obsolete
 ./etc/openldap					base-ldap-root
+./etc/OpenCL					base-sys-root
+./etc/OpenCL/vendors				base-sys-root
 ./etc/openssl					base-crypto-root
 ./etc/openssl/certs				base-crypto-root
 ./etc/openssl/misc				base-crypto-root
@@ -578,6 +580,7 @@
 ./usr/bin/cksum					base-util-bin
 ./usr/bin/cleantags				base-util-bin
 ./usr/bin/clear					base-util-bin
+./usr/bin/clinfo				base-util-bin
 ./usr/bin/cmp					base-util-bin
 ./usr/bin/co					base-rcs-bin
 ./usr/bin/col					base-util-bin

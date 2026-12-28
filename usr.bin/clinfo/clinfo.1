@@ -1,0 +1,60 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 27, 2026
+.Dt CLINFO 1
+.Os
+.Sh NAME
+.Nm clinfo
+.Nd show OpenCL platforms and devices
+.Sh SYNOPSIS
+.Nm
+.Op Fl l
+.Sh DESCRIPTION
+.Nm
+shows the OpenCL drivers, which OpenCL calls platforms, and what each
+of their devices can do.
+Properties that a driver does not know, because it implements an
+earlier version of OpenCL, are left out.
+.Pp
+The option is:
+.Bl -tag -width Ds
+.It Fl l
+Only list the names of the platforms and devices.
+.El
+.Pp
+The library
+.Pa libOpenCL
+finds the drivers: each file
+.Pa *.icd
+in
+.Pa /etc/OpenCL/vendors
+holds the name of a driver's shared library.
+.Sh ENVIRONMENT
+.Bl -tag -width OCL_ICD_FILENAMES
+.It Ev OCL_ICD_FILENAMES
+Shared libraries of further drivers, separated by colons.
+.It Ev OCL_ICD_VENDORS
+A directory to look for
+.Pa *.icd
+files in instead of
+.Pa /etc/OpenCL/vendors .
+.El
+.Sh FILES
+.Bl -tag -width /etc/OpenCL/vendors/*.icd -compact
+.It Pa /etc/OpenCL/vendors/*.icd
+installed drivers
+.El
+.Sh EXIT STATUS
+.Ex -std
+It is no error if there is no driver.
+.Sh SEE ALSO
+.Xr envstat 8 ,
+.Xr pcictl 8
+.Sh HISTORY
+The
+.Nm
+command first appeared in
+.Nx 12.0 .

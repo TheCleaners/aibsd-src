@@ -25,6 +25,7 @@
 ./usr/lib/i18n/libmapper_serial_g.a		comp-c-debuglib		debuglib,compatfile
 ./usr/lib/i18n/libmapper_std_g.a		comp-c-debuglib		debuglib,compatfile
 ./usr/lib/i18n/libmapper_zone_g.a		comp-c-debuglib		debuglib,compatfile
+./usr/lib/libOpenCL_g.a				comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libamu_g.a				comp-obsolete		debuglib,compatfile,obsolete
 ./usr/lib/libarchive_g.a			comp-c-debuglib		debuglib,compatfile
 ./usr/lib/libasan_g.a				comp-c-debuglib		debuglib,compatfile,cxx,gcccmds,gcc
@@ -522,6 +523,7 @@
 ./usr/libdata/debug/usr/bin/cksum.debug		comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/clang-tblgen.debug	comp-obsolete		obsolete
 ./usr/libdata/debug/usr/bin/clang.debug		comp-obsolete		obsolete
+./usr/libdata/debug/usr/bin/clinfo.debug	comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/cmp.debug		comp-util-debug		debug
 ./usr/libdata/debug/usr/bin/co.debug		comp-rcs-debug		debug
 ./usr/libdata/debug/usr/bin/col.debug		comp-util-debug		debug

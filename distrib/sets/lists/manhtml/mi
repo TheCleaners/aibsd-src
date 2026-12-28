@@ -71,6 +71,7 @@
 ./usr/share/man/html1/cksum.html		man-util-htmlman	html
 ./usr/share/man/html1/cleantags.html		man-util-htmlman	html
 ./usr/share/man/html1/clear.html		man-util-htmlman	html
+./usr/share/man/html1/clinfo.html		man-util-htmlman	html
 ./usr/share/man/html1/cmp.html			man-util-htmlman	html
 ./usr/share/man/html1/co.html			man-rcs-htmlman		html
 ./usr/share/man/html1/col.html			man-util-htmlman	html

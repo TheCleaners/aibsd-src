@@ -337,6 +337,21 @@
 ./usr/bin/xgettext				comp-c-bin
 ./usr/bin/xstr					comp-obsolete		obsolete
 ./usr/bin/yacc					comp-c-bin
+./usr/include/CL					comp-c-include
+./usr/include/CL/cl.h				comp-c-include
+./usr/include/CL/cl_egl.h				comp-c-include
+./usr/include/CL/cl_ext.h				comp-c-include
+./usr/include/CL/cl_ext_intel.h				comp-c-include
+./usr/include/CL/cl_function_types.h				comp-c-include
+./usr/include/CL/cl_gl.h				comp-c-include
+./usr/include/CL/cl_gl_ext.h				comp-c-include
+./usr/include/CL/cl_half.h				comp-c-include
+./usr/include/CL/cl_icd.h				comp-c-include
+./usr/include/CL/cl_layer.h				comp-c-include
+./usr/include/CL/cl_platform.h				comp-c-include
+./usr/include/CL/cl_va_api_media_sharing_intel.h				comp-c-include
+./usr/include/CL/cl_version.h				comp-c-include
+./usr/include/CL/opencl.h				comp-c-include
 ./usr/include/__libunwind_config.h		comp-c-include		llvm_unwind
 ./usr/include/_pthread_once.h			comp-c-include
 ./usr/include/a.out.h				comp-c-include
@@ -5802,6 +5817,8 @@
 ./usr/lib/clang/9.0.0/share/msan_blacklist.txt	comp-obsolete	obsolete
 ./usr/lib/crt0.o				comp-c-lib		compatfile
 ./usr/lib/gcrt0.o				comp-c-lib		compatfile
+./usr/lib/libOpenCL.a				comp-c-lib		compatfile
+./usr/lib/libOpenCL_p.a				comp-c-proflib		compatfile,profile
 ./usr/lib/i18n/libBIG5.a			comp-i18n-lib		compatfile
 ./usr/lib/i18n/libDECHanyu.a			comp-i18n-lib		compatfile
 ./usr/lib/i18n/libEUC.a				comp-i18n-lib		compatfile
@@ -10613,6 +10630,8 @@
 ./usr/lib/llvm-23/share/scan-view/bugcatcher.ico	comp-c-share	llvm
 ./usr/lib/llvm-23/share/scan-view/startfile.py	comp-c-share		llvm
 ./usr/lib/pkgconfig				comp-c-lib
+./usr/lib/pkgconfig/OpenCL-Headers.pc		comp-c-lib
+./usr/lib/pkgconfig/OpenCL.pc			comp-c-lib
 ./usr/lib/pkgconfig/atf-c++.pc			comp-atf-lib		atf,share
 ./usr/lib/pkgconfig/atf-c.pc			comp-atf-lib		atf,share
 ./usr/lib/pkgconfig/atf-sh.pc			comp-atf-lib		atf,share

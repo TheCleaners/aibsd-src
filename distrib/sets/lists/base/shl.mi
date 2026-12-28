@@ -201,6 +201,9 @@
 ./usr/lib/i18n/libmapper_zone.so		base-i18n-shlib		compatfile
 ./usr/lib/i18n/libmapper_zone.so.5		base-i18n-shlib		compatfile
 ./usr/lib/i18n/libmapper_zone.so.5.0		base-i18n-shlib		compatfile
+./usr/lib/libOpenCL.so				base-sys-shlib		compatfile
+./usr/lib/libOpenCL.so.1			base-sys-shlib		compatfile
+./usr/lib/libOpenCL.so.1.0			base-sys-shlib		compatfile
 ./usr/lib/libamu.so.5				base-amd-shlib		compatfile
 ./usr/lib/libamu.so.5.0				base-amd-shlib		compatfile
 ./usr/lib/libarchive.so				base-sys-shlib		compatfile

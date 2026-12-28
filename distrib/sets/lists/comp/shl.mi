@@ -5,6 +5,7 @@
 ./usr/lib/crtbeginS.o				comp-c-lib		compatfile
 ./usr/lib/crtbeginT.o				comp-c-lib		compatfile
 ./usr/lib/crtendS.o				comp-c-lib		compatfile
+./usr/lib/libOpenCL_pic.a			comp-c-piclib		compatfile,picinstall
 ./usr/lib/libamu_pic.a				comp-obsolete		obsolete
 ./usr/lib/libarchive_pic.a			comp-c-piclib		compatfile,picinstall
 ./usr/lib/libasan_pic.a				comp-c-piclib		compatfile,picinstall,cxx,gcccmds,gcc

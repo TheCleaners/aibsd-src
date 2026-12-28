@@ -134,6 +134,7 @@ SUBDIR+=        ../external/cddl/osnet/lib/libctf
 .endif
 
 SUBDIR+=	../external/public-domain/xz/lib	# depends on libpthread
+SUBDIR+=	../external/apache2/opencl-icd-loader/lib # depends on libpthread
 SUBDIR+=	../crypto/external/bsd/netpgp/libmj
 SUBDIR+=	../crypto/external/bsd/netpgp/lib/verify # depends on libz
 SUBDIR+=	../external/bsd/blocklist/lib		# depends on libpthread
