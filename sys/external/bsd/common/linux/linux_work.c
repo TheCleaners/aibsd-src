@@ -55,24 +55,80 @@ __KERNEL_RCSID(0, "$NetBSD: linux_work.c,v 1.61 2022/04/09 23:43:31 riastradh Ex
 TAILQ_HEAD(work_head, work_struct);
 TAILQ_HEAD(dwork_head, delayed_work);
 
+/*
+ * A worker thread.  On Linux a work function may wait for other work on
+ * its own queue, as long as max_active allows: when a worker sleeps
+ * another one goes on.  So here too: there is a worker for whatever is
+ * queued, up to that limit.  An ordered queue has one, always.
+ */
+struct linux_worker {
+	struct workqueue_struct	*wk_wq;
+	struct work_struct	*wk_work;	/* what it runs, or NULL */
+	void			(*wk_func)(struct work_struct *);
+	uint64_t		wk_seq;		/* that one's work_seq */
+	struct lwp		*wk_lwp;
+	TAILQ_ENTRY(linux_worker) wk_entry;
+};
+TAILQ_HEAD(worker_head, linux_worker);
+
 struct workqueue_struct {
 	char			wq_namebuf[32];
 	kmutex_t		wq_lock;
-	kcondvar_t		wq_cv;
+	kcondvar_t		wq_cv;	    /* workers, for work */
+	kcondvar_t		wq_donecv;  /* others, for workers and RCU */
 	struct dwork_head	wq_delayed; /* delayed work scheduled */
 	struct work_head	wq_rcu;	    /* RCU work scheduled */
 	struct work_head	wq_queue;   /* work to run */
 	struct work_head	wq_dqueue;  /* delayed work to run now */
-	struct work_struct	*wq_current_work;
+	struct worker_head	wq_workers;
+	struct worker_head	wq_exited;  /* to be joined */
+	unsigned		wq_nworkers;
+	unsigned		wq_nidle;   /* waiting for work */
+	unsigned		wq_max;	    /* most workers */
 	int			wq_flags;
 	bool			wq_dying;
-	bool			wq_inbatch; /* worker is in a batch */
-	uint64_t		wq_gen;	    /* batches completed */
-	struct lwp		*wq_lwp;
+	uint64_t		wq_seq;	    /* work_seq of the latest */
+	uint64_t		wq_stuck;   /* manager: that of the first */
 	const char		*wq_name;
+
+	/* workqueue_manager.wm_lock */
+	bool			wq_asked;   /* on wm_queues */
+	TAILQ_ENTRY(workqueue_struct) wq_askentry;
 };
 
+/*
+ * The thread that makes workers, and joins those that have gone: whoever
+ * queues work may not sleep.  Lock order: wq_lock, wm_lock.
+ */
+static struct {
+	kmutex_t		wm_lock;
+	kcondvar_t		wm_cv;
+	TAILQ_HEAD(, workqueue_struct) wm_queues;
+	struct workqueue_struct	*wm_current;
+	bool			wm_dying;
+	struct lwp		*wm_lwp;
+} workqueue_manager;
+
+/* A worker that is not the only one goes after so long without work. */
+unsigned linux_worker_idle_ms __read_mostly = 30 * 1000;
+
 static void __dead	linux_workqueue_thread(void *);
+static void __dead	linux_workqueue_manager(void *);
+static int		worker_create(struct workqueue_struct *);
+static void		work_dequeue(struct workqueue_struct *,
+			    struct work_head *, struct work_struct *);
+static void		worker_wake(struct workqueue_struct *);
+static void		work_enqueue(struct workqueue_struct *,
+			    struct work_head *, struct work_struct *);
+static struct work_struct *
+			work_next(struct workqueue_struct *,
+			    struct work_head **);
+static struct linux_worker *
+			work_worker(struct workqueue_struct *,
+			    const struct work_struct *);
+static void		workers_join(struct workqueue_struct *);
+static bool		wait_for_work(struct workqueue_struct *,
+			    struct work_struct *, uint64_t);
 static void		linux_workqueue_timeout(void *);
 static bool		work_claimed(struct work_struct *,
 			    struct workqueue_struct *);
@@ -118,10 +174,10 @@ SDT_PROBE_DEFINE2(sdt, linux, work, run,
     "struct work_struct *"/*work*/, "struct workqueue_struct *"/*wq*/);
 SDT_PROBE_DEFINE2(sdt, linux, work, done,
     "struct work_struct *"/*work*/, "struct workqueue_struct *"/*wq*/);
-SDT_PROBE_DEFINE1(sdt, linux, work, batch__start,
-    "struct workqueue_struct *"/*wq*/);
-SDT_PROBE_DEFINE1(sdt, linux, work, batch__done,
-    "struct workqueue_struct *"/*wq*/);
+SDT_PROBE_DEFINE2(sdt, linux, work, worker__start,
+    "struct workqueue_struct *"/*wq*/, "unsigned"/*nworkers*/);
+SDT_PROBE_DEFINE2(sdt, linux, work, worker__exit,
+    "struct workqueue_struct *"/*wq*/, "unsigned"/*nworkers*/);
 SDT_PROBE_DEFINE1(sdt, linux, work, flush__self,
     "struct workqueue_struct *"/*wq*/);
 SDT_PROBE_DEFINE1(sdt, linux, work, flush__start,
@@ -162,6 +218,23 @@ dw_callout_schedule(struct delayed_work *dw, int ticks)
  *	Initialize the Linux workqueue subsystem.  Return 0 on success,
  *	NetBSD error on failure.
  */
+static void
+workqueue_manager_fini(void)
+{
+
+	if (workqueue_manager.wm_lwp != NULL) {
+		mutex_enter(&workqueue_manager.wm_lock);
+		workqueue_manager.wm_dying = true;
+		cv_broadcast(&workqueue_manager.wm_cv);
+		mutex_exit(&workqueue_manager.wm_lock);
+		(void)kthread_join(workqueue_manager.wm_lwp);
+		workqueue_manager.wm_lwp = NULL;
+	}
+	KASSERT(TAILQ_EMPTY(&workqueue_manager.wm_queues));
+	cv_destroy(&workqueue_manager.wm_cv);
+	mutex_destroy(&workqueue_manager.wm_lock);
+}
+
 static int
 linux_workqueue_init0(void)
 {
@@ -169,33 +242,47 @@ linux_workqueue_init0(void)
 
 	error = lwp_specific_key_create(&workqueue_key, NULL);
 	if (error)
-		goto out;
+		return error;
 
-	system_highpri_wq = alloc_ordered_workqueue("lnxhipwq", 0);
+	mutex_init(&workqueue_manager.wm_lock, MUTEX_DEFAULT, IPL_VM);
+	cv_init(&workqueue_manager.wm_cv, "lnxwqmgr");
+	TAILQ_INIT(&workqueue_manager.wm_queues);
+	workqueue_manager.wm_current = NULL;
+	workqueue_manager.wm_dying = false;
+	error = kthread_create(PRI_NONE,
+	    KTHREAD_MPSAFE|KTHREAD_TS|KTHREAD_MUSTJOIN, NULL,
+	    &linux_workqueue_manager, NULL, &workqueue_manager.wm_lwp,
+	    "lnxwqmgr");
+	if (error) {
+		workqueue_manager.wm_lwp = NULL;
+		goto out;
+	}
+
+	system_highpri_wq = alloc_workqueue("lnxhipwq", 0, 0);
 	if (system_highpri_wq == NULL) {
 		error = ENOMEM;
 		goto out;
 	}
 
-	system_long_wq = alloc_ordered_workqueue("lnxlngwq", 0);
+	system_long_wq = alloc_workqueue("lnxlngwq", 0, 0);
 	if (system_long_wq == NULL) {
 		error = ENOMEM;
 		goto out;
 	}
 
-	system_power_efficient_wq = alloc_ordered_workqueue("lnxpwrwq", 0);
+	system_power_efficient_wq = alloc_workqueue("lnxpwrwq", 0, 0);
 	if (system_power_efficient_wq == NULL) {
 		error = ENOMEM;
 		goto out;
 	}
 
-	system_unbound_wq = alloc_ordered_workqueue("lnxubdwq", 0);
+	system_unbound_wq = alloc_workqueue("lnxubdwq", 0, 0);
 	if (system_unbound_wq == NULL) {
 		error = ENOMEM;
 		goto out;
 	}
 
-	system_wq = alloc_ordered_workqueue("lnxsyswq", 0);
+	system_wq = alloc_workqueue("lnxsyswq", 0, 0);
 	if (system_wq == NULL) {
 		error = ENOMEM;
 		goto out;
@@ -215,8 +302,8 @@ out:	if (error) {
 			destroy_workqueue(system_unbound_wq);
 		if (system_wq)
 			destroy_workqueue(system_wq);
-		if (workqueue_key)
-			lwp_specific_key_delete(workqueue_key);
+		workqueue_manager_fini();
+		lwp_specific_key_delete(workqueue_key);
 	}
 
 	return error;
@@ -231,9 +318,12 @@ static void
 linux_workqueue_fini0(void)
 {
 
+	destroy_workqueue(system_wq);
+	destroy_workqueue(system_unbound_wq);
 	destroy_workqueue(system_power_efficient_wq);
 	destroy_workqueue(system_long_wq);
-	destroy_workqueue(system_wq);
+	destroy_workqueue(system_highpri_wq);
+	workqueue_manager_fini();
 	lwp_specific_key_delete(workqueue_key);
 }
 
@@ -269,8 +359,8 @@ linux_workqueue_fini(void)
  * alloc_workqueue(fmt, flags, max_active, ...)
  *
  *	Create a workqueue named by the printf format.  max_active is
- *	Linux's limit on work items in flight; every queue here runs
- *	its work in one thread, in order, which honours any limit.
+ *	the limit on work items in flight, 0 for the default; with 1
+ *	they run in order.  (Linux counts per CPU, or per NUMA node.)
  *	Return NULL on failure, pointer to struct workqueue_struct
  *	object on success.
  */
@@ -291,21 +381,22 @@ linux_alloc_workqueue_fmt(int flags, unsigned max_active, const char *fmt,
 
 	mutex_init(&wq->wq_lock, MUTEX_DEFAULT, IPL_VM);
 	cv_init(&wq->wq_cv, name);
+	cv_init(&wq->wq_donecv, "lnxwork");
 	TAILQ_INIT(&wq->wq_delayed);
 	TAILQ_INIT(&wq->wq_rcu);
 	TAILQ_INIT(&wq->wq_queue);
 	TAILQ_INIT(&wq->wq_dqueue);
-	wq->wq_current_work = NULL;
+	TAILQ_INIT(&wq->wq_workers);
+	TAILQ_INIT(&wq->wq_exited);
+	wq->wq_max = max_active == 0 ? WQ_DFL_ACTIVE :
+	    MIN(max_active, WQ_MAX_ACTIVE);
 	wq->wq_flags = 0;
 	wq->wq_dying = false;
-	wq->wq_inbatch = false;
-	wq->wq_gen = 0;
-	wq->wq_lwp = NULL;
+	wq->wq_seq = 0;
 	wq->wq_name = name;
 
-	error = kthread_create(PRI_NONE,
-	    KTHREAD_MPSAFE|KTHREAD_TS|KTHREAD_MUSTJOIN, NULL,
-	    &linux_workqueue_thread, wq, &wq->wq_lwp, "%s", name);
+	/* One is always there, even when there is no memory for more. */
+	error = worker_create(wq);
 	if (error)
 		goto fail0;
 
@@ -315,10 +406,32 @@ fail0:	KASSERT(TAILQ_EMPTY(&wq->wq_dqueue));
 	KASSERT(TAILQ_EMPTY(&wq->wq_queue));
 	KASSERT(TAILQ_EMPTY(&wq->wq_rcu));
 	KASSERT(TAILQ_EMPTY(&wq->wq_delayed));
+	cv_destroy(&wq->wq_donecv);
 	cv_destroy(&wq->wq_cv);
 	mutex_destroy(&wq->wq_lock);
 	kmem_free(wq, sizeof(*wq));
 	return NULL;
+}
+
+/*
+ * workers_join(wq)
+ *
+ *	Free the workers that have left.
+ */
+static void
+workers_join(struct workqueue_struct *wq)
+{
+	struct linux_worker *wk;
+
+	mutex_enter(&wq->wq_lock);
+	while ((wk = TAILQ_FIRST(&wq->wq_exited)) != NULL) {
+		TAILQ_REMOVE(&wq->wq_exited, wk, wk_entry);
+		mutex_exit(&wq->wq_lock);
+		(void)kthread_join(wk->wk_lwp);
+		kmem_free(wk, sizeof(*wk));
+		mutex_enter(&wq->wq_lock);
+	}
+	mutex_exit(&wq->wq_lock);
 }
 
 /*
@@ -372,29 +485,42 @@ destroy_workqueue(struct workqueue_struct *wq)
 	/* Wait for all scheduled RCU work to complete.  */
 	mutex_enter(&wq->wq_lock);
 	while (!TAILQ_EMPTY(&wq->wq_rcu))
-		cv_wait(&wq->wq_cv, &wq->wq_lock);
+		cv_wait(&wq->wq_donecv, &wq->wq_lock);
 	mutex_exit(&wq->wq_lock);
 
 	/*
 	 * At this point, no new work can be put on the queue.
 	 */
 
-	/* Tell the thread to exit.  */
+	/* Tell the workers to exit once there is no work, and wait.  */
 	mutex_enter(&wq->wq_lock);
 	wq->wq_dying = true;
 	cv_broadcast(&wq->wq_cv);
+	while (wq->wq_nworkers > 0)
+		cv_wait(&wq->wq_donecv, &wq->wq_lock);
 	mutex_exit(&wq->wq_lock);
 
-	/* Wait for it to exit.  */
-	(void)kthread_join(wq->wq_lwp);
+	/* The manager has nothing to do for it any more.  */
+	mutex_enter(&workqueue_manager.wm_lock);
+	if (wq->wq_asked) {
+		TAILQ_REMOVE(&workqueue_manager.wm_queues, wq, wq_askentry);
+		wq->wq_asked = false;
+	}
+	while (workqueue_manager.wm_current == wq)
+		cv_wait(&workqueue_manager.wm_cv, &workqueue_manager.wm_lock);
+	mutex_exit(&workqueue_manager.wm_lock);
+	workers_join(wq);
 
 	KASSERT(wq->wq_dying);
 	KASSERT(wq->wq_flags == 0);
-	KASSERT(wq->wq_current_work == NULL);
+	KASSERT(!wq->wq_asked);
+	KASSERT(wq->wq_nworkers == 0);
+	KASSERT(TAILQ_EMPTY(&wq->wq_workers));
 	KASSERT(TAILQ_EMPTY(&wq->wq_dqueue));
 	KASSERT(TAILQ_EMPTY(&wq->wq_queue));
 	KASSERT(TAILQ_EMPTY(&wq->wq_rcu));
 	KASSERT(TAILQ_EMPTY(&wq->wq_delayed));
+	cv_destroy(&wq->wq_donecv);
 	cv_destroy(&wq->wq_cv);
 	mutex_destroy(&wq->wq_lock);
 
@@ -406,95 +532,350 @@ destroy_workqueue(struct workqueue_struct *wq)
  */
 
 /*
+ * worker_create(wq)
+ *
+ *	Add a worker to wq.  May sleep.
+ */
+static int
+worker_create(struct workqueue_struct *wq)
+{
+	struct linux_worker *wk;
+	unsigned n;
+	int error;
+
+	wk = kmem_zalloc(sizeof(*wk), KM_SLEEP);
+	wk->wk_wq = wq;
+
+	mutex_enter(&wq->wq_lock);
+	n = ++wq->wq_nworkers;
+	TAILQ_INSERT_TAIL(&wq->wq_workers, wk, wk_entry);
+	mutex_exit(&wq->wq_lock);
+
+	error = kthread_create(PRI_NONE,
+	    KTHREAD_MPSAFE|KTHREAD_TS|KTHREAD_MUSTJOIN, NULL,
+	    &linux_workqueue_thread, wk, &wk->wk_lwp, "%s", wq->wq_name);
+	if (error) {
+		mutex_enter(&wq->wq_lock);
+		TAILQ_REMOVE(&wq->wq_workers, wk, wk_entry);
+		wq->wq_nworkers--;
+		cv_broadcast(&wq->wq_donecv);
+		mutex_exit(&wq->wq_lock);
+		kmem_free(wk, sizeof(*wk));
+		return error;
+	}
+	SDT_PROBE2(sdt, linux, work, worker__start,  wq, n);
+	return 0;
+}
+
+/*
+ * manager_ask(wq)
+ *
+ *	Have the manager look at wq.  Caller must hold wq's lock.
+ */
+static void
+manager_ask(struct workqueue_struct *wq)
+{
+
+	KASSERT(mutex_owned(&wq->wq_lock));
+
+	mutex_enter(&workqueue_manager.wm_lock);
+	if (!wq->wq_asked) {
+		wq->wq_asked = true;
+		TAILQ_INSERT_TAIL(&workqueue_manager.wm_queues, wq,
+		    wq_askentry);
+		cv_broadcast(&workqueue_manager.wm_cv);
+	}
+	mutex_exit(&workqueue_manager.wm_lock);
+}
+
+/*
+ * worker_wake(wq)
+ *
+ *	There is work on wq that nobody has taken yet: wake a worker
+ *	for it, or have one made.  Caller must hold wq's lock.
+ *
+ *	A worker that was woken before and has not run yet still counts
+ *	as idle.  It calls this for what it leaves.
+ */
+static void
+worker_wake(struct workqueue_struct *wq)
+{
+
+	KASSERT(mutex_owned(&wq->wq_lock));
+
+	if (wq->wq_nidle > 0)
+		cv_signal(&wq->wq_cv);
+	else if (wq->wq_nworkers < wq->wq_max)
+		manager_ask(wq);
+}
+
+/*
+ * manager_look(wq)
+ *
+ *	Join the workers of wq that have left, and make one if there is
+ *	work for it.  True if it is to be looked at again in a while.
+ */
+static bool
+manager_look(struct workqueue_struct *wq)
+{
+	const struct linux_worker *wk;
+	const struct work_struct *work;
+	unsigned awake = 0;
+	bool wanted;
+
+	workers_join(wq);
+
+	mutex_enter(&wq->wq_lock);
+	wanted = wq->wq_nidle == 0 && wq->wq_nworkers < wq->wq_max &&
+	    (work = work_next(wq, NULL)) != NULL;
+	if (wanted && work->work_seq != wq->wq_stuck) {
+		/*
+		 * More threads than CPUs are of use only to those that
+		 * sleep.  l_stat may change under us, so this is only
+		 * to wait a little: if the same work is still the
+		 * first next time, it gets a worker in any case.
+		 */
+		wq->wq_stuck = work->work_seq;
+		TAILQ_FOREACH(wk, &wq->wq_workers, wk_entry) {
+			if (atomic_load_relaxed(&wk->wk_lwp->l_stat) !=
+			    LSSLEEP)
+				awake++;
+		}
+	}
+	mutex_exit(&wq->wq_lock);
+
+	if (!wanted)
+		return false;
+	return awake >= ncpu || worker_create(wq) != 0;
+}
+
+/*
+ * linux_workqueue_manager(cookie)
+ */
+static void __dead
+linux_workqueue_manager(void *cookie)
+{
+	struct workqueue_struct *wq;
+	bool again;
+
+	mutex_enter(&workqueue_manager.wm_lock);
+	for (;;) {
+		wq = TAILQ_FIRST(&workqueue_manager.wm_queues);
+		if (wq == NULL) {
+			if (workqueue_manager.wm_dying)
+				break;
+			cv_wait(&workqueue_manager.wm_cv,
+			    &workqueue_manager.wm_lock);
+			continue;
+		}
+		TAILQ_REMOVE(&workqueue_manager.wm_queues, wq, wq_askentry);
+		wq->wq_asked = false;
+		workqueue_manager.wm_current = wq;
+		mutex_exit(&workqueue_manager.wm_lock);
+
+		again = manager_look(wq);
+		if (again) {
+			mutex_enter(&wq->wq_lock);
+			manager_ask(wq);
+			mutex_exit(&wq->wq_lock);
+		}
+
+		mutex_enter(&workqueue_manager.wm_lock);
+		workqueue_manager.wm_current = NULL;
+		cv_broadcast(&workqueue_manager.wm_cv);
+		if (again) {
+			mutex_exit(&workqueue_manager.wm_lock);
+			kpause("lnxwqmgr", false, 1, NULL);
+			mutex_enter(&workqueue_manager.wm_lock);
+		}
+	}
+	mutex_exit(&workqueue_manager.wm_lock);
+
+	kthread_exit(0);
+}
+
+/*
+ * work_enqueue(wq, q, work)
+ *
+ *	Put work, claimed by wq, on q to be run, and see to it that
+ *	somebody runs it.  Caller must hold wq's lock.
+ */
+static void
+work_enqueue(struct workqueue_struct *wq, struct work_head *q,
+    struct work_struct *work)
+{
+
+	KASSERT(work_claimed(work, wq));
+
+	work->work_seq = ++wq->wq_seq;
+	TAILQ_INSERT_TAIL(q, work, work_entry);
+	SDT_PROBE2(sdt, linux, work, queue,  work, wq);
+	worker_wake(wq);
+}
+
+/*
+ * work_dequeue(wq, q, work)
+ *
+ *	Take work off q, not to be run: who waits for it, or for the
+ *	queue, need not any longer.  Caller must hold wq's lock.
+ */
+static void
+work_dequeue(struct workqueue_struct *wq, struct work_head *q,
+    struct work_struct *work)
+{
+
+	KASSERT(work_claimed(work, wq));
+
+	TAILQ_REMOVE(q, work, work_entry);
+	cv_broadcast(&wq->wq_donecv);
+}
+
+/*
+ * work_worker(wq, work)
+ *
+ *	The worker that runs work, or NULL.  Does not dereference work.
+ *	Caller must hold wq's lock.
+ */
+static struct linux_worker *
+work_worker(struct workqueue_struct *wq, const struct work_struct *work)
+{
+	struct linux_worker *wk;
+
+	KASSERT(mutex_owned(&wq->wq_lock));
+
+	TAILQ_FOREACH(wk, &wq->wq_workers, wk_entry) {
+		if (wk->wk_work == work)
+			return wk;
+	}
+	return NULL;
+}
+
+/*
+ * work_next(wq, qp)
+ *
+ *	The work that was queued first of all that can be run now, and
+ *	the list it is on; or NULL.  Work that is running is not run by
+ *	a second worker at the same time: the first one finds it when
+ *	it is done.  Other work at the address of work that has freed
+ *	itself is told apart by its function, as on Linux.
+ *
+ *	Caller must hold wq's lock.
+ */
+static struct work_struct *
+work_next(struct workqueue_struct *wq, struct work_head **qp)
+{
+	struct work_head *const q[2] = { &wq->wq_queue, &wq->wq_dqueue };
+	struct work_struct *work, *next = NULL;
+	const struct linux_worker *wk;
+	unsigned i;
+
+	KASSERT(mutex_owned(&wq->wq_lock));
+
+	for (i = 0; i < 2; i++) {
+		TAILQ_FOREACH(work, q[i], work_entry) {
+			TAILQ_FOREACH(wk, &wq->wq_workers, wk_entry) {
+				if (wk->wk_work == work &&
+				    wk->wk_func == work->func)
+					break;
+			}
+			if (wk == NULL)
+				break;
+		}
+		if (work != NULL &&
+		    (next == NULL || work->work_seq < next->work_seq)) {
+			next = work;
+			if (qp != NULL)
+				*qp = q[i];
+		}
+	}
+	return next;
+}
+
+/*
  * linux_workqueue_thread(cookie)
  *
- *	Main function for a workqueue's worker thread.  Waits until
- *	there is work queued, grabs a batch of work off the queue,
- *	executes it all, bumps the generation number, and repeats,
- *	until dying.
+ *	Main function for a workqueue's worker threads.  Waits until
+ *	there is work queued, takes the first off the queue, executes
+ *	it, and repeats, until dying or not needed any more.
  */
 static void __dead
 linux_workqueue_thread(void *cookie)
 {
-	struct workqueue_struct *const wq = cookie;
-	struct work_head *const q[2] = { &wq->wq_queue, &wq->wq_dqueue };
-	struct work_struct marker, *work;
-	unsigned i;
+	struct linux_worker *const wk = cookie;
+	struct workqueue_struct *const wq = wk->wk_wq;
+	struct work_head *q;
+	struct work_struct *work;
+	bool idled = false;
+	unsigned n;
 
-	lwp_setspecific(workqueue_key, wq);
+	lwp_setspecific(workqueue_key, wk);
 
 	mutex_enter(&wq->wq_lock);
 	for (;;) {
+		void (*func)(struct work_struct *);
+
 		/*
 		 * Wait until there's activity.  If there's no work and
-		 * we're dying, stop here.
+		 * we're dying, stop here.  Work that is left then is
+		 * running too, and its worker sees to it.
 		 */
-		if (TAILQ_EMPTY(&wq->wq_queue) &&
-		    TAILQ_EMPTY(&wq->wq_dqueue)) {
-			if (wq->wq_dying)
+		if ((work = work_next(wq, &q)) == NULL) {
+			if (wq->wq_dying || (idled && wq->wq_nworkers > 1))
 				break;
-			cv_wait(&wq->wq_cv, &wq->wq_lock);
+			wq->wq_nidle++;
+			idled = cv_timedwait(&wq->wq_cv, &wq->wq_lock,
+			    wq->wq_nworkers > 1 ?
+			    MAX(1, mstohz(linux_worker_idle_ms)) : 0) != 0;
+			wq->wq_nidle--;
 			continue;
 		}
+		idled = false;
+
+		KASSERT(work_queue(work) == wq);
+		KASSERT(work_claimed(work, wq));
+		KASSERTMSG((q != &wq->wq_dqueue ||
+			container_of(work, struct delayed_work,
+			    work)->dw_state == DELAYED_WORK_IDLE),
+		    "delayed work %p queued and scheduled", work);
+
+		TAILQ_REMOVE(q, work, work_entry);
+		KASSERT(wk->wk_work == NULL);
+		wk->wk_work = work;
+		wk->wk_func = func = work->func;
+		wk->wk_seq = work->work_seq;
+		release_work(work, wq);
+		/* Can't dereference work after this point.  */
+
+		/* This one may wait for what is left.  */
+		if (work_next(wq, NULL) != NULL)
+			worker_wake(wq);
+
+		mutex_exit(&wq->wq_lock);
+		SDT_PROBE2(sdt, linux, work, run,  work, wq);
+		(*func)(work);
+		SDT_PROBE2(sdt, linux, work, done,  work, wq);
 
 		/*
-		 * Start a batch of work.  Use a marker to delimit when
-		 * the batch ends so we can advance the generation
-		 * after the batch.
+		 * Work that is always queued again by the time it is
+		 * done never lets this thread sleep, and on a kernel
+		 * without kernel preemption nothing else takes the CPU
+		 * from it.
 		 */
-		SDT_PROBE1(sdt, linux, work, batch__start,  wq);
-		wq->wq_inbatch = true;
-		for (i = 0; i < 2; i++) {
-			if (TAILQ_EMPTY(q[i]))
-				continue;
-			TAILQ_INSERT_TAIL(q[i], &marker, work_entry);
-			while ((work = TAILQ_FIRST(q[i])) != &marker) {
-				void (*func)(struct work_struct *);
+		preempt_point();
+		mutex_enter(&wq->wq_lock);
 
-				KASSERT(work_queue(work) == wq);
-				KASSERT(work_claimed(work, wq));
-				KASSERTMSG((q[i] != &wq->wq_dqueue ||
-					container_of(work, struct delayed_work,
-					    work)->dw_state ==
-					DELAYED_WORK_IDLE),
-				    "delayed work %p queued and scheduled",
-				    work);
-
-				TAILQ_REMOVE(q[i], work, work_entry);
-				KASSERT(wq->wq_current_work == NULL);
-				wq->wq_current_work = work;
-				func = work->func;
-				release_work(work, wq);
-				/* Can't dereference work after this point.  */
-
-				mutex_exit(&wq->wq_lock);
-				SDT_PROBE2(sdt, linux, work, run,  work, wq);
-				(*func)(work);
-				SDT_PROBE2(sdt, linux, work, done,  work, wq);
-
-				/*
-				 * Work that is always queued again by the
-				 * time it is done never lets this thread
-				 * sleep, and on a kernel without kernel
-				 * preemption nothing else takes the CPU
-				 * from it.
-				 */
-				preempt_point();
-				mutex_enter(&wq->wq_lock);
-
-				KASSERT(wq->wq_current_work == work);
-				wq->wq_current_work = NULL;
-				cv_broadcast(&wq->wq_cv);
-			}
-			TAILQ_REMOVE(q[i], &marker, work_entry);
-		}
-
-		/* Notify cancel and flush that we've completed a batch.  */
-		wq->wq_inbatch = false;
-		wq->wq_gen++;
-		cv_broadcast(&wq->wq_cv);
-		SDT_PROBE1(sdt, linux, work, batch__done,  wq);
+		KASSERT(wk->wk_work == work);
+		wk->wk_work = NULL;
+		cv_broadcast(&wq->wq_donecv);
 	}
+
+	TAILQ_REMOVE(&wq->wq_workers, wk, wk_entry);
+	TAILQ_INSERT_TAIL(&wq->wq_exited, wk, wk_entry);
+	n = --wq->wq_nworkers;
+	SDT_PROBE2(sdt, linux, work, worker__exit,  wq, n);
+	if (!wq->wq_dying)
+		manager_ask(wq);	/* to join us */
+	cv_broadcast(&wq->wq_donecv);
 	mutex_exit(&wq->wq_lock);
 
 	kthread_exit(0);
@@ -529,9 +910,7 @@ linux_workqueue_timeout(void *cookie)
 		panic("delayed work callout uninitialized: %p", dw);
 	case DELAYED_WORK_SCHEDULED:
 		dw_callout_destroy(wq, dw);
-		TAILQ_INSERT_TAIL(&wq->wq_dqueue, &dw->work, work_entry);
-		cv_broadcast(&wq->wq_cv);
-		SDT_PROBE2(sdt, linux, work, queue,  &dw->work, wq);
+		work_enqueue(wq, &wq->wq_dqueue, &dw->work);
 		break;
 	case DELAYED_WORK_RESCHEDULED:
 		KASSERT(dw->dw_resched >= 0);
@@ -560,18 +939,18 @@ out:	mutex_exit(&wq->wq_lock);
 struct work_struct *
 current_work(void)
 {
-	struct workqueue_struct *wq = lwp_getspecific(workqueue_key);
+	const struct linux_worker *wk = lwp_getspecific(workqueue_key);
 
 	/* If we're not a workqueue thread, then there's no work.  */
-	if (wq == NULL)
+	if (wk == NULL)
 		return NULL;
 
 	/*
 	 * Otherwise, this should be possible only while work is in
 	 * progress.  Return the current work item.
 	 */
-	KASSERT(wq->wq_current_work != NULL);
-	return wq->wq_current_work;
+	KASSERT(wk->wk_work != NULL);
+	return wk->wk_work;
 }
 
 /*
@@ -589,6 +968,7 @@ INIT_WORK(struct work_struct *work, void (*fn)(struct work_struct *))
 {
 
 	work->work_owner = 0;
+	work->work_seq = 0;
 	work->func = fn;
 	work->work_disable = 0;
 }
@@ -839,9 +1219,7 @@ queue_work(struct workqueue_struct *wq, struct work_struct *work)
 		 * one, and signal the worker thread that there is work
 		 * to do.
 		 */
-		TAILQ_INSERT_TAIL(&wq->wq_queue, work, work_entry);
-		cv_broadcast(&wq->wq_cv);
-		SDT_PROBE2(sdt, linux, work, queue,  work, wq);
+		work_enqueue(wq, &wq->wq_queue, work);
 		newly_queued = true;
 	}
 	mutex_exit(&wq->wq_lock);
@@ -917,7 +1295,7 @@ cancel_work(struct work_struct *work)
 			 * It is still on the queue.  Take it off the
 			 * queue and report successful cancellation.
 			 */
-			TAILQ_REMOVE(&wq->wq_queue, work, work_entry);
+			work_dequeue(wq, &wq->wq_queue, work);
 			SDT_PROBE2(sdt, linux, work, cancel,  work, wq);
 			release_work(work, wq);
 			/* Can't dereference work after this point.  */
@@ -986,7 +1364,7 @@ cancel_work_wait(struct work_struct *work)
 		 */
 		while (work_claimed(work, wq) && work_awaits_rcu(work, wq)) {
 			KASSERT(work->work_disable > 0);
-			cv_wait(&wq->wq_cv, &wq->wq_lock);
+			cv_wait(&wq->wq_donecv, &wq->wq_lock);
 			cancelled_p = true;
 		}
 		/* Check whether it's on the queue.  */
@@ -995,14 +1373,14 @@ cancel_work_wait(struct work_struct *work)
 			 * It is still on the queue.  Take it off the
 			 * queue and report successful cancellation.
 			 */
-			TAILQ_REMOVE(&wq->wq_queue, work, work_entry);
+			work_dequeue(wq, &wq->wq_queue, work);
 			SDT_PROBE2(sdt, linux, work, cancel,  work, wq);
 			release_work(work, wq);
 			/* Can't dereference work after this point.  */
 			cancelled_p = true;
 		}
 		/* If it's still running, wait for it to complete.  */
-		if (wq->wq_current_work == work)
+		if (work_worker(wq, work) != NULL)
 			wait_for_current_work(work, wq);
 	}
 	mutex_exit(&wq->wq_lock);
@@ -1013,27 +1391,34 @@ out:	return cancelled_p;
 /*
  * wait_for_current_work(work, wq)
  *
- *	wq must be currently executing work.  Wait for it to finish.
+ *	wq must be currently executing work.  Wait for it to finish:
+ *	for this run, not for one that is queued meanwhile.
  *
  *	Does not dereference work.
  */
 static void
 wait_for_current_work(struct work_struct *work, struct workqueue_struct *wq)
 {
-	uint64_t gen;
+	const struct linux_worker *wk;
+	uint64_t seq = 0;
 
 	KASSERT(mutex_owned(&wq->wq_lock));
-	KASSERT(wq->wq_current_work == work);
+	KASSERT(work_worker(wq, work) != NULL);
 
-	/* Wait only one generation in case it gets requeued quickly.  */
 	SDT_PROBE2(sdt, linux, work, wait__start,  work, wq);
-	gen = wq->wq_gen;
-	do {
-		cv_wait(&wq->wq_cv, &wq->wq_lock);
-	} while (wq->wq_current_work == work && wq->wq_gen == gen);
+	TAILQ_FOREACH(wk, &wq->wq_workers, wk_entry) {
+		if (wk->wk_work == work)
+			seq = MAX(seq, wk->wk_seq);
+	}
+again:	TAILQ_FOREACH(wk, &wq->wq_workers, wk_entry) {
+		if (wk->wk_work == work && wk->wk_seq <= seq) {
+			cv_wait(&wq->wq_donecv, &wq->wq_lock);
+			goto again;
+		}
+	}
 	SDT_PROBE2(sdt, linux, work, wait__done,  work, wq);
 }
-
+
 /*
  * Delayed work
  */
@@ -1177,10 +1562,7 @@ queue_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
 		 */
 		KASSERT(dw->dw_state == DELAYED_WORK_IDLE);
 		if (ticks == 0) {
-			TAILQ_INSERT_TAIL(&wq->wq_dqueue, &dw->work,
-			    work_entry);
-			cv_broadcast(&wq->wq_cv);
-			SDT_PROBE2(sdt, linux, work, queue,  &dw->work, wq);
+			work_enqueue(wq, &wq->wq_dqueue, &dw->work);
 		} else {
 			/*
 			 * Initialize a callout and schedule to run
@@ -1264,10 +1646,7 @@ mod_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
 			 * Run immediately: put it on the queue and
 			 * signal the worker thread.
 			 */
-			TAILQ_INSERT_TAIL(&wq->wq_dqueue, &dw->work,
-			    work_entry);
-			cv_broadcast(&wq->wq_cv);
-			SDT_PROBE2(sdt, linux, work, queue,  &dw->work, wq);
+			work_enqueue(wq, &wq->wq_dqueue, &dw->work);
 		} else {
 			/*
 			 * Initialize a callout and schedule to run
@@ -1291,8 +1670,7 @@ mod_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
 				    &dw->work, wq);
 			} else {
 				/* Remove from the queue and schedule.  */
-				TAILQ_REMOVE(&wq->wq_dqueue, &dw->work,
-				    work_entry);
+				work_dequeue(wq, &wq->wq_dqueue, &dw->work);
 				dw_callout_init(wq, dw);
 				dw_callout_schedule(dw,
 				    MIN(INT_MAX, ticks));
@@ -1342,13 +1720,10 @@ mod_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw,
 					 * thread.
 					 */
 					dw_callout_destroy(wq, dw);
-					TAILQ_INSERT_TAIL(&wq->wq_dqueue,
-					    &dw->work, work_entry);
-					cv_broadcast(&wq->wq_cv);
 					SDT_PROBE2(sdt, linux, work, cancel,
 					    &dw->work, wq);
-					SDT_PROBE2(sdt, linux, work, queue,
-					    &dw->work, wq);
+					work_enqueue(wq, &wq->wq_dqueue,
+					    &dw->work);
 				} else {
 					/*
 					 * Reschedule the callout.  No
@@ -1459,8 +1834,7 @@ cancel_delayed_work(struct delayed_work *dw)
 			 */
 			if (work_claimed(&dw->work, wq)) {
 				/* On the queue.  Remove and release.  */
-				TAILQ_REMOVE(&wq->wq_dqueue, &dw->work,
-				    work_entry);
+				work_dequeue(wq, &wq->wq_dqueue, &dw->work);
 				SDT_PROBE2(sdt, linux, work, cancel,
 				    &dw->work, wq);
 				release_work(&dw->work, wq);
@@ -1567,8 +1941,7 @@ cancel_delayed_work_wait(struct delayed_work *dw)
 			 */
 			if (work_claimed(&dw->work, wq)) {
 				/* On the queue.  Remove and release.  */
-				TAILQ_REMOVE(&wq->wq_dqueue, &dw->work,
-				    work_entry);
+				work_dequeue(wq, &wq->wq_dqueue, &dw->work);
 				SDT_PROBE2(sdt, linux, work, cancel,
 				    &dw->work, wq);
 				release_work(&dw->work, wq);
@@ -1632,7 +2005,7 @@ cancel_delayed_work_wait(struct delayed_work *dw)
 		 * and running at once.  Wait for it to complete.  Does
 		 * not dereference dw.
 		 */
-		if (wq->wq_current_work == &dw->work)
+		if (work_worker(wq, &dw->work) != NULL)
 			wait_for_current_work(&dw->work, wq);
 	}
 	mutex_exit(&wq->wq_lock);
@@ -1664,35 +2037,85 @@ flush_scheduled_work(void)
  *	queue and the delayed work whose delay is over.  This does not
  *	include delayed work still waiting for its delay.
  *
- *	The worker runs its two queues in batches, and a batch runs
- *	at least what was on the first queue when it started and what
- *	was on the second when it turned to that.  So what was queued
- *	before now has run when the first batch that starts after now
- *	has ended: the next batch to end if none is in progress, the
- *	one after that if one is -- or sooner, if the worker runs out
- *	of work before then.  (A work item put on the first queue as a
- *	marker says nothing about the second queue, which the worker
- *	turns to afterwards.)
+ *	Work is numbered as it is queued, and both queues are in that
+ *	order: what was queued before now has run when neither the first
+ *	of a queue nor what a worker runs has a number up to the latest.
  */
 void
 flush_workqueue(struct workqueue_struct *wq)
 {
-	uint64_t gen;
+	const struct linux_worker *wk = lwp_getspecific(workqueue_key);
+	const struct work_struct *work;
+	uint64_t seq;
 
-	if (lwp_getspecific(workqueue_key) == wq) {
+	if (wk != NULL && wk->wk_wq == wq) {
 		SDT_PROBE1(sdt, linux, work, flush__self,  wq);
 		return;
 	}
 
 	SDT_PROBE1(sdt, linux, work, flush__start,  wq);
 	mutex_enter(&wq->wq_lock);
-	gen = wq->wq_gen + (wq->wq_inbatch ? 2 : 1);
-	while (wq->wq_gen < gen &&
-	    (wq->wq_inbatch || !TAILQ_EMPTY(&wq->wq_queue) ||
-		!TAILQ_EMPTY(&wq->wq_dqueue)))
-		cv_wait(&wq->wq_cv, &wq->wq_lock);
+	seq = wq->wq_seq;
+	for (;;) {
+		if ((work = TAILQ_FIRST(&wq->wq_queue)) != NULL &&
+		    work->work_seq <= seq)
+			goto wait;
+		if ((work = TAILQ_FIRST(&wq->wq_dqueue)) != NULL &&
+		    work->work_seq <= seq)
+			goto wait;
+		TAILQ_FOREACH(wk, &wq->wq_workers, wk_entry) {
+			if (wk->wk_work != NULL && wk->wk_seq <= seq)
+				goto wait;
+		}
+		break;
+wait:		cv_wait(&wq->wq_donecv, &wq->wq_lock);
+	}
 	mutex_exit(&wq->wq_lock);
 	SDT_PROBE1(sdt, linux, work, flush__done,  wq);
+}
+
+/*
+ * wait_for_work(wq, work, seq)
+ *
+ *	Wait until work, as it was queued with the number seq or
+ *	before, is neither on a queue nor running.  True if that took
+ *	waiting.  Does not dereference work.
+ *
+ *	Caller must hold wq's lock.
+ */
+static bool
+wait_for_work(struct workqueue_struct *wq, struct work_struct *work,
+    uint64_t seq)
+{
+	struct work_head *const q[2] = { &wq->wq_queue, &wq->wq_dqueue };
+	const struct linux_worker *const self = lwp_getspecific(workqueue_key);
+	const struct linux_worker *wk;
+	const struct work_struct *w;
+	bool waited = false;
+	unsigned i;
+
+	KASSERT(mutex_owned(&wq->wq_lock));
+
+	/* Not for ourselves, nor for what only we can run.  */
+	if (self != NULL && self->wk_wq == wq &&
+	    (self->wk_work == work || wq->wq_max == 1))
+		return false;
+
+again:	for (i = 0; i < 2; i++) {
+		TAILQ_FOREACH(w, q[i], work_entry) {
+			if (w == work && w->work_seq <= seq)
+				goto wait;
+		}
+	}
+	TAILQ_FOREACH(wk, &wq->wq_workers, wk_entry) {
+		if (wk->wk_work == work && wk->wk_seq <= seq)
+			goto wait;
+	}
+	return waited;
+
+wait:	waited = true;
+	cv_wait(&wq->wq_donecv, &wq->wq_lock);
+	goto again;
 }
 
 /*
@@ -1703,6 +2126,7 @@ flush_workqueue(struct workqueue_struct *wq)
 void
 drain_workqueue(struct workqueue_struct *wq)
 {
+	const struct linux_worker *wk;
 	unsigned ntries = 0;
 	bool done;
 
@@ -1713,7 +2137,9 @@ drain_workqueue(struct workqueue_struct *wq)
 			    wq->wq_name, ntries);
 		flush_workqueue(wq);
 		mutex_enter(&wq->wq_lock);
-		done = wq->wq_current_work == NULL;
+		done = true;
+		TAILQ_FOREACH(wk, &wq->wq_workers, wk_entry)
+			done &= wk->wk_work == NULL;
 		done &= TAILQ_EMPTY(&wq->wq_queue);
 		done &= TAILQ_EMPTY(&wq->wq_dqueue);
 		mutex_exit(&wq->wq_lock);
@@ -1733,22 +2159,17 @@ bool
 flush_work(struct work_struct *work)
 {
 	struct workqueue_struct *wq;
+	bool waited;
 
 	/* If there's no workqueue, nothing to flush.  */
 	if ((wq = work_queue(work)) == NULL)
 		return false;
 
-	/* Neither queued nor running: nothing to wait for either.  */
 	mutex_enter(&wq->wq_lock);
-	if (work_queue(work) != wq ||
-	    (!work_claimed(work, wq) && wq->wq_current_work != work)) {
-		mutex_exit(&wq->wq_lock);
-		return false;
-	}
+	waited = wait_for_work(wq, work, work->work_seq);
 	mutex_exit(&wq->wq_lock);
 
-	flush_workqueue(wq);
-	return true;
+	return waited;
 }
 
 /*
@@ -1816,24 +2237,13 @@ flush_delayed_work(struct delayed_work *dw)
 				KASSERT(dw->dw_state ==
 				    DELAYED_WORK_SCHEDULED);
 				dw_callout_destroy(wq, dw);
-				TAILQ_INSERT_TAIL(&wq->wq_dqueue, &dw->work,
-				    work_entry);
-				cv_broadcast(&wq->wq_cv);
-				SDT_PROBE2(sdt, linux, work, queue,
-				    &dw->work, wq);
+				work_enqueue(wq, &wq->wq_dqueue, &dw->work);
 			}
 			break;
 		default:
 			panic("invalid delayed work state: %d", dw->dw_state);
 		}
-		/*
-		 * Waiting for the whole queue to flush is overkill,
-		 * but doesn't hurt.
-		 */
-		mutex_exit(&wq->wq_lock);
-		flush_workqueue(wq);
-		mutex_enter(&wq->wq_lock);
-		waited = true;
+		waited = wait_for_work(wq, &dw->work, dw->work.work_seq);
 	}
 	mutex_exit(&wq->wq_lock);
 
@@ -1886,10 +2296,9 @@ queue_rcu_work_cb(struct rcu_head *r)
 		release_work(&rw->work, wq);
 		/* Can't dereference rw after this point.  */
 	} else {
-		TAILQ_INSERT_TAIL(&wq->wq_queue, &rw->work, work_entry);
-		SDT_PROBE2(sdt, linux, work, queue,  &rw->work, wq);
+		work_enqueue(wq, &wq->wq_queue, &rw->work);
 	}
-	cv_broadcast(&wq->wq_cv);
+	cv_broadcast(&wq->wq_donecv);
 	mutex_exit(&wq->wq_lock);
 }
 

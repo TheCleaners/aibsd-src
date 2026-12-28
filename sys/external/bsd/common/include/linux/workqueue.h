@@ -51,8 +51,8 @@
 #define	INIT_WORK			linux_INIT_WORK
 /*
  * alloc_workqueue(fmt, flags, max_active, ...): the name is
- * printf-formatted, as in Linux.  Any max_active is accepted; every
- * queue runs its work in one thread, in order.
+ * printf-formatted, as in Linux.  Up to max_active work items run at
+ * once, 0 for the default; an ordered queue runs one after the other.
  */
 #define	alloc_workqueue(fmt, flags, max_active, ...)			      \
 	linux_alloc_workqueue_fmt((flags), (max_active), (fmt),		      \
@@ -99,6 +99,7 @@ struct workqueue_struct;
 struct work_struct {
 	volatile uintptr_t		work_owner;
 	TAILQ_ENTRY(work_struct)	work_entry;
+	uint64_t			work_seq;	/* when it was queued */
 	void	(*func)(struct work_struct *); /* Linux API name */
 	volatile unsigned		work_disable;	/* disable_work count */
 };
