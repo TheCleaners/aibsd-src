@@ -790,15 +790,21 @@ static bool
 gicv3_cpuif_is_nonsecure(struct gicv3_softc *sc)
 {
 	/*
-	 * Write 0 to bit7 and see if it sticks. This is only possible if
-	 * we have a non-secure view of the PMR register.
+	 * In the non-secure view a write is shifted right by one and gets
+	 * the top bit set; a read undoes both.  The lowest bit that the
+	 * CPU interface implements falls out on the way.  Without a
+	 * secure state, as in most virtual machines, we have the full
+	 * view, and it stays.
 	 */
+	const u_int pribits =
+	    __SHIFTOUT(icc_ctlr_read(), ICC_CTLR_EL1_PRIbits) + 1;
+	const uint32_t lowest = __BIT(8 - pribits);
 	const uint32_t opmr = icc_pmr_read();
-	icc_pmr_write(0);
+	icc_pmr_write(lowest);
 	const uint32_t npmr = icc_pmr_read();
 	icc_pmr_write(opmr);
 
-	return (npmr & GICC_PMR_NONSECURE) == 0;
+	return (npmr & lowest) == 0;
 }
 
 static bool
@@ -873,6 +879,14 @@ gicv3_init(struct gicv3_softc *sc)
 	sc->sc_priority_shift = dist_ns ? GIC_PRIO_SHIFT_NS : GIC_PRIO_SHIFT_S;
 	const bool cpuif_ns = gicv3_cpuif_is_nonsecure(sc);
 	sc->sc_pmr_shift = cpuif_ns ? GIC_PRIO_SHIFT_NS : GIC_PRIO_SHIFT_S;
+
+	/*
+	 * With the full view of both there is nothing to match.  Use the
+	 * values of the non-secure view: they differ in the upper four
+	 * bits, and more need not be implemented then.
+	 */
+	if (!dist_ns && !cpuif_ns)
+		sc->sc_priority_shift = sc->sc_pmr_shift = GIC_PRIO_SHIFT_NS;
 
 	if ((sc->sc_quirks & GICV3_QUIRK_RK3399) != 0)
 		gicv3_quirk_rockchip_rk3399(sc);

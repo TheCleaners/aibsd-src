@@ -14,6 +14,8 @@
 ./usr/tests/modules/affinity_tester/affinity_tester.kmod tests-sys-tests	atf,rump
 ./usr/tests/modules/contig_tester			tests-sys-tests		atf,rump
 ./usr/tests/modules/contig_tester/contig_tester.kmod	tests-sys-tests	atf,rump
+./usr/tests/modules/ipi_tester			tests-sys-tests		atf,rump
+./usr/tests/modules/ipi_tester/ipi_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/kmem_load			tests-sys-tests		atf,rump
 ./usr/tests/modules/kmem_load/kmem_load.kmod	tests-sys-tests		atf,rump
 ./usr/tests/modules/kmem_tester		tests-sys-tests		atf,rump
@@ -59,6 +61,7 @@
 ./usr/tests/modules/t_builtin			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_compat_load			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_contig			tests-sys-tests		atf,rump
+./usr/tests/modules/t_ipi			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_uncached			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_modmap			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_pszdefer			tests-sys-tests		atf,rump
