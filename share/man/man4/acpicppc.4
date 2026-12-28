@@ -4,7 +4,7 @@
 .\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
-.Dd December 10, 2026
+.Dd December 27, 2026
 .Dt ACPICPPC 4
 .Os
 .Sh NAME
@@ -58,11 +58,23 @@ with the variables described in
 .Ic min ,
 .Ic max ,
 .Ic requests ,
-.Ic firmware
+.Ic firmware ,
+.Ic thermal
 and
 .Ic preference .
 The preference has an effect where the firmware names a register for
 it.
+Both follow the power profile, see
+.Li kern.power
+in
+.Xr sysctl 7 ,
+unless they are set.
+With the profile
+.Dq power-saver
+the CPUs do not go above the nominal level, the highest that they can hold
+for any length of time, if the firmware gives its frequency.
+A frequency that the driver has from elsewhere is not certain enough for
+that, and there is no such limit then.
 .Pp
 Where
 .Nm
@@ -164,6 +176,7 @@ The CPU did not take CPPC up again after a suspend.
 .Xr acpi 4 ,
 .Xr acpicpu 4 ,
 .Xr x86/hwp 4 ,
+.Xr sysctl 7 ,
 .Xr sysctl 8 ,
 .Xr cpufreq 9
 .Rs

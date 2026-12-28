@@ -66,7 +66,12 @@ holds it at the rate last written.
 Not below and not above this rate; 0 for no limit.
 .It Ic requests
 The limits in force, one a line: the kind, the rate and who asked.
-A limit of the firmware's is marked.
+A limit of the firmware's is marked, and so is one that is set aside at
+present.
+.Dq temperature
+is the ceiling that takes the place of the firmware's, and
+.Dq power-saver
+that of the profile: not above the level that the processor can sustain.
 .It Ic firmware
 1 keeps the limits that the firmware asks for, which is the default;
 0 sets them aside.
@@ -74,11 +79,23 @@ Firmware commonly lowers the top speed on battery or when hot; setting
 its limits aside is logged.
 .It Ic thermal
 1 takes the ceiling from the temperature of the CPUs rather than from
-the firmware; 0 is the default.
+the firmware, 0 does not, and \-1, the default, leaves it to the power
+profile, see
+.Li kern.power
+in
+.Xr sysctl 7 :
+only
+.Dq performance
+does, and not where
+.Ic firmware
+is 0.
 The kernel then learns how much the present load heats the CPUs and
 raises the rate, one level at a time, while the hottest of them would
 stay 20 degrees below the temperature at which the processor protects
-itself.
+itself; 15 with the profile
+.Dq performance ,
+25 with
+.Dq power-saver .
 The firmware's limit is in force again at once when a CPU comes within
 8 degrees of that temperature, and when a busy CPU's sensor gives no
 reading.
@@ -93,7 +110,14 @@ where one is missing.
 The highest rate allowed now, by any limit; 0 for any.
 .It Ic preference
 What the processor should favour, from 0 for speed to 255 for saving
-energy; 128 at start.
+energy.
+\-1, the default, leaves it to the power profile: 255 for
+.Dq power-saver ,
+128 for
+.Dq balanced
+and 0 for
+.Dq performance .
+What is read is the value in use.
 Present where the processor takes a preference.
 .El
 .Sh DIAGNOSTICS
@@ -106,6 +130,7 @@ The driver leaves the machine to the other frequency drivers.
 .Xr acpicpu 4 ,
 .Xr x86/coretemp 4 ,
 .Xr x86/est 4 ,
+.Xr sysctl 7 ,
 .Xr sysctl 8 ,
 .Xr cpufreq 9
 .Rs
@@ -115,6 +140,15 @@ The driver leaves the machine to the other frequency drivers.
 .%O section "Hardware-Controlled Performance States (HWP)"
 .Re
 .Sh CAVEATS
+The processor may change the level that it can sustain while it runs, for
+instance on battery.
+The driver reads it at boot and after a suspend, and does not notice a change
+in between.
+On a processor with two kinds of cores the level is taken as not known, since
+the frequency of a level depends on the model there; the
+.Dq power-saver
+profile then only changes the preference.
+.Pp
 Once switched on, the mode stays on until the machine is reset.
 .Pp
 The driver does not attach in a virtual machine.

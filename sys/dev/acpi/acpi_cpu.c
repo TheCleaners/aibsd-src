@@ -410,6 +410,13 @@ acpicpu_domain_attach(device_t self)
 	ca.ca_nrates = n;
 	ca.ca_current = cur;
 	ca.ca_set = acpicpu_domain_set;
+	/*
+	 * Where the first state is marked as the turbo state, the second is
+	 * the highest rate that lasts.  Else the table does not say.
+	 */
+	if (sc->sc_pstate_count >= 2 &&
+	    (sc->sc_pstate[0].ps_flags & ACPICPU_FLAG_P_TURBO) != 0)
+		ca.ca_sustained = sc->sc_pstate[1].ps_freq * 1000;
 	acpicpu_domain = cpufreq_domain_register(&ca);
 	if (acpicpu_domain == NULL)
 		aprint_error_dev(self, "couldn't register the clock domain\n");

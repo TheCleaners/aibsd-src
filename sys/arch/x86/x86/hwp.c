@@ -340,6 +340,35 @@ hwp_get(void *cookie)
 	return khz;
 }
 
+/*
+ * The guaranteed level of the domain's CPUs, the lowest where they differ,
+ * in kHz: what they hold for any length of time.  0, not known, where the
+ * processor has a kind of core whose levels are not steps of 100 MHz: what
+ * such a step is depends on the model.
+ *
+ * The processor may change the level while it runs.  It is read at boot and
+ * after a suspend; notifications are off, so a change between is not seen.
+ */
+static u_int
+hwp_sustained(const struct hwp_domain *hd)
+{
+	CPU_INFO_ITERATOR cii;
+	struct cpu_info *ci;
+	u_int khz = UINT_MAX;
+
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		const struct hwp_cpu * const hc = &hwp_cpus[cpu_index(ci)];
+
+		if (!hc->hc_ok)
+			continue;
+		if (hc->hc_unit != HWP_UNIT)
+			return 0;
+		if (kcpuset_isset(hd->hd_cpus, cpu_index(ci)))
+			khz = MIN(khz, hc->hc_guaranteed * hc->hc_unit);
+	}
+	return khz == UINT_MAX ? 0 : khz;
+}
+
 static int
 hwp_finalize(device_t self)
 {
@@ -425,6 +454,7 @@ hwp_finalize(device_t self)
 		ca.ca_range = hwp_range;
 		ca.ca_get = hwp_get;
 		ca.ca_cookie = hd;
+		ca.ca_sustained = hwp_sustained(hd);
 		hd->hd_domain = cpufreq_domain_register(&ca);
 		if (hd->hd_domain == NULL) {
 			aprint_error_dev(self,
@@ -475,6 +505,8 @@ hwp_resume_xc(void *arg1, void *arg2)
 	if ((regs[0] & CPUID_DSPM_HWP_NOTIFY) != 0)
 		wrmsr(MSR_HWP_INTERRUPT, 0);
 	wrmsr(MSR_PM_ENABLE, rdmsr(MSR_PM_ENABLE) | PM_ENABLE_HWP);
+	hc->hc_guaranteed = __SHIFTOUT(rdmsr(MSR_HWP_CAPABILITIES),
+	    HWP_CAP_GUARANTEED);
 	if (hc->hc_request != 0)
 		wrmsr(MSR_HWP_REQUEST, hc->hc_request);
 	/* What ran while the machine slept is no measurement.  */
@@ -490,6 +522,8 @@ hwp_resume(device_t self, const pmf_qual_t *qual)
 	xc_wait(xc_unicast(0, hwp_resume_xc, NULL, NULL, sc->sc_ci));
 	/* The thread hands the range down again once all are back.  */
 	if (sc->sc_suspended != NULL) {
+		cpufreq_domain_sustained(sc->sc_suspended, hwp_sustained(
+		    &hwp_domains[hwp_cpus[cpu_index(sc->sc_ci)].hc_domain]));
 		cpufreq_domain_resume(sc->sc_suspended);
 		sc->sc_suspended = NULL;
 	}

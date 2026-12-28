@@ -98,6 +98,7 @@ struct cppc_softc {
 	uint32_t		sc_guaranteed;
 	uint32_t		sc_reference;
 	u_int			sc_nominal_khz;
+	bool			sc_nominal_said;	/* by _CPC */
 	u_int			sc_domain;	/* index into cppc_domains */
 	uint32_t		sc_lo, sc_hi, sc_pref;	/* last written */
 	uint64_t		sc_ref, sc_del;	/* the counters last read */

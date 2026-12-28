@@ -59,6 +59,13 @@
  * again as soon as the thread has not looked for a second while a CPU was
  * busy.
  *
+ * The power profile (kern_power.c) sets three things in every domain: what
+ * hardware that chooses its own rate is to prefer, how far below its limit
+ * the temperature has to stay and whether the ceiling is taken from it at
+ * all, and, to save energy, a request not to go above the rate that the CPUs
+ * can hold for any length of time, where the driver knows one.  What the
+ * administrator has set for a domain stands above each of them.
+ *
  * Three things adapt to what is measured.  The time a rate change
  * takes is measured, and the rate is not raised for a load that has
  * not lasted that long.  Slowing down waits until the
@@ -87,6 +94,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/lwp.h>
 #include <sys/mutex.h>
 #include <sys/once.h>
+#include <sys/power_profile.h>
 #include <sys/queue.h>
 #include <sys/sysctl.h>
 #include <sys/syslog.h>
@@ -97,8 +105,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include "cpufreq_heat.h"
 
 #define	CPUFREQ_HEAT_MS		20		/* between two looks */
-#define	CPUFREQ_HEAT_TARGET	20000		/* mK below the limit */
-#define	CPUFREQ_HEAT_HARD	8000
+#define	CPUFREQ_HEAT_HARD	8000		/* mK below the limit */
+#define	CPUFREQ_HEAT_HOT_NS	(10 * 1000 * 1000 * 1000ULL)
 #define	CPUFREQ_HEAT_STEP	100000		/* kHz */
 
 #define	CPUFREQ_UTIL_ONE	1024U		/* busy all the time */
@@ -110,6 +118,41 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #define	CPUFREQ_HOLD_MAX_NS	(16 * 1000 * 1000 * 1000ULL)
 #define	CPUFREQ_DENY_MIN_NS	(1000 * 1000 * 1000ULL)
 #define	CPUFREQ_DENY_MAX_NS	(64 * 1000 * 1000 * 1000ULL)
+
+/* In a cr_kind, for requests made here. */
+#define	CPUFREQ_REQ_ADMIN	0x20		/* the administrator's */
+
+/*
+ * What the power profiles mean here.  cp_heat: go above the firmware's
+ * ceiling where the temperature allows it.  Not yet for "balanced", which
+ * is what a machine runs with if nobody chooses: a CPU that has seen only
+ * light loads meets its first heavy one at a ceiling learned from those.
+ */
+static const struct cpufreq_profile {
+	u_int			cp_pref;
+	u_int			cp_margin;	/* mK, target below limit */
+	bool			cp_heat;
+	bool			cp_sustained;	/* not above cd_sustained */
+} cpufreq_profiles[POWER_PROFILE_COUNT] = {
+	[POWER_PROFILE_SAVER] = {
+		.cp_pref = CPUFREQ_PREF_SAVING,
+		.cp_margin = 25000,
+		.cp_heat = false,
+		.cp_sustained = true,
+	},
+	[POWER_PROFILE_BALANCED] = {
+		.cp_pref = CPUFREQ_PREF_BALANCED,
+		.cp_margin = 20000,
+		.cp_heat = false,
+		.cp_sustained = false,
+	},
+	[POWER_PROFILE_PERFORMANCE] = {
+		.cp_pref = CPUFREQ_PREF_PERFORMANCE,
+		.cp_margin = 15000,
+		.cp_heat = true,
+		.cp_sustained = false,
+	},
+};
 
 struct cpufreq_cpu {
 	struct cpufreq_domain	*cc_domain;
@@ -135,6 +178,7 @@ struct cpufreq_req {
 	struct cpufreq_domain	*cr_domain;
 	int			cr_kind;
 	bool			cr_firmware;
+	bool			cr_admin;
 	bool			cr_bycpu;	/* cpufreq_req_add_cpu */
 	u_int			cr_cpu;		/* cr_bycpu */
 	u_int			cr_khz;
@@ -165,6 +209,10 @@ struct cpufreq_domain {
 	bool			cd_stale;	/* the hardware forgot the rate */
 	LIST_HEAD(, cpufreq_req) cd_reqs;
 	struct cpufreq_req	*cd_admin_min, *cd_admin_max;
+	struct cpufreq_req	cd_profile_req;	/* "power-saver" */
+	bool			cd_profile_listed;
+	u_int			cd_sustained;	/* kHz, 0: not known */
+	int			cd_pref_admin;	/* -1: the profile's */
 
 	/* Written with cd_lock, read by ticks without.  */
 	u_int			cd_cur;		/* kHz, the rate last set */
@@ -196,7 +244,10 @@ struct cpufreq_domain {
 	kcondvar_t		cd_heatcv;
 	struct lwp		*cd_heatlwp;	/* once it was switched on */
 	struct therm		cd_therm;
-	bool			cd_heat_on;	/* by the administrator */
+	int			cd_heat_admin;	/* 0, 1, -1: the profile's */
+	int			cd_degraded;	/* POWER_DEGRADED_* or -1 */
+	uint64_t		cd_hot;		/* ns, the last time */
+	bool			cd_heat_on;	/* it may be used */
 	bool			cd_heat_use;	/* and there is a ceiling */
 	bool			cd_heat_ok;	/* it holds, not the firmware's */
 	bool			cd_heat_asleep;	/* until a CPU is busy */
@@ -398,12 +449,15 @@ cpufreq_sysctl_ungoverned(SYSCTLFN_ARGS)
 	return error;
 }
 
+static void	cpufreq_profile_changed(void *);
+
 static int
 cpufreq_domain_init(void)
 {
 	const struct sysctlnode *root;
 
 	mutex_init(&cpufreq_list_lock, MUTEX_DEFAULT, IPL_NONE);
+	(void)power_profile_hook_establish(cpufreq_profile_changed, NULL);
 	if (sysctl_createv(NULL, 0, NULL, &root, CTLFLAG_PERMANENT,
 	    CTLTYPE_NODE, "cpufreq", SYSCTL_DESCR("CPU clock rates"),
 	    NULL, 0, NULL, 0, CTL_KERN, CTL_CREATE, CTL_EOL) == 0)
@@ -638,15 +692,30 @@ cpufreq_domain_want(struct cpufreq_domain *cd, bool *burstp)
 	return want;
 }
 
+/*
+ * The largest "not below" and the smallest "not above" of the requests.
+ *
+ * A profile only steers what the kernel chooses by itself.  Its "not above"
+ * gives way to the administrator's "not below", and does not count where the
+ * administrator has fixed the rate or asked for the highest or the lowest
+ * one.  Every other ceiling holds whatever anybody asks for.
+ */
 static void
 cpufreq_limits(struct cpufreq_domain *cd)
 {
 	struct cpufreq_req *cr;
 	u_int flr = 0, ceil = UINT_MAX, fwceil = UINT_MAX;
+	u_int admin = 0, profile = UINT_MAX;
 	bool use;
 
 	KASSERT(mutex_owned(&cd->cd_lock));
+	/* Above the firmware's ceiling only while somebody watches. */
+	KASSERT(!cd->cd_heat_ok || (cd->cd_heat_on && cd->cd_suspended == 0));
 	LIST_FOREACH(cr, &cd->cd_reqs, cr_list) {
+		if (cr == &cd->cd_profile_req) {
+			profile = cr->cr_khz;
+			continue;
+		}
 		if (cr->cr_firmware && cr->cr_kind == CPUFREQ_REQ_MAX) {
 			fwceil = MIN(fwceil, cr->cr_khz);
 			if (cd->cd_heat_ok)
@@ -657,12 +726,16 @@ cpufreq_limits(struct cpufreq_domain *cd)
 		if (cr->cr_kind == CPUFREQ_REQ_MIN) {
 			if (cr->cr_khz > flr)
 				flr = cr->cr_khz;
+			if (cr->cr_admin)
+				admin = cr->cr_khz;
 		} else if (cr->cr_khz < ceil)
 			ceil = cr->cr_khz;
 	}
 	cd->cd_fwceil = fwceil;
 	if (cd->cd_heat_ok)
 		ceil = MIN(ceil, cd->cd_therm.t_ceil);
+	if (cd->cd_policy == CPUFREQ_POLICY_AUTO)
+		ceil = MIN(ceil, MAX(profile, admin));
 	use = cd->cd_heat_on && fwceil < cd->cd_rates[cd->cd_nrates - 1];
 	if (use != cd->cd_heat_use) {
 		atomic_store_relaxed(&cd->cd_heat_seen, (u_int)getticks());
@@ -1041,6 +1114,21 @@ cpufreq_heat_giveup(struct cpufreq_domain *cd)
 	}
 }
 
+/* Why the domain is slower than its profile allows, -1: it is not. */
+static void
+cpufreq_heat_degraded(struct cpufreq_domain *cd, int reason)
+{
+
+	KASSERT(mutex_owned(&cd->cd_lock));
+	if (cd->cd_degraded == reason)
+		return;
+	if (reason >= 0)
+		power_degraded(reason, true);
+	if (cd->cd_degraded >= 0)
+		power_degraded(cd->cd_degraded, false);
+	cd->cd_degraded = reason;
+}
+
 static void
 cpufreq_heat_switch(struct cpufreq_domain *cd, bool on)
 {
@@ -1052,6 +1140,7 @@ cpufreq_heat_switch(struct cpufreq_domain *cd, bool on)
 	atomic_store_relaxed(&cd->cd_heat_asleep, false);
 	cpufreq_limits(cd);
 	cpufreq_kick_locked(cd);
+	cv_signal(&cd->cd_heatcv);
 }
 
 /*
@@ -1068,15 +1157,17 @@ cpufreq_heat_thread(void *arg)
 
 	mutex_enter(&cd->cd_lock);
 	while (!cd->cd_dying) {
-		if (!cd->cd_heat_use) {
+		if (!cd->cd_heat_use || cd->cd_suspended != 0) {
 			/* Switched off, or there is nothing to gain. */
 			cpufreq_heat_giveup(cd);
+			cpufreq_heat_degraded(cd, -1);
 			cv_wait(&cd->cd_heatcv, &cd->cd_lock);
 			continue;
 		}
 		if (cpufreq_heat_isbad(cd)) {
 			quiet = 0;
 			cpufreq_heat_giveup(cd);
+			cpufreq_heat_degraded(cd, POWER_DEGRADED_SENSOR);
 		} else if (cpufreq_heat_hottest(cd, &temp, &khz)) {
 			quiet = 0;
 			now = cpufreq_now();
@@ -1096,26 +1187,147 @@ cpufreq_heat_thread(void *arg)
 			    (uint32_t)MIN((now - last) / 1000000, 1000));
 			last = now;
 			cd->cd_heat_ok = true;
+			if (temp >= t->t_hard) {
+				cd->cd_hot = now;
+				cpufreq_heat_degraded(cd, POWER_DEGRADED_HEAT);
+			} else if (cd->cd_degraded == POWER_DEGRADED_SENSOR)
+				cpufreq_heat_degraded(cd, -1);
 			if (t->t_ceil != was) {
 				cpufreq_limits(cd);
 				cpufreq_kick_locked(cd);
 			}
 		} else
 			quiet++;
+		if (cd->cd_degraded == POWER_DEGRADED_HEAT &&
+		    cpufreq_now() - cd->cd_hot >= CPUFREQ_HEAT_HOT_NS)
+			cpufreq_heat_degraded(cd, -1);
 		atomic_store_relaxed(&cd->cd_heat_seen, (u_int)getticks());
-		if (quiet * CPUFREQ_HEAT_MS >= 1000) {
+		/* Not to bed before the last word about the heat is said. */
+		if (quiet * CPUFREQ_HEAT_MS >= 1000 &&
+		    cd->cd_degraded != POWER_DEGRADED_HEAT) {
 			quiet = 0;
 			atomic_store_relaxed(&cd->cd_heat_asleep, true);
 			while (cd->cd_heat_asleep && cd->cd_heat_use &&
-			    !cd->cd_dying)
+			    cd->cd_suspended == 0 && !cd->cd_dying)
 				cv_wait(&cd->cd_heatcv, &cd->cd_lock);
 			last = cpufreq_now();
 		} else
 			(void)cv_timedwait(&cd->cd_heatcv, &cd->cd_lock,
 			    mstohz(CPUFREQ_HEAT_MS));
 	}
+	cpufreq_heat_degraded(cd, -1);
 	mutex_exit(&cd->cd_lock);
 	kthread_exit(0);
+}
+
+/*
+ * Whether the ceiling is to come from the temperature: as the administrator
+ * says, or else as the profile does.  Not by the profile where the
+ * administrator has set the firmware's limits aside: there is no ceiling to
+ * replace, and one from here would be a new one.
+ */
+static int
+cpufreq_heat_decide(struct cpufreq_domain *cd)
+{
+	const struct cpufreq_profile * const cp =
+	    &cpufreq_profiles[power_profile()];
+	const u_int limit = cpufreq_heat_limit(cd);
+	int error = 0;
+	bool on;
+
+	KASSERT(mutex_owned(&cpufreq_list_lock));
+
+	mutex_enter(&cd->cd_lock);
+	on = limit != UINT_MAX && (cd->cd_heat_admin > 0 ||
+	    (cd->cd_heat_admin < 0 && cp->cp_heat && !cd->cd_nofirmware));
+	mutex_exit(&cd->cd_lock);
+	if (on && cd->cd_heatlwp == NULL) {
+		error = kthread_create(PRI_NONE, KTHREAD_MPSAFE |
+		    KTHREAD_MUSTJOIN, NULL, cpufreq_heat_thread, cd,
+		    &cd->cd_heatlwp, "cpuheat/%s", cd->cd_name);
+		if (error != 0) {
+			cd->cd_heatlwp = NULL;
+			on = false;
+		}
+	}
+	mutex_enter(&cd->cd_lock);
+	if (on) {
+		cd->cd_therm.t_step = CPUFREQ_HEAT_STEP;
+		cd->cd_therm.t_target = limit - cp->cp_margin;
+		cd->cd_therm.t_hard = limit - CPUFREQ_HEAT_HARD;
+		atomic_store_relaxed(&cd->cd_heat_hard,
+		    limit - CPUFREQ_HEAT_HARD);
+	}
+	if (on || cd->cd_heat_on)
+		cpufreq_heat_switch(cd, on);
+	mutex_exit(&cd->cd_lock);
+	return error;
+}
+
+/* The profile, or what a domain makes of it, is another. */
+static void
+cpufreq_profile_apply(struct cpufreq_domain *cd)
+{
+	const struct cpufreq_profile * const cp =
+	    &cpufreq_profiles[power_profile()];
+	struct cpufreq_req * const cr = &cd->cd_profile_req;
+
+	KASSERT(mutex_owned(&cpufreq_list_lock));
+
+	mutex_enter(&cd->cd_lock);
+	atomic_store_relaxed(&cd->cd_pref, cd->cd_pref_admin >= 0 ?
+	    (u_int)cd->cd_pref_admin : cp->cp_pref);
+	if (cd->cd_profile_listed)
+		LIST_REMOVE(cr, cr_list);
+	cd->cd_profile_listed = cp->cp_sustained && cd->cd_sustained != 0;
+	if (cd->cd_profile_listed) {
+		cr->cr_domain = cd;
+		cr->cr_kind = CPUFREQ_REQ_MAX;
+		cr->cr_khz = cd->cd_sustained;
+		cr->cr_who = power_profile_name(POWER_PROFILE_SAVER);
+		LIST_INSERT_HEAD(&cd->cd_reqs, cr, cr_list);
+	}
+	cpufreq_limits(cd);
+	cpufreq_kick_locked(cd);
+	mutex_exit(&cd->cd_lock);
+	if (cpufreq_heat_decide(cd) != 0)
+		log(LOG_WARNING, "cpufreq: %s: no thread to watch the "
+		    "temperature, the firmware's ceiling stays\n",
+		    cd->cd_name);
+}
+
+/* From power_profile(9), in a thread. */
+static void
+cpufreq_profile_changed(void *arg)
+{
+	struct cpufreq_domain *cd;
+
+	mutex_enter(&cpufreq_list_lock);
+	LIST_FOREACH(cd, &cpufreq_domains, cd_list)
+		cpufreq_profile_apply(cd);
+	mutex_exit(&cpufreq_list_lock);
+}
+
+/* A rate that no CPU goes above anyway is no news, nor one below all. */
+static u_int
+cpufreq_sustained(const struct cpufreq_domain *cd, u_int khz)
+{
+
+	return khz >= cd->cd_rates[0] && khz < cd->cd_rates[cd->cd_nrates - 1] ?
+	    khz : 0;
+}
+
+void
+cpufreq_domain_sustained(struct cpufreq_domain *cd, u_int khz)
+{
+
+	mutex_enter(&cpufreq_list_lock);
+	khz = cpufreq_sustained(cd, khz);
+	if (khz != cd->cd_sustained) {
+		cd->cd_sustained = khz;
+		cpufreq_profile_apply(cd);
+	}
+	mutex_exit(&cpufreq_list_lock);
 }
 
 static struct cpufreq_cpu *
@@ -1135,6 +1347,7 @@ cpufreq_sensor_attach(struct cpu_info *ci, const struct cpufreq_sensor *cs)
 {
 	struct cpufreq_sensor * const copy = kmem_alloc(sizeof(*copy),
 	    KM_SLEEP);
+	struct cpufreq_domain *cd;
 	struct cpufreq_cpu *cc;
 
 	RUN_ONCE(&cpufreq_once, cpufreq_domain_init);
@@ -1143,6 +1356,11 @@ cpufreq_sensor_attach(struct cpu_info *ci, const struct cpufreq_sensor *cs)
 	cc = &cpufreq_cpus_get()[cpu_index(ci)];
 	KASSERT(cc->cc_sensor == NULL);
 	atomic_store_release(&cc->cc_sensor, copy);
+	/* It may be the last one that a domain has waited for. */
+	LIST_FOREACH(cd, &cpufreq_domains, cd_list) {
+		if (kcpuset_isset(cd->cd_cpus, cpu_index(ci)))
+			(void)cpufreq_heat_decide(cd);
+	}
 	mutex_exit(&cpufreq_list_lock);
 }
 
@@ -1178,14 +1396,16 @@ static struct cpufreq_req *
 cpufreq_req_alloc(int kind, u_int khz, const char *who)
 {
 	const bool firmware = (kind & CPUFREQ_REQ_FIRMWARE) != 0;
+	const bool admin = (kind & CPUFREQ_REQ_ADMIN) != 0;
 	struct cpufreq_req *cr;
 
-	kind &= ~CPUFREQ_REQ_FIRMWARE;
+	kind &= ~(CPUFREQ_REQ_FIRMWARE | CPUFREQ_REQ_ADMIN);
 	KASSERT(kind == CPUFREQ_REQ_MIN || kind == CPUFREQ_REQ_MAX);
 
 	cr = kmem_zalloc(sizeof(*cr), KM_SLEEP);
 	cr->cr_kind = kind;
 	cr->cr_firmware = firmware;
+	cr->cr_admin = admin;
 	cr->cr_khz = khz;
 	cr->cr_who = who;
 	return cr;
@@ -1296,6 +1516,7 @@ cpufreq_domain_policy(struct cpufreq_domain *cd, int policy, u_int khz)
 	atomic_store_relaxed(&cd->cd_policy, policy);
 	cd->cd_quiet_since = 0;
 	cd->cd_busy_since = 0;
+	cpufreq_limits(cd);		/* the profile's request */
 	cpufreq_kick_locked(cd);
 	mutex_exit(&cd->cd_lock);
 }
@@ -1344,6 +1565,7 @@ cpufreq_domain_suspend(struct cpufreq_domain *cd)
 
 	mutex_enter(&cd->cd_lock);
 	cd->cd_suspended++;
+	cpufreq_heat_giveup(cd);
 	while (cd->cd_busy != 0)
 		cv_wait(&cd->cd_idlecv, &cd->cd_lock);
 	mutex_exit(&cd->cd_lock);
@@ -1364,8 +1586,10 @@ cpufreq_domain_resume(struct cpufreq_domain *cd)
 		cd->cd_range_set = false;
 	else
 		cd->cd_stale = true;
-	if (--cd->cd_suspended == 0)
+	if (--cd->cd_suspended == 0) {
 		cpufreq_kick_locked(cd);
+		cv_signal(&cd->cd_heatcv);
+	}
 	mutex_exit(&cd->cd_lock);
 }
 
@@ -1469,7 +1693,8 @@ cpufreq_sysctl_limit(SYSCTLFN_ARGS)
 	} else if (cr != NULL)
 		cpufreq_req_update(cr, khz);
 	else
-		*crp = cpufreq_req_add(cd, kind, khz, "sysctl");
+		*crp = cpufreq_req_add(cd, kind | CPUFREQ_REQ_ADMIN, khz,
+		    "sysctl");
 	return 0;
 }
 
@@ -1481,6 +1706,7 @@ cpufreq_sysctl_requests(SYSCTLFN_ARGS)
 	struct cpufreq_domain * const cd = node.sysctl_data;
 	struct cpufreq_req *cr;
 	const size_t len = 1024;
+	const char *note;
 	size_t off = 0;
 	char *buf;
 	int error;
@@ -1490,13 +1716,26 @@ cpufreq_sysctl_requests(SYSCTLFN_ARGS)
 	LIST_FOREACH(cr, &cd->cd_reqs, cr_list) {
 		if (off >= len - 1)
 			break;
+		note = "";
+		if (cr->cr_firmware)
+			note = cd->cd_nofirmware ? " (firmware, ignored)" :
+			    cd->cd_heat_ok && cr->cr_kind == CPUFREQ_REQ_MAX ?
+			    " (firmware, replaced)" : " (firmware)";
+		else if (cr == &cd->cd_profile_req) {
+			/* Set aside where the administrator wants more. */
+			if (cd->cd_policy != CPUFREQ_POLICY_AUTO ||
+			    (cd->cd_admin_min != NULL &&
+			    cd->cd_admin_min->cr_khz > cr->cr_khz))
+				note = " (set aside)";
+		}
 		off += snprintf(buf + off, len - off, "%s%s %u %s%s",
 		    off ? "\n" : "",
 		    cr->cr_kind == CPUFREQ_REQ_MIN ? "min" : "max",
-		    cr->cr_khz, cr->cr_who,
-		    !cr->cr_firmware ? "" :
-		    cd->cd_nofirmware ? " (firmware, ignored)" : " (firmware)");
+		    cr->cr_khz, cr->cr_who, note);
 	}
+	if (cd->cd_heat_ok && off < len - 1)
+		off += snprintf(buf + off, len - off, "%smax %u temperature",
+		    off ? "\n" : "", cd->cd_therm.t_ceil);
 	mutex_exit(&cd->cd_lock);
 	node.sysctl_data = buf;
 	node.sysctl_size = MIN(off, len - 1) + 1;
@@ -1529,6 +1768,9 @@ cpufreq_sysctl_firmware(SYSCTLFN_ARGS)
 	cpufreq_limits(cd);
 	cpufreq_kick_locked(cd);
 	mutex_exit(&cd->cd_lock);
+	mutex_enter(&cpufreq_list_lock);
+	(void)cpufreq_heat_decide(cd);
+	mutex_exit(&cpufreq_list_lock);
 	if (change)
 		log(LOG_NOTICE, "cpufreq: %s: the firmware's limits are %s\n",
 		    cd->cd_name, heard ? "kept again" :
@@ -1541,35 +1783,23 @@ cpufreq_sysctl_thermal(SYSCTLFN_ARGS)
 {
 	struct sysctlnode node = *rnode;
 	struct cpufreq_domain * const cd = node.sysctl_data;
-	int on = cd->cd_heat_on, error = 0;
-	u_int limit;
+	int on = cd->cd_heat_admin, error = 0;
 
 	node.sysctl_data = &on;
 	error = sysctl_lookup(SYSCTLFN_CALL(&node));
 	if (error || newp == NULL)
 		return error;
-	if (on != 0 && on != 1)
+	if (on < -1 || on > 1)
 		return EINVAL;
 
 	mutex_enter(&cpufreq_list_lock);
-	limit = cpufreq_heat_limit(cd);
-	if (on && limit == UINT_MAX)
+	if (on == 1 && cpufreq_heat_limit(cd) == UINT_MAX)
 		error = EOPNOTSUPP;		/* no sensor */
-	if (on && error == 0 && cd->cd_heatlwp == NULL)
-		error = kthread_create(PRI_NONE, KTHREAD_MPSAFE |
-		    KTHREAD_MUSTJOIN, NULL, cpufreq_heat_thread, cd,
-		    &cd->cd_heatlwp, "cpuheat/%s", cd->cd_name);
-	if (error == 0) {
+	else {
 		mutex_enter(&cd->cd_lock);
-		if (on) {
-			cd->cd_therm.t_step = CPUFREQ_HEAT_STEP;
-			cd->cd_therm.t_target = limit - CPUFREQ_HEAT_TARGET;
-			cd->cd_therm.t_hard = limit - CPUFREQ_HEAT_HARD;
-			atomic_store_relaxed(&cd->cd_heat_hard,
-			    limit - CPUFREQ_HEAT_HARD);
-		}
-		cpufreq_heat_switch(cd, on);
+		cd->cd_heat_admin = on;
 		mutex_exit(&cd->cd_lock);
+		error = cpufreq_heat_decide(cd);
 	}
 	mutex_exit(&cpufreq_list_lock);
 	return error;
@@ -1599,12 +1829,14 @@ cpufreq_sysctl_pref(SYSCTLFN_ARGS)
 	error = sysctl_lookup(SYSCTLFN_CALL(&node));
 	if (error || newp == NULL)
 		return error;
-	if (pref < CPUFREQ_PREF_PERFORMANCE || pref > CPUFREQ_PREF_SAVING)
+	if (pref < -1 || pref > CPUFREQ_PREF_SAVING)
 		return EINVAL;
+	mutex_enter(&cpufreq_list_lock);
 	mutex_enter(&cd->cd_lock);
-	atomic_store_relaxed(&cd->cd_pref, pref);
-	cpufreq_kick_locked(cd);
+	cd->cd_pref_admin = pref;
 	mutex_exit(&cd->cd_lock);
+	cpufreq_profile_apply(cd);
+	mutex_exit(&cpufreq_list_lock);
 	return 0;
 }
 
@@ -1659,7 +1891,7 @@ cpufreq_sysctl_setup(struct cpufreq_domain *cd)
 	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_READWRITE,
 	    CTLTYPE_INT, "thermal",
 	    SYSCTL_DESCR("Take the ceiling from the temperature rather than "
-	    "from the firmware: 1 or 0"),
+	    "from the firmware: 1, 0, or -1 for as the power profile says"),
 	    cpufreq_sysctl_thermal, 0, (void *)cd, 0, CTL_CREATE, CTL_EOL);
 	sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_PERMANENT,
 	    CTLTYPE_INT, "ceiling",
@@ -1675,7 +1907,7 @@ cpufreq_sysctl_setup(struct cpufreq_domain *cd)
 		sysctl_createv(&cd->cd_log, 0, &node, NULL, CTLFLAG_READWRITE,
 		    CTLTYPE_INT, "preference",
 		    SYSCTL_DESCR("What the hardware favours: 0 speed, "
-		    "255 saving"),
+		    "255 saving; -1 for as the power profile says"),
 		    cpufreq_sysctl_pref, 0, (void *)cd, 0,
 		    CTL_CREATE, CTL_EOL);
 		return;
@@ -1734,6 +1966,10 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 	cd->cd_cur = ca->ca_range != NULL ?
 	    ca->ca_rates[ca->ca_nrates - 1] : ca->ca_current;
 	cd->cd_pref = CPUFREQ_PREF_BALANCED;
+	cd->cd_pref_admin = -1;
+	cd->cd_heat_admin = -1;
+	cd->cd_degraded = -1;
+	cd->cd_sustained = cpufreq_sustained(cd, ca->ca_sustained);
 	cd->cd_policy = CPUFREQ_POLICY_AUTO;
 	cd->cd_ceil = UINT_MAX;
 	cd->cd_fwceil = UINT_MAX;
@@ -1791,6 +2027,8 @@ cpufreq_domain_register(const struct cpufreq_attach_args *ca)
 			cpufreq_req_enlist(cd, cr);
 		}
 	}
+	/* A profile that changes from here on finds the domain listed. */
+	cpufreq_profile_apply(cd);
 	mutex_exit(&cpufreq_list_lock);
 
 	cpufreq_sysctl_setup(cd);
@@ -1828,7 +2066,7 @@ cpufreq_domain_unregister(struct cpufreq_domain *cd)
 		if (cr->cr_bycpu) {
 			cr->cr_domain = NULL;
 			LIST_INSERT_HEAD(&cpufreq_waiting, cr, cr_list);
-		} else {
+		} else if (cr != &cd->cd_profile_req) {
 			KASSERT(cr == cd->cd_admin_min ||
 			    cr == cd->cd_admin_max);
 			kmem_free(cr, sizeof(*cr));

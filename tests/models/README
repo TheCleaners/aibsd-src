@@ -364,8 +364,20 @@ kern/CpuHeat.tla	Who notices that nobody watches the temperature
 			feed it): however long the thread does not run,
 			and whenever a sensor stops answering, no CPU
 			runs above the firmware's ceiling unwatched for
-			much more than a second; and the thread looks as
+			much more than a second; none does while the
+			machine is suspended; and the thread looks as
 			long as a CPU is busy.
+kern/PowerProfile.tla	The power profile (kern_power.c) and what the
+			clock domains make of it: the administrator
+			writes, AC adapters report, the machine sleeps
+			and sensors come and go in any order.  Only the
+			administrator changes the choice; when nothing
+			is under way, the clock acts on the profile in
+			force and userland was told of it; the clock is
+			above the firmware's ceiling only with a sensor
+			and awake; and power-saver's request gives way
+			to the administrator's "not below" but to no
+			other request, and lifts no other ceiling.
 kern/CpuFreqSleep.tla	A clock domain across a suspend, where the
 			hardware forgets and each CPU's device comes
 			back by itself (cpufreq_domain_suspend,

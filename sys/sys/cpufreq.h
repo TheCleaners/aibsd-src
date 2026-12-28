@@ -121,6 +121,12 @@ struct cpufreq_attach_args {
 	/* Optional: the rate now, kHz.  May sleep. */
 	u_int		(*ca_get)(void *);
 	void		*ca_cookie;
+	/*
+	 * Optional: the highest rate that the CPUs can hold for any length
+	 * of time, kHz, where there are higher ones that they cannot.
+	 * 0: not known, or no such difference.  Never a guess.
+	 */
+	u_int		ca_sustained;
 };
 
 #define	CPUFREQ_PREF_PERFORMANCE	0
@@ -147,6 +153,8 @@ struct cpufreq_domain *
 		cpufreq_domain_of(struct cpu_info *);
 void		cpufreq_domain_policy(struct cpufreq_domain *, int, u_int);
 u_int		cpufreq_domain_rate(struct cpufreq_domain *);
+/* ca_sustained is another now.  Not from a function of the driver's own. */
+void		cpufreq_domain_sustained(struct cpufreq_domain *, u_int);
 /*
  * From the power handlers of each device of the domain's driver: the
  * device loses its state, and has it back.  Between the two nothing

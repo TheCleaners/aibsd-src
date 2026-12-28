@@ -106,6 +106,7 @@ struct cppc_domain {
 	u_int			cd_khz;		/* cppc_set: the rate to set */
 	int			cd_error;	/* cppc_set: a CPU refused */
 	u_int			cd_nonlinear, cd_nominal, cd_guaranteed; /* kHz */
+	bool			cd_nominal_said;
 	char			cd_name[16];
 	kmutex_t		cd_lock;	/* one measurement at a time */
 	/* The range last handed down, for cppc_range_cpu.  */
@@ -206,8 +207,10 @@ acpicppc_attach_common(device_t self, struct cpu_info *ci, ACPI_HANDLE handle,
 	    ACPI_TYPE_INTEGER) {
 		val = sc->sc_cpc->Package.Elements[CPCNominalFrequency].
 		    Integer.Value;
-		if (val != 0 && val < UINT_MAX / 1000)
+		if (val != 0 && val < UINT_MAX / 1000) {
 			sc->sc_nominal_khz = val * 1000;	/* MHz */
+			sc->sc_nominal_said = true;
+		}
 	}
 	if (sc->sc_nominal_khz == 0 && md != NULL &&
 	    md->cm_nominal_khz != NULL)
@@ -1159,7 +1162,8 @@ cppc_same_domain(const struct cppc_softc *sc, const struct cppc_softc *so)
 	    so->sc_lowest != sc->sc_lowest ||
 	    so->sc_nominal != sc->sc_nominal ||
 	    so->sc_highest != sc->sc_highest ||
-	    so->sc_nominal_khz != sc->sc_nominal_khz)
+	    so->sc_nominal_khz != sc->sc_nominal_khz ||
+	    so->sc_nominal_said != sc->sc_nominal_said)
 		return false;
 	if (!sc->sc_desired)
 		return true;
@@ -1279,6 +1283,7 @@ cppc_finalize(device_t self)
 			}
 			cd->cd_nonlinear = cppc_level_khz(sc, sc->sc_nonlinear);
 			cd->cd_nominal = sc->sc_nominal_khz;
+			cd->cd_nominal_said = sc->sc_nominal_said;
 			cd->cd_guaranteed =
 			    cppc_level_khz(sc, sc->sc_guaranteed);
 			snprintf(cd->cd_name, sizeof(cd->cd_name), "%s",
@@ -1298,6 +1303,13 @@ cppc_finalize(device_t self)
 		ca.ca_rates = cd->cd_rates;
 		ca.ca_nrates = cd->cd_nrates;
 		ca.ca_cookie = cd;
+		/*
+		 * The nominal level is the highest that lasts (ACPI).  Its
+		 * rate needs no conversion where the table names it; the
+		 * port's stand-in, a counter's rate, is not certain enough.
+		 */
+		if (cd->cd_nominal_said)
+			ca.ca_sustained = cd->cd_nominal;
 		if (cd->cd_desired) {
 			/*
 			 * The domain starts from a rate of its list:
