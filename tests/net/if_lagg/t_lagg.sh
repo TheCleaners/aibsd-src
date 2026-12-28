@@ -667,6 +667,60 @@ lagg_lacp_ping()
 	$atf_ping $addr_host0
 }
 
+atf_test_case lagg_lacp_delport cleanup
+lagg_lacp_delport_head()
+{
+
+	atf_set "descr" "remove ports that distribute from a LACP lagg"
+	atf_set "require.progs" "rump_server"
+}
+
+lagg_lacp_delport_body()
+{
+	local atf_ifconfig="atf_check -s exit:0 rump.ifconfig"
+	local sock
+
+	for sock in $SOCK_HOST0 $SOCK_HOST1; do
+		rump_server_start $sock lagg
+		rump_server_add_iface $sock shmif0 $BUS0
+		rump_server_add_iface $sock shmif1 $BUS1
+
+		export RUMP_SERVER=$sock
+		$atf_ifconfig shmif0 up
+		$atf_ifconfig shmif1 up
+		$atf_ifconfig lagg0 create
+		$atf_ifconfig lagg0 laggproto lacp \
+		    laggport shmif0 laggport shmif1
+		$atf_ifconfig lagg0 up
+	done
+
+	for sock in $SOCK_HOST0 $SOCK_HOST1; do
+		export RUMP_SERVER=$sock
+		wait_for_distributing lagg0 shmif0
+		wait_for_distributing lagg0 shmif1
+	done
+
+	# Not the first port: its removal adds a work that needs the lock
+	# of the lagg, and must not wait for it with that lock held.
+	export RUMP_SERVER=$SOCK_HOST0
+	$atf_ifconfig lagg0 -laggport shmif1
+	wait_for_distributing lagg0 shmif0
+
+	# both ports at once
+	$atf_ifconfig lagg0 laggport shmif1
+	wait_for_distributing lagg0 shmif1
+	$atf_ifconfig lagg0 laggproto none
+
+	$atf_ifconfig lagg0 destroy
+}
+
+lagg_lacp_delport_cleanup()
+{
+
+	$DEBUG && dump
+	cleanup
+}
+
 atf_test_case lagg_lacp_ipv4 cleanup
 lagg_lacp_ipv4_head()
 {
@@ -1451,6 +1505,7 @@ atf_init_test_cases()
 	atf_add_test_case lagg_ipv6lla
 	atf_add_test_case lagg_mtu
 	atf_add_test_case lagg_lacp_basic
+	atf_add_test_case lagg_lacp_delport
 	atf_add_test_case lagg_lacp_ipv4
 	atf_add_test_case lagg_lacp_ipv6
 	atf_add_test_case lagg_lacp_l2tp_ipv4
