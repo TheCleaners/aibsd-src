@@ -97,7 +97,6 @@ static void dbcool_set_fan_limits(struct dbcool_softc *, int,
 				  sysmon_envsys_lim_t *, uint32_t *);
 
 /* SYSCTL Helpers */
-SYSCTL_SETUP_PROTO(sysctl_dbcoolsetup);
 static int sysctl_dbcool_temp(SYSCTLFN_PROTO);
 static int sysctl_adm1030_temp(SYSCTLFN_PROTO);
 static int sysctl_adm1030_trange(SYSCTLFN_PROTO);
@@ -801,10 +800,6 @@ dbcool_attach(device_t parent, device_t self, void *aux)
 			"(rev 0x%04x)\n", sc->sc_dc.dc_chip->name, ver);
 
 	sc->sc_sysctl_log = NULL;
-
-#ifdef _MODULE
-	sysctl_dbcoolsetup(&sc->sc_sysctl_log);
-#endif
 
 	dbcool_setup(self);
 
@@ -2227,23 +2222,18 @@ static int
 dbcool_modcmd(modcmd_t cmd, void *opaque)
 {
 	int error = 0;
-#ifdef _MODULE
-	static struct sysctllog *dbcool_sysctl_clog;
-#endif
 
 	switch (cmd) {
 	case MODULE_CMD_INIT:
 #ifdef _MODULE
 		error = config_init_component(cfdriver_ioconf_dbcool,
 		    cfattach_ioconf_dbcool, cfdata_ioconf_dbcool);
-		sysctl_dbcoolsetup(&dbcool_sysctl_clog);
 #endif
 		return error;
 	case MODULE_CMD_FINI:
 #ifdef _MODULE
 		error = config_fini_component(cfdriver_ioconf_dbcool,
 		    cfattach_ioconf_dbcool, cfdata_ioconf_dbcool);
-		sysctl_teardown(&dbcool_sysctl_clog);
 #endif
 		return error;
 	default:
