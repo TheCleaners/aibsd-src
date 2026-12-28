@@ -10,7 +10,6 @@ SRCS=		if_loop.c
 
 CPPFLAGS+=	-DINET
 CPPFLAGS+=	-DINET6
-CPPFLAGS+=	-DMPLS
 CPPFLAGS+=	-DNETATALK
 
 .include <bsd.kmodule.mk>
