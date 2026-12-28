@@ -946,7 +946,7 @@ struct linux_sys_connect_args {
 check_syscall_args(linux_sys_connect)
 
 struct linux_sys_getsockname_args {
-	syscallarg(int) fdec;
+	syscallarg(int) fdes;
 	syscallarg(void *) asa;
 	syscallarg(int *) alen;
 };

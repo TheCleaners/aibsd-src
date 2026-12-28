@@ -168,7 +168,7 @@
 			    const struct osockaddr *name, \
 			    unsigned int namelen); }
 50	NOARGS		{ int|sys||listen(int s, int backlog); }
-51	STD		{ int|linux_sys||getsockname(int fdec, void *asa, \
+51	STD		{ int|linux_sys||getsockname(int fdes, void *asa, \
 			    int *alen); }
 52	STD		{ int|linux_sys||getpeername(int fdes, \
 			    struct sockaddr *asa, unsigned int *alen); }

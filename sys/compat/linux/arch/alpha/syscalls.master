@@ -295,7 +295,7 @@
 147	NOARGS		{ int|sys||setsid(void); }
 148	UNIMPL		quotactl
 149	UNIMPL
-150	STD		{ int|linux_sys||getsockname(int fdec, \
+150	STD		{ int|linux_sys||getsockname(int fdes, \
 				void *asa, int *alen); }
 151	UNIMPL
 152	UNIMPL

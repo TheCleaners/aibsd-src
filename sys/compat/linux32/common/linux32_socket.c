@@ -310,14 +310,14 @@ int
 linux32_sys_getsockname(struct lwp *l, const struct linux32_sys_getsockname_args *uap, register_t *retval)
 {
 	/* {
-		syscallarg(int) fdec;
+		syscallarg(int) fdes;
 		syscallarg(netbsd32_charp) asa;
 		syscallarg(netbsd32_intp) alen;
 	} */
 	struct linux_sys_getsockname_args ua;
 
 	memset(&ua, 0, sizeof(ua));
-	NETBSD32TO64_UAP(fdec);
+	NETBSD32TO64_UAP(fdes);
 	NETBSD32TOP_UAP(asa, char);
 	NETBSD32TOP_UAP(alen, int);
 

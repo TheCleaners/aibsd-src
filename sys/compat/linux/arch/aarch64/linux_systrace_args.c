@@ -1520,7 +1520,7 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 	/* linux_sys_getsockname */
 	case 204: {
 		const struct linux_sys_getsockname_args *p = params;
-		iarg[0] = SCARG(p, fdec); /* int */
+		iarg[0] = SCARG(p, fdes); /* int */
 		uarg[1] = (intptr_t) SCARG(p, asa); /* void * */
 		uarg[2] = (intptr_t) SCARG(p, alen); /* int * */
 		*n_args = 3;

@@ -513,7 +513,7 @@
 284	UNIMPL	listen
 285	NOARGS	{ int|linux32_sys||accept(int s, netbsd32_osockaddrp_t name, \
 		    netbsd32_intp anamelen); }
-286	NOARGS	{ int|linux32_sys||getsockname(int fdec, netbsd32_charp asa, \
+286	NOARGS	{ int|linux32_sys||getsockname(int fdes, netbsd32_charp asa, \
 		    netbsd32_intp alen); }
 287	NOARGS	{ int|linux32_sys||getpeername(int fdes, \
 		    netbsd32_sockaddrp_t asa, netbsd32_intp alen); }

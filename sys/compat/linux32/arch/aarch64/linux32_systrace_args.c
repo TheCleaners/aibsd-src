@@ -1716,7 +1716,7 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 	/* linux32_sys_getsockname */
 	case 286: {
 		const struct linux32_sys_getsockname_args *p = params;
-		iarg[0] = SCARG(p, fdec); /* int */
+		iarg[0] = SCARG(p, fdes); /* int */
 		uarg[1] = (intptr_t) SCARG(p, asa).i32; /* netbsd32_charp */
 		uarg[2] = (intptr_t) SCARG(p, alen).i32; /* netbsd32_intp */
 		*n_args = 3;

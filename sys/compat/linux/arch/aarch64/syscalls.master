@@ -442,7 +442,7 @@
 203	STD		{ int|linux_sys||connect(int s, \
 			    const struct osockaddr *name, \
 			    unsigned int namelen); }
-204	STD		{ int|linux_sys||getsockname(int fdec, void *asa, \
+204	STD		{ int|linux_sys||getsockname(int fdes, void *asa, \
 			    int *alen); }
 205	STD		{ int|linux_sys||getpeername(int fdes, \
 			    struct sockaddr *asa, unsigned int *alen); }

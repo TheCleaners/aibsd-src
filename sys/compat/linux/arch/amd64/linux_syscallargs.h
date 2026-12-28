@@ -271,7 +271,7 @@ check_syscall_args(linux_sys_bind)
 struct sys_listen_args;
 
 struct linux_sys_getsockname_args {
-	syscallarg(int) fdec;
+	syscallarg(int) fdes;
 	syscallarg(void *) asa;
 	syscallarg(int *) alen;
 };

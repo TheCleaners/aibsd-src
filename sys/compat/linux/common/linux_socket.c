@@ -2269,7 +2269,7 @@ linux_sys_getsockname(struct lwp *l, const struct linux_sys_getsockname_args *ua
 	int error;
 
 	sb.sb_len = UCHAR_MAX;
-	error = do_sys_getsockname(SCARG(uap, fdec), (struct sockaddr *)&sb);
+	error = do_sys_getsockname(SCARG(uap, fdes), (struct sockaddr *)&sb);
 	if (error)
 		return error;
 

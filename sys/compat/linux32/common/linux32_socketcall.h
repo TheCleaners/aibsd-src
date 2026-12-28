@@ -119,7 +119,7 @@ struct linux32_sys_accept_args {
 };
 
 struct linux32_sys_getsockname_args {
-	syscallarg(int) fdec;
+	syscallarg(int) fdes;
 	syscallarg(netbsd32_charp) asa;
 	syscallarg(netbsd32_intp) alen;
 };

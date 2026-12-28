@@ -437,7 +437,7 @@ struct linux_sys_setrlimit_args {
 check_syscall_args(linux_sys_setrlimit)
 
 struct linux_sys_getsockname_args {
-	syscallarg(int) fdec;
+	syscallarg(int) fdes;
 	syscallarg(void *) asa;
 	syscallarg(int *) alen;
 };
