@@ -223,7 +223,7 @@ ATFLIB=	../external/bsd/atf/lib/
 SUBDIR+=	../external/bsd/lutok/lib	# depends on lua and libstdc++
 .endif
 
-.if (${MKLIBGLIBC} != "no")
+.if (${MKLIBGLIBC} != "no") && !defined(MLIBDIR)
 SUBDIR+=	libglibc	# depends on libpthread, librt and libm
 .endif
 
