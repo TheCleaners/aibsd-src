@@ -198,6 +198,14 @@
 ./usr/libdata/debug/@MODULEDIR@/mt2131/mt2131.kmod.debug		modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/nouveau				modules-base-kernel	kmod,debug,drm_nouveau
 ./usr/libdata/debug/@MODULEDIR@/nouveau/nouveau.kmod.debug	modules-base-kernel	kmod,debug,drm_nouveau
+./usr/libdata/debug/@MODULEDIR@/nvidia					modules-base-kernel	kmod,debug,drm_nvidia
+./usr/libdata/debug/@MODULEDIR@/nvidia/nvidia.kmod.debug		modules-base-kernel	kmod,debug,drm_nvidia
+./usr/libdata/debug/@MODULEDIR@/nvidia_drm				modules-base-kernel	kmod,debug,drm_nvidia
+./usr/libdata/debug/@MODULEDIR@/nvidia_drm/nvidia_drm.kmod.debug	modules-base-kernel	kmod,debug,drm_nvidia
+./usr/libdata/debug/@MODULEDIR@/nvidia_modeset				modules-base-kernel	kmod,debug,drm_nvidia
+./usr/libdata/debug/@MODULEDIR@/nvidia_modeset/nvidia_modeset.kmod.debug	modules-base-kernel	kmod,debug,drm_nvidia
+./usr/libdata/debug/@MODULEDIR@/nvidia_uvm				modules-base-kernel	kmod,debug,drm_nvidia_uvm
+./usr/libdata/debug/@MODULEDIR@/nvidia_uvm/nvidia_uvm.kmod.debug	modules-base-kernel	kmod,debug,drm_nvidia_uvm
 ./usr/libdata/debug/@MODULEDIR@/nxt2k				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/nxt2k/nxt2k.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/odcm				modules-base-kernel	kmod,debug

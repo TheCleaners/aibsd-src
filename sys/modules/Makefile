@@ -391,6 +391,14 @@ SUBDIR+=	drmkms_sched
 .if ${MKDRM_NOUVEAU:Uyes} != "no"
 SUBDIR+=	nouveau
 .endif
+.if ${MACHINE_ARCH} == "x86_64" && ${MKDRM_NVIDIA:Uyes} != "no"
+SUBDIR+=	nvidia
+SUBDIR+=	nvidia_drm
+SUBDIR+=	nvidia_modeset
+.if ${MKDRM_NVIDIA_UVM:Uyes} != "no"
+SUBDIR+=	nvidia_uvm	# GPL only (uvm_common.c)
+.endif
+.endif
 .if ${MKDRM_RADEON:Uyes} != "no"
 SUBDIR+=	radeon
 .endif

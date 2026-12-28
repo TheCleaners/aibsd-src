@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 26, 2026
+.Dd December 27, 2026
 .Dt MK.CONF 5
 .Os
 .\" turn off hyphenation
@@ -998,6 +998,49 @@ A kernel of another configuration with the driver compiled in still
 needs the firmware: set
 .Sy MKNOUVEAUFIRMWARE
 explicitly.
+.DFLT
+.Dq yes
+.
+.It Sy MKDRM_NVIDIA
+.YorN
+Indicates whether
+.Xr nvidia 4 ,
+NVIDIA's own driver for its GPUs from Turing on, is built and installed:
+the kernel modules
+.Sy nvidia ,
+.Sy nvidia_modeset ,
+and
+.Sy nvidia_drm .
+They exist for
+.Sy x86_64
+only.
+Where they are installed, they are used in place of nouveau for the cards
+that they support; see
+.Sy nvidia_driver
+in
+.Xr rc.conf 5 .
+A component (see
+.Sy PRESET ) ;
+it needs
+.Sy MKDRM .
+The firmware that the driver loads is not part of the source tree.
+.DFLT
+.Dq yes
+.
+.It Sy MKDRM_NVIDIA_UVM
+.YorN
+Indicates whether
+.Sy nvidia_uvm ,
+the part of
+.Xr nvidia 4
+that CUDA programs need, is built and installed.
+One of its source files is licensed under the GPL only.
+A component (see
+.Sy PRESET ) ;
+it needs
+.Sy MKDRM_NVIDIA
+and
+.Sy MKDRM_GPL .
 .DFLT
 .Dq yes
 .
@@ -3372,6 +3415,7 @@ Examples for settings regarding the pkgsrc collection.
 .Xr iwm 4 ,
 .Xr iwn 4 ,
 .Xr nouveau 4 ,
+.Xr nvidia 4 ,
 .Xr options 4 ,
 .Xr otus 4 ,
 .Xr pf 4 ,
