@@ -34,6 +34,7 @@ __KERNEL_RCSID(0, "$NetBSD: drm_sysctl.c,v 1.8 2021/12/19 11:36:57 riastradh Exp
 #include <sys/param.h>
 #include <sys/types.h>
 #include <sys/kmem.h>
+#include <sys/queue.h>
 #include <sys/systm.h>
 #include <sys/sysctl.h>
 #include <linux/module.h>
@@ -192,6 +193,88 @@ out:	kmem_free(buf, PAGE_SIZE);
 	return error;
 }
 
+/*
+ * A text parameter (charp) is a pointer to its text.  At first that is the
+ * driver's own text or NULL; a text that is set is a copy made here.
+ * Drivers follow the pointer without a lock, so copies stay until
+ * drm_sysctl_fini, and setting an earlier text again takes its copy.
+ * sysctl_lock protects the list.
+ */
+struct drm_sysctl_text {
+	SLIST_ENTRY(drm_sysctl_text)	next;
+	const struct linux_module_param_info *p;
+	char				*initial;	/* before any copy */
+	size_t				size;
+	char				text[];
+};
+static SLIST_HEAD(, drm_sysctl_text) drm_sysctl_texts =
+    SLIST_HEAD_INITIALIZER(drm_sysctl_texts);
+
+static void
+drm_sysctl_set_text(const struct linux_module_param_info *p, const char *text)
+{
+	char **ptr = p->ptr, *initial = *ptr;
+	const size_t size = offsetof(struct drm_sysctl_text, text) +
+	    strlen(text) + 1;
+	struct drm_sysctl_text *t;
+
+	SLIST_FOREACH(t, &drm_sysctl_texts, next) {
+		if (t->p != p)
+			continue;
+		if (strcmp(t->text, text) == 0) {
+			atomic_store_release(ptr, t->text);
+			return;
+		}
+		initial = t->initial;
+	}
+	t = kmem_alloc(size, KM_SLEEP);
+	t->p = p;
+	t->initial = initial;
+	t->size = size;
+	strcpy(t->text, text);
+	SLIST_INSERT_HEAD(&drm_sysctl_texts, t, next);
+	atomic_store_release(ptr, t->text);
+}
+
+/* Give p its first text back and free the copies.  */
+static void
+drm_sysctl_free_texts(const struct linux_module_param_info *p)
+{
+	struct drm_sysctl_text *t, *next;
+
+	SLIST_FOREACH_SAFE(t, &drm_sysctl_texts, next, next) {
+		if (t->p != p)
+			continue;
+		*(char **)p->ptr = t->initial;
+		SLIST_REMOVE(&drm_sysctl_texts, t, drm_sysctl_text, next);
+		kmem_free(t, t->size);
+	}
+}
+
+static int
+drm_sysctl_text_handler(SYSCTLFN_ARGS)
+{
+	struct sysctlnode node = *rnode;
+	const struct linux_module_param_info *p = rnode->sysctl_data;
+	const char *text = *(char **)p->ptr;
+	char *buf;
+	int error;
+
+	buf = kmem_zalloc(PAGE_SIZE, KM_SLEEP);
+	if (text != NULL)
+		strlcpy(buf, text, PAGE_SIZE);
+	node.sysctl_data = buf;
+	node.sysctl_size = PAGE_SIZE;
+	error = sysctl_lookup(SYSCTLFN_CALL(&node));
+	if (error == 0 && newp != NULL) {
+		buf[PAGE_SIZE - 1] = '\0';
+		drm_sysctl_set_text(p, buf);
+		drm_sysctl_changed(p->ptr);
+	}
+	kmem_free(buf, PAGE_SIZE);
+	return error;
+}
+
 static int
 drm_sysctl_node(const char *name, const struct sysctlnode **node,
     struct sysctllog **log)
@@ -300,10 +383,13 @@ drm_sysctl_init(struct drm_sysctl_def *def)
 		    drm_sysctl_get_type(p), n,
 		    SYSCTL_DESCR(drm_sysctl_get_description(p, def)),
 		    p->type == MTYPE_cb ? drm_sysctl_cb_handler :
+		    p->type == MTYPE_charp ? drm_sysctl_text_handler :
 		    (p->mode & 0200) ? drm_sysctl_handler : NULL, 0,
-		    p->type == MTYPE_cb ? __UNCONST(p) : p->ptr,
+		    p->type == MTYPE_cb || p->type == MTYPE_charp ?
+		    __UNCONST(p) : p->ptr,
 		    p->type == MTYPE_string ? p->size :
-		    p->type == MTYPE_cb ? PAGE_SIZE : 0,
+		    p->type == MTYPE_cb || p->type == MTYPE_charp ?
+		    PAGE_SIZE : 0,
 		    CTL_CREATE, CTL_EOL)) != 0)
 			aprint_error("sysctl_createv returned %d, "
 			    "for %s ignoring\n", error, n);
@@ -425,7 +511,16 @@ drm_sysctl_set(const struct linux_module_param_info *p, prop_object_t o)
 			return EOPNOTSUPP;
 		return -(*p->ops->set)(prop_string_value(o), &kp);
 	}
-	default:			/* charp: no storage of our own */
+	case MTYPE_charp:
+		if (prop_object_type(o) != PROP_TYPE_STRING)
+			return EINVAL;
+		if (strlen(prop_string_value(o)) >= PAGE_SIZE)
+			return ENAMETOOLONG;	/* sysctl shows a page */
+		sysctl_lock(true);
+		drm_sysctl_set_text(p, prop_string_value(o));
+		sysctl_unlock();
+		return 0;
+	default:
 		return EOPNOTSUPP;
 	}
 }
@@ -483,5 +578,16 @@ drm_sysctl_apply(struct drm_sysctl_def *def, prop_dictionary_t props,
 void
 drm_sysctl_fini(struct drm_sysctl_def *def)
 {
+	const void * const *b;
+
 	sysctl_teardown(&def->log);
+
+	sysctl_lock(true);
+	for (b = def->bp; b < (const void * const *)def->ep; b++) {
+		const struct linux_module_param_info *p = *b;
+
+		if (*b != linux_link_set_anchor && p->type == MTYPE_charp)
+			drm_sysctl_free_texts(p);
+	}
+	sysctl_unlock();
 }

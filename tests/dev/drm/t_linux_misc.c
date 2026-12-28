@@ -121,6 +121,8 @@ TC(node_zero_size, "kmalloc(0) is ZERO_SIZE_PTR, which kfree, ksize and "
     "krealloc take")
 TC(node_sysctl_names, "module parameters with names too long for a sysctl "
     "node")
+TC(node_sysctl_text, "module parameters that are texts: read, written, set "
+    "when a module is loaded")
 
 ATF_TC(node_schedule);
 ATF_TC_HEAD(node_schedule, tc)
@@ -142,6 +144,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, node_zero_size);
 	ATF_TP_ADD_TC(tp, node_schedule);
 	ATF_TP_ADD_TC(tp, node_sysctl_names);
+	ATF_TP_ADD_TC(tp, node_sysctl_text);
 	ATF_TP_ADD_TC(tp, misc_strings);
 	ATF_TP_ADD_TC(tp, misc_lists);
 	ATF_TP_ADD_TC(tp, misc_static);

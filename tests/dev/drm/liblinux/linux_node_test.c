@@ -6,8 +6,8 @@
 
 /*
  * Kernel-side tests of what drivers build tables on: memory nodes that agree
- * with each other, allocations of size 0, and the sysctl names of module
- * parameters; see drm_linux_tests.h.
+ * with each other, allocations of size 0, and the sysctl names and texts of
+ * module parameters; see drm_linux_tests.h.
  */
 
 #include <sys/cdefs.h>
@@ -211,5 +211,96 @@ drm_linux_test_node_sysctl_names(void)
 	    "rate_mib_per_sec"), 4));
 	CHECK(m->sysctl_clen == 5);	/* the last has no place to cut */
 	drm_sysctl_fini(&def);
+	return NULL;
+}
+
+/* Read (if old != NULL) and write (if new != NULL) hw.drm2.text.<name>. */
+static int
+text_sysctl(const char *name, char *old, size_t oldlen, const char *new)
+{
+	const struct sysctlnode *hw, *drm2, *mod, *n;
+	int mib[4], error;
+
+	sysctl_lock(new != NULL);
+	hw = child(&sysctl_root, "hw");
+	drm2 = child(hw, "drm2");
+	mod = child(drm2, "text");
+	n = child(mod, name);
+	if (n == NULL) {
+		sysctl_unlock();
+		return ENOENT;
+	}
+	mib[0] = hw->sysctl_num;
+	mib[1] = drm2->sysctl_num;
+	mib[2] = mod->sysctl_num;
+	mib[3] = n->sysctl_num;
+	error = sysctl_dispatch(mib, __arraycount(mib), old, &oldlen,
+	    new, new != NULL ? strlen(new) + 1 : 0, mib, NULL, NULL);
+	sysctl_unlock();
+	return error;
+}
+
+const char *
+drm_linux_test_node_sysctl_text(void)
+{
+	static char initial[] = "auto";
+	static char *writable = initial, *fixed = initial, *none = NULL;
+#define	TEXT(v, m)	{ .dname = #v, .name = #v, .ptr = &v,		      \
+			  .type = MTYPE_charp, .mode = m, .modname = "text" }
+	static const struct linux_module_param_info info[] = {
+		TEXT(writable, 0644), TEXT(fixed, 0444), TEXT(none, 0444),
+	};
+	static const void *p[__arraycount(info)];
+	struct drm_sysctl_def def = no_parameters;
+	prop_dictionary_t props;
+	const char *first;
+	char buf[64];
+
+	for (size_t i = 0; i < __arraycount(info); i++)
+		p[i] = &info[i];
+	def.bp = p;
+	def.ep = p + __arraycount(p);
+	drm_sysctl_init(&def);
+
+	/* What the driver has: its text, or nothing. */
+	CHECK(text_sysctl("writable", buf, sizeof(buf), NULL) == 0);
+	CHECK(strcmp(buf, "auto") == 0);
+	CHECK(text_sysctl("fixed", buf, sizeof(buf), NULL) == 0);
+	CHECK(strcmp(buf, "auto") == 0);
+	memset(buf, 'x', sizeof(buf));
+	CHECK(text_sysctl("none", buf, sizeof(buf), NULL) == 0);
+	CHECK(buf[0] == '\0');
+
+	/* A write gives the driver a new text and leaves its own alone. */
+	CHECK(text_sysctl("writable", NULL, 0, "a longer text") == 0);
+	CHECK(strcmp(writable, "a longer text") == 0);
+	CHECK(strcmp(initial, "auto") == 0);
+	CHECK(fixed == initial);
+	CHECK(text_sysctl("writable", buf, sizeof(buf), NULL) == 0);
+	CHECK(strcmp(buf, "a longer text") == 0);
+	/* A driver may still look at the earlier one. */
+	first = writable;
+	CHECK(text_sysctl("writable", NULL, 0, "") == 0);
+	CHECK(writable[0] == '\0');
+	CHECK(strcmp(first, "a longer text") == 0);
+	CHECK(text_sysctl("writable", NULL, 0, "a longer text") == 0);
+	CHECK(writable == first);
+	CHECK(text_sysctl("fixed", NULL, 0, "no") == EPERM);
+	CHECK(fixed == initial);
+
+	/* Loading a module sets any of them. */
+	props = prop_dictionary_create();
+	CHECK(prop_dictionary_set_string(props, "none", "sys"));
+	CHECK(prop_dictionary_set_string(props, "fixed", "vid"));
+	drm_sysctl_apply(&def, props, "text");
+	prop_object_release(props);
+	CHECK(none != NULL && strcmp(none, "sys") == 0);
+	CHECK(strcmp(fixed, "vid") == 0);
+	CHECK(text_sysctl("none", buf, sizeof(buf), NULL) == 0);
+	CHECK(strcmp(buf, "sys") == 0);
+
+	/* The copies go with the parameters. */
+	drm_sysctl_fini(&def);
+	CHECK(writable == initial && fixed == initial && none == NULL);
 	return NULL;
 }

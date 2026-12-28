@@ -77,7 +77,8 @@
 	X(drm_linux_test_node_numbers)					      \
 	X(drm_linux_test_node_zero_size)				      \
 	X(drm_linux_test_node_schedule)					      \
-	X(drm_linux_test_node_sysctl_names)
+	X(drm_linux_test_node_sysctl_names)				      \
+	X(drm_linux_test_node_sysctl_text)
 
 /* Kernel side: the functions; ATF side: their rump names.  */
 #ifdef _KERNEL
