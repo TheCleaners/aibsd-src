@@ -24,7 +24,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd May 20, 2017
+.Dd December 27, 2026
 .Dt UVM_MAP 9
 .Os
 .Sh NAME
@@ -61,6 +61,12 @@ virtual address space management interface
 .Fn uvmspace_fork "struct vmspace *vm"
 .Ft void
 .Fn uvmspace_free "struct vmspace *vm"
+.Ft bool
+.Fn uvmspace_tryaddref "struct vmspace *vm"
+.Ft void
+.Fn uvmspace_hold "struct vmspace *vm"
+.Ft void
+.Fn uvmspace_drop "struct vmspace *vm"
 .Ft void
 .Fn uvmspace_share "struct proc *p1" "struct proc *p2"
 .\" .Ft void
@@ -368,6 +374,28 @@ child process.
 lowers the reference count on the address space
 .Fa vm ,
 freeing the data structures if there are no other references.
+.Pp
+.Fn uvmspace_hold
+keeps the structure
+.Fa vm ,
+but not its mappings, for a caller that has a reference or holds it
+already, until
+.Fn uvmspace_drop .
+It is for those who remember the address space of a process for long, to
+compare it or to look at it later, and must not keep the memory and the
+open files of the process with it.
+When the last reference goes, the map becomes empty and loses its pmap;
+its lock can still be taken.
+A process that calls
+.Xr execve 2
+gets a new vmspace if its old one is held.
+.Pp
+.Fn uvmspace_tryaddref
+adds a reference to a vmspace that the caller holds, to be given back with
+.Fn uvmspace_free .
+It returns
+.Dv false
+if there is none left: the process has gone, and its mappings with it.
 .Pp
 .Fn uvmspace_share
 causes process

@@ -1122,7 +1122,9 @@ MLINKS+=uvm_map.9 uvm_unmap.9 uvm_map.9 uvm_map_pageable.9 \
 	uvm_map.9 uvm_deallocate.9 uvm_map.9 uvmspace_alloc.9 \
 	uvm_map.9 uvmspace_exec.9 uvm_map.9 uvmspace_fork.9 \
 	uvm_map.9 uvmspace_free.9 uvm_map.9 uvmspace_share.9 \
-	uvm_map.9 uvmspace_unshare.9
+	uvm_map.9 uvmspace_unshare.9 \
+	uvm_map.9 uvmspace_drop.9 uvm_map.9 uvmspace_hold.9 \
+	uvm_map.9 uvmspace_tryaddref.9
 MLINKS+=uvm_obj_wirepages.9 uvm_obj_unwirepages.9
 MLINKS+=uvm_pin.9 uvm_unpin.9 uvm_pin.9 uvm_pin_npages.9 \
 	uvm_pin.9 uvm_pin_pages.9 uvm_pin.9 uvm_pin_charge.9 \
