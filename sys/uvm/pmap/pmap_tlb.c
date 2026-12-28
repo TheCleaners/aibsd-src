@@ -1034,6 +1034,14 @@ pmap_tlb_asid_deactivate(pmap_t pm)
 	UVMHIST_CALLARGS(maphist, "pm %#jx", (uintptr_t)pm, 0, 0, 0);
 
 	KASSERT(kpreempt_disabled());
+
+	/*
+	 * This comes first: the ASID is the pmap's for as long as that is
+	 * onproc.
+	 */
+	curcpu()->ci_pmap_asid_cur = KERNEL_PID;
+	pmap_md_asid_deactivate(pm);
+
 #if defined(MULTIPROCESSOR)
 	/*
 	 * The kernel pmap is aways onproc and active and must never have
@@ -1055,8 +1063,6 @@ pmap_tlb_asid_deactivate(pmap_t pm)
 		kcpuset_atomic_clear(pm->pm_onproc, cpu_index(ci));
 	}
 #endif
-	curcpu()->ci_pmap_asid_cur = KERNEL_PID;
-	pmap_md_asid_deactivate(pm);
 
 	pmap_tlb_pai_check(cpu_tlb_info(curcpu()), false);
 #if defined(DEBUG)
