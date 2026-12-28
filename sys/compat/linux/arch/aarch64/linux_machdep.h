@@ -131,4 +131,8 @@ __END_DECLS
 #endif
 #define LINUX_LARGEFILE64
 
+#ifdef _KERNEL
+#define LINUX_DRM_MAJOR		226
+#endif
+
 #endif /* !_AARCH64_LINUX_MACHDEP_H */

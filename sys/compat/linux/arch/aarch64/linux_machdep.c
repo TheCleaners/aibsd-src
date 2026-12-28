@@ -31,6 +31,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_machdep.c,v 1.4 2024/02/07 04:20:28 msaitoh Ex
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/conf.h>
 #include <sys/proc.h>
 #include <sys/exec.h>
 #include <sys/syscallargs.h>
@@ -247,7 +248,18 @@ linux_usertrap(struct lwp *l, vaddr_t trapaddr, void *arg)
 dev_t
 linux_fakedev(dev_t dev, int raw)
 {
-	/* TODO if needed */
+	const char *name;
+
+	/*
+	 * libdrm and others look for a graphics card's number in sysfs,
+	 * which has Linux's.  Files that are no devices often have
+	 * number 0: no name lookup for those.
+	 */
+	if (raw && major(dev) != 0 &&
+	    (name = cdevsw_getname(major(dev))) != NULL &&
+	    strcmp(name, "drm") == 0)
+		return makedev(LINUX_DRM_MAJOR, minor(dev));
+
 	return dev;
 }
 

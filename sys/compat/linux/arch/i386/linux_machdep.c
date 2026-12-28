@@ -645,6 +645,18 @@ linux_fakedev(dev_t dev, int raw)
 	if (cd == &pts_cdevsw)
 		return makedev(LINUX_PTS_MAJOR, minor(dev));
 
+	/*
+	 * libdrm and others look for a graphics card's number in sysfs,
+	 * which has Linux's.  Files that are no devices often have
+	 * number 0: no name lookup for those.
+	 */
+	if (raw && cd != NULL && major(dev) != 0) {
+		const char *name = cdevsw_getname(major(dev));
+
+		if (name != NULL && strcmp(name, "drm") == 0)
+			return makedev(LINUX_DRM_MAJOR, minor(dev));
+	}
+
 	return dev;
 }
 

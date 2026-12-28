@@ -301,14 +301,18 @@ linux_fakedev(dev_t dev, int raw)
 
 	/*
 	 * NVIDIA's libraries want their driver's number, a fixed one on
-	 * Linux; ours is assigned when the module is loaded.  Files that
-	 * are no devices often have number 0: no name lookup for those.
+	 * Linux; ours is assigned when the module is loaded.  libdrm and
+	 * others look for a graphics card's number in sysfs, which has
+	 * Linux's.  Files that are no devices often have number 0: no
+	 * name lookup for those.
 	 */
 	if (raw && cd != NULL && major(dev) != 0) {
 		const char *name = cdevsw_getname(major(dev));
 
 		if (name != NULL && strcmp(name, "nvidia") == 0)
 			return makedev(LINUX_NVIDIA_MAJOR, minor(dev));
+		if (name != NULL && strcmp(name, "drm") == 0)
+			return makedev(LINUX_DRM_MAJOR, minor(dev));
 	}
 
 	return ((minor(dev) & 0xff) | ((major(dev) & 0xfff) << 8)

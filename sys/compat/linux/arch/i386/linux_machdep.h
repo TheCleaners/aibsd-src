@@ -153,6 +153,7 @@ struct linux_sigframe {
 /* Major device numbers for new style ptys. */
 #define LINUX_PTC_MAJOR		2
 #define LINUX_PTS_MAJOR		3
+#define LINUX_DRM_MAJOR		226
 /* Major device numbers of VT device on both Linux and NetBSD. */
 #define LINUX_CONS_MAJOR   	4
 
