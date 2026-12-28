@@ -297,6 +297,7 @@ uvm_page_owner_locked_p(struct vm_page *pg, bool exclusive)
  */
 
 static kmutex_t pagermtx;
+static kmutex_t vmspace_hook_lock;
 
 void
 uvm_init(void)
@@ -384,6 +385,7 @@ uvm_init(void)
 #endif
 
 	mutex_init(&pagermtx, MUTEX_DEFAULT, IPL_NONE);
+	mutex_init(&vmspace_hook_lock, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&vmpage_lruqueue_lock, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&uvm_swap_data_lock, MUTEX_DEFAULT, IPL_NONE);
 	mutex_init(&pdaemonmtx, MUTEX_DEFAULT, IPL_NONE);
@@ -1094,6 +1096,43 @@ uvmspace_drop(struct vmspace *vm)
 {
 
 	/* as uvmspace_free */
+}
+
+/*
+ * The one address space never ends, so nothing is called; who takes the
+ * hook back still learns whether it was there.
+ */
+void
+uvmspace_hook(struct vmspace *vm, struct uvmspace_hook *vh)
+{
+
+	mutex_enter(&vmspace_hook_lock);
+	KASSERT(!vh->vh_hooked);
+	vh->vh_hooked = true;
+	mutex_exit(&vmspace_hook_lock);
+}
+
+bool
+uvmspace_unhook(struct vmspace *vm, struct uvmspace_hook *vh)
+{
+	bool hooked;
+
+	mutex_enter(&vmspace_hook_lock);
+	hooked = vh->vh_hooked;
+	vh->vh_hooked = false;
+	mutex_exit(&vmspace_hook_lock);
+	return hooked;
+}
+
+bool
+uvmspace_hooked(struct vmspace *vm, struct uvmspace_hook *vh)
+{
+	bool hooked;
+
+	mutex_enter(&vmspace_hook_lock);
+	hooked = vh->vh_hooked;
+	mutex_exit(&vmspace_hook_lock);
+	return hooked;
 }
 
 /*

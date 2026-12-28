@@ -1759,6 +1759,96 @@ PIN_TC(held_dropped, "To drop a held address space does not hurt its process")
 	churn(4 * 1024 * 1024);
 }
 
+/*
+ * uvmspace_hook: one call when the last reference has gone, by the process
+ * that let it go, with the mappings still there.
+ */
+static struct pin_req
+hook_comes(void)
+{
+	struct pin_req pr;
+
+	for (int i = 0; i < 1000; i++) {
+		pr = hold_op(PIN_HOOKED);
+		if (pr.pr_count != 0)
+			break;
+		usleep(10000);
+	}
+	ATF_CHECK_EQ_MSG(pr.pr_count, 1, "%u calls", pr.pr_count);
+	ATF_CHECK_EQ(pr.pr_state, 0);
+	ATF_CHECK_MSG(pr.pr_value > 0, "called after the mappings went");
+	return pr;
+}
+
+PIN_TC(hook_exit, "The end of an address space is reported at a kill")
+{
+	struct pin_req pr = { .pr_op = PIN_HOOK };
+	int status;
+
+	if (child_begins()) {
+		if (request(&pr) != 0)
+			_exit(1);
+		child_waits();
+		for (;;)
+			pause();
+	}
+	child_ready();
+	pr = hold_op(PIN_HOOKED);
+	ATF_CHECK_EQ(pr.pr_count, 0);
+	ATF_CHECK_EQ(pr.pr_state, 1);
+	ATF_REQUIRE_EQ(kill(child_pid, SIGKILL), 0);
+	pr = hook_comes();
+	ATF_CHECK_EQ((pid_t)pr.pr_pa, child_pid);
+	ATF_REQUIRE_EQ(waitpid(child_pid, &status, 0), child_pid);
+	pr = hold_op(PIN_UNHOOK);
+	ATF_CHECK_EQ(pr.pr_count, 0);
+	close(to_child[1]);
+	close(from_child[0]);
+}
+
+PIN_TC(hook_exec, "The end of an address space is reported at exec")
+{
+	struct pin_req pr = { .pr_op = PIN_HOOK };
+	int status;
+
+	if (child_begins()) {
+		if (request(&pr) != 0)
+			_exit(1);
+		child_waits();
+		execl("/bin/sleep", "sleep", "60", (char *)NULL);
+		_exit(2);
+	}
+	child_ready();
+	child_goes();
+	pr = hook_comes();
+	ATF_CHECK_EQ((pid_t)pr.pr_pa, child_pid);
+	ATF_CHECK_EQ(waitpid(child_pid, &status, WNOHANG), 0);
+	hold_op(PIN_UNHOOK);
+	ATF_REQUIRE_EQ(kill(child_pid, SIGKILL), 0);
+	ATF_REQUIRE_EQ(waitpid(child_pid, &status, 0), child_pid);
+	close(to_child[1]);
+	close(from_child[0]);
+}
+
+PIN_TC(hook_fork, "A child does not inherit the call, nor does its end cause it")
+{
+	struct pin_req pr;
+
+	hold_op(PIN_HOOK);	/* our own */
+	if (child_begins()) {
+		child_waits();
+		_exit(0);
+	}
+	child_ready();
+	child_goes();
+	child_ends();
+	pr = hold_op(PIN_HOOKED);
+	ATF_CHECK_EQ(pr.pr_count, 0);
+	ATF_CHECK_EQ(pr.pr_state, 1);
+	pr = hold_op(PIN_UNHOOK);
+	ATF_CHECK_EQ(pr.pr_count, 1);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -1789,6 +1879,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, held_exit);
 	ATF_TP_ADD_TC(tp, held_exec);
 	ATF_TP_ADD_TC(tp, held_dropped);
+	ATF_TP_ADD_TC(tp, hook_exit);
+	ATF_TP_ADD_TC(tp, hook_exec);
+	ATF_TP_ADD_TC(tp, hook_fork);
 
 	return atf_no_error();
 }

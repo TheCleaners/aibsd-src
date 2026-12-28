@@ -597,6 +597,16 @@ extern struct uvmexp uvmexp;
 
 #if defined(_KERNEL) || defined(_KMEMUSER)
 /*
+ * uvmspace_hook: a call when a vmspace has lost its last reference, before
+ * its mappings go.
+ */
+struct uvmspace_hook {
+	LIST_ENTRY(uvmspace_hook) vh_list;	/* [vm_map.misc_lock] */
+	void	(*vh_func)(struct vmspace *, struct uvmspace_hook *);
+	bool	vh_hooked;			/* [vm_map.misc_lock] */
+};
+
+/*
  * Shareable process virtual address space.
  * May eventually be merged with vm_map.
  * Several fields are temporary (text, data stuff).
@@ -605,6 +615,7 @@ struct vmspace {
 	struct	vm_map vm_map;	/* VM address map */
 	volatile int vm_refcnt;	/* number of references */
 	volatile int vm_holdcnt; /* uvmspace_hold, and 1 for vm_refcnt */
+	LIST_HEAD(, uvmspace_hook) vm_hooks; /* [vm_map.misc_lock] */
 	void *	vm_shm;		/* SYS5 shared memory private data XXX */
 /* we copy from vm_startcopy to the end of the structure on fork */
 #define vm_startcopy vm_rssize
@@ -799,6 +810,12 @@ void			uvmspace_free(struct vmspace *);
 bool			uvmspace_tryaddref(struct vmspace *);
 void			uvmspace_hold(struct vmspace *);
 void			uvmspace_drop(struct vmspace *);
+void			uvmspace_hook(struct vmspace *,
+			    struct uvmspace_hook *);
+bool			uvmspace_unhook(struct vmspace *,
+			    struct uvmspace_hook *);
+bool			uvmspace_hooked(struct vmspace *,
+			    struct uvmspace_hook *);
 void			uvmspace_share(struct proc *, struct proc *);
 void			uvmspace_unshare(struct lwp *);
 

@@ -4320,6 +4320,7 @@ uvmspace_init(struct vmspace *vm, struct pmap *pmap, vaddr_t vmin,
 	vm->vm_map.pmap = pmap;
 	vm->vm_refcnt = 1;
 	vm->vm_holdcnt = 1;
+	LIST_INIT(&vm->vm_hooks);
 	UVMHIST_LOG(maphist,"<- done",0,0,0,0);
 }
 
@@ -4493,6 +4494,31 @@ uvmspace_addref(struct vmspace *vm)
 }
 
 /*
+ * uvmspace_run_hooks: call the hooks of a vmspace that lost its last
+ * reference.  no new ones can come: uvmspace_hook needs a reference.
+ */
+
+static void
+uvmspace_run_hooks(struct vmspace *vm)
+{
+	kmutex_t *lock = &vm->vm_map.misc_lock;
+	struct uvmspace_hook *vh;
+
+	if (__predict_true(LIST_EMPTY(&vm->vm_hooks)))
+		return;
+	mutex_enter(lock);
+	while ((vh = LIST_FIRST(&vm->vm_hooks)) != NULL) {
+		LIST_REMOVE(vh, vh_list);
+		vh->vh_hooked = false;
+		mutex_exit(lock);
+		(*vh->vh_func)(vm, vh);
+		/* vh may be gone. */
+		mutex_enter(lock);
+	}
+	mutex_exit(lock);
+}
+
+/*
  * uvmspace_free: free a vmspace data structure
  */
 
@@ -4511,6 +4537,13 @@ uvmspace_free(struct vmspace *vm)
 	if (atomic_dec_uint_nv(&vm->vm_refcnt) > 0)
 		return;
 	membar_acquire();
+
+	/*
+	 * tell those who asked for it (uvmspace_hook), while everything is
+	 * still mapped.
+	 */
+
+	uvmspace_run_hooks(vm);
 
 	/*
 	 * at this point, there should be no other references to the map.
@@ -4598,6 +4631,66 @@ uvmspace_drop(struct vmspace *vm)
 	rw_destroy(&map->lock);
 	cv_destroy(&map->cv);
 	kmem_free(vm, sizeof(*vm));
+}
+
+/*
+ * uvmspace_hook: have vh->vh_func called when the vmspace has lost its last
+ * reference: its processes have exited, or run another program.
+ *
+ * - the caller has a reference, and holds the vmspace (uvmspace_hold) until
+ *   the call or uvmspace_unhook
+ * - the call comes before the mappings go.  it may sleep.  it comes from
+ *   whoever dropped the last reference: that need not be a thread of the
+ *   process
+ * - once only
+ */
+
+void
+uvmspace_hook(struct vmspace *vm, struct uvmspace_hook *vh)
+{
+
+	KASSERT(vm->vm_refcnt > 0);
+	KASSERT(vm->vm_holdcnt > 1);
+	KASSERT(!VMSPACE_IS_KERNEL_P(vm));
+	mutex_enter(&vm->vm_map.misc_lock);
+	LIST_INSERT_HEAD(&vm->vm_hooks, vh, vh_list);
+	vh->vh_hooked = true;
+	mutex_exit(&vm->vm_map.misc_lock);
+}
+
+/*
+ * uvmspace_unhook: no call, please.  false if it is too late: the call was
+ * made, or is being made right now.  the caller holds the vmspace.
+ */
+
+bool
+uvmspace_unhook(struct vmspace *vm, struct uvmspace_hook *vh)
+{
+	bool hooked;
+
+	mutex_enter(&vm->vm_map.misc_lock);
+	hooked = vh->vh_hooked;
+	if (hooked) {
+		LIST_REMOVE(vh, vh_list);
+		vh->vh_hooked = false;
+	}
+	mutex_exit(&vm->vm_map.misc_lock);
+	return hooked;
+}
+
+/*
+ * uvmspace_hooked: whether the call is still to come.
+ */
+
+bool
+uvmspace_hooked(struct vmspace *vm, struct uvmspace_hook *vh)
+{
+	bool hooked;
+
+	mutex_enter(&vm->vm_map.misc_lock);
+	hooked = vh->vh_hooked;
+	mutex_exit(&vm->vm_map.misc_lock);
+	return hooked;
 }
 
 static struct vm_map_entry *

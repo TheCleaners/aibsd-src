@@ -20160,8 +20160,11 @@
 ./usr/share/man/cat9/uvmspace_fork.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/uvmspace_free.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/uvmspace_hold.0		comp-sys-catman		.cat
+./usr/share/man/cat9/uvmspace_hook.0		comp-sys-catman		.cat
+./usr/share/man/cat9/uvmspace_hooked.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/uvmspace_share.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/uvmspace_tryaddref.0		comp-sys-catman		.cat
+./usr/share/man/cat9/uvmspace_unhook.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/uvmspace_unshare.0		comp-sys-catman		.cat
 ./usr/share/man/cat9/uvn_attach.0		comp-obsolete		obsolete
 ./usr/share/man/cat9/uvn_findpages.0		comp-sys-catman		.cat
@@ -29281,8 +29284,11 @@
 ./usr/share/man/html9/uvmspace_fork.html	comp-sys-htmlman	html
 ./usr/share/man/html9/uvmspace_free.html	comp-sys-htmlman	html
 ./usr/share/man/html9/uvmspace_hold.html	comp-sys-htmlman	html
+./usr/share/man/html9/uvmspace_hook.html	comp-sys-htmlman	html
+./usr/share/man/html9/uvmspace_hooked.html	comp-sys-htmlman	html
 ./usr/share/man/html9/uvmspace_share.html	comp-sys-htmlman	html
 ./usr/share/man/html9/uvmspace_tryaddref.html	comp-sys-htmlman	html
+./usr/share/man/html9/uvmspace_unhook.html	comp-sys-htmlman	html
 ./usr/share/man/html9/uvmspace_unshare.html	comp-sys-htmlman	html
 ./usr/share/man/html9/uvn_findpages.html	comp-sys-htmlman	html
 ./usr/share/man/html9/vaccess.html		comp-obsolete		obsolete
@@ -38632,8 +38638,11 @@
 ./usr/share/man/man9/uvmspace_fork.9		comp-sys-man		.man
 ./usr/share/man/man9/uvmspace_free.9		comp-sys-man		.man
 ./usr/share/man/man9/uvmspace_hold.9		comp-sys-man		.man
+./usr/share/man/man9/uvmspace_hook.9		comp-sys-man		.man
+./usr/share/man/man9/uvmspace_hooked.9		comp-sys-man		.man
 ./usr/share/man/man9/uvmspace_share.9		comp-sys-man		.man
 ./usr/share/man/man9/uvmspace_tryaddref.9		comp-sys-man		.man
+./usr/share/man/man9/uvmspace_unhook.9		comp-sys-man		.man
 ./usr/share/man/man9/uvmspace_unshare.9		comp-sys-man		.man
 ./usr/share/man/man9/uvn_attach.9		comp-obsolete		obsolete
 ./usr/share/man/man9/uvn_findpages.9		comp-sys-man		.man

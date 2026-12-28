@@ -56,6 +56,13 @@ static bool pins_taken[NPINS];		/* also while it is being made */
 static pid_t pins_owner[NPINS];		/* the process that it goes with */
 static struct vmspace *held;		/* uvmspace_hold; under pins_lock */
 
+/* The end of an address space; hook_vm under pins_lock */
+static struct vmspace *hook_vm;
+static struct uvmspace_hook vmhook;
+static unsigned hook_calls;
+static uint64_t hook_nentries;
+static pid_t hook_pid;
+
 /*
  * Eight bytes of a page, through a mapping of its physical address.
  */
@@ -398,6 +405,59 @@ do_held(struct pin_req *pr)
 	return error;
 }
 
+static void
+hook_called(struct vmspace *vm, struct uvmspace_hook *vh)
+{
+
+	KASSERT(vh == &vmhook);
+	KASSERT(vm == hook_vm);
+	/* It may sleep, and the mappings are all there. */
+	kpause("pinhook", false, 1, NULL);
+	vm_map_lock_read(&vm->vm_map);
+	hook_nentries = vm->vm_map.nentries;
+	vm_map_unlock_read(&vm->vm_map);
+	hook_pid = curproc->p_pid;
+	atomic_store_release(&hook_calls, hook_calls + 1);
+}
+
+static int
+do_hook(struct pin_req *pr)
+{
+	int error = 0;
+
+	mutex_enter(&pins_lock);
+	if (pr->pr_op == PIN_HOOK) {
+		if (hook_vm != NULL) {
+			error = EBUSY;
+		} else {
+			hook_vm = curproc->p_vmspace;
+			hook_calls = 0;
+			hook_nentries = 0;
+			hook_pid = 0;
+			vmhook.vh_func = hook_called;
+			uvmspace_hold(hook_vm);
+			uvmspace_hook(hook_vm, &vmhook);
+		}
+	} else if (hook_vm == NULL) {
+		error = EBADF;
+	} else if (pr->pr_op == PIN_HOOKED) {
+		pr->pr_state = uvmspace_hooked(hook_vm, &vmhook);
+		pr->pr_count = atomic_load_acquire(&hook_calls);
+		pr->pr_value = hook_nentries;
+		pr->pr_pa = hook_pid;
+	} else {
+		pr->pr_count = uvmspace_unhook(hook_vm, &vmhook);
+		/* Not to come any more is not yet over. */
+		while (pr->pr_count == 0 &&
+		    atomic_load_acquire(&hook_calls) == 0)
+			kpause("pinunhk", false, 1, NULL);
+		uvmspace_drop(hook_vm);
+		hook_vm = NULL;
+	}
+	mutex_exit(&pins_lock);
+	return error;
+}
+
 static int
 do_op(struct pin_req *pr)
 {
@@ -420,6 +480,10 @@ do_op(struct pin_req *pr)
 	case PIN_HELD:
 	case PIN_DROP:
 		return do_held(pr);
+	case PIN_HOOK:
+	case PIN_HOOKED:
+	case PIN_UNHOOK:
+		return do_hook(pr);
 	default:
 		break;
 	}
@@ -566,6 +630,11 @@ uvm_pin_tester_modcmd(modcmd_t cmd, void *arg)
 		}
 		if (held != NULL)
 			uvmspace_drop(held);
+		if (hook_vm != NULL) {
+			struct pin_req pr = { .pr_op = PIN_UNHOOK };
+
+			(void)do_hook(&pr);
+		}
 		sysctl_teardown(&clog);
 		exithook_disestablish(hook);
 		mutex_destroy(&pins_lock);

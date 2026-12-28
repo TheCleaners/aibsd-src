@@ -38,6 +38,12 @@ enum pin_op {
 	PIN_HELD,	/* count: 1 if a reference to the one held can still
 			   be had; value: how many mappings it has */
 	PIN_DROP,	/* do not hold it any more */
+	PIN_HOOK,	/* have a call at the end of the caller's address space,
+			   which is held too; only one at a time */
+	PIN_HOOKED,	/* count: how often it was called; value: how many
+			   mappings there were then; pid of the caller in pa;
+			   state: 1 while the call is still to come */
+	PIN_UNHOOK,	/* take it back; count: 1 if it was still to come */
 };
 
 /* state */

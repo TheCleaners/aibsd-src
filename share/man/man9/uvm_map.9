@@ -68,6 +68,12 @@ virtual address space management interface
 .Ft void
 .Fn uvmspace_drop "struct vmspace *vm"
 .Ft void
+.Fn uvmspace_hook "struct vmspace *vm" "struct uvmspace_hook *vh"
+.Ft bool
+.Fn uvmspace_unhook "struct vmspace *vm" "struct uvmspace_hook *vh"
+.Ft bool
+.Fn uvmspace_hooked "struct vmspace *vm" "struct uvmspace_hook *vh"
+.Ft void
 .Fn uvmspace_share "struct proc *p1" "struct proc *p2"
 .\" .Ft void
 .\" .Fn uvmspace_unshare "struct lwp *l"
@@ -396,6 +402,40 @@ adds a reference to a vmspace that the caller holds, to be given back with
 It returns
 .Dv false
 if there is none left: the process has gone, and its mappings with it.
+.Pp
+.Fn uvmspace_hook
+has
+.Fa vh Ns Li ->vh_func
+called with
+.Fa vm
+and
+.Fa vh
+when the last reference to
+.Fa vm
+goes, before the memory is unmapped: its processes have exited or run
+another program.
+It is for drivers whose device works on behalf of a process and must stop
+with it.
+The caller has a reference, and holds
+.Fa vm
+until the call or
+.Fn uvmspace_unhook .
+The function is called once.
+It may sleep, and it may be called by a thread of another process, one that
+had a reference for a moment.
+.Pp
+.Fn uvmspace_unhook
+takes
+.Fa vh
+back.
+It returns
+.Dv false
+if the function was called already or is running now.
+.Pp
+.Fn uvmspace_hooked
+returns
+.Dv true
+while the call is still to come.
 .Pp
 .Fn uvmspace_share
 causes process
