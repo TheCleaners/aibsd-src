@@ -280,7 +280,9 @@ linux_task_alloc(struct proc *p)
  * linux_task_set(t)
  *
  *	Make t the task of the current lwp, which has none yet, taking a
- *	reference for the lwp (dropped when it exits).
+ *	reference for the lwp (dropped when it exits).  As on Linux, its
+ *	pid is then the thread's number and its tgid the process's; they
+ *	are the same in a process's first thread.
  */
 void
 linux_task_set(struct task_struct *t)
@@ -289,6 +291,7 @@ linux_task_set(struct task_struct *t)
 	KASSERT(t->t_proc == curproc);
 	KASSERT(lwp_getspecific(task_lwp_key) == NULL);
 	t->t_lwp = curlwp;
+	t->pid = curlwp->l_lid;
 	get_task_struct(t);
 	lwp_setspecific(task_lwp_key, t);
 	task_refresh(t);

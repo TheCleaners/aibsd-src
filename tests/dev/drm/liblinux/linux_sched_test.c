@@ -77,8 +77,8 @@ drm_linux_test_task_current(void)
 	CHECK(t != NULL);
 	CHECK(current == t);
 	CHECK(t->t_lwp == curlwp);
-	CHECK(t->pid == curproc->p_pid);
-	CHECK(task_pid_nr(t) == curproc->p_pid);
+	CHECK(t->pid == curlwp->l_lid);
+	CHECK(task_pid_nr(t) == curlwp->l_lid);
 	CHECK(t->tgid == curproc->p_pid);
 	CHECK((t->flags & PF_EXITING) == 0);
 	CHECK(t->group_leader != NULL && t->group_leader != t);
@@ -88,6 +88,7 @@ drm_linux_test_task_current(void)
 	pid = task_tgid(t);
 	CHECK(pid != NULL);
 	CHECK(pid_nr(pid) == curproc->p_pid);
+	CHECK(t->group_leader->pid == curproc->p_pid);
 	rcu_read_lock();
 	CHECK(pid_task(pid, PIDTYPE_TGID) == t->group_leader);
 	rcu_read_unlock();
@@ -106,6 +107,7 @@ struct kthrec {
 	struct task_struct	*task;		/* then */
 	char			comm[TASK_COMM_LEN];
 	unsigned		flags;
+	pid_t			pid, tgid;
 };
 
 static void
@@ -123,6 +125,8 @@ kthrec_main(void *cookie)
 	r->task = current;
 	strlcpy(r->comm, r->task->comm, sizeof(r->comm));
 	r->flags = r->task->flags;
+	r->pid = r->task->pid;
+	r->tgid = r->task->tgid;
 	kthread_exit(0);
 }
 
@@ -170,6 +174,12 @@ drm_linux_test_task_kthread(void)
 	CHECK(r.task != current);
 	CHECK(strcmp(r.comm, "tasktest") == 0);
 	CHECK(r.flags & PF_KTHREAD);
+	/*
+	 * Drivers tell threads apart by pid, and take 0 for an interrupt:
+	 * kernel threads must not all have the number of their process.
+	 */
+	CHECK(r.pid != 0);
+	CHECK(r.tgid == 0);
 
 	/* kthread_run: the task outlives the thread until kthread_stop.  */
 	memset(&rr, 0, sizeof(rr));
@@ -182,6 +192,8 @@ drm_linux_test_task_kthread(void)
 	CHECK(rr.self == t);
 	CHECK(strcmp(t->comm, "lnxtest") == 0);
 	CHECK(t->flags & PF_KTHREAD);
+	CHECK(t->pid != 0 && t->pid != current->pid);
+	CHECK(t->tgid == 0);
 	CHECK(kthread_stop(t) == 42);
 	DRM_DESTROY_WAITQUEUE(&rr.wq);
 	spin_lock_destroy(&rr.lock);
@@ -219,11 +231,13 @@ task_pid_body(void)
 	CHECK(lwp_now() != orig);
 	t = current;
 	CHECK(t->t_lwp == lwp_now());
-	CHECK(t->pid == lwp_now()->l_proc->p_pid);
-	CHECK(t->pid != orig->l_proc->p_pid);
+	CHECK(t->pid == lwp_now()->l_lid);
+	CHECK(t->pid != orig->l_lid);
+	CHECK(t->tgid == lwp_now()->l_proc->p_pid);
+	CHECK(t->tgid != orig->l_proc->p_pid);
 	pid = get_pid(task_tgid(t));
 	nr = pid_nr(pid);
-	CHECK(nr == t->pid);
+	CHECK(nr == t->tgid);
 	rcu_read_lock();
 	CHECK(pid_task(pid, PIDTYPE_TGID) == t->group_leader);
 	rcu_read_unlock();
