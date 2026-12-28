@@ -299,6 +299,14 @@ struct pci_driver {
 	 * number (not negative).  The device then stays attached.
 	 */
 	int	(*nb_tryremove)(struct pci_dev *);
+	/*
+	 * Asked, if there is one, about a device that id_table fits
+	 * (vendor, device, subsystem vendor and device, class as in
+	 * struct pci_dev), before autoconf matches it and before its
+	 * genfb is detached: false, the driver does not want it.  May
+	 * sleep, and is asked more than once.
+	 */
+	bool	(*nb_accept)(uint16_t, uint16_t, uint16_t, uint16_t, uint32_t);
 };
 
 #define	to_pci_driver(drv)	container_of((drv), struct pci_driver, driver)
@@ -478,6 +486,8 @@ bool	linux_pci_failed_p(const struct pci_driver *, int, int, int);
 /* Exposed for tests.  */
 const struct pci_device_id *
 	linux_pci_match_ids(const struct pci_device_id *, uint16_t, uint16_t,
+	    uint16_t, uint16_t, uint32_t);
+bool	linux_pci_driver_wants(const struct pci_driver *, uint16_t, uint16_t,
 	    uint16_t, uint16_t, uint32_t);
 bool	linux_pci_pm_suspend(struct pci_dev *);
 bool	linux_pci_pm_resume(struct pci_dev *);

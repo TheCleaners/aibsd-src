@@ -248,9 +248,9 @@ linux_pci_evict_firmware_fb(const char *name)
 		    PCI_CLASS_REG);
 		subsys = pci_conf_read(gsc->sc_pc, gsc->sc_pcitag,
 		    PCI_SUBSYS_ID_REG);
-		if (linux_pci_match_ids(drv->id_table, PCI_VENDOR(id),
+		if (!linux_pci_driver_wants(drv, PCI_VENDOR(id),
 			PCI_PRODUCT(id), PCI_SUBSYS_VENDOR(subsys),
-			PCI_SUBSYS_ID(subsys), class >> 8) == NULL)
+			PCI_SUBSYS_ID(subsys), class >> 8))
 			continue;
 		if (n < EVICT_MAX)
 			devs[n++] = d;

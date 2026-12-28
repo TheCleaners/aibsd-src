@@ -88,6 +88,24 @@ linux_pci_match_ids(const struct pci_device_id *ids, uint16_t vendor,
 	return NULL;
 }
 
+/*
+ * linux_pci_driver_wants(drv, vendor, device, subvendor, subdevice, class)
+ *
+ *	True if the driver takes such a device: its table has it, and
+ *	nb_accept, if the driver has one, agrees.
+ */
+bool
+linux_pci_driver_wants(const struct pci_driver *drv, uint16_t vendor,
+    uint16_t device, uint16_t subvendor, uint16_t subdevice, uint32_t class)
+{
+
+	if (linux_pci_match_ids(drv->id_table, vendor, device, subvendor,
+		subdevice, class) == NULL)
+		return false;
+	return drv->nb_accept == NULL ||
+	    (*drv->nb_accept)(vendor, device, subvendor, subdevice, class);
+}
+
 const struct pci_device_id *
 pci_match_id(const struct pci_device_id *ids, struct pci_dev *pdev)
 {

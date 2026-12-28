@@ -1950,9 +1950,9 @@ linux_pci_driver_match(const char *name, const struct pci_attach_args *pa)
 	if (linux_pci_failed_p(drv, pa->pa_bus, pa->pa_device, pa->pa_function))
 		return 0;
 	subsys = pci_conf_read(pa->pa_pc, pa->pa_tag, PCI_SUBSYS_ID_REG);
-	return linux_pci_match_ids(drv->id_table, PCI_VENDOR(pa->pa_id),
+	return linux_pci_driver_wants(drv, PCI_VENDOR(pa->pa_id),
 	    PCI_PRODUCT(pa->pa_id), PCI_SUBSYS_VENDOR(subsys),
-	    PCI_SUBSYS_ID(subsys), (uint32_t)(pa->pa_class >> 8)) != NULL;
+	    PCI_SUBSYS_ID(subsys), (uint32_t)(pa->pa_class >> 8));
 }
 
 /*
