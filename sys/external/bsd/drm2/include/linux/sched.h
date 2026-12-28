@@ -223,6 +223,20 @@ cond_resched(void)
 	__crl_did;							      \
 })
 
+/*
+ * The caller's process is exiting, or dumping core, and waits for this
+ * thread to leave the kernel.  Linux sends such threads SIGKILL; here
+ * no signal is pending, but interruptible sleeps return at once, so a
+ * loop that sleeps until signal_pending() must see one.
+ */
+static inline bool
+linux_exit_pending(void)
+{
+
+	return __predict_false((atomic_load_relaxed(&curlwp->l_flag) &
+	    (LW_WEXIT | LW_WCORE)) != 0);
+}
+
 static inline bool
 signal_pending_state(int state, struct task_struct *p)
 {
@@ -231,7 +245,7 @@ signal_pending_state(int state, struct task_struct *p)
 	KASSERT(state & (TASK_INTERRUPTIBLE|TASK_UNINTERRUPTIBLE));
 	if (state & TASK_UNINTERRUPTIBLE)
 		return false;
-	return sigispending(curlwp, 0);
+	return linux_exit_pending() || sigispending(curlwp, 0);
 }
 
 static inline void

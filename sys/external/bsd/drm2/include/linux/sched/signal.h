@@ -38,8 +38,9 @@ signal_pending(struct task_struct *p)
 {
 
 	KASSERT(p == current);
-	return __predict_false(curlwp->l_flag & LW_PENDSIG) &&
-	    sigispending(curlwp, 0);
+	return linux_exit_pending() ||
+	    (__predict_false(curlwp->l_flag & LW_PENDSIG) &&
+	    sigispending(curlwp, 0));
 }
 
 static inline bool
@@ -47,8 +48,9 @@ fatal_signal_pending(struct task_struct *p)
 {
 
 	KASSERT(p == current);
-	return __predict_false(curlwp->l_flag & LW_PENDSIG) &&
-	    sigispending(curlwp, SIGKILL);
+	return linux_exit_pending() ||
+	    (__predict_false(curlwp->l_flag & LW_PENDSIG) &&
+	    sigispending(curlwp, SIGKILL));
 }
 
 /*

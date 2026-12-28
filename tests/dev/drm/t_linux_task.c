@@ -78,6 +78,7 @@ TC(task_kthread, "kthreads get their own task, named after the thread; "
 TC(task_sleep, "set_current_state/schedule_timeout/wake_up_process: early "
     "wakeup, timeout, and two threads handing a token back and forth "
     "without lost wakeups")
+TC(task_exit_pending, "a thread of an exiting process sees a fatal signal")
 TC(task_wait_active, "waitqueue_active is true exactly while somebody "
     "waits")
 TC(task_wait_walk, "wait_event sleepers woken by a walk of the queue's "
@@ -103,6 +104,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, task_kthread);
 	ATF_TP_ADD_TC(tp, task_pid);
 	ATF_TP_ADD_TC(tp, task_sleep);
+	ATF_TP_ADD_TC(tp, task_exit_pending);
 	ATF_TP_ADD_TC(tp, task_wait_active);
 	ATF_TP_ADD_TC(tp, task_wait_walk);
 	ATF_TP_ADD_TC(tp, task_kthread_create);

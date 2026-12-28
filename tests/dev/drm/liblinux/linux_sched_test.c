@@ -47,6 +47,7 @@
 #include <linux/wait_bit.h>
 #include <linux/rwsem.h>
 #include <linux/sched.h>
+#include <linux/sched/signal.h>
 #include <linux/spinlock.h>
 
 #include <drm/drm_wait_netbsd.h>
@@ -362,6 +363,71 @@ drm_linux_test_task_sleep(void)
 		put_task_struct(pp.task[i]);
 	CHECK(pp.timeouts == 0);
 	return NULL;
+}
+
+/*
+ * A thread whose process exits sees a fatal signal: its interruptible
+ * sleeps do not sleep any more, and a loop like amdkfd's wait for
+ * events must end instead of spinning.
+ */
+static const char *exit_pending_failed;
+
+static const char *
+exit_pending_body(void)
+{
+	struct lwp *l = curlwp;
+	const int flags[] = { LW_WEXIT, LW_WCORE };
+	unsigned i, n;
+
+	CHECK(!signal_pending(current));
+	CHECK(!fatal_signal_pending(current));
+	CHECK(!signal_pending_state(TASK_INTERRUPTIBLE, current));
+	for (i = 0; i < __arraycount(flags); i++) {
+		bool any, fatal, intr, unintr;
+
+		lwp_lock(l);
+		l->l_flag |= flags[i];
+		lwp_unlock(l);
+		any = signal_pending(current);
+		fatal = fatal_signal_pending(current);
+		intr = signal_pending_state(TASK_INTERRUPTIBLE, current);
+		unintr = signal_pending_state(TASK_UNINTERRUPTIBLE, current);
+		for (n = 0; n < 3 && !signal_pending(current); n++) {
+			set_current_state(TASK_INTERRUPTIBLE);
+			schedule_timeout(1);
+		}
+		lwp_lock(l);
+		l->l_flag &= ~flags[i];
+		lwp_unlock(l);
+		CHECK(any);
+		CHECK(fatal);
+		CHECK(intr);
+		CHECK(!unintr);
+		CHECK(n == 0);
+	}
+	CHECK(!signal_pending(current));
+	return NULL;
+}
+
+static void
+exit_pending_main(void *cookie __unused)
+{
+
+	exit_pending_failed = exit_pending_body();
+	kthread_exit(0);
+}
+
+const char *
+drm_linux_test_task_exit_pending(void)
+{
+	struct lwp *l;
+
+	drm_linux_test_setup();
+
+	CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE|KTHREAD_MUSTJOIN, NULL,
+		exit_pending_main, NULL, &l, "exitpend") == 0);
+	CHECK(kthread_join(l) == 0);
+	return exit_pending_failed;
 }
 
 /*
