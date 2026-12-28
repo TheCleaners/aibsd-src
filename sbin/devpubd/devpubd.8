@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 8, 2026
+.Dd December 27, 2026
 .Dt DEVPUBD 8
 .Os
 .Sh NAME
@@ -60,12 +60,12 @@ This script runs each script found in
 .Pa /libexec/devpubd-hooks
 in a lexical order with two arguments:
 .Ar device-attach ,
-.Ar device-detach
+.Ar device-detach ,
+.Ar device-change
 or
-.Ar device-change ,
+.Ar power-profile ,
 and the device file name.
-For
-.Ar device-change ,
+For the last two,
 each upper-case key of the event with a string value is passed in
 the environment as
 .Ev DEVPUBD_ Ns Ar key ;
@@ -76,6 +76,20 @@ and, when known,
 .Ev DEVPUBD_CONNECTOR
 (see
 .Xr drvctl 4 ) .
+.Ar power-profile
+says that the power profile has changed; its device is
+.Dq power ,
+and
+.Ev DEVPUBD_PROFILE ,
+.Ev DEVPUBD_EFFECTIVE
+and
+.Ev DEVPUBD_DEGRADED
+have the values of the variables of the same names below
+.Li kern.power
+in
+.Xr sysctl 7 .
+An example is
+.Pa /usr/share/examples/devpubd/hooks/99-power-profile .
 The default installation supplies the
 .Pa 01-makedev
 script for creating a device node, the

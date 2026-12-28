@@ -120,9 +120,10 @@
 #define		PSWITCH_HK_KEYBOARD_BUTTON	"keyboard-button"
 #endif /* THINKPAD_NORMAL_HOTKEYS */
 #define	PSWITCH_TYPE_RADIO	6	/* radio switch */
+#define	PSWITCH_TYPE_PROFILE	7	/* no switch: the power profile */
 
-#define	PSWITCH_EVENT_PRESSED	0	/* button pressed, lid closed, AC off */
-#define	PSWITCH_EVENT_RELEASED	1	/* button released, lid open, AC on */
+#define	PSWITCH_EVENT_PRESSED	0	/* button pressed, lid closed, AC on */
+#define	PSWITCH_EVENT_RELEASED	1	/* button released, lid open, AC off */
 
 /*
  * This structure describes the state of a power switch.

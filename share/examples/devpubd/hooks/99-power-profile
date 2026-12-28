@@ -1,0 +1,26 @@
+#!/bin/sh
+#
+# $NetBSD$
+#
+# Copyright (c) 2026 The aiBSD contributors
+#
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Follow the power profile, sysctl(7) kern.power.  devpubd(8) passes what
+# the kernel said:
+#
+#	DEVPUBD_PROFILE		what was chosen: auto, power-saver, balanced
+#				or performance
+#	DEVPUBD_EFFECTIVE	the profile in force
+#	DEVPUBD_DEGRADED	why the machine is slower than that, or empty
+#
+# To act on the profile in force only, see also the script power_profile of
+# powerd(8).
+
+[ "$1" = power-profile ] || exit 0
+
+if [ -n "$DEVPUBD_DEGRADED" ]; then
+	logger -t power "$DEVPUBD_EFFECTIVE, degraded: $DEVPUBD_DEGRADED"
+else
+	logger -t power "$DEVPUBD_EFFECTIVE ($DEVPUBD_PROFILE)"
+fi

@@ -82,6 +82,7 @@ SRCS+=	init_sysctl_base.c	\
 	kern_module_hook.c	\
 	kern_mutex_obj.c	\
 	kern_ntptime.c		\
+	kern_power.c		\
 	kern_proc.c		\
 	kern_prot.c		\
 	kern_rate.c		\

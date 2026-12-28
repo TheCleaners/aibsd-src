@@ -24,7 +24,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd October 11, 2007
+.Dd December 27, 2026
 .Dt ACPIACAD 4
 .Os
 .Sh NAME
@@ -45,9 +45,15 @@ command.
 Actions against AC adapter online/offline events can be configured using the
 .Xr powerd 8
 daemon.
+.Pp
+The status also decides about the power profile, unless one was chosen; see
+.Li kern.power
+in
+.Xr sysctl 7 .
 .Sh SEE ALSO
 .Xr acpi 4 ,
 .Xr envsys 4 ,
+.Xr sysctl 7 ,
 .Xr envstat 8 ,
 .Xr powerd 8
 .Sh HISTORY

@@ -159,6 +159,7 @@
 ./etc/powerd/scripts/hotkey_button		etc-sysutil-etc
 ./etc/powerd/scripts/lid_switch			etc-sysutil-etc
 ./etc/powerd/scripts/power_button		etc-sysutil-etc
+./etc/powerd/scripts/power_profile		etc-sysutil-etc
 ./etc/powerd/scripts/reset_button		etc-sysutil-etc
 ./etc/powerd/scripts/sensor_battery		etc-sysutil-etc
 ./etc/powerd/scripts/sensor_drive		etc-sysutil-etc

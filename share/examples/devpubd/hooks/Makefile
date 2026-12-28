@@ -5,7 +5,8 @@ NOOBJ=	# defined
 .include <bsd.own.mk>
 
 .if ${MKSHARE} != "no"
-FILES=	99-ucom-symlinks
+FILES=	99-power-profile
+FILES+=	99-ucom-symlinks
 FILES+=	99-ugen-perms-minipro
 FILES+=	99-ugen-perms-tigard
 FILESDIR=/usr/share/examples/devpubd/hooks

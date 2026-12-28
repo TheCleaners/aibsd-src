@@ -2945,6 +2945,7 @@
 ./usr/share/examples/certctl/certs.conf		base-sysutil-examples
 ./usr/share/examples/devpubd			base-sys-examples
 ./usr/share/examples/devpubd/hooks		base-sys-examples
+./usr/share/examples/devpubd/hooks/99-power-profile	base-sys-examples
 ./usr/share/examples/devpubd/hooks/99-ucom-symlinks	base-sys-examples
 ./usr/share/examples/devpubd/hooks/99-ugen-perms-minipro base-sys-examples
 ./usr/share/examples/devpubd/hooks/99-ugen-perms-tigard	base-sys-examples

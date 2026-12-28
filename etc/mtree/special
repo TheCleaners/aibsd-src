@@ -170,6 +170,7 @@
 ./etc/powerd/scripts/hotkey_button	type=file mode=0555 optional
 ./etc/powerd/scripts/lid_switch type=file mode=0555 optional
 ./etc/powerd/scripts/power_button	type=file mode=0555 optional
+./etc/powerd/scripts/power_profile	type=file mode=0555 optional
 ./etc/powerd/scripts/reset_button	type=file mode=0555 optional
 ./etc/powerd/scripts/sensor_battery	type=file mode=0555 optional
 ./etc/powerd/scripts/sensor_drive	type=file mode=0555 optional

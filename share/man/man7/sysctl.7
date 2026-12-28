@@ -372,6 +372,7 @@ privilege may change the value.
 .It kern.posix_spin_locks	integer	no
 .It kern.posix_threads	integer	no
 .It kern.posix_timers	integer	no
+.It kern.power	node	not applicable
 .It kern.proc	struct kinfo_proc	no
 .It kern.proc2	struct kinfo_proc2	no
 .It kern.proc_args	string	no
@@ -1175,6 +1176,70 @@ and its
 Timers
 option to which the system attempts to conform,
 otherwise\ 0.
+.It Li kern.power
+Power profiles: one choice for the machine between speed and saving energy.
+All of these variables can be read by everybody, and are there on every
+machine; where nothing can be controlled, a profile has no effect.
+.Bl -column "kern.power.available" "string" "Changeable" -offset indent
+.It Sy Third level name	Type	Changeable
+.It kern.power.available	string	no
+.It kern.power.degraded	string	no
+.It kern.power.effective	string	no
+.It kern.power.profile	string	yes
+.It kern.power.source	string	no
+.El
+.Pp
+The variables are as follows:
+.Bl -tag -width "123456"
+.It Li kern.power.available
+What
+.Li kern.power.profile
+takes, separated by spaces.
+.It Li kern.power.degraded
+Why the machine is slower than the profile allows, or an empty string:
+.Dq high-operating-temperature
+when a processor was close to the temperature at which it protects itself
+within the last ten seconds, and
+.Dq temperature-sensor-failed
+when the clock cannot follow the temperature for want of a reading.
+Only machines whose clock follows the temperature have either; see
+.Xr cpufreq 9 .
+.It Li kern.power.effective
+The profile in force:
+.Dq power-saver ,
+.Dq balanced
+or
+.Dq performance .
+.It Li kern.power.profile
+The profile chosen; any of these, or
+.Dq auto ,
+the default.
+.Dq auto
+stands for power-saver as long as the machine has AC adapters and none of
+them is connected, and for balanced otherwise, also on a machine without an
+adapter that reports.
+Any other choice stays in force, whatever the adapters do, until the next one,
+but not across a reboot; see
+.Xr sysctl.conf 5
+for that.
+Setting the variable returns the value that it replaces in the same call.
+A program that wants a profile for a while can so give the old one back.
+.It Li kern.power.source
+.Dq mains
+or
+.Dq battery
+as the AC adapters report, or
+.Dq unknown
+where none does.
+Some adapters only report changes; until the first one the source is unknown.
+.El
+.Pp
+A change of the profile in force runs a script of
+.Xr powerd 8 ;
+a change of the chosen profile, the one in force or the reason is an event of
+.Xr drvctl 4 .
+What a profile does with the processors is described in
+.Xr cpufreq 9 .
 .It Li kern.proc ( Dv KERN_PROC )
 Return the entire process table, or a subset of it.
 An array of

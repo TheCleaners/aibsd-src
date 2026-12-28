@@ -82,6 +82,7 @@ __KERNEL_RCSID(0, "$NetBSD: sysmon_power.c,v 1.69 2021/12/31 11:05:41 riastradh 
 #include <sys/select.h>
 #include <sys/vnode.h>
 #include <sys/condvar.h>
+#include <sys/hook.h>
 #include <sys/mutex.h>
 #include <sys/kmem.h>
 #include <sys/proc.h>
@@ -89,6 +90,7 @@ __KERNEL_RCSID(0, "$NetBSD: sysmon_power.c,v 1.69 2021/12/31 11:05:41 riastradh 
 #include <sys/rndsource.h>
 #include <sys/module.h>
 #include <sys/once.h>
+#include <sys/power_profile.h>
 #include <sys/compat_stub.h>
 
 #include <dev/sysmon/sysmonvar.h>
@@ -189,7 +191,13 @@ static kcondvar_t sysmon_power_event_queue_cv;
 
 static char sysmon_power_type[32];
 
+static khook_t *sysmon_power_profile_hook;
+static u_int sysmon_power_profile_last;		/* powerd(8) was told */
+
 static int sysmon_power_make_dictionary(prop_dictionary_t, void *, int, int);
+static int sysmon_power_post(struct power_event_dictionary *,
+			     const power_event_t *);
+static void sysmon_power_profile(void *);
 static int sysmon_power_daemon_task(struct power_event_dictionary *,
 				    void *, int);
 static void sysmon_power_destroy_dictionary(struct power_event_dictionary *);
@@ -232,6 +240,11 @@ sysmon_power_init(void)
 			  RND_TYPE_POWER, RND_FLAG_DEFAULT);
 
 	error = sysmon_attach_minor(SYSMON_MINOR_POWER, &sysmon_power_opvec);
+	if (error == 0) {
+		sysmon_power_profile_last = power_profile();
+		sysmon_power_profile_hook =
+		    power_profile_hook_establish(sysmon_power_profile, NULL);
+	}
 
 	return error;
 }
@@ -247,6 +260,11 @@ sysmon_power_fini(void)
 		error = sysmon_attach_minor(SYSMON_MINOR_POWER, NULL);
 
 	if (error == 0) {
+		if (sysmon_power_profile_hook != NULL) {
+			power_profile_hook_disestablish(
+			    sysmon_power_profile_hook);
+			sysmon_power_profile_hook = NULL;
+		}
 		rnd_detach_source(&sysmon_rndsource);
 		seldestroy(&sysmon_power_event_queue_selinfo);
 		cv_destroy(&sysmon_power_event_queue_cv);
@@ -263,7 +281,7 @@ sysmon_power_fini(void)
  *	non-zero if we were able to enqueue a power event.
  */
 static int
-sysmon_queue_power_event(power_event_t *pev)
+sysmon_queue_power_event(const power_event_t *pev)
 {
 	KASSERT(mutex_owned(&sysmon_power_event_queue_mtx));
 
@@ -326,7 +344,7 @@ sysmon_power_daemon_task(struct power_event_dictionary *ped,
 			 void *pev_data, int event)
 {
 	power_event_t pev;
-	int rv, error = 0;
+	int error = 0;
 
 	if (!ped || !ped->dict || !pev_data)
 		return EINVAL;
@@ -401,31 +419,89 @@ sysmon_power_daemon_task(struct power_event_dictionary *ped,
 		goto out;
 	}
 
-	/*
-	 * Enqueue the event.
-	 */
-	rv = sysmon_queue_power_event(&pev);
-	if (rv == 0) {
-		printf("%s: WARNING: state change event %d lost; "
-		    "queue full\n", __func__, pev.pev_type);
-		mutex_exit(&sysmon_power_event_queue_mtx);
-		error = EINVAL;
-		goto out;
-	} else {
-		/*
-		 * Notify the daemon that an event is ready and its
-		 * dictionary is ready to be fetched.
-		 */
-		ped->flags |= SYSMON_POWER_DICTIONARY_READY;
-		SIMPLEQ_INSERT_TAIL(&pev_dict_list, ped, pev_dict_head);
-		cv_broadcast(&sysmon_power_event_queue_cv);
-		selnotify(&sysmon_power_event_queue_selinfo,
-		    POLLIN | POLLRDNORM, NOTE_SUBMIT);
-		mutex_exit(&sysmon_power_event_queue_mtx);
-	}
+	error = sysmon_power_post(ped, &pev);
+	mutex_exit(&sysmon_power_event_queue_mtx);
 
 out:
 	return error;
+}
+
+/*
+ * sysmon_power_post:
+ *
+ *	Enqueue an event and its dictionary, and wake the daemon.
+ */
+static int
+sysmon_power_post(struct power_event_dictionary *ped,
+    const power_event_t *pev)
+{
+	KASSERT(mutex_owned(&sysmon_power_event_queue_mtx));
+
+	if (sysmon_queue_power_event(pev) == 0) {
+		printf("%s: WARNING: state change event %d lost; "
+		    "queue full\n", __func__, pev->pev_type);
+		return EINVAL;
+	}
+
+	/*
+	 * Notify the daemon that an event is ready and its
+	 * dictionary is ready to be fetched.
+	 */
+	ped->flags |= SYSMON_POWER_DICTIONARY_READY;
+	SIMPLEQ_INSERT_TAIL(&pev_dict_list, ped, pev_dict_head);
+	cv_broadcast(&sysmon_power_event_queue_cv);
+	selnotify(&sysmon_power_event_queue_selinfo,
+	    POLLIN | POLLRDNORM, NOTE_SUBMIT);
+	return 0;
+}
+
+/*
+ * sysmon_power_profile:
+ *
+ *	The power profile in force has changed, see power_profile(9): have
+ *	powerd(8) run its power_profile script.
+ */
+static void
+sysmon_power_profile(void *arg)
+{
+	const u_int profile = power_profile();
+	struct power_event_dictionary *ped;
+	power_event_t pev;
+	int error = EINVAL;
+
+	if (profile == sysmon_power_profile_last)
+		return;
+	sysmon_power_profile_last = profile;
+	if (sysmon_power_daemon == NULL)
+		return;
+
+	/*
+	 * Of a type every daemon knows: one that did not know it would leave
+	 * the dictionary in the list and be one behind from then on.
+	 */
+	memset(&pev, 0, sizeof(pev));
+	pev.pev_type = POWER_EVENT_SWITCH_STATE_CHANGE;
+	strlcpy(pev.pev_switch.psws_name, "power",
+	    sizeof(pev.pev_switch.psws_name));
+	pev.pev_switch.psws_type = PSWITCH_TYPE_PROFILE;
+	pev.pev_switch.psws_state = profile;
+
+	ped = kmem_zalloc(sizeof(*ped), KM_SLEEP);
+	ped->dict = prop_dictionary_create();
+	if (prop_dictionary_set_string(ped->dict, "driver-name", "power") &&
+	    prop_dictionary_set_string(ped->dict, "powerd-event-name",
+	    power_profile_name(profile)) &&
+	    prop_dictionary_set_string(ped->dict, "powerd-script-name",
+	    "power_profile") &&
+	    prop_dictionary_set_string(ped->dict, "power-type", "profile")) {
+		mutex_enter(&sysmon_power_event_queue_mtx);
+		error = sysmon_power_post(ped, &pev);
+		mutex_exit(&sysmon_power_event_queue_mtx);
+	}
+	if (error != 0) {
+		prop_object_release(ped->dict);
+		kmem_free(ped, sizeof(*ped));
+	}
 }
 
 /*
@@ -966,7 +1042,9 @@ sysmon_pswitch_register(struct sysmon_pswitch *smpsw)
 void
 sysmon_pswitch_unregister(struct sysmon_pswitch *smpsw)
 {
-	/* nada */
+
+	if (smpsw->smpsw_type == PSWITCH_TYPE_ACADAPTER)
+		power_source_gone(smpsw);
 }
 
 /*
@@ -997,6 +1075,10 @@ sysmon_pswitch_event(struct sysmon_pswitch *smpsw, int event)
 			break;
 		}
 	}
+
+	/* The kernel's own choice of a power profile needs no daemon. */
+	if (smpsw->smpsw_type == PSWITCH_TYPE_ACADAPTER)
+		power_source_set(smpsw, event == PSWITCH_EVENT_PRESSED);
 
 	if (sysmon_power_daemon != NULL) {
 		/*

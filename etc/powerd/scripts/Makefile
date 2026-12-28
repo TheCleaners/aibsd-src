@@ -7,6 +7,7 @@
 #	src/distrib/sets/lists/etc/mi
 
 CONFIGFILES=	acadapter hotkey_button lid_switch power_button
+CONFIGFILES+=	power_profile
 CONFIGFILES+=	reset_button sleep_button
 CONFIGFILES+=	sensor_battery sensor_drive sensor_fan sensor_indicator
 CONFIGFILES+=	sensor_power sensor_resistance sensor_temperature

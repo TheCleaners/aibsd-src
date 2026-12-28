@@ -1,0 +1,39 @@
+#!/bin/sh -
+#
+#	$NetBSD$
+#
+# Generic script for changes of the power profile, sysctl(7) kern.power.
+#
+# Arguments passed by powerd(8):
+#
+#	"power" event
+#
+# where event is the profile now in force.  The kernel has acted on it
+# already as far as the processors go.  Nothing else is changed unless you
+# say so below.
+
+case "${2}" in
+power-saver)
+	# Let an idle disk spin down.
+	#
+	# /sbin/atactl wd0 setidle 30
+
+	# A darker screen.
+	#
+	# /sbin/wsconsctl -d -w brightness=30
+
+	exit 0
+	;;
+
+balanced|performance)
+	# /sbin/atactl wd0 setidle 300
+	# /sbin/wsconsctl -d -w brightness=100
+
+	exit 0
+	;;
+
+*)
+	logger -p warning "${0}: unsupported event ${2} on device ${1}" >&1
+	exit 1
+	;;
+esac
