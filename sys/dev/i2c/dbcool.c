@@ -2190,14 +2190,14 @@ dbcool_set_fan_limits(struct dbcool_softc *sc, int idx,
 
 	if (*props & PROP_CRITMIN) {
 		limit = lims->sel_critmin;
-		if (limit == 0)
+		if (limit <= 0)
 			limit = 0xffff;
 		else {
 			if (sc->sc_dc.dc_chip->flags & DBCFLAG_ADM1030)
 				dividend = 11250 * 60;
 			else
 				dividend = 90000 * 60;
-			limit = limit / dividend;
+			limit = dividend / limit;
 			if (limit > 0xffff)
 				limit = 0xffff;
 		}
