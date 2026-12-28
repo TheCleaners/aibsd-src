@@ -1873,6 +1873,8 @@ sigswitch(int ppmask, int signo, bool proc_lock_held)
 		}
 
 		mutex_exit(&proc_lock);
+	} else if (proc_lock_held) {
+		mutex_exit(&proc_lock);
 	}
 
 	sigswitch_unlock_and_switch_away(l);
