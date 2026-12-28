@@ -45,25 +45,63 @@ void
 amdccp_common_attach(struct amdccp_softc *sc)
 {
 
+	/*
+	 * Some security processors have no generator, or no coprocessor
+	 * at all: nothing answers then, which reads as all ones.
+	 */
+	if (sc->sc_v5) {
+		const uint32_t vers = bus_space_read_4(sc->sc_bst,
+		    sc->sc_bsh, CCP_VERSION_REG);
+
+		if (vers == 0xffffffff ||
+		    (vers & CCP_VERSION_TRNG) == 0) {
+			aprint_verbose_dev(sc->sc_dev,
+			    "no random number generator\n");
+			return;
+		}
+	}
+	sc->sc_last = amdccp_rnd_read(sc);
+	if (sc->sc_last == 0) {
+		aprint_error_dev(sc->sc_dev,
+		    "random number generator does not work, not used\n");
+		return;
+	}
+
 	rndsource_setcb(&sc->sc_rndsource, amdccp_rnd_callback, sc);
 	rnd_attach_source(&sc->sc_rndsource, device_xname(sc->sc_dev),
 	    RND_TYPE_RNG, RND_FLAG_COLLECT_VALUE|RND_FLAG_HASCB);
+	sc->sc_attached = true;
 }
 
+void
+amdccp_common_detach(struct amdccp_softc *sc)
+{
+
+	if (sc->sc_attached)
+		rnd_detach_source(&sc->sc_rndsource);
+	sc->sc_attached = false;
+}
+
+/*
+ * One word, or 0 if there is none.  The register reads as 0 while no bits
+ * are ready, and as all ones when the device is gone or asleep; a word
+ * that is the same as the one before is no news either.
+ */
 static uint32_t
 amdccp_rnd_read(struct amdccp_softc *sc)
 {
 	size_t retries = 5;
 	uint32_t bits;
 
-	/* TRNG register reads 0x0 when bits aren't valid */
 	while (retries--) {
 		bits = bus_space_read_4(sc->sc_bst, sc->sc_bsh, CCP_TRNG_REG);
-		if (bits != 0x0)
-			break;
+		if (bits != 0 && bits != 0xffffffff && bits != sc->sc_last) {
+			sc->sc_last = bits;
+			return bits;
+		}
 	}
 
-	return bits;
+	return 0;
 }
 
 static void

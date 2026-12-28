@@ -32,13 +32,20 @@
 #include <sys/device.h>
 
 #define CCP_TRNG_REG		0x000c
+#define CCP_VERSION_REG		0x0100	/* version 5 on */
+#define  CCP_VERSION_TRNG	__BIT(13)
 
 struct amdccp_softc {
 	device_t sc_dev;
 	bus_space_tag_t sc_bst;
 	bus_space_handle_t sc_bsh;
+	bool sc_v5;			/* has CCP_VERSION_REG */
+
+	bool sc_attached;		/* sc_rndsource is */
+	uint32_t sc_last;		/* the word before */
 
 	krndsource_t sc_rndsource;
 };
 
 void amdccp_common_attach(struct amdccp_softc *);
+void amdccp_common_detach(struct amdccp_softc *);
