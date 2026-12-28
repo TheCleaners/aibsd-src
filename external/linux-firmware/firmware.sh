@@ -54,7 +54,11 @@ cmd_lists() {
 	sec=$(mktemp)
 	for d in $DRIVERS; do
 		for o in "$@"; do
-			k=$o/$d/$d.kmod
+			case $d in
+			i915)	m=i915drmkms;;
+			*)	m=$d;;
+			esac
+			k=$o/$m/$m.kmod
 			[ -f "$k" ] || die "$k: no such module"
 			"$OBJCOPY" -O binary -j linux_firmware "$k" "$sec"
 			tr '\0' '\n' < "$sec"
