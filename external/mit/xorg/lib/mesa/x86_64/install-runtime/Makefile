@@ -61,6 +61,12 @@ install-files: .PHONY realall
 .for f in mesa-overlay-control.py
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/vulkan/overlay-layer/${f} ${IMPORT_FILES_PREFIX}/bin/${f}
 .endfor
+.if ${MKRUST:Uyes} != "no"
+	mkdir -p ${IMPORT_FILES_PREFIX}/share/drirc.d
+	mkdir -p ${IMPORT_FILES_PREFIX}/share/vulkan/icd.d
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/nouveau/vulkan/nouveau_icd.x86_64.json ${IMPORT_FILES_PREFIX}/share/vulkan/icd.d/nouveau_icd.x86_64.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/nouveau/vulkan/00-nvk-defaults.conf ${IMPORT_FILES_PREFIX}/share/drirc.d/00-nvk-defaults.conf
+.endif
 
 .include <bsd.obj.mk>
 .include <bsd.clean.mk>

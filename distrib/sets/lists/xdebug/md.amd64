@@ -51,6 +51,7 @@
 ./usr/libdata/debug/usr/X11R7/lib/libvdpau.so.1.0.debug		xdebug-libvdpau-debug		xorg,debug,compatx11file
 ./usr/libdata/debug/usr/X11R7/lib/libvulkan.so.1.4.363.debug	xdebug-libvulkan-debug	xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/libvulkan_intel.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
+./usr/libdata/debug/usr/X11R7/lib/libvulkan_nouveau.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26,rust
 ./usr/libdata/debug/usr/X11R7/lib/libvulkan_radeon.so.0.0.debug	xdebug-MesaLib-debug	xorg,debug,mesa_ver=26
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/i810_dri.so.0.debug	xdebug-obsolete		xorg,obsolete
 ./usr/libdata/debug/usr/X11R7/lib/modules/dri/i915_dri.so.0.debug	xdebug-xf86-video-intel-debug		xorg,debug,!mesa_ver=26

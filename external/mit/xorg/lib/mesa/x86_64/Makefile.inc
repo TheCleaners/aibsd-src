@@ -15,6 +15,7 @@ AVAILABLE_COMPILER=	clang
 IMPORT_TOP:=		${.PARSEDIR}
 IMPORT_SRCDIR=		${X11SRCDIR}/external/mit/mesa/dist
 IMPORT_KEPTDIR=		${IMPORT_TOP}/kept
+IMPORT_CRATESDIR=	${X11SRCDIR}/external/mit/rust-crates
 
 LIBDIR=			${X11USRLIBDIR}
 # Each library's link has the run-time path of what it links from the
@@ -24,15 +25,17 @@ LIBDIR=			${X11USRLIBDIR}
 # libgbm), the drivers they reach through it (libgallium, the VA
 # drivers too), and what is loaded by name: libgbm's backend, the DRI
 # driver stub, and what the Vulkan loader opens by the path in a
-# manifest (share/vulkan): the Vulkan drivers, radv and anv, and
+# manifest (share/vulkan): the Vulkan drivers, radv, anv and nvk, and
 # Mesa's layers.
 # The rest are parts of those, not installed.
 #
 # The patent-encumbered codecs (H.264, H.265, VC-1) of the VA drivers
 # and of the Vulkan drivers' video extensions follow MKMESA_PATENT_CODECS
-# (mk.conf(5)), in the generated Makefiles.
+# (mk.conf(5)), in the generated Makefiles; so does nvk, with all that
+# only it needs, MKRUST: its shader compiler is in Rust.
 _MESA_INSTALLED=	libGLX_mesa libEGL_mesa libgbm libgallium-* dri_gbm \
 			libdril_dri libvulkan_radeon libvulkan_intel \
+			libvulkan_nouveau \
 			libVkLayer_MESA_*
 .if empty(_MESA_INSTALLED:@p@${.CURDIR:T:M${p}}@)
 LIBISPRIVATE=		yes
@@ -94,6 +97,13 @@ install-overlay-control: .PHONY install-files
 # compat/include/linux/futex.h turns into __futex(2).
 CPPFLAGS+=		-include ${X11SRCDIR}/external/mit/mesa/compat/netbsd_futex.h \
 			-idirafter ${X11SRCDIR}/external/mit/mesa/compat/include
+
+# bindgen's C half of the Rust bindings includes the header it read by
+# its path in Mesa.
+.if ${.CURDIR:T} == "libcompiler_bindings" || \
+    ${.CURDIR:T} == "libnvk_bindings_rs_extern"
+CPPFLAGS+=		-I${IMPORT_SRCDIR}
+.endif
 
 # gallivm's shaders find the libm functions they call
 # (compat/gallivm_libm.cpp).
