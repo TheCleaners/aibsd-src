@@ -424,6 +424,7 @@ uvmspace_init(struct vmspace *vm, struct pmap *pmap, vaddr_t vmin, vaddr_t vmax,
 
 	vm->vm_map.pmap = pmap;
 	vm->vm_refcnt = 1;
+	vm->vm_holdcnt = 1;
 }
 
 int
@@ -1072,6 +1073,27 @@ uvmspace_free(struct vmspace *vm)
 {
 
 	/* nothing for now */
+}
+
+bool
+uvmspace_tryaddref(struct vmspace *vm)
+{
+
+	return true;
+}
+
+void
+uvmspace_hold(struct vmspace *vm)
+{
+
+	/* as uvmspace_addref */
+}
+
+void
+uvmspace_drop(struct vmspace *vm)
+{
+
+	/* as uvmspace_free */
 }
 
 /*

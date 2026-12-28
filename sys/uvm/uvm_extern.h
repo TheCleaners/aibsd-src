@@ -604,6 +604,7 @@ extern struct uvmexp uvmexp;
 struct vmspace {
 	struct	vm_map vm_map;	/* VM address map */
 	volatile int vm_refcnt;	/* number of references */
+	volatile int vm_holdcnt; /* uvmspace_hold, and 1 for vm_refcnt */
 	void *	vm_shm;		/* SYS5 shared memory private data XXX */
 /* we copy from vm_startcopy to the end of the structure on fork */
 #define vm_startcopy vm_rssize
@@ -795,6 +796,9 @@ void			uvmspace_exec(struct lwp *, vaddr_t, vaddr_t, bool);
 struct vmspace		*uvmspace_fork(struct vmspace *);
 void			uvmspace_addref(struct vmspace *);
 void			uvmspace_free(struct vmspace *);
+bool			uvmspace_tryaddref(struct vmspace *);
+void			uvmspace_hold(struct vmspace *);
+void			uvmspace_drop(struct vmspace *);
 void			uvmspace_share(struct proc *, struct proc *);
 void			uvmspace_unshare(struct lwp *);
 

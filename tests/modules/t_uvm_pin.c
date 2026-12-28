@@ -1620,6 +1620,114 @@ PIN_TC(threads, "Pin, unpin, write, unmap and fork, all at once")
 	    "no page was replaced while it was pinned");
 }
 
+/*
+ * uvmspace_hold: what a driver has that remembers the address space of the
+ * process that opened its device, and waits for the last close.
+ */
+static struct pin_req
+hold_op(int op)
+{
+	struct pin_req pr = { .pr_op = op };
+	const int error = request(&pr);
+
+	ATF_REQUIRE_EQ_MSG(error, 0, "hold, op %d: %s", op, strerror(error));
+	return pr;
+}
+
+/* The mappings must go within 10 s. */
+static void
+held_goes(const char *how)
+{
+	struct pin_req pr;
+
+	for (int i = 0; i < 1000; i++) {
+		pr = hold_op(PIN_HELD);
+		if (pr.pr_count == 0 && pr.pr_value == 0)
+			return;
+		usleep(10000);
+	}
+	ATF_CHECK_MSG(false, "%s left %" PRIu64 " mappings, references %s",
+	    how, pr.pr_value, pr.pr_count ? "can be had" : "are refused");
+}
+
+static void
+held_lives(void)
+{
+	const struct pin_req pr = hold_op(PIN_HELD);
+
+	ATF_CHECK_EQ_MSG(pr.pr_count, 1, "no reference to a live process");
+	ATF_CHECK(pr.pr_value > 0);
+}
+
+PIN_TC(held_exit, "A held address space loses its mappings at exit")
+{
+	struct pin_req pr = { .pr_op = PIN_HOLD };
+
+	if (child_begins()) {
+		if (request(&pr) != 0)
+			_exit(1);
+		child_waits();
+		_exit(0);
+	}
+	child_ready();
+	held_lives();
+	child_goes();
+	child_ends();
+	held_goes("exit");
+	hold_op(PIN_DROP);
+}
+
+PIN_TC(held_exec, "A held address space is not used again for a new program")
+{
+	struct pin_req pr = { .pr_op = PIN_HOLD };
+	int status;
+
+	if (child_begins()) {
+		if (request(&pr) != 0)
+			_exit(1);
+		child_waits();
+		execl("/bin/sleep", "sleep", "60", (char *)NULL);
+		_exit(2);
+	}
+	child_ready();
+	held_lives();
+	child_goes();
+	held_goes("exec");
+	/* The new program must still be there, or that was its exit. */
+	ATF_CHECK_EQ(waitpid(child_pid, &status, WNOHANG), 0);
+	hold_op(PIN_DROP);
+	ATF_REQUIRE_EQ(kill(child_pid, SIGKILL), 0);
+	ATF_REQUIRE_EQ(waitpid(child_pid, &status, 0), child_pid);
+	ATF_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+	close(to_child[1]);
+	close(from_child[0]);
+}
+
+PIN_TC(held_dropped, "To drop a held address space does not hurt its process")
+{
+
+	if (child_begins()) {
+		volatile uint64_t *p;
+
+		child_waits();
+		/* Dropped by the parent: still all there. */
+		p = mmap(NULL, 64 * pgsz, PROT_READ | PROT_WRITE,
+		    MAP_ANON | MAP_PRIVATE, -1, 0);
+		if (p == MAP_FAILED)
+			_exit(1);
+		for (int i = 0; i < 64; i++)
+			p[i * WORDS] = i;
+		_exit(0);
+	}
+	child_ready();
+	hold_op(PIN_HOLD);	/* our own */
+	held_lives();
+	hold_op(PIN_DROP);
+	child_goes();
+	child_ends();
+	churn(4 * 1024 * 1024);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -1647,6 +1755,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, pressure);
 	ATF_TP_ADD_TC(tp, relocate);
 	ATF_TP_ADD_TC(tp, threads);
+	ATF_TP_ADD_TC(tp, held_exit);
+	ATF_TP_ADD_TC(tp, held_exec);
+	ATF_TP_ADD_TC(tp, held_dropped);
 
 	return atf_no_error();
 }

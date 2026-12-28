@@ -34,6 +34,10 @@ enum pin_op {
 	PIN_BUSY,	/* keep the anon's page at va busy for count ms */
 	PIN_GIVE,	/* id is the parent's from now on: what a process has
 			   goes when it exits */
+	PIN_HOLD,	/* hold the caller's address space, only one at a time */
+	PIN_HELD,	/* count: 1 if a reference to the one held can still
+			   be had; value: how many mappings it has */
+	PIN_DROP,	/* do not hold it any more */
 };
 
 /* state */

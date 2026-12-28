@@ -4319,6 +4319,7 @@ uvmspace_init(struct vmspace *vm, struct pmap *pmap, vaddr_t vmin,
 		pmap = pmap_create();
 	vm->vm_map.pmap = pmap;
 	vm->vm_refcnt = 1;
+	vm->vm_holdcnt = 1;
 	UVMHIST_LOG(maphist,"<- done",0,0,0,0);
 }
 
@@ -4379,6 +4380,7 @@ uvmspace_exec(struct lwp *l, vaddr_t start, vaddr_t end, bool topdown)
 	struct vmspace *nvm, *ovm = p->p_vmspace;
 	struct vm_map *map;
 	int flags;
+	bool reuse;
 
 	KASSERT(ovm != NULL);
 #ifdef __HAVE_CPU_VMSPACE_EXEC
@@ -4390,9 +4392,17 @@ uvmspace_exec(struct lwp *l, vaddr_t start, vaddr_t end, bool topdown)
 	 * recycle it for the program that is being exec'd, rather than
 	 * allocate a new vmspace -- but we have to make sure it's
 	 * empty first.
+	 *
+	 * Not if somebody holds it (uvmspace_hold): to them it is the old
+	 * program's, and must end with that one.
 	 */
 	map = &ovm->vm_map;
-	if (ovm->vm_refcnt == 1 && map->nentries != 0) {
+	reuse = ovm->vm_refcnt == 1;
+	if (reuse) {
+		membar_acquire();	/* matches uvmspace_free */
+		reuse = ovm->vm_holdcnt == 1;
+	}
+	if (reuse && map->nentries != 0) {
 		/*
 		 * SYSV SHM semantics require us to kill all segments on an exec
 		 */
@@ -4426,7 +4436,13 @@ uvmspace_exec(struct lwp *l, vaddr_t start, vaddr_t end, bool topdown)
 		KASSERT(map->nentries == 0);
 	}
 
-	if (ovm->vm_refcnt == 1) {
+	/* Look again: another process may have come by meanwhile.  */
+	if (reuse) {
+		reuse = ovm->vm_refcnt == 1;
+		membar_acquire();
+		reuse = reuse && ovm->vm_holdcnt == 1;
+	}
+	if (reuse) {
 		/*
 		 * The vmspace is not shared and is empty (if it
 		 * weren't, we would have emptied it above).
@@ -4444,9 +4460,9 @@ uvmspace_exec(struct lwp *l, vaddr_t start, vaddr_t end, bool topdown)
 		}
 	} else {
 		/*
-		 * p's vmspace is being shared, so we can't reuse it for p since
-		 * it is still being used for others.   allocate a new vmspace
-		 * for p
+		 * p's vmspace is being shared or held, so we can't reuse it
+		 * for p since it is still being used for others.   allocate
+		 * a new vmspace for p
 		 */
 		nvm = uvmspace_alloc(start, end, topdown);
 
@@ -4519,10 +4535,68 @@ uvmspace_free(struct vmspace *vm)
 	KASSERT(map->nentries == 0);
 	KASSERT(map->size == 0);
 
+	pmap_destroy(map->pmap);
+	map->pmap = NULL;
+	uvmspace_drop(vm);
+}
+
+/*
+ * uvmspace_tryaddref: add a reference to a vmspace that the caller only
+ * holds, unless it has none left and its mappings are gone or going.
+ */
+
+bool
+uvmspace_tryaddref(struct vmspace *vm)
+{
+	int old, new;
+
+	KASSERT(vm->vm_holdcnt > 0);
+	for (old = atomic_load_relaxed(&vm->vm_refcnt); old > 0; old = new) {
+		new = atomic_cas_uint(&vm->vm_refcnt, old, old + 1);
+		if (new == old)
+			return true;
+	}
+	return false;
+}
+
+/*
+ * uvmspace_hold: keep the structure of a vmspace, but not its mappings.
+ *
+ * - the caller has a reference, or holds it already
+ * - for those who remember a process's vmspace for long and must not
+ *   keep the process's memory and open files with it.  When the last
+ *   reference goes, the map is empty and has no pmap any more; its lock
+ *   can still be taken.
+ */
+
+void
+uvmspace_hold(struct vmspace *vm)
+{
+
+	KASSERT(vm->vm_holdcnt > 0);
+	atomic_inc_uint(&vm->vm_holdcnt);
+}
+
+/*
+ * uvmspace_drop: undo uvmspace_hold; the last one frees the structure.
+ */
+
+void
+uvmspace_drop(struct vmspace *vm)
+{
+	struct vm_map *map = &vm->vm_map;
+
+	KASSERT(vm->vm_holdcnt > 0);
+	membar_release();
+	if (atomic_dec_uint_nv(&vm->vm_holdcnt) > 0)
+		return;
+	membar_acquire();
+
+	KASSERT(vm->vm_refcnt == 0);
+	KASSERT(map->nentries == 0);
 	mutex_destroy(&map->misc_lock);
 	rw_destroy(&map->lock);
 	cv_destroy(&map->cv);
-	pmap_destroy(map->pmap);
 	kmem_free(vm, sizeof(*vm));
 }
 

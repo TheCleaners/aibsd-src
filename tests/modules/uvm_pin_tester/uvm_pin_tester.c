@@ -54,6 +54,7 @@ static kmutex_t pins_lock;
 static struct hold *pins[NPINS];
 static bool pins_taken[NPINS];		/* also while it is being made */
 static pid_t pins_owner[NPINS];		/* the process that it goes with */
+static struct vmspace *held;		/* uvmspace_hold; under pins_lock */
 
 /*
  * Eight bytes of a page, through a mapping of its physical address.
@@ -363,6 +364,40 @@ do_give(int id)
 	return 0;
 }
 
+/*
+ * As a driver that remembers the address space of the process that opened
+ * its device.
+ */
+static int
+do_held(struct pin_req *pr)
+{
+	int error = 0;
+
+	mutex_enter(&pins_lock);
+	if (pr->pr_op == PIN_HOLD) {
+		if (held != NULL) {
+			error = EBUSY;
+		} else {
+			held = curproc->p_vmspace;
+			uvmspace_hold(held);
+		}
+	} else if (held == NULL) {
+		error = EBADF;
+	} else if (pr->pr_op == PIN_HELD) {
+		pr->pr_count = uvmspace_tryaddref(held);
+		vm_map_lock_read(&held->vm_map);
+		pr->pr_value = held->vm_map.nentries;
+		vm_map_unlock_read(&held->vm_map);
+		if (pr->pr_count != 0)
+			uvmspace_free(held);
+	} else {
+		uvmspace_drop(held);
+		held = NULL;
+	}
+	mutex_exit(&pins_lock);
+	return error;
+}
+
 static int
 do_op(struct pin_req *pr)
 {
@@ -381,6 +416,10 @@ do_op(struct pin_req *pr)
 		return do_look(pr);
 	case PIN_BUSY:
 		return do_busy(pr);
+	case PIN_HOLD:
+	case PIN_HELD:
+	case PIN_DROP:
+		return do_held(pr);
 	default:
 		break;
 	}
@@ -525,6 +564,8 @@ uvm_pin_tester_modcmd(modcmd_t cmd, void *arg)
 				return EBUSY;
 			}
 		}
+		if (held != NULL)
+			uvmspace_drop(held);
 		sysctl_teardown(&clog);
 		exithook_disestablish(hook);
 		mutex_destroy(&pins_lock);
