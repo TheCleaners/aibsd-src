@@ -1963,6 +1963,9 @@ ptimer_tick(lwp_t *l, bool user)
 	itimer_unlock();
 }
 
+/* Expirations to deliver in one go */
+#define	PTIMER_BATCH	32
+
 /*
  * ptimer_intr:
  *
@@ -1976,10 +1979,17 @@ ptimer_intr(void *cookie)
 	struct itimer *it;
 	struct ptimer *pt;
 	proc_t *p;
+	unsigned n = 0;
 
 	mutex_enter(&proc_lock);
 	itimer_lock();
 	while ((pt = TAILQ_FIRST(&ptimer_queue)) != NULL) {
+		/* Let others have proc_lock from time to time. */
+		if (n++ == PTIMER_BATCH) {
+			softint_schedule(ptimer_sih);
+			break;
+		}
+
 		it = &pt->pt_itimer;
 
 		TAILQ_REMOVE(&ptimer_queue, pt, pt_chain);
