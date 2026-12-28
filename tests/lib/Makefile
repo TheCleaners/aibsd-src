@@ -34,6 +34,10 @@ TESTS_SUBDIRS+=	libsljit
 TESTS_SUBDIRS+=	libbpfjit
 .endif
 
+.if (${MKLIBGLIBC} != "no") && !defined(BSD_MK_COMPAT_FILE)
+TESTS_SUBDIRS+= libglibc
+.endif
+
 .if (${MKUSB} != "no")
 TESTS_SUBDIRS+= libusbhid
 .endif

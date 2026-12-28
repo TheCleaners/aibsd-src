@@ -1551,6 +1551,18 @@ as LLVM is written in C++ on libc++;
 otherwise
 .Dq no .
 .
+.It Sy MKLIBGLIBC
+.YorN
+Indicates whether the library will be built and installed that stands in
+for glibc, so that programs can load shared libraries made for Linux; see
+.Xr glibc 7 .
+.DFLT
+.Dq yes
+on
+.Sy x86_64 ;
+otherwise
+.Dq no .
+.
 .It Sy MKLIBSTDCXX
 .YorN
 Indicates if libstdc++ will be built and installed

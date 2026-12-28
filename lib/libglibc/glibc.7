@@ -1,0 +1,126 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 27, 2026
+.Dt GLIBC 7
+.Os
+.Sh NAME
+.Nm glibc
+.Nd shared libraries made for Linux in programs of the system
+.Sh DESCRIPTION
+Some libraries exist only as files compiled for Linux:
+drivers of graphics hardware, for example.
+On x86_64 a program of the system can load such a library as it is, with
+.Xr dlopen 3
+or as a dependency.
+The library's own dependencies,
+.Pa libc.so.6
+and the others that belong to glibc, are then taken from
+.Pa /usr/lib/glibc .
+What is there has the interface of glibc, and is made of the functions of
+the system's own libraries: where numbers and structures differ it
+translates them.
+.Pp
+This is not emulation of Linux: the process is one of the system, and so are
+its system calls.
+For whole programs made for Linux see
+.Xr compat_linux 8 .
+.Pp
+There is one
+.Xr malloc 3 ,
+so memory can be allocated on one side and freed on the other, and one
+.Vt FILE ,
+.Vt DIR ,
+.Vt pthread_t
+and
+.Vt pthread_key_t .
+Not to be passed between the two sides are, among others,
+.Va errno
+values, signal numbers and sets, flags of
+.Xr open 2 ,
+.Vt "struct stat" ,
+.Vt "struct sockaddr" ,
+.Vt locale_t ,
+and the objects that threads synchronize with:
+.Vt pthread_mutex_t ,
+.Vt pthread_cond_t
+and so on.
+.Pp
+Programs of the system never use the functions in
+.Pa /usr/lib/glibc ,
+also if a library made for Linux is loaded, and nothing can be linked with
+them by accident.
+.Xr ld.elf_so 1
+has the rules by which it keeps the two sides apart.
+.Ss What is missing
+A function that glibc has and
+.Pa /usr/lib/glibc
+has not is an error of the dynamic linker, which names it:
+at once if all symbols are bound when the library is loaded, or else when
+the function is called.
+So is a version of glibc's symbols newer than 2.41.
+.Pp
+A function that is there, but is asked for something it can't translate,
+fails as it would on a Linux that doesn't have it either, and the first time
+says so on standard error, after the name of the program and
+.Dq glibc(7) .
+.Pp
+There is no
+.Pa libstdc++.so.6 :
+libraries that need it have to bring it along.
+.Ss Programs
+The program has to be linked with
+.Xr pthread 3 ,
+or the library can't create threads.
+If the library generates code it may need memory that is writable and
+executable, which the program has to be allowed with
+.Dq Li paxctl +m ;
+see
+.Xr paxctl 8 .
+.Ss Files
+Names of files are not translated.
+A library that reads
+.Pa /proc
+expects it as
+.Xr mount_procfs 8
+makes it with the option
+.Cm linux ;
+.Pa /sys
+doesn't exist.
+.Sh FILES
+.Bl -tag -width "/usr/lib/glibc/libc.so.6" -compact
+.It Pa /usr/lib/glibc/libc.so.6
+all of glibc
+.It Pa /usr/lib/glibc
+other names of it, and what else such libraries know by another name
+.El
+.Sh EXAMPLES
+NVIDIA's libraries can be put in a directory of their own, which then is
+named in
+.Xr ld.so.conf 5 :
+.Bd -literal -offset indent
+# mkdir -p /usr/lib/nvidia
+# cp -RP libnvidia-*.so* libcuda.so* /usr/lib/nvidia
+# echo /usr/lib/nvidia >> /etc/ld.so.conf
+.Ed
+.Sh SEE ALSO
+.Xr ld.elf_so 1 ,
+.Xr dlopen 3 ,
+.Xr pthread 3 ,
+.Xr ld.so.conf 5 ,
+.Xr compat_linux 8 ,
+.Xr mount_procfs 8 ,
+.Xr paxctl 8
+.Sh CAVEATS
+A lock by
+.Xr flock 2
+and one by
+.Xr fcntl 2
+are in each other's way, also in one process; on Linux they are not.
+.Pp
+.Xr sigaltstack 2
+fails for stacks smaller than the system's
+.Dv MINSIGSTKSZ .

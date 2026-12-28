@@ -4,6 +4,16 @@
 ./dev/mms0					base-obsolete		obsolete
 ./usr/bin/fdformat				base-util-bin
 ./usr/bin/pmc					base-obsolete		obsolete
+./usr/lib/glibc					base-sys-shlib		libglibc
+./usr/lib/glibc/ld-linux-x86-64.so.2		base-sys-shlib		libglibc
+./usr/lib/glibc/libX11.so.6			base-sys-shlib		libglibc
+./usr/lib/glibc/libXext.so.6			base-sys-shlib		libglibc
+./usr/lib/glibc/libc.so.6			base-sys-shlib		libglibc
+./usr/lib/glibc/libdl.so.2			base-sys-shlib		libglibc
+./usr/lib/glibc/libm.so.6			base-sys-shlib		libglibc
+./usr/lib/glibc/libpthread.so.0			base-sys-shlib		libglibc
+./usr/lib/glibc/librt.so.1			base-sys-shlib		libglibc
+./usr/lib/glibc/libutil.so.1			base-sys-shlib		libglibc
 ./usr/lib/libtsan.so				base-sys-shlib		cxx,gcccmds,gcc
 ./usr/lib/libtsan.so.3				base-sys-shlib		cxx,gcccmds,gcc=16
 ./usr/lib/libtsan.so.3.0			base-sys-shlib		cxx,gcccmds,gcc=16

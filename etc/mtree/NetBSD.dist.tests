@@ -94,6 +94,7 @@
 ./usr/libdata/debug/usr/tests/lib/libdes
 ./usr/libdata/debug/usr/tests/lib/libevent
 ./usr/libdata/debug/usr/tests/lib/libexecinfo
+./usr/libdata/debug/usr/tests/lib/libglibc
 ./usr/libdata/debug/usr/tests/lib/libi386
 ./usr/libdata/debug/usr/tests/lib/liblutok
 ./usr/libdata/debug/usr/tests/lib/libm
@@ -301,6 +302,7 @@
 ./usr/tests/lib/libdes
 ./usr/tests/lib/libevent
 ./usr/tests/lib/libexecinfo
+./usr/tests/lib/libglibc
 ./usr/tests/lib/libi386
 ./usr/tests/lib/liblutok
 ./usr/tests/lib/libm

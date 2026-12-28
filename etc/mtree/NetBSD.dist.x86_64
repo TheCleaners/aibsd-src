@@ -5,3 +5,5 @@
 ./usr/include/i386
 ./usr/include/x86
 ./usr/include/xen
+./usr/lib/glibc
+./usr/libdata/debug/usr/lib/glibc

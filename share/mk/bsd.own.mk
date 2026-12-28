@@ -1257,6 +1257,15 @@ MKZFS?=		yes
 .endif
 
 #
+# What stands in for glibc is written for Linux/x86_64's libraries.
+#
+.if ${MACHINE_ARCH} == "x86_64" && ${MKPIC:Uyes} != "no"
+MKLIBGLIBC?=	yes
+.else
+MKLIBGLIBC:=	no
+.endif
+
+#
 # DTrace works on aarch64, earm*, i386, and x86_64
 #
 .if \
@@ -1728,6 +1737,7 @@ _MKVARS.no= \
 	MKI915FIRMWARE \
 	MKKYUA \
 	MKLIBCXX \
+	MKLIBGLIBC \
 	MKLINT \
 	MKMANZ \
 	MKNOUVEAUFIRMWARE \

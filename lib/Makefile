@@ -223,6 +223,10 @@ ATFLIB=	../external/bsd/atf/lib/
 SUBDIR+=	../external/bsd/lutok/lib	# depends on lua and libstdc++
 .endif
 
+.if (${MKLIBGLIBC} != "no")
+SUBDIR+=	libglibc	# depends on libpthread, librt and libm
+.endif
+
 SUBDIR+=	libform		# depends on libcurses
 SUBDIR+=	libmenu		# depends on libcurses
 SUBDIR+=	libpanel	# depends on libcurses

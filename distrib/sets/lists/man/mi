@@ -2609,6 +2609,7 @@
 ./usr/share/man/cat7/entropy.0			man-reference-catman	.cat
 ./usr/share/man/cat7/environ.0			man-reference-catman	.cat
 ./usr/share/man/cat7/fips_module.0		man-obsolete	obsolete
+./usr/share/man/cat7/glibc.0			man-reference-catman	.cat,libglibc
 ./usr/share/man/cat7/glob.0			man-reference-catman	.cat
 ./usr/share/man/cat7/groups.0			man-reference-catman	.cat
 ./usr/share/man/cat7/hier.0			man-reference-catman	.cat
@@ -6143,6 +6144,7 @@
 ./usr/share/man/man7/editline.7			man-sys-man		.man
 ./usr/share/man/man7/entropy.7			man-reference-man	.man
 ./usr/share/man/man7/environ.7			man-reference-man	.man
+./usr/share/man/man7/glibc.7			man-reference-man	.man,libglibc
 ./usr/share/man/man7/glob.7			man-reference-man	.man
 ./usr/share/man/man7/groups.7			man-reference-man	.man
 ./usr/share/man/man7/hier.7			man-reference-man	.man

@@ -2307,6 +2307,7 @@
 ./usr/share/man/html7/editline.html		man-sys-htmlman		html
 ./usr/share/man/html7/entropy.html		man-reference-htmlman	html
 ./usr/share/man/html7/environ.html		man-reference-htmlman	html
+./usr/share/man/html7/glibc.html		man-reference-htmlman	html,libglibc
 ./usr/share/man/html7/glob.html			man-reference-htmlman	html
 ./usr/share/man/html7/groups.html		man-reference-htmlman	html
 ./usr/share/man/html7/hier.html			man-reference-htmlman	html

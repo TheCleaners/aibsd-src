@@ -1,0 +1,363 @@
+#	$NetBSD$
+#
+# Copyright (c) 2026 The aiBSD contributors
+#
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# What is the same here and in glibc: such a function is jumped to.
+# "name ours" has the name by which our libraries know it, where that is
+# another.
+
+# <math.h>, <complex.h>, <fenv.h>
+acos
+acosf
+acosh
+acoshf
+asin
+asinf
+asinh
+asinhf
+atan
+atanf
+atan2
+atan2f
+atanh
+atanhf
+cbrt
+cbrtf
+ceil
+ceilf
+copysign
+copysignf
+cos
+cosf
+cosh
+coshf
+erf
+erff
+erfc
+erfcf
+exp
+expf
+exp2
+exp2f
+expm1
+expm1f
+fabs
+fabsf
+fdim
+fdimf
+floor
+floorf
+fma
+fmaf
+fmax
+fmaxf
+fmin
+fminf
+fmod
+fmodf
+frexp
+frexpf
+hypot
+hypotf
+ilogb
+ilogbf
+ldexp
+ldexpf
+lgamma
+lgammaf
+llrint
+llrintf
+llround
+llroundf
+log
+logf
+log10
+log10f
+log1p
+log1pf
+log2
+log2f
+logb
+logbf
+lrint
+lrintf
+lround
+lroundf
+modf
+modff
+nan
+nanf
+nearbyint
+nearbyintf
+nextafter
+nextafterf
+pow
+powf
+remainder
+remainderf
+remquo
+remquof
+rint
+rintf
+round
+roundf
+scalbln
+scalblnf
+scalbn
+scalbnf
+sin
+sinf
+sincos
+sincosf
+sinh
+sinhf
+sqrt
+sqrtf
+tan
+tanf
+tanh
+tanhf
+tgamma
+tgammaf
+trunc
+truncf
+sqrtl
+fabsl
+floorl
+ceill
+finite
+finitef
+feclearexcept
+fegetenv
+fegetround
+feholdexcept
+feraiseexcept
+fesetround
+fetestexcept
+
+# <string.h>, <strings.h>
+bcmp
+bcopy
+bzero
+ffs
+index
+memccpy
+memchr
+memcmp
+memcpy
+memmem
+memmove
+mempcpy
+memrchr
+memset
+rindex
+stpcpy
+stpncpy
+strcasecmp
+strcasestr
+strcat
+strchr
+strchrnul
+strcmp
+strcoll
+strcpy
+strcspn
+strdup
+__strdup strdup
+strlcat
+strlcpy
+strlen
+strncasecmp
+strncat
+strncmp
+strncpy
+strndup
+strnlen
+strpbrk
+strrchr
+strsep
+strspn
+strstr
+strtok
+strtok_r
+__strtok_r strtok_r
+strxfrm
+__memcpy_chk
+__memmove_chk
+__memset_chk
+__strcat_chk
+__strcpy_chk
+__strncat_chk
+__strncpy_chk
+__stpcpy_chk
+
+# <ctype.h>, <wctype.h>, <wchar.h>
+isalnum
+isalpha
+isblank
+iscntrl
+isdigit
+isgraph
+islower
+isprint
+ispunct
+isspace
+isupper
+isxdigit
+tolower
+toupper
+iswalnum
+iswalpha
+iswblank
+iswcntrl
+iswctype
+iswdigit
+iswlower
+iswprint
+iswpunct
+iswspace
+iswupper
+iswxdigit
+towlower
+towupper
+wctype
+btowc
+wctob
+wcscat
+wcschr
+wcscmp
+wcscoll
+wcscpy
+wcsdup
+wcsftime
+wcslen
+wcsncasecmp
+wcscasecmp
+wcsncat
+wcsncmp
+wcsncpy
+wcsnlen
+wcsrchr
+wcsstr
+wcsxfrm
+wmemchr
+wmemcmp
+wmemcpy
+wmemmove
+wmemset
+
+# <stdlib.h>, <search.h>, <libgen.h>, <getopt.h>
+_exit
+_Exit
+abort
+abs
+atof
+atoi
+atol
+atoll
+bsearch
+div
+drand48
+exit
+free
+getenv
+secure_getenv
+labs
+llabs
+lldiv
+ldiv
+lrand48
+qsort
+rand
+rand_r
+random
+srand
+srand48
+srandom __srandom60
+getopt
+getopt_long
+dirname __posix_dirname
+fnmatch
+getloadavg
+
+# <stdio.h>
+clearerr
+feof
+ferror
+rewind
+setbuf
+flockfile
+funlockfile
+
+# <unistd.h>, <arpa/inet.h>, <syslog.h>
+alarm
+getegid
+geteuid
+getgid
+getpagesize
+getpgrp
+getpid
+getppid
+getuid
+sched_yield
+sleep
+umask
+sync
+htonl
+inet_addr
+inet_aton
+inet_ntoa
+pause
+htons
+ntohl
+ntohs
+openlog
+closelog
+
+# <time.h>
+asctime
+ctime __ctime50
+difftime __difftime50
+gmtime __gmtime50
+gmtime_r __gmtime_r50
+localtime __locatime50
+localtime_r __localtime_r50
+mktime __mktime50
+strftime
+strptime
+time __time50
+timegm __timegm50
+tzset __tzset50
+
+# <setjmp.h>: both jump buffers have room for either.
+_setjmp
+setjmp _setjmp
+longjmp _longjmp
+_longjmp
+__longjmp_chk _longjmp
+sigsetjmp __sigsetjmp14
+__sigsetjmp __sigsetjmp14
+siglongjmp __siglongjmp14
+
+# <pthread.h>
+pthread_equal
+pthread_exit
+pthread_getspecific
+pthread_self
+pthread_testcancel
+
+# <dlfcn.h>, <link.h>
+dladdr
+dlclose
+dlerror
+dl_iterate_phdr
+
+# What the compiler asks for
+__cxa_atexit
+__cxa_finalize
+__cxa_thread_atexit_impl
+__stack_chk_fail
+__chk_fail
+__tls_get_addr

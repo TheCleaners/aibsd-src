@@ -132,6 +132,7 @@
 ./usr/libdata/debug/usr/tests/lib/libdes		tests-lib-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/lib/libevent		tests-lib-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/lib/libexecinfo		tests-lib-debug		compattestfile,atf
+./usr/libdata/debug/usr/tests/lib/libglibc		tests-lib-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/lib/libi386		tests-lib-debug		compattestfile,atf
 ./usr/libdata/debug/usr/tests/lib/liblutok		tests-lutok-debug	compattestfile,atf
 ./usr/libdata/debug/usr/tests/lib/libm			tests-lib-debug		compattestfile,atf
@@ -4205,6 +4206,12 @@
 ./usr/tests/lib/libexecinfo/t_backtrace_sandbox		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libexecinfo/t_sig_backtrace		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libexecinfo/t_stub_backtrace		tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libglibc				tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libglibc/Atffile			tests-lib-tests		atf,libglibc
+./usr/tests/lib/libglibc/Kyuafile			tests-lib-tests		atf,kyua,libglibc
+./usr/tests/lib/libglibc/libh_linux.so			tests-lib-tests		atf,libglibc
+./usr/tests/lib/libglibc/libh_missing.so		tests-lib-tests		atf,libglibc
+./usr/tests/lib/libglibc/t_glibc			tests-lib-tests		atf,libglibc
 ./usr/tests/lib/libi386					tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libi386/Atffile				tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libi386/Kyuafile			tests-lib-tests		compattestfile,atf,kyua
