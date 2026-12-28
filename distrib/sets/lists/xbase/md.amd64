@@ -53,8 +53,11 @@
 ./usr/X11R7/lib/libvulkan.so			xbase-libvulkan-lib	xorg,mesa_ver=26
 ./usr/X11R7/lib/libvulkan.so.1			xbase-libvulkan-lib	xorg,mesa_ver=26
 ./usr/X11R7/lib/libvulkan.so.1.4.363		xbase-libvulkan-lib	xorg,mesa_ver=26
+./usr/X11R7/lib/libvulkan_intel.so		xbase-MesaLib-lib	xorg,mesa_ver=26
 ./usr/X11R7/lib/libvulkan_radeon.so		xbase-MesaLib-lib	xorg,mesa_ver=26
+./usr/X11R7/lib/libvulkan_intel.so.0		xbase-MesaLib-lib	xorg,mesa_ver=26
 ./usr/X11R7/lib/libvulkan_radeon.so.0		xbase-MesaLib-lib	xorg,mesa_ver=26
+./usr/X11R7/lib/libvulkan_intel.so.0.0		xbase-MesaLib-lib	xorg,mesa_ver=26
 ./usr/X11R7/lib/libvulkan_radeon.so.0.0		xbase-MesaLib-lib	xorg,mesa_ver=26
 ./usr/X11R7/lib/modules/dri/nouveau_drv_video.so	xbase-MesaLib-va	xorg,mesa_ver=26
 ./usr/X11R7/lib/modules/dri/r600_drv_video.so	xbase-MesaLib-va	xorg,mesa_ver=26
@@ -67,5 +70,6 @@
 ./usr/X11R7/share/pciids/pci.ids		xbase-obsolete		obsolete
 ./usr/X11R7/share/vulkan/explicit_layer.d/VkLayer_MESA_overlay.json	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/vulkan/explicit_layer.d/VkLayer_MESA_vram_report_limit.json	xbase-MesaLib-share	xorg,mesa_ver=26
+./usr/X11R7/share/vulkan/icd.d/intel_icd.x86_64.json	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/vulkan/icd.d/radeon_icd.x86_64.json	xbase-MesaLib-share	xorg,mesa_ver=26
 ./usr/X11R7/share/vulkan/implicit_layer.d/VkLayer_MESA_device_select.json	xbase-MesaLib-share	xorg,mesa_ver=26

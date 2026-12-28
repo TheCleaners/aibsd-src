@@ -19,6 +19,9 @@ install-files: .PHONY realall
 .for f in 50_mesa.json
 	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/egl/${f} ${IMPORT_FILES_PREFIX}/share/glvnd/egl_vendor.d/${f}
 .endfor
+.for f in intel_icd.x86_64.json
+	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/intel/vulkan/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/icd.d/${f}
+.endfor
 .for f in VkLayer_MESA_device_select.json
 	${IMPORT_INSTALL_FILE} ${IMPORT_KEPTDIR}/src/vulkan/device-select-layer/${f} ${IMPORT_FILES_PREFIX}/share/vulkan/implicit_layer.d/${f}
 .endfor
@@ -48,6 +51,9 @@ install-files: .PHONY realall
 .endfor
 .for f in 00-virtio_gpu-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/gallium/drivers/virgl/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
+.endfor
+.for f in 00-anv-defaults.conf
+	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/intel/vulkan/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}
 .endfor
 .for f in 00-mesa-defaults.conf
 	${IMPORT_INSTALL_FILE} ${IMPORT_SRCDIR}/src/util/${f} ${IMPORT_FILES_PREFIX}/share/drirc.d/${f}

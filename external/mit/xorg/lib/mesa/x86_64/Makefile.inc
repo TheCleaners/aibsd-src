@@ -24,14 +24,16 @@ LIBDIR=			${X11USRLIBDIR}
 # libgbm), the drivers they reach through it (libgallium, the VA
 # drivers too), and what is loaded by name: libgbm's backend, the DRI
 # driver stub, and what the Vulkan loader opens by the path in a
-# manifest (share/vulkan): the Vulkan driver, radv, and Mesa's layers.
+# manifest (share/vulkan): the Vulkan drivers, radv and anv, and
+# Mesa's layers.
 # The rest are parts of those, not installed.
 #
 # The patent-encumbered codecs (H.264, H.265, VC-1) of the VA drivers
-# and of radv's video extensions follow MKMESA_PATENT_CODECS
+# and of the Vulkan drivers' video extensions follow MKMESA_PATENT_CODECS
 # (mk.conf(5)), in the generated Makefiles.
 _MESA_INSTALLED=	libGLX_mesa libEGL_mesa libgbm libgallium-* dri_gbm \
-			libdril_dri libvulkan_radeon libVkLayer_MESA_*
+			libdril_dri libvulkan_radeon libvulkan_intel \
+			libVkLayer_MESA_*
 .if empty(_MESA_INSTALLED:@p@${.CURDIR:T:M${p}}@)
 LIBISPRIVATE=		yes
 .endif
@@ -87,6 +89,12 @@ install-overlay-control: .PHONY install-files
 .endif
 
 # Local changes, outside the pristine dist/ (see its README.aibsd):
+# every file is compiled with futexes (compat/netbsd_futex.h in place
+# of util/futex.h); util/futex.c makes Linux's system call, which
+# compat/include/linux/futex.h turns into __futex(2).
+CPPFLAGS+=		-include ${X11SRCDIR}/external/mit/mesa/compat/netbsd_futex.h \
+			-idirafter ${X11SRCDIR}/external/mit/mesa/compat/include
+
 # gallivm's shaders find the libm functions they call
 # (compat/gallivm_libm.cpp).
 .if !empty(.CURDIR:T:Mlibgallium-*)
