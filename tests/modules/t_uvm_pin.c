@@ -577,7 +577,9 @@ PIN_TC(shared_anon, "Shared anonymous memory")
 	int id;
 
 	id = pin(p, n * pgsz, RW);
-	ATF_CHECK_EQ(info(id, 0).pr_state, PIN_S_OBJECT);
+	/* A shared amap; shm_truncate has pages of an object. */
+	ATF_CHECK_EQ_MSG(info(id, 0).pr_state, PIN_S_ANON, "state %#x",
+	    info(id, 0).pr_state);
 	together(p, id, n, 1);
 	if (child_begins()) {
 		child_waits();
