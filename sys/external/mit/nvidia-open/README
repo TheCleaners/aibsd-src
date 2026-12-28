@@ -43,6 +43,16 @@ Rules
    kernel-open with those of its Kbuild file: nvidia.mk turns off what the
    kernel's makefiles add to change the code.
 
+Open question
+-------------
+
+knvlinkResiliencyEntryFunction_IMPL, in the resource manager, comes out of
+nvidia.mk two bytes longer (2007 instead of 2005) than out of a build that
+follows NVIDIA's own makefiles, with the same compiler.  Every other
+function has the same code, apart from endbr64 instructions and the version
+text.  The cause is not known.  The function is used only on cards with
+NVLink, so tests on a card without NVLink say nothing about it.
+
 Importing a new version
 -----------------------
 
