@@ -9,9 +9,19 @@ TESTSDIR=	${TESTSBASE}/dev/sysmon
 TEST_METADATA.t_swsensor+=	is_exclusive=true
 
 
-TESTS_C=	t_swwdog
+SUBDIR=		libpower .WAIT
+
+TESTS_C=	t_power_profile
+TESTS_C+=	t_swwdog
 
 CPPFLAGS+=	-D_KERNTYPES
+
+# The library itself is not installed.
+POWERLIBDIR!=	cd ${.CURDIR}/libpower && ${PRINTOBJDIR}
+LDADD.t_power_profile+=	-Wl,--whole-archive \
+		${POWERLIBDIR}/librumpdev_power_test.a -Wl,--no-whole-archive
+DPADD.t_power_profile+=	${POWERLIBDIR}/librumpdev_power_test.a
+
 LDADD+=	-lrumpdev_sysmon -lrumpdev ${LIBRUMPBASE}
 
 WARNS=	4

@@ -1555,6 +1555,7 @@
 ./usr/tests/dev/sysmon					tests-fs-tests		compattestfile,atf
 ./usr/tests/dev/sysmon/Atffile				tests-fs-tests		atf,rump
 ./usr/tests/dev/sysmon/Kyuafile				tests-fs-tests		atf,rump,kyua
+./usr/tests/dev/sysmon/t_power_profile			tests-fs-tests		atf,rump
 ./usr/tests/dev/sysmon/t_swsensor			tests-fs-tests		atf,rump
 ./usr/tests/dev/sysmon/t_swwdog				tests-fs-tests		atf,rump
 ./usr/tests/dev/usb					tests-fs-tests		compattestfile,atf

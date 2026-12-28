@@ -1779,6 +1779,7 @@
 ./usr/libdata/debug/usr/tests/dev/drm/t_vkms.debug		tests-fs-debug		debug,atf
 ./usr/libdata/debug/usr/tests/dev/md/h_mdserv.debug					tests-fs-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/dev/scsipi/t_cd.debug			tests-fs-debug		debug,atf,rump
+./usr/libdata/debug/usr/tests/dev/sysmon/t_power_profile.debug		tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/dev/sysmon/t_swwdog.debug			tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/dev/usb/t_hid.debug			tests-fs-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/cd9660/h_hexdump_r.debug		tests-fs-debug		cd9660fs,debug,atf,rump
