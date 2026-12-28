@@ -1,4 +1,4 @@
-/*	$NetBSD: machdep.c,v 1.274 2026/12/18 16:23:56 thorpej Exp $	*/
+/*	$NetBSD: machdep.c,v 1.276 2026/12/24 00:24:13 thorpej Exp $	*/
 
 /*
  * Copyright (c) 1988 University of Utah.
@@ -39,7 +39,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.274 2026/12/18 16:23:56 thorpej Exp $");
+__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.276 2026/12/24 00:24:13 thorpej Exp $");
 
 #include "opt_ddb.h"
 #include "opt_fpu_emulate.h"
@@ -118,8 +118,6 @@ __KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.274 2026/12/18 16:23:56 thorpej Exp $"
  */
 paddr_t	bootinfo_pa;
 vaddr_t	bootinfo_va;
-
-int	maxmem;			/* max memory per process */
 
 extern	u_int lowram;
 
@@ -453,27 +451,7 @@ machine_set_model(void)
  */
 SYSCTL_SETUP(sysctl_machdep_setup, "sysctl machdep subtree setup")
 {
-	static bool broken_rmc;
-
-	broken_rmc = (cputype == CPU_68020);
-
-	sysctl_createv(clog, 0, NULL, NULL,
-	    CTLFLAG_PERMANENT,
-	    CTLTYPE_NODE, "machdep", NULL,
-	    NULL, 0, NULL, 0,
-	    CTL_MACHDEP, CTL_EOL);
-
-	sysctl_createv(clog, 0, NULL, NULL,
-	    CTLFLAG_PERMANENT,
-	    CTLTYPE_STRUCT, "console_device", NULL,
-	    sysctl_consdev, 0, NULL, sizeof(dev_t),
-	    CTL_MACHDEP, CPU_CONSDEV, CTL_EOL);
-
-	sysctl_createv(clog, 0, NULL, NULL,
-	    CTLFLAG_PERMANENT,
-	    CTLTYPE_BOOL, "broken_rmc", NULL,
-	    NULL, 0, &broken_rmc, 0,
-	    CTL_MACHDEP, CPU_BROKEN_RMC, CTL_EOL);
+	sysctl_machdep_setup_common(clog);
 }
 
 void

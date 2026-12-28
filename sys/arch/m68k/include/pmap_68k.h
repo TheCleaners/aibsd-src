@@ -1,4 +1,4 @@
-/*	$NetBSD: pmap_68k.h,v 1.37 2026/11/26 13:46:06 thorpej Exp $	*/
+/*	$NetBSD: pmap_68k.h,v 1.39 2026/12/23 20:26:53 thorpej Exp $	*/
 
 /*-     
  * Copyright (c) 2025 The NetBSD Foundation, Inc.
@@ -527,6 +527,7 @@ paddr_t		vtophys(vaddr_t);
 
 extern paddr_t	lwp0upa;
 extern void *	msgbufaddr;
+extern paddr_t	kernel_reloc_offset;
 
 /* Support functions for HP MMU. */
 void	pmap_init_vac(size_t);
@@ -534,7 +535,7 @@ void	pmap_prefer(vaddr_t, vaddr_t *, int);
 /* PMAP_PREFER() defined in <machine/pmap.h> on machines were it's needed. */
 
 /* pmap hook for trap()'s page fault handler. */
-int	pmap_fault(struct vm_map *, vaddr_t, vm_prot_t);
+int	pmap_fault(struct vm_map *, vaddr_t, vm_prot_t, int);
 
 /* Kernel crash dump support. */
 phys_ram_seg_t *	pmap_init_kcore_hdr(cpu_kcore_hdr_t *);

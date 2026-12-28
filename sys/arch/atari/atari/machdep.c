@@ -1,4 +1,4 @@
-/*	$NetBSD: machdep.c,v 1.210 2026/11/08 08:00:59 tsutsui Exp $	*/
+/*	$NetBSD: machdep.c,v 1.216 2026/12/27 15:16:19 tsutsui Exp $	*/
 
 /*
  * Copyright (c) 1988 University of Utah.
@@ -39,7 +39,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.210 2026/11/08 08:00:59 tsutsui Exp $");
+__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.216 2026/12/27 15:16:19 tsutsui Exp $");
 
 #include "opt_ddb.h"
 #include "opt_mbtype.h"
@@ -58,7 +58,6 @@ __KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.210 2026/11/08 08:00:59 tsutsui Exp $"
 #include <sys/device.h>
 #include <sys/kmem.h>
 #include <sys/mbuf.h>
-#include <sys/msgbuf.h>
 #include <sys/vnode.h>
 #include <sys/queue.h>
 #include <sys/mount.h>
@@ -96,9 +95,11 @@ __KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.210 2026/11/08 08:00:59 tsutsui Exp $"
 
 #define	DEV_NVRAM	11	/* Nvram minor-number */
 
+#ifndef __HAVE_NEW_PMAP_68K
 void cpu_init_kcorehdr(paddr_t, paddr_t);
 static int cpu_dumpsize(void);
 static int cpu_dump(int (*)(dev_t, daddr_t, void *, size_t), daddr_t *);
+#endif
 
 static void call_sicallbacks(void);
 void	straymfpint(int, u_short);
@@ -110,11 +111,6 @@ void	nmihandler(void);
 extern  int   freebufspace;
 extern	u_int lowram;
 
-struct pmap_bootmap machine_bootmap[] = {
-	/* XXX */
-	{ .pmbm_vaddr = -1 },
-};
-
 /*
  * Console initialization: called early on from main,
  * before vm init or startup.  Do enough configuration
@@ -123,19 +119,6 @@ struct pmap_bootmap machine_bootmap[] = {
 void
 consinit(void)
 {
-	int i;
-
-	/*
-	 * Initialize error message buffer. pmap_bootstrap() has
-	 * positioned this at the end of kernel memory segment - map
-	 * and initialize it now.
-	 */
-	extern paddr_t msgbufpa;
-	for (i = 0; i < btoc(MSGBUFSIZE); i++)
-		pmap_kenter_pa((vaddr_t)msgbufaddr + i * PAGE_SIZE,
-		    msgbufpa + i * PAGE_SIZE, VM_PROT_READ|VM_PROT_WRITE, 0);
-	pmap_update(pmap_kernel());
-	initmsgbuf(msgbufaddr, m68k_round_page(MSGBUFSIZE));
 
 	/*
 	 * Initialize hardware that support various console types like
@@ -196,20 +179,10 @@ machine_set_model(void)
  */
 SYSCTL_SETUP(sysctl_machdep_setup, "sysctl machdep subtree setup")
 {
-
-	sysctl_createv(clog, 0, NULL, NULL,
-		       CTLFLAG_PERMANENT,
-		       CTLTYPE_NODE, "machdep", NULL,
-		       NULL, 0, NULL, 0,
-		       CTL_MACHDEP, CTL_EOL);
-
-	sysctl_createv(clog, 0, NULL, NULL,
-		       CTLFLAG_PERMANENT,
-		       CTLTYPE_STRUCT, "console_device", NULL,
-		       sysctl_consdev, 0, NULL, sizeof(dev_t),
-		       CTL_MACHDEP, CPU_CONSDEV, CTL_EOL);
+	sysctl_machdep_setup_common(clog);
 }
 
+#ifndef __HAVE_NEW_PMAP_68K
 static vaddr_t	dumpspace;	/* Virt. space to map dumppages	*/
 
 /*
@@ -349,15 +322,13 @@ dumpsys(void)
 			/*
 			 * Map to a VA and write it
 			 */
-			if (maddr != 0) { /* XXX kvtop chokes on this	*/
-				pmap_enter(pmap_kernel(), dumpspace, maddr,
-				    VM_PROT_READ, VM_PROT_READ|PMAP_WIRED);
-				pmap_update(pmap_kernel());
-				error = (*dump)(dumpdev, blkno,
-				    (void *)dumpspace, n);
-				if (error)
-					break;
-			}
+			pmap_kenter_pa(dumpspace, maddr, VM_PROT_READ, 0);
+			pmap_update(pmap_kernel());
+			error = (*dump)(dumpdev, blkno, (void *)dumpspace, n);
+			pmap_kremove(dumpspace, PAGE_SIZE);
+			pmap_update(pmap_kernel());
+			if (error)
+				break;
 
 			maddr += n;
 			blkno += btodb(n);
@@ -388,6 +359,7 @@ dumpsys(void)
 	printf("\n\n");
 	delay(5000000);		/* 5 seconds */
 }
+#endif
 
 void
 straymfpint(int pc, u_short evec)
@@ -621,6 +593,7 @@ mm_md_readwrite(dev_t dev, struct uio *uio)
 	}
 }
 
+#ifndef __HAVE_NEW_PMAP_68K
 /*
  * All info needed to generate a panic dump. All fields are setup by
  * start_c().
@@ -740,3 +713,4 @@ cpu_init_kcorehdr(paddr_t kbase, paddr_t sysseg_pa)
 		    boot_segs[i].start;
 	}
 }
+#endif

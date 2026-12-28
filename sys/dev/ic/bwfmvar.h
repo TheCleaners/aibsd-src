@@ -1,4 +1,4 @@
-/* $NetBSD: bwfmvar.h,v 1.19 2026/12/19 14:02:00 jmcneill Exp $ */
+/* $NetBSD: bwfmvar.h,v 1.25 2026/12/23 22:14:29 jmcneill Exp $ */
 /* $OpenBSD: bwfmvar.h,v 1.1 2017/10/11 17:19:50 patrick Exp $ */
 /*
  * Copyright (c) 2010-2016 Broadcom Corporation
@@ -160,6 +160,7 @@ struct bwfm_bus_ops {
 	int (*bs_txdata)(struct bwfm_softc *, struct mbuf **);
 	int (*bs_txctl)(struct bwfm_softc *, char *, size_t);
 	int (*bs_rxctl)(struct bwfm_softc *, char *, size_t *);
+	void (*bs_eapol_drain)(struct bwfm_softc *);
 };
 
 struct bwfm_buscore_ops {
@@ -169,6 +170,12 @@ struct bwfm_buscore_ops {
 	int (*bc_reset)(struct bwfm_softc *);
 	int (*bc_setup)(struct bwfm_softc *);
 	void (*bc_activate)(struct bwfm_softc *, const uint32_t);
+};
+
+enum bwfm_rx_type {
+	BWFM_RX_ANY,
+	BWFM_RX_FRAME,
+	BWFM_RX_FW_EVENT,
 };
 
 struct bwfm_proto_ops {
@@ -192,7 +199,7 @@ struct bwfm_cmd_newstate {
 };
 
 struct bwfm_cmd_key {
-	const struct ieee80211_key *key;
+	struct ieee80211_key	 key;
 	uint8_t			 mac[IEEE80211_ADDR_LEN];
 };
 
@@ -233,7 +240,7 @@ struct bwfm_softc {
 	int			(*sc_newstate)(struct ieee80211com *,
 				    enum ieee80211_state, int);
 
-	int			 sc_bcdc_reqid;
+	uint16_t		sc_bcdc_reqid;
 
 	union {
 		struct bwfm_bss_info bss_info;
@@ -247,11 +254,10 @@ struct bwfm_softc {
 	uint8_t			*sc_cal;
 	size_t			sc_calsize;
 
-	int			sc_pm;
-	bool			sc_setpm;
-
 	struct sysctllog	*sc_sysctllog;
 	char			*sc_fwcaps;
+	int32_t			sc_sta_info_txrate;
+	int32_t			sc_sta_info_rxrate;
 
 	bool			sc_link_up;
 
@@ -271,7 +277,7 @@ void bwfm_chip_set_passive(struct bwfm_softc *);
 int bwfm_chip_sr_capable(struct bwfm_softc *);
 struct bwfm_core *bwfm_chip_get_core(struct bwfm_softc *, int);
 struct bwfm_core *bwfm_chip_get_pmu(struct bwfm_softc *);
-void bwfm_rx(struct bwfm_softc *, struct mbuf *m);
+void bwfm_rx(struct bwfm_softc *, struct mbuf *, enum bwfm_rx_type);
 uint32_t bwfm_get_txrate(struct bwfm_softc *);
 
 void	bwfm_firmware_context_init(struct bwfm_firmware_context *,
@@ -283,5 +289,26 @@ void	bwfm_firmware_close(struct bwfm_firmware_context *);
 void *	bwfm_firmware_data(struct bwfm_firmware_context *,
 	    unsigned int, size_t *);
 const char *bwfm_firmware_description(unsigned int);
+
+static inline struct mbuf *
+bwfm_newbuf(void)
+{
+	struct mbuf *m;
+
+	MGETHDR(m, M_DONTWAIT, MT_DATA);
+	if (m == NULL) {
+		return NULL;
+	}
+
+	MCLGET(m, M_DONTWAIT);
+	if ((m->m_flags & M_EXT) == 0) {
+		m_freem(m);
+		return NULL;
+	}
+
+	m->m_len = m->m_pkthdr.len = MCLBYTES;
+
+	return m;
+}
 
 #endif	/* _DEV_IC_BWFMVAR_H */

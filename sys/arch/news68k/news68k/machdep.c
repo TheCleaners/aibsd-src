@@ -1,4 +1,4 @@
-/*	$NetBSD: machdep.c,v 1.145 2026/12/19 07:24:11 tsutsui Exp $	*/
+/*	$NetBSD: machdep.c,v 1.147 2026/12/24 01:52:47 thorpej Exp $	*/
 
 /*
  * Copyright (c) 1988 University of Utah.
@@ -39,7 +39,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.145 2026/12/19 07:24:11 tsutsui Exp $");
+__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.147 2026/12/24 01:52:47 thorpej Exp $");
 
 #include "opt_ddb.h"
 #include "opt_modular.h"
@@ -111,11 +111,8 @@ __KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.145 2026/12/19 07:24:11 tsutsui Exp $"
 #include "romcons.h"
 /* XXX etc. etc. */
 
-int	maxmem;			/* max memory per process */
-
 extern paddr_t avail_start, avail_end;
 extern int end, *esym;
-extern u_int lowram;
 
 #ifdef news1700
 static void news1700_init(void);
@@ -157,8 +154,8 @@ machine_init(paddr_t nextpa)
 	PCIA();
 	ecacheon();
 
-	phys_seg_list[0].ps_start = lowram;
-	phys_seg_list[0].ps_end = m68k_ptob(maxmem);
+	phys_seg_list[0].ps_start = 0;	/* RAM starts at 0 */
+	phys_seg_list[0].ps_end = m68k_ptob(physmem);
 
 	machine_init_common(nextpa);
 
@@ -217,18 +214,7 @@ machine_print_model(void (*pr)(const char *, ...)
  */
 SYSCTL_SETUP(sysctl_machdep_setup, "sysctl machdep subtree setup")
 {
-
-	sysctl_createv(clog, 0, NULL, NULL,
-	    CTLFLAG_PERMANENT,
-	    CTLTYPE_NODE, "machdep", NULL,
-	    NULL, 0, NULL, 0,
-	    CTL_MACHDEP, CTL_EOL);
-
-	sysctl_createv(clog, 0, NULL, NULL,
-	    CTLFLAG_PERMANENT,
-	    CTLTYPE_STRUCT, "console_device", NULL,
-	    sysctl_consdev, 0, NULL, sizeof(dev_t),
-	    CTL_MACHDEP, CPU_CONSDEV, CTL_EOL);
+	sysctl_machdep_setup_common(clog);
 }
 
 void

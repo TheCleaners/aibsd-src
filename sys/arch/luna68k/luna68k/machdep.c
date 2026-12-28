@@ -1,4 +1,4 @@
-/* $NetBSD: machdep.c,v 1.134 2026/04/28 03:29:09 thorpej Exp $ */
+/* $NetBSD: machdep.c,v 1.136 2026/12/24 00:24:13 thorpej Exp $ */
 
 /*-
  * Copyright (c) 2000 The NetBSD Foundation, Inc.
@@ -31,7 +31,7 @@
 
 #include <sys/cdefs.h>			/* RCS ID & Copyright macro defns */
 
-__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.134 2026/04/28 03:29:09 thorpej Exp $");
+__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.136 2026/12/24 00:24:13 thorpej Exp $");
 
 #include "opt_ddb.h"
 #include "opt_kgdb.h"
@@ -96,8 +96,6 @@ __KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.134 2026/04/28 03:29:09 thorpej Exp $"
 
 #include "ksyms.h"
 
-int	maxmem;			/* max memory per process */
-
 extern	u_int lowram;
 
 void machine_init(paddr_t);
@@ -155,8 +153,8 @@ machine_init(paddr_t nextpa)
 	cn_tab = &romcons;
 #endif
 
-	phys_seg_list[0].ps_start = 0;	/* XXX lowram? */
-	phys_seg_list[0].ps_end = m68k_ptob(maxmem);
+	phys_seg_list[0].ps_start = 0;
+	phys_seg_list[0].ps_end = m68k_ptob(physmem);
 
 	machine_init_common(nextpa);
 
@@ -317,18 +315,7 @@ machine_set_model(void)
  */
 SYSCTL_SETUP(sysctl_machdep_setup, "sysctl machdep subtree setup")
 {
-
-	sysctl_createv(clog, 0, NULL, NULL,
-		       CTLFLAG_PERMANENT,
-		       CTLTYPE_NODE, "machdep", NULL,
-		       NULL, 0, NULL, 0,
-		       CTL_MACHDEP, CTL_EOL);
-
-	sysctl_createv(clog, 0, NULL, NULL,
-		       CTLFLAG_PERMANENT,
-		       CTLTYPE_STRUCT, "console_device", NULL,
-		       sysctl_consdev, 0, NULL, sizeof(dev_t),
-		       CTL_MACHDEP, CPU_CONSDEV, CTL_EOL);
+	sysctl_machdep_setup_common(clog);
 }
 
 void

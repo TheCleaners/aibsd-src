@@ -1,4 +1,4 @@
-/*	$NetBSD: amiga_init.c,v 1.146 2026/12/19 17:06:59 thorpej Exp $	*/
+/*	$NetBSD: amiga_init.c,v 1.167 2026/12/27 05:49:13 thorpej Exp $	*/
 
 /*
  * Copyright (c) 1994 Michael L. Hitch
@@ -33,13 +33,12 @@
 
 #include "opt_amigaccgrf.h"
 #include "opt_p5ppc68kboard.h"
-#include "opt_devreload.h"
 #include "opt_m68k_arch.h"
 #include "z3rambd.h"
 #include "ser.h"
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: amiga_init.c,v 1.146 2026/12/19 17:06:59 thorpej Exp $");
+__KERNEL_RCSID(0, "$NetBSD: amiga_init.c,v 1.167 2026/12/27 05:49:13 thorpej Exp $");
 
 #include <sys/param.h>
 #include <sys/systm.h>
@@ -57,6 +56,9 @@ __KERNEL_RCSID(0, "$NetBSD: amiga_init.c,v 1.146 2026/12/19 17:06:59 thorpej Exp
 #include <dev/mm.h>
 #include <uvm/uvm_extern.h>
 
+#include <m68k/cacheops.h>
+#include <m68k/seglist.h>
+
 #include <machine/pte.h>
 #include <machine/cpu.h>
 #include <machine/vectors.h>
@@ -70,7 +72,8 @@ __KERNEL_RCSID(0, "$NetBSD: amiga_init.c,v 1.146 2026/12/19 17:06:59 thorpej Exp
 #include <amiga/dev/zbusvar.h>
 #include <amiga/dev/z3rambdvar.h>
 
-#define RELOC(v, t)	*((t*)((u_int)&(v) + loadbase))
+#define	RELOC_ADDR(v, t) ((t*)((u_int)&(v) + reloff))
+#define RELOC(v, t)	*RELOC_ADDR(v, t)
 
 extern u_int	lowram;
 extern u_int	Umap;
@@ -91,7 +94,7 @@ extern u_long aga_enable;
 extern int serconsole;
 #endif 
 
-extern u_long noncontig_enable;
+u_long	noncontig_enable;
 
 /*
  * some addresses used in locore
@@ -112,9 +115,10 @@ vaddr_t z2mem_start;		/* XXX */
 static vaddr_t z2mem_end;		/* XXX */
 int use_z2_mem = 1;			/* XXX */
 
+vaddr_t gayle_pcmcia_vaddr;
+
 u_long boot_fphystart, boot_fphysize, boot_cphysize;
-static u_int start_c_fphystart;
-static u_int start_c_pstart;
+static u_int start_c_nextpa;
 
 static u_long boot_flags;
 
@@ -126,17 +130,153 @@ int ncfdev;
 u_long scsi_nosync;
 int shift_nosync;
 
+extern paddr_t	msgbufpa;
+
 void  start_c(int, u_int, u_int, u_int, char *, u_int, u_long, u_long, u_int);
 void rollcolor(int);
-#ifdef DEVRELOAD
-static int kernel_image_magic_size(void);
-static void kernel_image_magic_copy(u_char *);
-int kernel_reload_write(struct uio *);
-extern void kernel_reload(char *, u_long, u_long, u_long, u_long,
-	u_long, u_long, u_long, u_long, u_long, u_long);
-#endif
 extern void etext(void);
 void *start_c_finish(void);
+
+#define	PMBM_I_ZTWOMEM		0
+#define	PMBM_I_ZBUS		1
+#define	PMBM_I_CIA		2
+#define	PMBM_I_CHIPMEM		3
+#define	PMBM_I_ZTWOROM		4
+#define	PMBM_I_PCMCIA		5
+#define	PMBM_I_DRACO_STARTZAP	PMBM_I_CHIPMEM
+#define	PMBM_I_DRACO_START	6
+#define	PMBM_I_DRACO_INTENA	7
+#define	PMBM_I_DRACO_INTPEN	8
+#define	PMBM_I_DRACO_INTFRC	9
+#define	PMBM_I_DRACO_MISC	10
+#define	PMBM_I_DRACO_IOCT	11
+#define	PMBM_I_DRACO_SUPIO	12
+#define	PMBM_I_DRACO_SCSI	13
+#ifdef DEBUG_KERNEL_START
+#define	PMBM_I_DRACO_BLT	14
+#endif
+
+struct pmap_bootmap machine_bootmap[] = {
+[PMBM_I_ZTWOMEM] = {
+	  .pmbm_vaddr_ptr = &ztwomem_vaddr,
+	  .pmbm_paddr     = 0,		/* filled in later */
+	  .pmbm_size      = 0,		/*     (ditto)     */
+	  .pmbm_flags     = 0,
+	},
+
+[PMBM_I_ZBUS] = {
+	  .pmbm_vaddr_ptr = &zbus_vaddr,
+	  .pmbm_size      = 0,		/* filled in later */
+	  .pmbm_flags     = PMBM_F_VAONLY,
+	},
+
+	/*
+	 * On DraCo systems, this entry is patched to reflect the
+	 * physical location of the CIAs on those systems.
+	 */
+[PMBM_I_CIA] = {
+	  .pmbm_vaddr_ptr = &cia_vaddr,
+	  .pmbm_paddr     = CIABASE,
+	  .pmbm_size      = (CIATOP - m68k_trunc_page(CIABASE)),
+	  .pmbm_flags     = PMBM_F_CI,
+	},
+
+	/*
+	 * The ones up to DRACO_START are zapped if we're
+	 * on a DraCo.
+	 */
+[PMBM_I_CHIPMEM] = {
+	  .pmbm_vaddr_ptr = &chipmem_vaddr,
+	  .pmbm_paddr     = CHIPMEMBASE,
+	  .pmbm_size      = (CHIPMEMTOP - CHIPMEMBASE),
+	  .pmbm_flags     = PMBM_F_CI,		/* CI needed here?? */
+	},
+
+[PMBM_I_ZTWOROM] = {
+	  .pmbm_vaddr_ptr = &ztworom_vaddr,
+	  .pmbm_paddr     = ZTWOROMBASE,
+	  .pmbm_size      = (ZTWOROMTOP - ZTWOROMBASE),
+	  .pmbm_flags     = PMBM_F_CI,
+	},
+
+	/* This entry zapped if not A1200 / A600. */
+[PMBM_I_PCMCIA] = {
+	  .pmbm_vaddr_ptr = &gayle_pcmcia_vaddr,
+	  .pmbm_paddr     = GAYLE_PCMCIA_START,
+	  .pmbm_size      = (GAYLE_PCMCIA_END - GAYLE_PCMCIA_START),
+	  .pmbm_flags     = PMBM_F_CI,
+	},
+
+#ifdef DRACO
+	/*
+	 * Early list termination.  If the machine is a DraCo,
+	 * we'll come back and set pmbm_vaddr to 0 so that it
+	 * can skip past the entry and then process the DraCo
+	 * specific bits.
+	 */
+[PMBM_I_DRACO_START] = {
+	  .pmbm_vaddr = -1,
+	},
+
+[PMBM_I_DRACO_INTENA] = {
+	  .pmbm_vaddr_ptr = (vaddr_t *)&draco_intena,
+	  .pmbm_paddr     = DRACO_INTENA,
+	  .pmbm_size      = PAGE_SIZE,
+	  .pmbm_flags     = PMBM_F_CI,
+	},
+
+[PMBM_I_DRACO_INTPEN] = {
+	  .pmbm_vaddr_ptr = (vaddr_t *)&draco_intpen,
+	  .pmbm_paddr     = DRACO_INTPEN,
+	  .pmbm_size      = PAGE_SIZE,
+	  .pmbm_flags     = PMBM_F_CI,
+	},
+
+[PMBM_I_DRACO_INTFRC] = {
+	  .pmbm_vaddr_ptr = (vaddr_t *)&draco_intfrc,
+	  .pmbm_paddr     = DRACO_INTFRC,
+	  .pmbm_size      = PAGE_SIZE,
+	  .pmbm_flags     = PMBM_F_CI,
+	},
+
+[PMBM_I_DRACO_MISC] = {
+	  .pmbm_vaddr_ptr = (vaddr_t *)&draco_misc,
+	  .pmbm_paddr     = DRACO_INTFRC,
+	  .pmbm_size      = PAGE_SIZE,
+	  .pmbm_flags     = PMBM_F_CI,
+	},
+
+[PMBM_I_DRACO_IOCT] = {
+	  .pmbm_vaddr_ptr = (vaddr_t *)&draco_ioct,
+	  .pmbm_paddr     = DRACO_IOCT,
+	  .pmbm_size      = PAGE_SIZE,
+	  .pmbm_flags     = PMBM_F_CI,
+	},
+
+[PMBM_I_DRACO_SUPIO] = {
+	  .pmbm_vaddr_ptr = &drsupio_vaddr,
+	  .pmbm_paddr     = DRACO_SUPIO,
+	  .pmbm_size      = PAGE_SIZE,
+	  .pmbm_flags     = PMBM_F_CI,
+	},
+
+[PMBM_I_DRACO_SCSI] = {
+	  .pmbm_vaddr_ptr = &drscsi_vaddr,
+	  .pmbm_paddr     = DRACO_SCSI,
+	  .pmbm_size      = PAGE_SIZE,
+	},
+
+#ifdef DEBUG_KERNEL_START
+[PMBM_I_DRACO_BLT] = {
+	  .pmbm_vaddr_ptr = &drblt_vaddr,
+	  .pmbm_paddr     = DRACO_BLT,
+	  .pmbm_size      = PAGE_SIZE,
+	},
+#endif /* DEBUG_KERNEL_START */
+#endif /* DRACO */
+
+	{ .pmbm_vaddr = -1 },
+};
 
 void *
 chipmem_steal(long amount)
@@ -194,17 +334,20 @@ alloc_z2mem(long amount)
 
 int kernel_copyback = 1;
 
+#if defined(DRACO) && defined(DEBUG_KERNEL_START)
+vaddr_t drblt_vaddr;
+#endif
+
 __attribute__ ((no_instrument_function))
 void
 start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 	char *esym_addr, u_int flags, u_long inh_sync, u_long boot_part,
-	u_int loadbase)
+	u_int reloff)
 {
 	extern char end[];
 	struct cfdev *cd;
-	paddr_t pstart, pend;
-	vaddr_t vstart, vend;
-	psize_t avail;
+	paddr_t nextpa;
+	vaddr_t nextva;
 	paddr_t ptpa;
 	psize_t ptsize;
 	u_int ptextra, kstsize;
@@ -224,8 +367,8 @@ start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 
 #ifdef DEBUG_KERNEL_START
 	/* XXX this only is valid if Altais is in slot 0 */
-	volatile u_int8_t *altaiscolpt = (u_int8_t *)0x200003c8;
-	volatile u_int8_t *altaiscol = (u_int8_t *)0x200003c9;
+	volatile u_int8_t *altaiscolpt = (u_int8_t *)(DRACO_BLT+0x3c8);
+	volatile u_int8_t *altaiscol = (u_int8_t *)(DRACO_BLT+0x3c9);
 #endif
 
 #ifdef DEBUG_KERNEL_START
@@ -288,9 +431,9 @@ start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 	 * Get ZorroII (16-bit) memory if there is any and it's not where the
 	 * kernel is loaded.
 	 */
-	if (ml->m_nseg > 0 && ml->m_nseg < 16 && RELOC(use_z2_mem, int)) {
-		struct boot_memseg *sp, *esp;
-
+	struct boot_memseg *sp, *esp;
+	if (ml->m_nseg > 0 && ml->m_nseg < VM_PHYSSEG_MAX &&
+	    RELOC(use_z2_mem, int)) {
 		sp = ml->m_seg;
 		esp = sp + ml->m_nseg;
 		for (; sp < esp; sp++) {
@@ -316,6 +459,44 @@ start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 			}
 			break;
 		}
+	}
+
+	/*
+	 * Now populate the phys_seg_list[] for loading the pages into
+	 * UVM later.
+	 */
+	phys_seg_list_t *ps = RELOC_ADDR(phys_seg_list[0], phys_seg_list_t);
+	for (sp = ml->m_seg, esp = sp + ml->m_nseg, i = 0;
+	     sp < esp && i < VM_PHYSSEG_MAX; sp++) {
+		if ((sp->ms_attrib & MEMF_FAST) == 0) {
+			/* skip if not FastMem */
+			continue;
+		}
+		if (sp->ms_size == 0) {
+			/* skip zero size segments */
+			continue;
+		}
+
+		/* segment containing kernel is accounted for later. */
+
+		ps->ps_start = ps->ps_avail_start = sp->ms_start;
+		ps->ps_end = ps->ps_avail_end = sp->ms_start + sp->ms_size;
+
+		RELOC(physmem, psize_t) += m68k_btop(sp->ms_size);
+
+		/*
+		 * Adjust ps_avail_end if this was the segment that
+		 * Zorro II DMA bounce buffers were stolen from.
+		 * Per above, z2mem_end will be equal to ps_end
+		 * if this is that segment, and the bounce buffers
+		 * are stolen from the end of the segment, so we
+		 * adjust ps_avail_end to z2mem_start.
+		 */
+		if (ps->ps_end == RELOC(z2mem_end, paddr_t)) {
+			ps->ps_avail_end = RELOC(z2mem_start, paddr_t);
+		}
+		ps++;
+		i++;
 	}
 
 	/*
@@ -361,25 +542,79 @@ start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 	}
 
 	/*
+	 * Now that we know sizes of the Z2MEM bounce buffer area and
+	 * the Zbus I/O area, fill in the entries in machine_bootmap[].
+	 */
+	struct pmap_bootmap *pmbm_base;
+
+	pmbm_base = RELOC_ADDR(machine_bootmap[0], struct pmap_bootmap);
+	if (RELOC(z2mem_end, paddr_t)) {
+		pmbm_base[PMBM_I_ZTWOMEM].pmbm_paddr =
+		    RELOC(z2mem_start, paddr_t);
+		pmbm_base[PMBM_I_ZTWOMEM].pmbm_size =
+		    RELOC(z2mem_end, paddr_t) -
+		    RELOC(z2mem_start, paddr_t);
+	}
+	if (RELOC(zbus_avail, u_int)) {
+		pmbm_base[PMBM_I_ZBUS].pmbm_size = RELOC(zbus_avail, u_int);
+	}
+#ifdef DRACO
+	if ((id >> 24) == 0x7D) {
+		/*
+		 * Zap the entries that don't apply to DraCo.
+		 */
+		for (i = PMBM_I_DRACO_STARTZAP; i < PMBM_I_DRACO_START; i++) {
+			pmbm_base[i].pmbm_size = 0;
+		}
+
+		/*
+		 * Fixup the CIA entry.
+		 */
+		pmbm_base[PMBM_I_CIA].pmbm_paddr = DRACO_CIA;
+		pmbm_base[PMBM_I_CIA].pmbm_size = 0x2000;
+
+		/*
+		 * Now clear the early-list termination so that the
+		 * DraCo entries will be found.  The size of this
+		 * entry is 0, so it will be skipped.
+		 */
+		pmbm_base[PMBM_I_DRACO_START].pmbm_vaddr = 0;
+	}
+#endif /* DRACO */
+	/*
+	 * Zap the PCMCIA region if we're not on an A1200 or A600.
+	 */
+	if ((id >> 16) != 1200 && (id >> 16) != 600) {
+		pmbm_base[PMBM_I_PCMCIA].pmbm_size = 0;
+	}
+
+	/*
+	 * Now count up the number of PTEs that are needed for all of
+	 * these static mappings so it can be factored into the initial
+	 * kernel PT size.
+	 */
+	for (i = 0, ptextra = 0; pmbm_base[i].pmbm_vaddr != -1; i++) {
+		if (pmbm_base[i].pmbm_size == 0) {
+			continue;
+		}
+		ptextra += m68k_btop(pmbm_base[i].pmbm_size);
+	}
+
+	/*
 	 * assume KVA_MIN == 0.  We subtract the kernel code (and
 	 * the configdev's and memlists) from the virtual and
 	 * physical starts and ends.
 	 */
-	vend   = fphysize;
-	avail  = vend;
-	vstart = end_loaded;
-	vstart = m68k_round_page(vstart);
-	pstart = (paddr_t)vstart + fphystart;
-	pend   = vend   + fphystart;
-	avail -= vstart;
+	nextva = end_loaded;
+	nextva = m68k_round_page(nextva);
+	nextpa = (paddr_t)nextva + fphystart;
 
 	/*
 	 * save KVA of lwp0 u-area and allocate it.
 	 */
-	RELOC(lwp0uarea, vaddr_t) = vstart;
-	pstart += USPACE;
-	vstart += USPACE;
-	avail -= USPACE;
+	RELOC(lwp0uarea, vaddr_t) = nextva;
+	nextpa += USPACE;
+	nextva += USPACE;
 
 #if defined(M68040) || defined(M68060)
 	if (RELOC(mmutype, int) == MMU_68040)
@@ -391,42 +626,28 @@ start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 	/*
 	 * allocate the kernel segment table
 	 */
-	RELOC(Sysseg_pa, u_int) = pstart;
-	RELOC(Sysseg, u_int) = vstart;
-	vstart += PAGE_SIZE * kstsize;
-	pstart += PAGE_SIZE * kstsize;
-	avail -= PAGE_SIZE * kstsize;
+	RELOC(Sysseg_pa, u_int) = nextpa;
+	nextpa += PAGE_SIZE * kstsize;
+	RELOC(Sysseg, u_int) = nextva;
+	nextva += PAGE_SIZE * kstsize;
 
 	/*
 	 * allocate kernel page table map
 	 */
-	RELOC(Sysptmap, u_int) = vstart;
-	Sysptmap_pa = pstart;
-	vstart += PAGE_SIZE;
-	pstart += PAGE_SIZE;
-	avail -= PAGE_SIZE;
+	RELOC(Sysptmap, u_int) = nextva;
+	nextva += PAGE_SIZE;
+	Sysptmap_pa = nextpa;
+	nextpa += PAGE_SIZE;
 
 	/*
 	 * allocate initial page table pages
 	 */
-	ptpa = pstart;
-#ifdef DRACO
-	if ((id>>24)==0x7D) {
-		ptextra = NDRCCPG
-		    + RELOC(ztwomem_npgs, u_int)
-		    + btoc(RELOC(zbus_avail, u_int));
-	} else
-#endif
-	ptextra = NCHIPMEMPG + NCIAPG + NZTWOROMPG +
-	    RELOC(ztwomem_npgs, u_int) +
-	    btoc(RELOC(zbus_avail, u_int)) + NPCMCIAPG;
+	ptpa = nextpa;
+	ptsize =
+	    (RELOC(Sysptsize, u_int) + howmany(ptextra, NPTEPG)) << PGSHIFT;
 
-	ptsize = (RELOC(Sysptsize, u_int) +
-	    howmany(ptextra, NPTEPG)) << PGSHIFT;
-
-	vstart += ptsize;
-	pstart += ptsize;
-	avail -= ptsize;
+	nextva += ptsize;
+	nextpa += ptsize;
 
 	/*
 	 * Sysmap is now placed at the end of Supervisor virtual address space.
@@ -585,14 +806,14 @@ start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 		/*
 		 * ASSUME: segment table and statically allocated page tables
 		 * of the kernel are contiguously allocated, start at
-		 * Sysseg and end at the current value of vstart.
+		 * Sysseg and end at the current value of nextva.
 		 */
 		for (; kva < RELOC(Sysseg, u_int);
 		     kva += PAGE_SIZE, pg_proto += PAGE_SIZE)
 			*pg++ = pg_proto;
 
 		pg_proto = (pg_proto & ~PG_CCB) | PG_CI;
-		for (; kva < vstart; kva += PAGE_SIZE, pg_proto += PAGE_SIZE)
+		for (; kva < nextva; kva += PAGE_SIZE, pg_proto += PAGE_SIZE)
 			*pg++ = pg_proto;
 
 		pg_proto = (pg_proto & ~PG_CI);
@@ -604,7 +825,7 @@ start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 	 * go till end of data allocated so far
 	 * plus lwp0 u-area (to be allocated)
 	 */
-	for (; kva < vstart; kva += PAGE_SIZE, pg_proto += PAGE_SIZE)
+	for (; kva < nextva; kva += PAGE_SIZE, pg_proto += PAGE_SIZE)
 		*pg++ = pg_proto;
 	/*
 	 * invalidate remainder of kernel PT
@@ -613,108 +834,43 @@ start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 		*pg++ = PG_NV;
 
 	/*
-	 * validate internal IO PTEs following current vstart
+	 * validate internal IO PTEs following current nextva
 	 */
-	pg = &((u_int *)ptpa)[vstart >> PGSHIFT];
-#ifdef DRACO
-	if ((id >> 24) == 0x7D) {
-		RELOC(drcc_vaddr, u_int) = vstart;
-		RELOC(cia_vaddr, vaddr_t) =
-		    RELOC(drcc_vaddr, u_int) + DRCIAPG * PAGE_SIZE;
-		if (RELOC(z2mem_end, vaddr_t) == 0)
-			RELOC(zbus_vaddr, vaddr_t) =
-			   RELOC(drcc_vaddr, u_int) + NDRCCPG * PAGE_SIZE;
-		pg_proto = DRCCBASE | PG_RW | PG_CI | PG_V;
-		while (pg_proto < DRZ2BASE) {
-			*pg++ = pg_proto;
-			pg_proto += DRCCSTRIDE;
-			vstart += PAGE_SIZE;
+	pg = &((u_int *)ptpa)[nextva >> PGSHIFT];
+	for (struct pmap_bootmap *pmbm = pmbm_base; pmbm->pmbm_vaddr != -1;
+	     pmbm++) {
+		if (pmbm->pmbm_size == 0) {
+			continue;
 		}
-
-		/* NCR 53C710 chip */
-		*pg++ = DRSCSIBASE | PG_RW | PG_CI | PG_V;
-		vstart += PAGE_SIZE;
-
-#ifdef DEBUG_KERNEL_START
-		/*
-		 * early rollcolor Altais mapping
-		 * XXX (only works if in slot 0)
-		 */
-		*pg++ = 0x20000000 | PG_RW | PG_CI | PG_V;
-		vstart += PAGE_SIZE;
-#endif
-	} else
-#endif
-	{
-		RELOC(chipmem_vaddr, vaddr_t) = vstart;
-		pg_proto = CHIPMEMBASE | PG_RW | PG_CI | PG_V;
-						/* CI needed here?? */
-		while (pg_proto < CHIPMEMTOP) {
+		*(vaddr_t *)PMAP_BOOTSTRAP_RELOC_GLOB(pmbm->pmbm_vaddr_ptr) =
+		    nextva + (pmbm->pmbm_paddr & PAGE_MASK);
+		if (pmbm->pmbm_flags & PMBM_F_VAONLY) {
+			nextva += pmbm->pmbm_size;
+			pg     += m68k_btop(pmbm->pmbm_size);
+			continue;
+		}
+		pg_proto = m68k_trunc_page(pmbm->pmbm_paddr) | PG_RW | PG_V;
+		if (pmbm->pmbm_flags & PMBM_F_CI) {
+			pg_proto |= PG_CI;
+		}
+		for (psize_t size = pmbm->pmbm_size; size != 0;
+		     size -= PAGE_SIZE) {
 			*pg++     = pg_proto;
 			pg_proto += PAGE_SIZE;
-			vstart   += PAGE_SIZE;
+			nextva   += PAGE_SIZE;
 		}
 	}
-	if (RELOC(z2mem_end, paddr_t)) {			/* XXX */
-		RELOC(ztwomem_vaddr, vaddr_t) = vstart;
-		RELOC(zbus_vaddr, vaddr_t) = RELOC(ztwomem_vaddr, vaddr_t) +
-		    RELOC(ztwomem_npgs, u_int) * PAGE_SIZE;
-		pg_proto = RELOC(z2mem_start, paddr_t) |	/* XXX */
-		    PG_RW | PG_V;				/* XXX */
-		while (pg_proto < RELOC(z2mem_end, paddr_t)) { /* XXX */
-			*pg++ = pg_proto;			/* XXX */
-			pg_proto += PAGE_SIZE;			/* XXX */
-			vstart   += PAGE_SIZE;
-		}						/* XXX */
-	}							/* XXX */
-#ifdef DRACO
-	if ((id >> 24) != 0x7D)
-#endif
-	{
-		RELOC(cia_vaddr, vaddr_t) = vstart;
-		pg_proto = CIABASE | PG_RW | PG_CI | PG_V;
-		while (pg_proto < CIATOP) {
-			*pg++     = pg_proto;
-			pg_proto += PAGE_SIZE;
-			vstart   += PAGE_SIZE;
-		}
-		RELOC(ztworom_vaddr, vaddr_t) = vstart;
-		pg_proto  = ZTWOROMBASE | PG_RW | PG_CI | PG_V;
-		while (pg_proto < ZTWOROMTOP) {
-			*pg++     = pg_proto;
-			pg_proto += PAGE_SIZE;
-			vstart   += PAGE_SIZE;
-		}
-		RELOC(zbus_vaddr, vaddr_t) = vstart;
-		/* not on 8k boundary :-( */
-		RELOC(cia_vaddr, vaddr_t) += PAGE_SIZE/2;
-		RELOC(custom_vaddr, vaddr_t)  =
-		    RELOC(ztworom_vaddr, vaddr_t) - ZTWOROMBASE + CUSTOMBASE;
-	}
 
-	/*
-	 *[ following page tables MAY be allocated to ZORRO3 space,
-	 * but they're then later mapped in autoconf.c ]
-	 */
-	vstart += RELOC(zbus_avail, u_int);
+#define	SYSMAP(c, v, n)	\
+	RELOC(v, c) = (c)nextva; nextva += ((n)*PAGE_SIZE);
 
-	/*
-	 * init mem sizes
-	 */
-	RELOC(maxmem, u_int)  = pend >> PGSHIFT;
-	RELOC(lowram, u_int)  = fphystart;
-	RELOC(physmem, psize_t) = fphysize >> PGSHIFT;
+	SYSMAP(void *	,CADDR1	 ,1					)
+	SYSMAP(void *	,CADDR2	 ,1					)
+	SYSMAP(vaddr_t	,cpu_info_primary.ci_tmpva_vmmap,1		)
+	SYSMAP(void *	,msgbufaddr ,btoc(m68k_round_page(MSGBUFSIZE))	)
 
-	RELOC(virtual_avail, u_int) = vstart;
-
-	/*
-	 * Put user page tables starting at next 16MB boundary, to make kernel
-	 * dumps more readable, with guaranteed 16MB of.
-	 * XXX 16 MB instead of 256 MB should be enough, but...
-	 * we need to fix the fastmem loading first. (see comment at line 375)
-	 */
-	RELOC(m68k_uptbase, vaddr_t) =
-	    roundup(vstart + 0x10000000, 0x10000000);
+	RELOC(virtual_avail, u_int) = nextva;
+	RELOC(virtual_end, u_int) = VM_MAX_KERNEL_ADDRESS;
 
 #if defined(M68020) || defined(M68030)
 	/*
@@ -725,15 +881,23 @@ start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 	RELOC(protorp[1], u_int) = RELOC(Sysseg_pa, u_int);
 #endif
 
-	RELOC(start_c_fphystart, u_int) = fphystart;
-	RELOC(start_c_pstart, u_int) = pstart;
+	RELOC(start_c_nextpa, u_int) = nextpa;
+
+	/*
+	 * Custom chipset is mapped in our Zorro II area.
+	 */
+#ifdef DRACO
+	if ((id >> 24) != 0x7D)
+#endif
+		RELOC(custom_vaddr, vaddr_t) =
+		    RELOC(ztworom_vaddr, vaddr_t) - ZTWOROMBASE + CUSTOMBASE;
 
 	/*
 	 * copy over the kernel (and all now initialized variables)
 	 * to fastram.  DONT use bcopy(), this beast is much larger
 	 * than 128k !
 	 */
-	if (loadbase == 0) {
+	if (reloff == 0) {
 		register paddr_t *lp, *le, *fp;
 
 		lp = (paddr_t *)0;
@@ -742,6 +906,7 @@ start_c(int id, u_int fphystart, u_int fphysize, u_int cphysize,
 		while (lp < le)
 			*fp++ = *lp++;
 	}
+	RELOC(kernel_reloc_offset, paddr_t) = fphystart;
 
 #ifdef DEBUG_KERNEL_START
 	if ((id>>24)==0x7D) {
@@ -804,8 +969,7 @@ start_c_finish(void)
 	if ((id >> 24) == 0x7D) { /* mapping on, is_draco() is valid */
 		int i;
 		/* XXX experimental Altais register mapping only */
-		altaiscolpt =
-		    (volatile u_int8_t *)(drcc_vaddr+PAGE_SIZE*9+0x3c8);
+		altaiscolpt = (volatile u_int8_t *)(drblt_vaddr + 0x3c8);
 		altaiscol = altaiscolpt + 1;
 		for (i=0; i<140000; i++) {
 			*altaiscolpt = 0;
@@ -841,36 +1005,18 @@ start_c_finish(void)
 	}
 #endif
 
-	pmap_bootstrap(start_c_pstart, start_c_fphystart);
 	void *ksp = pmap_bootstrap2();
 
-	/*
-	 * Initialize the kernel message buffer.
-	 */
-	extern paddr_t msgbufpa;
-	for (int i = 0; i < btoc(round_page(MSGBUFSIZE)); i++) {
-		pmap_kenter_pa((vaddr_t)msgbufaddr + i * PAGE_SIZE,
-			       msgbufpa + i * PAGE_SIZE,
-			       VM_PROT_READ|VM_PROT_WRITE, 0);
-	}
-	pmap_update(pmap_kernel());
-	initmsgbuf(msgbufaddr, round_page(MSGBUFSIZE));
+	machine_init_common(start_c_nextpa);
 
 	/*
 	 * to make life easier in locore.s, set these addresses explicitly
 	 */
-	CIAAbase = cia_vaddr + 0x1001;	/* CIA-A at odd addresses ! */
+	CIAAbase = cia_vaddr + CIA_A_BIAS;
 	CIABbase = cia_vaddr;
 	CUSTOMbase = custom_vaddr;
 #ifdef DRACO
-	if (is_draco()) {
-		draco_intena = (volatile u_int8_t *)drcc_vaddr+1;
-		draco_intpen = draco_intena + PAGE_SIZE;
-		draco_intfrc = draco_intpen + PAGE_SIZE;
-		draco_misc = draco_intfrc + PAGE_SIZE;
-		draco_ioct =
-		    (struct drioct *)(drcc_vaddr + DRIOCTLPG*PAGE_SIZE);
-	} else
+	if (! is_draco())
 #endif
 	{
 		INTREQRaddr = (vaddr_t)&custom.intreqr;
@@ -882,7 +1028,6 @@ start_c_finish(void)
 	chipmem_start += chipmem_vaddr;
 	chipmem_end   += chipmem_vaddr;
 
-	/* XXX is: this MUST NOT BE DONE before the pmap_bootstrap() call */
 	if (z2mem_end) {
 		z2mem_start = ztwomem_vaddr;
 		z2mem_end = ztwomem_vaddr + ztwomem_npgs * PAGE_SIZE;
@@ -907,11 +1052,11 @@ start_c_finish(void)
 		draco_ioct->io_status2 &=
 		    ~(DRSTAT2_PARIRQENA|DRSTAT2_TMRINTENA); /* some more */
 
-		*(volatile u_int8_t *)(drcc_vaddr + 1 +
-		    DRSUPIOPG*PAGE_SIZE + 4*(0x3F8 + 1)) = 0; /* and com0 */
+		*(volatile u_int8_t *)(drsupio_vaddr + 1 +
+		    4*(0x3F8 + 1)) = 0;			    /* and com0 */
 
-		*(volatile u_int8_t *)(drcc_vaddr + 1 +
-		    DRSUPIOPG*PAGE_SIZE + 4*(0x2F8 + 1)) = 0; /* and com1 */
+		*(volatile u_int8_t *)(drsupio_vaddr + 1 +
+		    4*(0x2F8 + 1)) = 0;			    /* and com1 */
 
 		draco_ioct->io_control |= DRCNTRL_WDOGDIS; /* stop Fido */
 		*draco_misc &= ~1/*DRMISC_FASTZ2*/;

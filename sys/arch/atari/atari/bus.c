@@ -1,4 +1,4 @@
-/*	$NetBSD: bus.c,v 1.71 2025/11/29 19:34:20 thorpej Exp $	*/
+/*	$NetBSD: bus.c,v 1.73 2026/12/22 16:49:52 tsutsui Exp $	*/
 
 /*-
  * Copyright (c) 1998 The NetBSD Foundation, Inc.
@@ -33,7 +33,7 @@
 #include "opt_m68k_arch.h"
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: bus.c,v 1.71 2025/11/29 19:34:20 thorpej Exp $");
+__KERNEL_RCSID(0, "$NetBSD: bus.c,v 1.73 2026/12/22 16:49:52 tsutsui Exp $");
 
 #include <sys/param.h>
 #include <sys/systm.h>
@@ -117,8 +117,10 @@ bootm_init(vaddr_t va, void *ptep, vsize_t size)
 vaddr_t
 bootm_alloc(paddr_t pa, u_long size, int flags)
 {
+#ifndef __HAVE_NEW_PMAP_68K
 	pt_entry_t	*pg, *epg;
 	pt_entry_t	pg_proto;
+#endif
 	vmem_addr_t	rva;
 	vaddr_t		va;
 
@@ -129,6 +131,7 @@ bootm_alloc(paddr_t pa, u_long size, int flags)
 		return 0;
 	}
 
+#ifndef __HAVE_NEW_PMAP_68K
 	pg  = &bootm_ptep[btoc(rva - bootm_start)];
 	epg = &pg[btoc(size)];
 	va  = rva;
@@ -147,6 +150,16 @@ bootm_alloc(paddr_t pa, u_long size, int flags)
 		TBIS(va);
 		va += PAGE_SIZE;
 	}
+#else
+	const u_int pmap_flags = (flags & BUS_SPACE_MAP_CACHEABLE) ?
+	    PMAP_WRITE_THROUGH : PMAP_NOCACHE;
+	for (va = rva; va - rva < size; va += PAGE_SIZE, pa += PAGE_SIZE) {
+		pmap_kenter_pa(va, pa,
+		    VM_PROT_READ | VM_PROT_WRITE, pmap_flags);
+	}
+
+	pmap_update(pmap_kernel());
+#endif
 	return rva;
 }
 
@@ -156,6 +169,10 @@ bootm_free(vaddr_t va, u_long size)
 
 	if ((va < bootm_start) || ((va + size - 1) > bootm_end))
 		return 0; /* Not for us! */
+#ifdef __HAVE_NEW_PMAP_68K
+	pmap_kremove(va, size);
+	pmap_update(pmap_kernel());
+#endif
 	vmem_free(bootm_arena, va, size);
 	return 1;
 }
@@ -232,9 +249,10 @@ bus_space_map(bus_space_tag_t t, bus_addr_t bpa, bus_size_t size, int flags,
 int
 bus_space_alloc(bus_space_tag_t t, bus_addr_t rstart, bus_addr_t rend,
     bus_size_t size, bus_size_t alignment, bus_size_t boundary, int flags,
-    bus_addr_t *bpap, bus_space_handle_t *bshp)
+    bus_addr_t *baddrp, bus_space_handle_t *bshp)
 {
 	vmem_addr_t bpa;
+	bus_addr_t baddr;
 	int error;
 
 	/*
@@ -253,13 +271,16 @@ bus_space_alloc(bus_space_tag_t t, bus_addr_t rstart, bus_addr_t rend,
 
 	/*
 	 * Map the bus physical address to a kernel virtual address.
+	 * Note the vmem arena returns a physical address, and the mapper
+	 * and caller use bus_addr_t that are relative from the bus space tag.
 	 */
-	error = bus_mem_add_mapping(t, bpa, size, flags, bshp);
+	baddr = bpa - t->base;
+	error = bus_mem_add_mapping(t, baddr, size, flags, bshp);
 	if (error != 0) {
 		vmem_xfree(iomem_arena, bpa, size);
 	}
 
-	*bpap = bpa;
+	*baddrp = baddr;
 
 	return error;
 }
@@ -298,6 +319,7 @@ bus_mem_add_mapping(bus_space_tag_t t, bus_addr_t bpa, bus_size_t size,
 
 	*bshp = va + (bpa & PGOFSET);
 
+#ifndef __HAVE_NEW_PMAP_68K
 	for (; pa < endpa; pa += PAGE_SIZE, va += PAGE_SIZE) {
 		pt_entry_t *ptep, npte;
 
@@ -316,6 +338,15 @@ bus_mem_add_mapping(bus_space_tag_t t, bus_addr_t bpa, bus_size_t size,
 	}
 	pmap_update(pmap_kernel());
 	TBIAS();
+#else
+	const u_int pmap_flags = (flags & BUS_SPACE_MAP_CACHEABLE) ?
+	    PMAP_WRITE_THROUGH : PMAP_NOCACHE;
+	for (; pa < endpa; pa += PAGE_SIZE, va += PAGE_SIZE) {
+		pmap_kenter_pa(va, pa,
+		    VM_PROT_READ | VM_PROT_WRITE, pmap_flags);
+	}
+	pmap_update(pmap_kernel());
+#endif
 	return 0;
 }
 
@@ -339,7 +370,11 @@ bus_space_unmap(bus_space_tag_t t, bus_space_handle_t bsh, bus_size_t size)
 	 * Free the kernel virtual mapping.
 	 */
 	if (!bootm_free(va, endva - va)) {
+#ifndef __HAVE_NEW_PMAP_68K
 		pmap_remove(pmap_kernel(), va, endva);
+#else
+		pmap_kremove(va, endva - va);
+#endif
 		pmap_update(pmap_kernel());
 		uvm_km_free(kernel_map, va, endva - va, UVM_KMF_VAONLY);
 	}

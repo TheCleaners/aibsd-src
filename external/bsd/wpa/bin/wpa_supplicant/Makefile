@@ -1,4 +1,4 @@
-# $NetBSD: Makefile,v 1.15 2026/12/11 17:38:51 christos Exp $
+# $NetBSD: Makefile,v 1.17 2026/12/23 14:13:32 jmcneill Exp $
 
 .include "${.CURDIR}/../Makefile.inc"
 
@@ -112,6 +112,15 @@ CPPFLAGS+=-DCONFIG_SMARTCARD
 CPPFLAGS+=-DCONFIG_DEBUG_FILE
 CPPFLAGS+=-DCONFIG_DEBUG_SYSLOG
 
+CPPFLAGS+=-DCONFIG_WNM 
+SRCS+=	wnm_sta.c
+
+CPPFLAGS+=-DCONFIG_BGSCAN
+SRCS+=	bgscan.c
+
+CPPFLAGS+=-DCONFIG_BGSCAN_SIMPLE
+SRCS+=	bgscan_simple.c
+
 #CPPFLAGS+=-DCONFIG_FST
 #SRCS+=fst.c \
 #fst_ctrl_aux.c \
@@ -122,7 +131,6 @@ CPPFLAGS+=-DCONFIG_DEBUG_SYSLOG
 
 #CPPFLAGS+=-DCONFIG_ACS
 #CPPFLAGS+=-DCONFIG_MBO
-#CPPFLAGS+=-DCONFIG_WNM 
 #CPPFLAGS+=-DCONFIG_AP
 #SRCS+=ap.c \
 #gas.c \
@@ -130,6 +138,26 @@ CPPFLAGS+=-DCONFIG_DEBUG_SYSLOG
 
 DPADD+=	${LIBPCAP}
 LDADD+=	-lpcap
+
+.if !defined(NO_CRYPT) && !defined(NO_OPENSSL) && !defined(RELEASE_CRUNCH)
+## WPA3 support
+# CONFIG_SAE
+SRCS+=	sae.c
+CPPFLAGS+=-DCONFIG_SAE
+# NEED_AES_SIV
+SRCS+=	aes-siv.c
+# NEED_AES_CTR
+NEED_AES_CTR=	# defined
+# NEED_ECC
+CPPFLAGS+=-DCONFIG_ECC
+# NEED_DH_GROUPS
+SRCS+=	dh_groups.c
+# NEED_HMAC_SHA256_KDF
+CPPFLAGS+=-DCONFIG_HMAC_SHA256_KDF
+SRCS+=	sha256-kdf.c
+# NEED_DRAGONFLY
+SRCS+=	dragonfly.c
+.endif
 
 .if !defined(NO_ENABLE_WPA_SUPPLICANT_EAPOL)
 SRCS+=	eap.c
@@ -166,9 +194,11 @@ mschapv2.c \
 sha1-tlsprf.c \
 tls_openssl.c
 
-SRCS+=aes-ctr.c \
+SRCS+= \
 aes-eax.c \
 aes-encblock.c \
+
+NEED_AES_CTR=	# defined
 
 NOSRCS+= \
 aes-omac1.c \
@@ -187,6 +217,10 @@ CPPFLAGS+= -DCONFIG_CRYPTO_INTERNAL
 SRCS+= sha1-pbkdf2.c sha1.c md5.c
 .endif
 
+.endif
+
+.if defined(NEED_AES_CTR)
+SRCS+=	aes-ctr.c
 .endif
 
 COPTS.crypto_openssl.c+= -Wno-error=deprecated-declarations

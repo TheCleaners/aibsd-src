@@ -1,4 +1,4 @@
-/*	$NetBSD: machdep.c,v 1.282 2026/12/19 16:59:11 thorpej Exp $	*/
+/*	$NetBSD: machdep.c,v 1.290 2026/12/24 18:01:09 thorpej Exp $	*/
 
 /*
  * Copyright (c) 1988 University of Utah.
@@ -49,7 +49,7 @@
 #include "empm.h"
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.282 2026/12/19 16:59:11 thorpej Exp $");
+__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.290 2026/12/24 18:01:09 thorpej Exp $");
 
 #include <sys/param.h>
 #include <sys/systm.h>
@@ -68,7 +68,6 @@ __KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.282 2026/12/19 16:59:11 thorpej Exp $"
 #include <sys/queue.h>
 #include <sys/mount.h>
 #include <sys/core.h>
-#include <sys/kcore.h>
 #include <sys/ksyms.h>
 #include <sys/module.h>
 #include <sys/cpu.h>
@@ -93,7 +92,6 @@ __KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.282 2026/12/19 16:59:11 thorpej Exp $"
 #include <machine/pcb.h>
 #include <machine/psl.h>
 #include <machine/pte.h>
-#include <machine/kcore.h>
 #include <machine/vectors.h>
 #include <dev/cons.h>
 #include <dev/mm.h>
@@ -131,10 +129,8 @@ void fdintr(int);
 #endif
 
 int	machineid;
-int	maxmem;			/* max memory per process */
 
 extern  int   freebufspace;
-extern	u_int lowram;
 
 /*
  * current open serial device speed;  used by some SCSI drivers to reduce
@@ -143,19 +139,16 @@ extern	u_int lowram;
 int	ser_open_speed;
 
 #ifdef DRACO
-vaddr_t drcc_vaddr;
+vaddr_t drsupio_vaddr;
+vaddr_t drscsi_vaddr;
+vaddr_t drblt_vaddr;
 
 volatile u_int8_t *draco_intena, *draco_intpen, *draco_intfrc;
 volatile u_int8_t *draco_misc;
 volatile struct drioct *draco_ioct;
 #endif
 
-struct pmap_bootmap machine_bootmap[] = {
-	/* XXX */
-	{ .pmbm_vaddr = -1 },
-};
-
- /*
+/*
  * Console initialization: called early on from main,
  * before vm init or startup.  Do enough configuration
  * to choose and initialize a console.
@@ -247,18 +240,7 @@ machine_set_model(void)
  */
 SYSCTL_SETUP(sysctl_machdep_setup, "sysctl machdep subtree setup")
 {
-
-	sysctl_createv(clog, 0, NULL, NULL,
-		       CTLFLAG_PERMANENT,
-		       CTLTYPE_NODE, "machdep", NULL,
-		       NULL, 0, NULL, 0,
-		       CTL_MACHDEP, CTL_EOL);
-
-	sysctl_createv(clog, 0, NULL, NULL,
-		       CTLFLAG_PERMANENT,
-		       CTLTYPE_STRUCT, "console_device", NULL,
-		       sysctl_consdev, 0, NULL, sizeof(dev_t),
-		       CTL_MACHDEP, CPU_CONSDEV, CTL_EOL);
+	sysctl_machdep_setup_common(clog);
 }
 
 void
@@ -270,233 +252,6 @@ machine_powerdown(void)
 		empm_power_off(device_private(empmdev));
 	}
 #endif /* NEMPM > 0 */
-}
-
-u_int32_t dumpmag = 0x8fca0101;	/* magic number for savecore */
-int	dumpsize = 0;		/* also for savecore */
-long	dumplo = 0;
-cpu_kcore_hdr_t cpu_kcore_hdr;
-
-#define CHDRSIZE (ALIGN(sizeof(kcore_seg_t)) + ALIGN(sizeof(cpu_kcore_hdr_t)))
-#define MDHDRSIZE roundup(CHDRSIZE, dbtob(1))
-
-void
-cpu_dumpconf(void)
-{
-	cpu_kcore_hdr_t *h = &cpu_kcore_hdr;
-	struct m68k_kcore_hdr *m = &h->un._m68k;
-	int nblks;
-	int i;
-	extern int end[];
-
-	memset(&cpu_kcore_hdr, 0, sizeof(cpu_kcore_hdr));
-
-	/*
-	 * Intitialize the `dispatcher' portion of the header.
-	 */
-	strcpy(h->name, machine);
-	h->page_size = PAGE_SIZE;
-	h->kernbase = KERNBASE;
-
-	/*
-	 * Fill in information about our MMU configuration.
-	 */
-	m->mmutype	= mmutype;
-	m->sg_v		= SG_V;
-	m->sg_frame	= SG_FRAME;
-	m->sg_ishift	= SG_ISHIFT;
-	m->sg_pmask	= SG_PMASK;
-	m->sg40_shift1	= SG4_SHIFT1;
-	m->sg40_mask2	= SG4_MASK2;
-	m->sg40_shift2	= SG4_SHIFT2;
-	m->sg40_mask3	= SG4_MASK3;
-	m->sg40_shift3	= SG4_SHIFT3;
-	m->sg40_addr1	= SG4_ADDR1;
-	m->sg40_addr2	= SG4_ADDR2;
-	m->pg_v		= PG_V;
-	m->pg_frame	= PG_FRAME;
-
-	/*
-	 * Initialize the pointer to the kernel segment table.
-	 */
-	m->sysseg_pa = (paddr_t)pmap_kernel()->pm_stpa;
-
-	/*
-	 * Initialize relocation value such that:
-	 *
-	 *	pa = (va - KERNBASE) + reloc
-	 */
-	m->reloc = lowram;
-
-	/*
-	 * Define the end of the relocatable range.
-	 */
-	m->relocend = (u_int32_t)&end;
-
-	/* XXX new corefile format, single segment + chipmem */
-	dumpsize = physmem;
-	m->ram_segs[0].start = lowram;
-	m->ram_segs[0].size  = ctob(physmem);
-	for (i = 0; i < memlist->m_nseg; i++) {
-		if ((memlist->m_seg[i].ms_attrib & MEMF_CHIP) == 0)
-			continue;
-		dumpsize += btoc(memlist->m_seg[i].ms_size);
-		m->ram_segs[1].start = 0;
-		m->ram_segs[1].size  = memlist->m_seg[i].ms_size;
-		break;
-	}
-	if (bdevsw_lookup(dumpdev) == NULL) {
-		dumpdev = NODEV;
-		return;
-	}
-	nblks = bdev_size(dumpdev);
-	if (nblks > 0) {
-		if (dumpsize > btoc(dbtob(nblks - dumplo)))
-			dumpsize = btoc(dbtob(nblks - dumplo));
-		else if (dumplo == 0)
-			dumplo = nblks - btodb(ctob(dumpsize));
-	}
-	dumplo -= ctod(btoc(MDHDRSIZE));
-	/*
-	 * Don't dump on the first PAGE_SIZE (why PAGE_SIZE?)
-	 * in case the dump device includes a disk label.
-	 */
-	if (dumplo < btodb(PAGE_SIZE))
-		dumplo = btodb(PAGE_SIZE);
-}
-
-/*
- * Doadump comes here after turning off memory management and
- * getting on the dump stack, either when called above, or by
- * the auto-restart code.
- */
-static vm_offset_t dumpspace;
-
-vm_offset_t
-reserve_dumppages(vm_offset_t p)
-{
-	dumpspace = p;
-	return (p + PAGE_SIZE);
-}
-
-void
-dumpsys(void)
-{
-	unsigned bytes, i, n, seg;
-	int     maddr, psize;
-	daddr_t blkno;
-	int     (*dump)(dev_t, daddr_t, void *, size_t);
-	int     error = 0;
-	kcore_seg_t *kseg_p;
-	cpu_kcore_hdr_t *chdr_p;
-	char	dump_hdr[MDHDRSIZE];
-	const struct bdevsw *bdev;
-
-	if (dumpdev == NODEV)
-		return;
-	bdev = bdevsw_lookup(dumpdev);
-	if (bdev == NULL || bdev->d_psize == NULL)
-		return;
-	/*
-	 * For dumps during autoconfiguration,
-	 * if dump device has already configured...
-	 */
-	if (dumpsize == 0)
-		cpu_dumpconf();
-	if (dumplo <= 0) {
-		printf("\ndump to dev %u,%u not possible\n", major(dumpdev),
-		    minor(dumpdev));
-		return;
-	}
-	printf("\ndumping to dev %u,%u offset %ld\n", major(dumpdev),
-	    minor(dumpdev), dumplo);
-
-	psize = bdev_size(dumpdev);
-	printf("dump ");
-	if (psize == -1) {
-		printf("area unavailable.\n");
-		return;
-	}
-	kseg_p = (kcore_seg_t *)dump_hdr;
-	chdr_p = (cpu_kcore_hdr_t *)&dump_hdr[ALIGN(sizeof(*kseg_p))];
-	memset(dump_hdr, 0, sizeof(dump_hdr));
-
-	/*
-	 * Generate a segment header
-	 */
-	CORE_SETMAGIC(*kseg_p, KCORE_MAGIC, MID_MACHINE, CORE_CPU);
-	kseg_p->c_size = MDHDRSIZE - ALIGN(sizeof(*kseg_p));
-
-	/*
-	 * Add the md header
-	 */
-
-	*chdr_p = cpu_kcore_hdr;
-
-	bytes = ctob(dumpsize);
-	maddr = cpu_kcore_hdr.un._m68k.ram_segs[0].start;
-	seg = 0;
-	blkno = dumplo;
-	dump = bdev->d_dump;
-	error = (*dump) (dumpdev, blkno, (void *)dump_hdr, sizeof(dump_hdr));
-	blkno += btodb(sizeof(dump_hdr));
-	for (i = 0; i < bytes && error == 0; i += n) {
-		/* Print out how many MBs we have to go. */
-		n = bytes - i;
-		if (n && (n % (1024 * 1024)) == 0)
-			printf_nolog("%d ", n / (1024 * 1024));
-
-		/* Limit size for next transfer. */
-		if (n > PAGE_SIZE)
-			n = PAGE_SIZE;
-
-		if (maddr == 0) {	/* XXX kvtop chokes on this */
-			maddr += PAGE_SIZE;
-			n -= PAGE_SIZE;
-			i += PAGE_SIZE;
-			++blkno;	/* XXX skip physical page 0 */
-		}
-		pmap_enter(pmap_kernel(), dumpspace, maddr,
-		    VM_PROT_READ, VM_PROT_READ|PMAP_WIRED);
-		pmap_update(pmap_kernel());
-		error = (*dump) (dumpdev, blkno, (void *) dumpspace, n);
-		if (error)
-			break;
-		maddr += n;
-		blkno += btodb(n);	/* XXX? */
-		if (maddr >= (cpu_kcore_hdr.un._m68k.ram_segs[seg].start +
-		    cpu_kcore_hdr.un._m68k.ram_segs[seg].size)) {
-			++seg;
-			maddr = cpu_kcore_hdr.un._m68k.ram_segs[seg].start;
-			if (cpu_kcore_hdr.un._m68k.ram_segs[seg].size == 0)
-				break;
-		}
-	}
-
-	switch (error) {
-
-	case ENXIO:
-		printf("device bad\n");
-		break;
-
-	case EFAULT:
-		printf("device not ready\n");
-		break;
-
-	case EINVAL:
-		printf("area improper\n");
-		break;
-
-	case EIO:
-		printf("i/o error\n");
-		break;
-
-	default:
-		printf("succeeded\n");
-		break;
-	}
-	printf("\n\n");
-	delay(5000000);		/* 5 seconds */
 }
 
 struct isr *isr_ports;
@@ -851,10 +606,3 @@ int ipl2spl_table[_NIPL] = {
 	[IPL_HIGH] = PSL_IPL7|PSL_S,
 #endif /* defined(LEV6_DEFER) */
 };
-
-int
-mm_md_physacc(paddr_t pa, vm_prot_t prot)
-{
-
-	return (pa >= 0xfffffffc || pa < lowram) ? EFAULT : 0;
-}

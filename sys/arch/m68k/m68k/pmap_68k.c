@@ -1,4 +1,4 @@
-/*	$NetBSD: pmap_68k.c,v 1.123 2026/12/18 17:46:43 thorpej Exp $	*/
+/*	$NetBSD: pmap_68k.c,v 1.130 2026/12/24 18:40:01 thorpej Exp $	*/
 
 /*-     
  * Copyright (c) 2025, 2026 The NetBSD Foundation, Inc.
@@ -230,13 +230,13 @@
  *
  * - Confirmed working on 68020+68851 (Macintosh II, 8MB RAM).
  *
- * - Ports that have been adapted: cesfic (default), hp300 (default),
+ * - Ports that have been adapted: atari, cesfic (default), hp300 (default),
  *   luna68k (default), mac68k (default), mvme68k (default), news68k (default),
  *   next68k (default), virt68k (default), x68k.
  *
  * XXX TODO XXX
  *
- * - Adapt amiga (hard), atari (hard, in-progress).
+ * - Adapt amiga (hard, in-progress).
  * - Test on real HP MMU.
  * - More rigorous testing in various emulators (Nono, UAE?).
  * - Convert '851 / '030 to 3-level (maybe?).
@@ -256,7 +256,7 @@
 #include "opt_multiprocessor.h"
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: pmap_68k.c,v 1.123 2026/12/18 17:46:43 thorpej Exp $");
+__KERNEL_RCSID(0, "$NetBSD: pmap_68k.c,v 1.130 2026/12/24 18:40:01 thorpej Exp $");
 
 #include <sys/param.h>
 #include <sys/systm.h>
@@ -2078,7 +2078,12 @@ pmap_make_pte(paddr_t pa, vm_prot_t prot, u_int flags)
 	 * N.B. We seed the U and M bits in the PTE based on the access
 	 * that was used to produce the page fault because the MMU will
 	 * skip the write-back of a PTE upon access if the copy in the
-	 * ATC already has the bit set.
+	 * ATC already has the bit set -- pre-setting it avoids having
+	 * to pay for that additional memory cycle.
+	 *
+	 * Also note that R-M-W cycles on the 68851 require the ATC entry
+	 * for the EA to be marked dirty, so presetting is vital if an
+	 * R-M-W cycle is the reason for a page fault.
 	 */
 	pt_entry_t npte = pa | pte_proto[prot] |
 	    pmap_pte_proto_um[flags & UVM_PROT_ALL];
@@ -2572,6 +2577,7 @@ pmap_table_insert(pmap_t pmap, struct pmap_table *t1, unsigned int stidx,
 		 * to drop to zero, and we want things to blow up
 		 * loudly if it does!
 		 */
+		KASSERT(t1->pt_holdcnt > 1);
 		pmap_table_release(pmap, t1, NULL);
 		return t2;
 	}
@@ -2583,6 +2589,7 @@ pmap_table_insert(pmap_t pmap, struct pmap_table *t1, unsigned int stidx,
 	 */
 	t2 = pmap_table_alloc(pmap, segtab, nowait);
 	if (__predict_false(t2 == NULL)) {
+		KASSERT(t1->pt_holdcnt != 0);
 		pmap_table_release(pmap, t1, &pmap->pm_garbage);
 		return NULL;
 	}
@@ -2603,7 +2610,9 @@ pmap_table_insert(pmap_t pmap, struct pmap_table *t1, unsigned int stidx,
 		 * a retain count on it.
 		 */
 		pmap_table_retain(ret_t);
+		KASSERT(t2->pt_holdcnt != 0);
 		pmap_table_release(pmap, t2, &pmap->pm_garbage);
+		KASSERT(t1->pt_holdcnt > 1);
 		pmap_table_release(pmap, t1, NULL);
 		return ret_t;
 	}
@@ -2921,6 +2930,7 @@ pmap_pte_alloc(pmap_t pmap, vaddr_t va, struct pmap_table **out_pt, bool nowait)
 		/* Re-validate that we still need the segment table. */
 		if (__predict_false(pmap->pm_lev1map != NULL)) {
 			/* Raced and lost. */
+			KASSERT(st->pt_holdcnt != 0);
 			pmap_table_release(pmap, st, &pmap->pm_garbage);
 			st = pmap->pm_lev1map;
 			pmap_table_retain(st);
@@ -2941,6 +2951,7 @@ pmap_pte_alloc(pmap_t pmap, vaddr_t va, struct pmap_table **out_pt, bool nowait)
 		st = pmap_table_insert(pmap, st1, pmap_st1_index(va),
 		    pmap_st1_index(va), true/*segtab*/, nowait);
 		if (__predict_false(st == NULL)) {
+			KASSERT(st1->pt_holdcnt != 0);
 			pmap_table_release(pmap, st1, &pmap->pm_garbage);
 			return NULL;
 		}
@@ -3934,6 +3945,7 @@ pmap_enter(pmap_t pmap, vaddr_t va, paddr_t pa, vm_prot_t prot, u_int flags)
 		error = ENOMEM;
 		goto out;
 	}
+	KASSERT(pt == NULL || pt->pt_holdcnt != 0);
 
 	/* Compute the new PTE. */
 	npte = pmap_make_pte(pa, prot, flags);
@@ -4039,6 +4051,7 @@ pmap_enter(pmap_t pmap, vaddr_t va, paddr_t pa, vm_prot_t prot, u_int flags)
 		}
 		pmap_remove_mapping(pmap, va, ptep, pt, pg, 0,
 		    &pmap->pm_garbage);
+		KASSERT(pt == NULL || pt->pt_holdcnt != 0);
 		if (pg != NULL) {
 			PVH_UNLOCK(pg);
 		}
@@ -4158,7 +4171,8 @@ pmap_kenter_pa(vaddr_t va, paddr_t pa, vm_prot_t prot, u_int flags)
 	pt_entry_t * const ptep = pmap_kernel_pte(va);
 
 	/* Build the new PTE. */
-	const pt_entry_t npte = pmap_make_pte(pa, prot, flags | PMAP_WIRED);
+	const pt_entry_t npte = pmap_make_pte(pa, prot,
+	    (prot & UVM_PROT_ALL) | flags | PMAP_WIRED);
 
 	/*
 	 * If this is an EXEC mapping, then we have to ensure that
@@ -4495,7 +4509,8 @@ pmap_zero_page(paddr_t pa)
 
 	/* Build the new PTE. */
 	const pt_entry_t dst_pte =
-	    pmap_make_pte(pa, UVM_PROT_READ | UVM_PROT_WRITE, flags);
+	    pmap_make_pte(pa, UVM_PROT_READ | UVM_PROT_WRITE,
+			  UVM_PROT_READ | UVM_PROT_WRITE | flags);
 
 	/* Set the new PTE. */
 	KASSERT(! pte_valid_p(pte_load(dst_ptep)));
@@ -4529,9 +4544,10 @@ pmap_copy_page(paddr_t src, paddr_t dst)
 
 	/* Build the new PTEs. */
 	const pt_entry_t src_pte =
-	    pmap_make_pte(src, UVM_PROT_READ, flags);
+	    pmap_make_pte(src, UVM_PROT_READ, UVM_PROT_READ | flags);
 	const pt_entry_t dst_pte =
-	    pmap_make_pte(dst, UVM_PROT_READ | UVM_PROT_WRITE, flags);
+	    pmap_make_pte(dst, UVM_PROT_READ | UVM_PROT_WRITE,
+			  UVM_PROT_READ | UVM_PROT_WRITE | flags);
 
 	/* Set the new PTEs. */
 	KASSERT(! pte_valid_p(pte_load(src_ptep)));
@@ -4847,7 +4863,7 @@ pmap_percpu_init(struct cpu_info *ci)
 	/* Enter the page into the lev3 table. */
 	((pt_entry_t *)lev3)[LA40_PGI(CPUINFO_VA)] =
 	    pmap_make_pte(pgpa, VM_PROT_READ | VM_PROT_WRITE,
-			  PMAP_WRITE_THROUGH);
+			  VM_PROT_READ | VM_PROT_WRITE | PMAP_WRITE_THROUGH);
 
 	mutex_exit(&pmap_growkernel_lock);
 
@@ -5002,6 +5018,7 @@ pmap_growkernel_link_kptpage(vaddr_t va, paddr_t ptp_pa)
 
 		pte_store(stpg_pte,
 		    pmap_make_pte(stpg_pa, UVM_PROT_READ | UVM_PROT_WRITE,
+				  UVM_PROT_READ | UVM_PROT_WRITE |
 				  PMAP_WIRED | PMAP_NOCACHE));
 		TBIS(stpg_va);
 
@@ -5176,7 +5193,7 @@ pmap_write_text_exit(struct pmap_write_text_context *ctx)
 	ICIA();
 }
 
-static paddr_t kernel_reloc_offset __read_mostly;
+       paddr_t kernel_reloc_offset __read_mostly;
 static vaddr_t kernel_reloc_end __read_mostly;
 
 /*
@@ -5246,7 +5263,7 @@ pmap_init_kcore_hdr(cpu_kcore_hdr_t *h)
  *	fault time.
  */
 int
-pmap_fault(struct vm_map *map, vaddr_t va, vm_prot_t prot)
+pmap_fault(struct vm_map *map, vaddr_t va, vm_prot_t prot, int ssw)
 {
 	struct pmap_percpu * const pc = pmap_percpu();
 	pmap_t pmap = vm_map_pmap(map);
@@ -5294,6 +5311,7 @@ pmap_pa_has_static_mapping(paddr_t pa, size_t len, vm_prot_t prot,
 	paddr_t firstpg = m68k_btop(pa);
 	paddr_t tfirst, tlast;
 	vaddr_t tblva;
+	paddr_t tblpa;
 	bool need_write = !!(prot & UVM_PROT_WRITE);
 
 	for (; pmbm->pmbm_vaddr != (vaddr_t)-1; pmbm++) {
@@ -5305,15 +5323,17 @@ pmap_pa_has_static_mapping(paddr_t pa, size_t len, vm_prot_t prot,
 		} else {
 			tblva = *pmbm->pmbm_vaddr_ptr;
 		}
-		tfirst = m68k_btop(pmbm->pmbm_paddr);
-		tlast = m68k_btop(pmbm->pmbm_paddr + (pmbm->pmbm_size - 1));
+		tblva = m68k_trunc_page(tblva);
+		tblpa = m68k_trunc_page(pmbm->pmbm_paddr);
+		tfirst = m68k_btop(tblpa);
+		tlast = m68k_btop(tblpa + (pmbm->pmbm_size - 1));
 
 		if (firstpg >= tfirst && lastpg <= tlast) {
 			if (need_write &&
 			    (pmbm->pmbm_flags & PMBM_F_RO) != 0) {
 				return false;
 			}
-			*vap = tblva + (pa - pmbm->pmbm_paddr);
+			*vap = tblva + (pa - tblpa);
 			if (pmbm->pmbm_flags & PMBM_F_CI) {
 				*flagsp = PMAP_NOCACHE;
 			} else {
@@ -5360,6 +5380,7 @@ pmap_va_is_static_mapping(vaddr_t va, size_t len)
 		} else {
 			tblva = *pmbm->pmbm_vaddr_ptr;
 		}
+		tblva = m68k_trunc_page(tblva);
 		tfirst = m68k_btop(tblva);
 		tlast = m68k_btop(tblva + (pmbm->pmbm_size - 1));
 
@@ -5696,9 +5717,14 @@ pmap_bootstrap1(paddr_t nextpa, paddr_t reloff)
 				RELOC(kernel_virtual_max, vaddr_t) = va;
 			}
 		} else {
+			/*
+			 * We allow the stored vaddr to have a bias matching
+			 * the page offset of the provided phys address.
+			 */
 			*(vaddr_t *)
 			    PMAP_BOOTSTRAP_RELOC_GLOB(pmbm->pmbm_vaddr_ptr) =
-			    nextva;
+			    nextva | ((pmbm->pmbm_flags & PMBM_F_VAONLY)
+				      ? 0 : (pmbm->pmbm_paddr & PAGE_MASK));
 			nextva += m68k_round_page(pmbm->pmbm_size);
 		}
 	}
@@ -5911,13 +5937,14 @@ pmap_bootstrap1(paddr_t nextpa, paddr_t reloff)
 			va = *(vaddr_t *)
 			    PMAP_BOOTSTRAP_RELOC_GLOB(pmbm->pmbm_vaddr_ptr);
 		}
+		va = m68k_trunc_page(va);
 		for (r = 0; r < nranges; r++) {
 			var = &va_ranges[r];
 			if (VA_IN_RANGE(va, var)) {
 				break;
 			}
 		}
-		pa = pmbm->pmbm_paddr;
+		pa = m68k_trunc_page(pmbm->pmbm_paddr);
 		pte = VA_PTE_BASE(va, var);
 		switch (pmbm->pmbm_flags & (PMBM_F_CI|PMBM_F_CWT|PMBM_F_RO)) {
 		case PMBM_F_CI|PMBM_F_RO:

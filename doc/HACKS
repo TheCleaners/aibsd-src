@@ -1,4 +1,4 @@
-# $NetBSD: HACKS,v 1.258 2025/09/20 12:35:00 christos Exp $
+# $NetBSD: HACKS,v 1.260 2026/12/26 15:57:48 riastradh Exp $
 #
 # This file is intended to document workarounds for currently unsolved
 # (mostly) compiler bugs.
@@ -834,14 +834,6 @@ file	/cvsroot/src/external/mpl/dhcp/bin/server/Makefile 1.2
 descr	fails to compile, confused by builtin_object_size in strcat(p, ".in..")
 kcah
 
-port	arm
-hack	avoid using labels in a 12-bit constant.
-cdate	Mon Mar 30 05:26:47 2015 UTC
-who	matt
-file	crypto/external/bsd/openssl/lib/libcrypto/arch/arm/aes-armv4.S: 1.2
-descr	workaround for clang misassembling an instruction
-kcah
-
 port	sparc64
 hack	during profiling with -m32 (and ASLR) labels are not generated
 	consistently
@@ -949,14 +941,14 @@ descr
 	kernel cannot execute /sbin/init.
 kcah
 
-hack	openssl: Disable ec_nistp_64_gcc_128 on aarch64eb
-cdate	Sat Jul  8 23:54:27 UTC 2023
-who	rin
+hack	openssl: Limit ec_nistp_64_gcc_128 to 64-bit little-endian platforms
+cdate	Tue Dec  8 19:41:38 UTC 2026
+who	rin, riastradh
 port	aarch64eb
-file	src/crypto/external/bsd/openssl/lib/libcrypto/arch/aarch64/ec.inc : 1.4
+file	src/crypto/external/apache2/openssl/lib/libcrypto/ec.inc : 1.2
 descr
 	As described in upstream document:
-	https://github.com/openssl/openssl/blob/master/INSTALL.md#enable-ec_nistp_64_gcc_128
+	https://github.com/openssl/openssl/blob/openssl-3.5.10/INSTALL.md#enable-ec_nistp_64_gcc_128
 	This feature (for LP64) does not support big-endian machines.
 	Note that sparc64 does not use this (port-sparc64/57472).
 kcah

@@ -1,4 +1,4 @@
-/*	$NetBSD: pmap_bootstrap.c,v 1.15 2026/11/15 15:16:23 thorpej Exp $	*/
+/*	$NetBSD: pmap_bootstrap.c,v 1.19 2026/12/27 17:03:45 tsutsui Exp $	*/
 /*-
  * Copyright (c) 1999 The NetBSD Foundation, Inc.
  * All rights reserved.
@@ -114,8 +114,6 @@
 #include <machine/iomap.h>
 #include <sys/bus.h>
 
-static vaddr_t bootstrap_vstart;
-
 /*
  * Keep these declarations here during preparation for NEW_PMAP.
  * They may become unnecessary after the transition, so defer moving
@@ -135,23 +133,13 @@ static void map_io_areas(paddr_t, psize_t, u_int);
 static void mmu040_setup(paddr_t, u_int, paddr_t, psize_t, paddr_t, paddr_t);
 #endif
 
-extern paddr_t	avail_start;
-extern paddr_t	avail_end;
-
-extern paddr_t	msgbufpa;
-
-/*
- * All those kernel PT submaps that BSD is so fond of
- */
-void		*CADDR1, *CADDR2;
-
 paddr_t __attribute__((no_instrument_function))
 pmap_bootstrap1(paddr_t nextpa, paddr_t reloff)
 {
 	extern void etext(void);
 	paddr_t pstart, ptpa, Sysptmap_pa;
 	vaddr_t vstart;		/* Next available virtual address */
-	vaddr_t kva;
+	vaddr_t kva, va;
 	vsize_t avail;
 	psize_t ptsize;
 	u_int ptextra, kstsize;
@@ -163,7 +151,7 @@ pmap_bootstrap1(paddr_t nextpa, paddr_t reloff)
 	 * pstart: start of usable ST memory
 	 * avail : size of ST memory available.
 	 */
-	vstart = (vaddr_t)nextpa;
+	vstart = (vaddr_t)(nextpa - reloff);
 	vstart = m68k_round_page(vstart);
 	pstart = (paddr_t)vstart;	/* pre-reloc PA == kernel VA here */
 	avail  = st_pool_phys - pstart;
@@ -367,8 +355,25 @@ pmap_bootstrap1(paddr_t nextpa, paddr_t reloff)
 		Sysptmap_pa += reloff;
 	}
 
-	bootstrap_vstart = vstart;
-	return pstart;
+	/*
+	 * Allocate all the submaps we need
+	 */
+#define	SYSMAP(c, v, n)	\
+	v = (c)va; va += ((n)*PAGE_SIZE);
+
+	va = vstart;
+
+	SYSMAP(void *   ,CADDR1	,1				)
+	SYSMAP(void *   ,CADDR2	,1				)
+	SYSMAP(vaddr_t  ,cpu_info_primary.ci_tmpva_vmmap,1	)
+	SYSMAP(void *	,msgbufaddr ,btoc(MSGBUFSIZE)		)
+
+	vstart = reserve_dumppages(va);
+
+	virtual_avail = vstart;
+	virtual_end   = VM_MAX_KERNEL_ADDRESS;
+
+	return pstart + reloff;
 }
 
 /*
@@ -656,76 +661,3 @@ dump_pagetable(u_int *ptp, u_int i, u_int n)
 }
 
 #endif
-
-/*
- *	Bootstrap the system enough to run with virtual memory.
- *
- *	This is called after mapping has already been enabled
- *	and just syncs the pmap module with what has already been done.
- */
-void __attribute__((no_instrument_function))
-pmap_bootstrap(void)
-{
-	vaddr_t	va;
-	vaddr_t vstart = bootstrap_vstart;
-	int	i;
-
-	/*
-	 * Announce page-size to the VM-system
-	 */
-	uvmexp.pagesize = NBPG;
-	uvm_md_init();
-
-	/*
-	 * Setup physical address ranges
-	 */
-	for (i = 0; i < NMEM_SEGS && usable_segs[i].start; i++)
-		continue;
-	/* XXX: allow for msgbuf */
-	usable_segs[i - 1].end -= m68k_round_page(MSGBUFSIZE);
-	msgbufpa = usable_segs[i - 1].end;
-
-	/*
-	 * Count physical memory
-	 */
-	extern vsize_t mem_size;
-	mem_size = 0;
-	for (i = 0; i < NMEM_SEGS; i++) {
-		if (boot_segs[i].start == boot_segs[i].end)
-			break;
-		mem_size += boot_segs[i].end - boot_segs[i].start;
-	}
-
-	/*
-	 * Announce available memory to the VM-system
-	 */
-	for (i = 0; i < NMEM_SEGS && usable_segs[i].start; i++)
-		uvm_page_physload(atop(usable_segs[i].start),
-				 atop(usable_segs[i].end),
-				 atop(usable_segs[i].start),
-				 atop(usable_segs[i].end),
-				 usable_segs[i].free_list);
-
-	avail_start = usable_segs[0].start;
-	avail_end   = usable_segs[i - 1].end;
-
-	virtual_avail = vstart;
-	virtual_end   = VM_MAX_KERNEL_ADDRESS;
-
-	/*
-	 * Allocate all the submaps we need
-	 */
-#define	SYSMAP(c, v, n)	\
-	v = (c)va; va += ((n)*PAGE_SIZE);
-
-	va = virtual_avail;
-
-	SYSMAP(void *   ,CADDR1	,1				)
-	SYSMAP(void *   ,CADDR2	,1				)
-	SYSMAP(vaddr_t  ,cpu_info_primary.ci_tmpva_vmmap,1	)
-	SYSMAP(void *	,msgbufaddr ,btoc(MSGBUFSIZE)		)
-
-	DCIS();
-
-	virtual_avail = reserve_dumppages(va);
-}

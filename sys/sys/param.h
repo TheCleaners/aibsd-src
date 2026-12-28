@@ -1,4 +1,4 @@
-/*	$NetBSD: param.h,v 1.750 2026/11/10 03:05:01 thorpej Exp $	*/
+/*	$NetBSD: param.h,v 1.751 2026/12/24 17:58:27 jmcneill Exp $	*/
 
 /*-
  * Copyright (c) 1982, 1986, 1989, 1993

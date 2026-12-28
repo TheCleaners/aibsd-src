@@ -1,4 +1,4 @@
-/*	$NetBSD: ieee80211.c,v 1.31 2021/08/13 20:47:55 andvar Exp $	*/
+/*	$NetBSD: ieee80211.c,v 1.41 2026/12/27 14:20:48 jmcneill Exp $	*/
 
 /*
  * Copyright (c) 1983, 1993
@@ -31,7 +31,7 @@
 
 #include <sys/cdefs.h>
 #ifndef lint
-__RCSID("$NetBSD: ieee80211.c,v 1.31 2021/08/13 20:47:55 andvar Exp $");
+__RCSID("$NetBSD: ieee80211.c,v 1.41 2026/12/27 14:20:48 jmcneill Exp $");
 #endif /* not lint */
 
 #include <sys/param.h>
@@ -73,9 +73,11 @@ static u_int ieee80211_mhz2ieee(u_int, u_int);
 static int getmaxrate(const uint8_t [15], u_int8_t);
 static const char * getcaps(int);
 static void printie(const char*, const uint8_t *, size_t, int);
+static int is_printable(const u_int8_t *, size_t);
 static int copy_essid(char [], size_t, const u_int8_t *, size_t);
 static void scan_and_wait(prop_dictionary_t);
 static void list_scan(prop_dictionary_t);
+static void list_networks(prop_dictionary_t);
 static int mappsb(u_int , u_int);
 static int mapgsm(u_int , u_int);
 
@@ -92,6 +94,7 @@ static int setifpowersave(prop_dictionary_t, prop_dictionary_t);
 static int setifpowersavesleep(prop_dictionary_t, prop_dictionary_t);
 static int setifrts(prop_dictionary_t, prop_dictionary_t);
 static int scan_exec(prop_dictionary_t, prop_dictionary_t);
+static int networks_exec(prop_dictionary_t, prop_dictionary_t);
 
 static void printies(const u_int8_t *, int, int);
 static void printwmeparam(const char *, const u_int8_t *, size_t , int);
@@ -127,7 +130,8 @@ static const struct kwinst ieee80211boolkw[] = {
 };
 
 static const struct kwinst listskw[] = {
-	{.k_word = "scan", .k_exec = scan_exec}
+	  {.k_word = "networks", .k_exec = networks_exec}
+	, {.k_word = "scan", .k_exec = scan_exec}
 };
 
 static struct pkw lists = PKW_INITIALIZER(&lists, "ieee80211 lists", NULL,
@@ -479,6 +483,25 @@ scan_exec(prop_dictionary_t env, prop_dictionary_t oenv)
 	return 0;
 }
 
+static int
+networks_exec(prop_dictionary_t env, prop_dictionary_t oenv)
+{
+	struct ifreq ifr;
+
+	if (direct_ioctl(env, SIOCGIFFLAGS, &ifr) == -1) {
+		warn("ioctl(SIOCGIFFLAGS)");
+		return -1;
+	}
+
+	if ((ifr.ifr_flags & IFF_UP) == 0)
+		errx(EXIT_FAILURE, "The interface must be up before scanning.");
+
+	scan_and_wait(env);
+	list_networks(env);
+
+	return 0;
+}
+
 static void
 ieee80211_statistics(prop_dictionary_t env)
 {
@@ -650,6 +673,44 @@ ieee80211_status(prop_dictionary_t env, prop_dictionary_t oenv)
 	else if (vflag)
 		printf(" -frag");
 
+	ireq.i_type = IEEE80211_IOC_AUTHMODE;
+	if (direct_ioctl(env, SIOCG80211, &ireq) == -1) {
+		goto skip_authmode;
+	}
+	printf(" authmode ");
+	switch (ireq.i_val) {
+	case IEEE80211_AUTH_NONE:
+		printf("NONE");
+		break;
+	case IEEE80211_AUTH_OPEN:
+		printf("OPEN");
+		break;
+	case IEEE80211_AUTH_SHARED:
+		printf("SHARED");
+		break;
+	case IEEE80211_AUTH_8021X:
+		printf("802.1x");
+		break;
+	case IEEE80211_AUTH_AUTO:
+		printf("AUTO");
+		break;
+	case IEEE80211_AUTH_WPA:
+		ireq.i_type = IEEE80211_IOC_WPA;
+		if (direct_ioctl(env, SIOCG80211, &ireq) == -1)
+			ireq.i_val = 1;
+		if (ireq.i_val == 2) {
+			printf("WPA2/802.11i");
+		} else if (ireq.i_val == 3) {
+			printf("WPA1+WPA2/802.11i");
+		} else {
+			printf("WPA");
+		}
+		break;
+	default:
+		printf("UNKNOWN (0x%x)", ireq.i_val);
+	}
+
+ skip_authmode:
 	memset(&nwkey, 0, sizeof(nwkey));
 	/* show nwkey only when WEP is enabled */
 	if (direct_ioctl(env, SIOCG80211NWKEY, &nwkey) == -1 ||
@@ -838,6 +899,290 @@ list_scan(prop_dictionary_t env)
 		cp += sr->isr_len, len -= sr->isr_len;
 	}
 }
+
+struct network_info {
+	char ssid[IEEE80211_NWID_LEN+1];
+	uint8_t	ssidlen;
+	uint8_t	rssi;
+	uint8_t capinfo;
+	uint32_t flags;
+#define	NETWORK_FLAG_2GHZ	(1<<0)
+#define	NETWORK_FLAG_5GHZ	(1<<1)
+#define	NETWORK_FLAG_WPA	(1<<2)
+#define	NETWORK_FLAG_RSN	(1<<3)
+#define	NETWORK_FLAG_WPA2	(1<<4)
+#define	NETWORK_FLAG_WPA3	(1<<5)
+};
+
+#define LE_READ_2(p)					\
+	((u_int16_t)					\
+	 ((((const u_int8_t *)(p))[0]      ) |		\
+	  (((const u_int8_t *)(p))[1] <<  8)))
+#define LE_READ_4(p)					\
+	((u_int32_t)					\
+	 ((((const u_int8_t *)(p))[0]      ) |		\
+	  (((const u_int8_t *)(p))[1] <<  8) |		\
+	  (((const u_int8_t *)(p))[2] << 16) |		\
+	  (((const u_int8_t *)(p))[3] << 24)))
+
+static void
+parse_rsnie(struct network_info *ni, const uint8_t *ie, size_t ielen)
+{
+	int n;
+
+	if (ielen < 12) {
+		return;
+	}
+
+	ie += 8;
+	ielen -= 8;
+
+	/* unicast ciphers */
+	n = LE_READ_2(ie);
+	ie += 2, ielen -= 2;
+	for (; n > 0 && ielen >= 4; n--) {
+		ie += 4, ielen -= 4;
+	}
+
+	/* key management algorithms */
+	if (ielen < 2) {
+		return;
+	}
+	n = LE_READ_2(ie);
+	ie += 2, ielen -= 2;
+	for (; n > 0 && ielen >= 4; n--) {
+#define RSN_SEL(x)	(((x)<<24)|RSN_OUI)
+		uint32_t w = LE_READ_4(ie);
+		switch (w) {
+		case RSN_SEL(RSN_ASE_8021X_UNSPEC):
+		case RSN_SEL(RSN_ASE_8021X_PSK):
+		case RSN_SEL(RSN_ASE_FT_8021X):
+		case RSN_SEL(RSN_ASE_FT_PSK):
+		case RSN_SEL(RSN_ASE_8021X_SHA256):
+		case RSN_SEL(RSN_ASE_PSK_SHA256):
+			ni->flags |= NETWORK_FLAG_WPA2;
+			break;
+		case RSN_SEL(RSN_ASE_SAE):
+		case RSN_SEL(RSN_ASE_FT_SAE):
+			ni->flags |= NETWORK_FLAG_WPA3;
+			break;
+		}
+		ie += 4, ielen -= 4;
+#undef RSN_SEL
+	}
+}
+
+static void
+update_network_flags(struct network_info *ni, const uint8_t *vp, size_t ielen,
+    uint16_t freq)
+{
+	if (freq >= 2000 && freq < 3000) {
+		ni->flags |= NETWORK_FLAG_2GHZ;
+	} else if (freq >= 5000 && freq < 6000) {
+		ni->flags |= NETWORK_FLAG_5GHZ;
+	}
+
+	while (ielen > 0) {
+		switch (vp[0]) {
+		case IEEE80211_ELEMID_VENDOR:
+			if (iswpaoui(vp)) {
+				ni->flags |= NETWORK_FLAG_WPA;
+			}
+			break;
+		case IEEE80211_ELEMID_RSN:
+			ni->flags |= NETWORK_FLAG_RSN;
+			parse_rsnie(ni, vp, 2+vp[1]);
+			break;
+		}
+		ielen -= 2+vp[1];
+		vp += 2+vp[1];
+	}
+}
+
+static void
+add_network(struct network_info **networks, size_t *num_networks,
+    const struct ieee80211req_scan_result *sr)
+{
+	const uint8_t *vp = (const uint8_t *)(sr + 1);
+	struct network_info *new_networks, *ni;
+	char ssid[IEEE80211_NWID_LEN+1];
+	size_t ssidlen = sr->isr_ssid_len;
+	uint8_t rssi = sr->isr_rssi;
+	size_t ielen = sr->isr_ie_len;
+	uint8_t capinfo = sr->isr_capinfo;
+	uint16_t freq = sr->isr_freq;
+	size_t n;
+
+	copy_essid(ssid, sizeof(ssid), vp, sr->isr_ssid_len);
+	vp += sr->isr_ssid_len;
+
+	if (ssidlen == 0 || ssidlen > IEEE80211_NWID_LEN || *ssid == '\0') {
+		return;
+	}
+
+	if ((capinfo & IEEE80211_CAPINFO_ESS) == 0) {
+		return;
+	}
+
+	/*
+	 * If the network already exists, record the best RSSI and
+	 * merge capabiltiies / flags.
+	 */
+	for (n = 0; n < *num_networks; n++) {
+		ni = &(*networks)[n];
+		if (ni->ssidlen == ssidlen &&
+		    memcmp(ni->ssid, ssid, ssidlen) == 0) {
+			ni->rssi = MAX(ni->rssi, rssi);
+			ni->capinfo |= capinfo;
+			update_network_flags(ni, vp, ielen, freq);
+			return;
+		}
+	}
+
+	/* Network was not found, add it. */
+	new_networks = realloc(*networks, sizeof(*ni) * (*num_networks + 1));
+	if (new_networks == NULL) {
+		return;
+	}
+	ni = &new_networks[*num_networks];
+	strlcpy(ni->ssid, ssid, sizeof(ni->ssid));
+	ni->ssidlen = ssidlen;
+	ni->rssi = rssi;
+	ni->capinfo = capinfo;
+	ni->flags = 0;
+	update_network_flags(ni, vp, ielen, freq);
+
+	*networks = new_networks;
+	(*num_networks)++;
+}
+
+static int
+compare_networks(const void *a, const void *b)
+{
+	const struct network_info *ni_a = a;
+	const struct network_info *ni_b = b;
+
+	if (ni_a->rssi < ni_b->rssi) {
+		return 1;
+	} else if (ni_a->rssi > ni_b->rssi) {
+		return -1;
+	} else {
+		return 0;
+	}
+}
+
+static void
+list_networks(prop_dictionary_t env)
+{
+	u_int8_t buf[64*1024 - 1];
+	struct ieee80211req ireq;
+	const u_int8_t *cp;
+	int len, ssidmax;
+	const struct ieee80211req_scan_result *sr;
+	struct network_info *networks = NULL, *ni;
+	size_t num_networks = 0, n;
+
+	memset(&ireq, 0, sizeof(ireq));
+	ireq.i_type = IEEE80211_IOC_SCAN_RESULTS;
+	ireq.i_data = buf;
+	ireq.i_len = sizeof(buf);
+	if (direct_ioctl(env, SIOCG80211, &ireq) < 0)
+		errx(EXIT_FAILURE, "unable to get scan results");
+	len = ireq.i_len;
+	if (len < (int)sizeof(*sr))
+		return;
+
+	ssidmax = IEEE80211_NWID_LEN;
+
+	printf("%-*.*s   %-4s  %-6s  %s\n"
+		, ssidmax, ssidmax, "SSID"
+		, "RSSI"
+		, "BAND"
+		, "CAPS"
+	);
+	cp = buf;
+	while (len >= (int)sizeof(*sr)) {
+		const uint8_t *vp;
+
+		sr = (const struct ieee80211req_scan_result *) cp;
+		vp = (const u_int8_t *)(sr+1);
+
+		if (is_printable(vp, sr->isr_ssid_len)) {
+			add_network(&networks, &num_networks, sr);
+		}
+
+		cp += sr->isr_len, len -= sr->isr_len;
+	}
+
+	if (heapsort(networks, num_networks, sizeof(*networks),
+	    compare_networks) == -1) {
+		errx(EXIT_FAILURE, "unable to sort networks");
+	}
+
+	for (n = 0; n < num_networks; n++) {
+		const char *band;
+
+		ni = &networks[n];
+
+		switch (ni->flags & (NETWORK_FLAG_2GHZ | NETWORK_FLAG_5GHZ)) {
+		case NETWORK_FLAG_2GHZ | NETWORK_FLAG_5GHZ:
+			band = "2.4/5G";
+			break;
+		case NETWORK_FLAG_2GHZ:
+			band = "2.4G";
+			break;
+		case NETWORK_FLAG_5GHZ:
+			band = "5G";
+			break;
+		default:
+			band = "";
+		}
+
+		printf("%-*.*s   %-4u  %-6s  "
+			, ssidmax, ssidmax, ni->ssid
+			, ni->rssi
+			, band
+		);
+		if ((ni->capinfo & IEEE80211_CAPINFO_PRIVACY) != 0) {
+			/*
+			 * Privacy capabilities implies WEP unless RSN or WPA
+			 * is present.
+			 */
+			bool wep = true;
+			if ((ni->flags & NETWORK_FLAG_RSN) != 0) {
+				const char *pfx = "";
+
+				wep = false;
+				if ((ni->flags & NETWORK_FLAG_WPA) != 0) {
+					printf("%sWPA1", pfx);
+					pfx = "+";
+				}
+				if ((ni->flags & NETWORK_FLAG_WPA2) != 0) {
+					printf("%sWPA2", pfx);
+					pfx = "+";
+				}
+				if ((ni->flags & NETWORK_FLAG_WPA3) != 0) {
+					printf("%sWPA3", pfx);
+					pfx = "+";
+				}
+				if (*pfx == '\0') {
+					/* RSN other */
+					printf("RSN");
+				}
+			} else if ((ni->flags & NETWORK_FLAG_WPA) != 0) {
+				printf("WPA1");
+				wep = false;	
+			}
+			if (wep) {
+				printf("WEP");
+			}
+		} else {
+			printf("OPEN");
+		}
+		printf("\n");
+	}
+}
+
 /*
  * Convert MHz frequency to IEEE channel number.
  */
@@ -924,17 +1269,6 @@ printie(const char* tag, const uint8_t *ie, size_t ielen, int maxlen)
 		printf("-");
 	printf(">");
 }
-
-#define LE_READ_2(p)					\
-	((u_int16_t)					\
-	 ((((const u_int8_t *)(p))[0]      ) |		\
-	  (((const u_int8_t *)(p))[1] <<  8)))
-#define LE_READ_4(p)					\
-	((u_int32_t)					\
-	 ((((const u_int8_t *)(p))[0]      ) |		\
-	  (((const u_int8_t *)(p))[1] <<  8) |		\
-	  (((const u_int8_t *)(p))[2] << 16) |		\
-	  (((const u_int8_t *)(p))[3] << 24)))
 
 /*
  * NB: The decoding routines assume a properly formatted ie
@@ -1104,6 +1438,18 @@ rsn_keymgmt(const u_int8_t *sel)
 		return "8021X-UNSPEC";
 	case RSN_SEL(RSN_ASE_8021X_PSK):
 		return "8021X-PSK";
+	case RSN_SEL(RSN_ASE_FT_8021X):
+		return "FT-8021X";
+	case RSN_SEL(RSN_ASE_FT_PSK):
+		return "FT-PSK";
+	case RSN_SEL(RSN_ASE_8021X_SHA256):
+		return "8021X-SHA256";
+	case RSN_SEL(RSN_ASE_PSK_SHA256):
+		return "PSK-SHA256";
+	case RSN_SEL(RSN_ASE_SAE):
+		return "SAE";
+	case RSN_SEL(RSN_ASE_FT_SAE):
+		return "FT-SAE";
 	case RSN_SEL(RSN_ASE_NONE):
 		return "NONE";
 	}
@@ -1155,6 +1501,46 @@ printrsnie(const char *tag, const u_int8_t *ie, size_t ielen, int maxlen)
 	printf(">");
 }
 
+static void
+printhtcapie(const char *tag, const u_int8_t *ie, size_t ielen, int maxlen)
+{
+	if ((ie[2] & 0x5) == 0x5) {
+		printf("%s40%c", tag, (ie[2] & 0x2) ? '+' : '-');
+	} else {
+		printf("%s20", tag);
+	}
+
+	/* TODO: more fields */
+}
+
+static void
+printvhtcapie(const char *tag, const u_int8_t *ie, size_t ielen, int maxlen)
+{
+	printf("%s20/40/80", tag);
+	if ((ie[2] & 0xc) == 0x4) {
+		printf("/160");
+	} else if ((ie[2] & 0xc) == 0x8) {
+		printf("/160/80+80");
+	}
+
+	/* TODO: more fields */
+}
+
+static int
+is_printable(const u_int8_t *buf, size_t buf_len)
+{
+	const u_int8_t *p;
+	size_t i;
+
+	for (i = 0, p = buf; i < buf_len; i++, p++) {
+		if (*p < ' ' || *p > 0x7e) {
+			return 0;
+		}
+	}
+
+	return 1;
+}
+
 /*
  * Copy the ssid string contents into buf, truncating to fit.  If the
  * ssid is entirely printable then just copy intact.  Otherwise convert
@@ -1173,13 +1559,7 @@ copy_essid(char buf[], size_t bufsize, const u_int8_t *essid, size_t essid_len)
 	else
 		maxlen = essid_len + 1;
 	/* determine printable or not */
-	printable = 1;
-	for (i = 0, p = essid; i < essid_len; i++, p++) {
-		if (*p < ' ' || *p > 0x7e) {
-			printable = 0;
-			break;
-		}
-	}
+	printable = is_printable(essid, essid_len);
 	if (!printable) {		/* not printable, print as hex */
 		if (bufsize < 3)
 			return 0;
@@ -1295,6 +1675,8 @@ iename(int elemid)
 	case IEEE80211_ELEMID_IBSSDFS:	return " IBSSDFS";
 	case IEEE80211_ELEMID_TPC:	return " TPC";
 	case IEEE80211_ELEMID_CCKM:	return " CCKM";
+	case IEEE80211_ELEMID_HTINFO:	return " HTINFO";
+	case IEEE80211_ELEMID_VHTOP:	return " VHTOP";
 	}
 	return " ???";
 }
@@ -1339,6 +1721,12 @@ printies(const u_int8_t *vp, int ielen, int maxcols)
 		case IEEE80211_ELEMID_RSN:
 			printrsnie(" RSN", vp, 2+vp[1], maxcols);
 			break;
+		case IEEE80211_ELEMID_HTCAP:
+			printhtcapie(" HT", vp, 2+vp[1], maxcols);
+			break;
+		case IEEE80211_ELEMID_VHTCAP:
+			printvhtcapie(" VHT", vp, 2+vp[1], maxcols);
+			break;
 		default:
 			if (vflag)
 				printie(iename(vp[0]), vp, 2+vp[1], maxcols);
@@ -1379,7 +1767,7 @@ ieee80211_usage(prop_dictionary_t env)
 {
 	fprintf(stderr,
 	    "\t[ nwid network_id ] [ nwkey network_key | -nwkey ]\n"
-	    "\t[ list scan ]\n"
+	    "\t[ list scan ] [ list networks ]\n"
 	    "\t[ powersave | -powersave ] [ powersavesleep duration ]\n"
 	    "\t[ hidessid | -hidessid ] [ apbridge | -apbridge ]\n");
 }

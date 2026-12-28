@@ -1,4 +1,4 @@
-/*	$NetBSD: machdep.c,v 1.234 2026/11/13 21:14:18 thorpej Exp $	*/
+/*	$NetBSD: machdep.c,v 1.236 2026/12/24 01:52:47 thorpej Exp $	*/
 
 /*
  * Copyright (c) 1988 University of Utah.
@@ -39,7 +39,7 @@
  */
 
 #include <sys/cdefs.h>
-__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.234 2026/11/13 21:14:18 thorpej Exp $");
+__KERNEL_RCSID(0, "$NetBSD: machdep.c,v 1.236 2026/12/24 01:52:47 thorpej Exp $");
 
 #include "opt_ddb.h"
 #include "opt_kgdb.h"
@@ -113,8 +113,6 @@ extern void doboot(void) __attribute__((__noreturn__));
 extern paddr_t avail_start, avail_end;
 extern u_int lowram;
 extern int end, *esym;
-
-int	maxmem;			/* max memory per process */
 
 /* prototypes for local functions */
 static int check_emulator(char *, int);
@@ -345,18 +343,7 @@ check_emulator(char *buf, int bufsize)
  */
 SYSCTL_SETUP(sysctl_machdep_setup, "sysctl machdep subtree setup")
 {
-
-	sysctl_createv(clog, 0, NULL, NULL,
-	    CTLFLAG_PERMANENT,
-	    CTLTYPE_NODE, "machdep", NULL,
-	    NULL, 0, NULL, 0,
-	    CTL_MACHDEP, CTL_EOL);
-
-	sysctl_createv(clog, 0, NULL, NULL,
-	    CTLFLAG_PERMANENT,
-	    CTLTYPE_STRUCT, "console_device", NULL,
-	    sysctl_consdev, 0, NULL, sizeof(dev_t),
-	    CTL_MACHDEP, CPU_CONSDEV, CTL_EOL);
+	sysctl_machdep_setup_common(clog);
 }
 
 void
@@ -631,8 +618,6 @@ setmemrange(void)
 			phys_seg_list[i + 1].ps_start = exstart;
 			phys_seg_list[i + 1].ps_end = exend;
 			physmem += m68k_btop(exend - exstart);
-			if (maxmem < m68k_btop(exend))
-				maxmem = m68k_btop(exend);
 		}
 	}
 #endif

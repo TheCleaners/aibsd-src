@@ -1,4 +1,4 @@
-/*	$NetBSD: pmap.h,v 1.45 2026/11/08 08:39:10 tsutsui Exp $	*/
+/*	$NetBSD: pmap.h,v 1.48 2026/12/27 17:03:45 tsutsui Exp $	*/
 
 /*
  * Copyright (c) 1991 Regents of the University of California.
@@ -76,9 +76,25 @@
 #ifndef	_MACHINE_PMAP_H_
 #define	_MACHINE_PMAP_H_
 
+#ifdef __HAVE_NEW_PMAP_68K
+/*
+ * When RELOC_KERNEL moves the kernel from ST-RAM to TT-RAM,
+ * pmap_bootstrap1() still runs in low ST-RAM with the MMU off.
+ */
+
+/* Access global symbols at their link addresses in ST-RAM. */
+#define	PMAP_BOOTSTRAP_RELOC_GLOB(va)	((vaddr_t)(va))
+
+/* Convert a table's final PA to its address in ST-RAM. */
+#define	PMAP_BOOTSTRAP_RELOC_PA(pa)	((vaddr_t)((paddr_t)(pa) - reloff))
+
+#include <m68k/pmap_68k.h>
+extern paddr_t Sysseg_pa;
+#else
 #define	VM_KERNEL_PT_PAGES	((vsize_t)4)
 
 #include <m68k/pmap_motorola.h>
+#endif
 
 /*
  * Description of the memory segments. Build in atari_init/start_c().
@@ -105,8 +121,9 @@ struct memseg {
 extern struct memseg	boot_segs[NMEM_SEGS];
 extern struct memseg	usable_segs[NMEM_SEGS];
 
-void	pmap_bootstrap(void);
+#ifndef __HAVE_NEW_PMAP_68K
 paddr_t pmap_bootstrap1(paddr_t, paddr_t);
+#endif
 
 #endif	/* _KERNEL */
 
