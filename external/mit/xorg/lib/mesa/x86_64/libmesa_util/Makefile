@@ -10,6 +10,7 @@ NOGCCERROR=	yes
 NOCLANGERROR=	yes
 MAN=
 
+.PATH.c:	${IMPORT_KEPTDIR}/patched/src/util
 .PATH.c:	${IMPORT_KEPTDIR}/src/util
 .PATH.c:	${IMPORT_KEPTDIR}/src/util/format
 .PATH.c:	${IMPORT_SRCDIR}/src/util
@@ -176,6 +177,7 @@ CPPFLAGS.os_memory_fd.c+=	${UPSTREAM_C_CPPFLAGS}
 COPTS.os_memory_fd.c+=	${UPSTREAM_C_COPTS}
 CPPFLAGS.os_misc.c+=	${UPSTREAM_C_CPPFLAGS}
 COPTS.os_misc.c+=	${UPSTREAM_C_COPTS}
+CPPFLAGS.os_misc.c+=	-iquote ${IMPORT_SRCDIR}/src/util
 CPPFLAGS.os_socket.c+=	${UPSTREAM_C_CPPFLAGS}
 COPTS.os_socket.c+=	${UPSTREAM_C_COPTS}
 CPPFLAGS.pb_slab.c+=	${UPSTREAM_C_CPPFLAGS}
