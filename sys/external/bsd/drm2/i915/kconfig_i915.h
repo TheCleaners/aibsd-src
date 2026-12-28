@@ -65,4 +65,7 @@
  */
 #define	CONFIG_ACPI				1
 
+/* Buffers on a process's memory, for Vulkan and OpenCL.  */
+#define	CONFIG_MMU_NOTIFIER			1
+
 #endif	/* _I915_KCONFIG_I915_H_ */
