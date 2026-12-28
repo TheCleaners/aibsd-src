@@ -519,6 +519,10 @@ _rtld_digest_dynamic(const char *execname, Obj_Entry *obj)
 		_rtld_object_add_name(obj, obj->strtab +
 		    dyn_soname->d_un.d_val);
 	}
+#ifdef RTLD_GLIBC_PATH
+	if (obj->verneed != NULL || obj->verdef != NULL)
+		_rtld_digest_glibc(obj);
+#endif
 }
 
 #ifdef RTLD_LOADER

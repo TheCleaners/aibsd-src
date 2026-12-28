@@ -392,6 +392,10 @@ _rtld_tls_allocate(void)
 
 	_rtld_exclusive_enter(&mask);
 	tcb = _rtld_tls_allocate_locked();
+#ifdef __x86_64__
+	tcb->tcb_guard =
+	    ((struct tls_tcb *)__lwp_getprivate_fast())->tcb_guard;
+#endif
 	_rtld_exclusive_exit(&mask);
 
 	return tcb;
@@ -505,8 +509,8 @@ _rtld_tls_module_allocate(struct tls_tcb *tcb, size_t idx)
  *	Allocate a static thread-local storage offset for obj.
  *
  *	Called by _rtld at startup for all initial objects.  Called
- *	also by MD relocation logic, which is allowed (for Mesa) to
- *	allocate an additional 64 bytes (RTLD_STATIC_TLS_RESERVATION)
+ *	also by MD relocation logic, which is allowed (for Mesa and NVIDIA) to
+ *	allocate an additional 256 bytes (RTLD_STATIC_TLS_RESERVATION)
  *	of static thread-local storage in dlopened objects.
  */
 int

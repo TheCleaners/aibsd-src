@@ -494,6 +494,10 @@ _rtld_obj_free(Obj_Entry *obj)
 	if (obj->tls_static)
 		_rtld_tls_offset_free(obj);
 #endif
+#if defined(RTLD_GLIBC_PATH) && defined(RTLD_LOADER)
+	if (__predict_false(obj == _rtld_glibc))
+		_rtld_glibc = NULL;
+#endif
 	xfree(obj->path);
 	while (obj->needed != NULL) {
 		Needed_Entry *needed = obj->needed;

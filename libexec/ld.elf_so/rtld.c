@@ -100,6 +100,9 @@ u_int		_rtld_objcount;	/* Number of objects in _rtld_objlist */
 u_int		_rtld_objrelocpending = 1; /* Number of objects pending reloc */
 u_int		_rtld_objloads;	/* Number of objects loaded in _rtld_objlist */
 u_int		_rtld_objgen;	/* Generation count for _rtld_objlist */
+#ifdef RTLD_GLIBC_PATH
+Obj_Entry      *_rtld_glibc;	/* What stands in for glibc, if loaded */
+#endif
 const char	_rtld_path[] = _PATH_RTLD;
 
 /* Initialize a fake symbol for resolving undefined weak references. */
@@ -114,6 +117,8 @@ Search_Path    *_rtld_paths;
 
 Library_Xform  *_rtld_xforms;
 static void    *auxinfo;
+static int	main_argc;
+static char   **main_argv;
 #ifdef __arm__
 unsigned long	_rtld_hwcap;	/* AT_HWCAP, for resolvers */
 #endif
@@ -474,6 +479,22 @@ _rtld_call_initfini_function(fptr_t func, sigset_t *mask)
 	_rtld_exclusive_enter(mask);
 }
 
+/*
+ * glibc passes main()'s arguments, and there are libraries that use them.
+ */
+static inline void
+_rtld_call_init_with_args(const Obj_Entry *obj, fptr_t func, sigset_t *mask)
+{
+	if (__predict_true(!obj->glibc)) {
+		_rtld_call_initfini_function(func, mask);
+		return;
+	}
+	_rtld_exclusive_exit(mask);
+	((void (*)(int, char **, char **))(void *)func)(main_argc, main_argv,
+	    environ);
+	_rtld_exclusive_enter(mask);
+}
+
 static void
 _rtld_call_fini_function(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 {
@@ -582,7 +603,7 @@ _rtld_call_init_function(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 		    obj->path, (void *)obj->init,
 		    obj->z_initfirst ? " (DF_1_INITFIRST)" : ""));
 		obj->init_called = 1;
-		_rtld_call_initfini_function(obj->init, mask);
+		_rtld_call_init_with_args(obj, obj->init, mask);
 	}
 
 #ifdef HAVE_INITFINI_ARRAY
@@ -598,7 +619,7 @@ _rtld_call_init_function(Obj_Entry *obj, sigset_t *mask, u_int cur_objgen)
 		dbg (("calling init_array function %s at %p%s",
 		    obj->path, (void *)init,
 		    obj->z_initfirst ? " (DF_1_INITFIRST)" : ""));
-		_rtld_call_initfini_function(init, mask);
+		_rtld_call_init_with_args(obj, init, mask);
 	}
 #endif /* HAVE_INITFINI_ARRAY */
 }
@@ -760,6 +781,7 @@ _rtld_init(caddr_t mapbase, caddr_t relocbase, const char *execname)
 	_rtld_objself.dynamic = (Elf_Dyn *) &_DYNAMIC;
 	_rtld_objself.strtab = "_rtld_sym_zero";
 	_rtld_objself.refcount = 1;
+	_rtld_objself.glibc_native = 1;
 
 	/*
 	 * Set value to -relocbase so that
@@ -989,6 +1011,8 @@ _rtld(Elf_Addr *sp, Elf_Addr relocbase)
 
 	__progname = _rtld_objself.path;
 	environ = env;
+	main_argc = argc;
+	main_argv = __UNCONST(argv);
 
 	_rtld_trust = ((pAUX_euid ? (uid_t)pAUX_euid->a_v : geteuid()) ==
 	    (pAUX_ruid ? (uid_t)pAUX_ruid->a_v : getuid())) &&
@@ -1721,6 +1745,7 @@ void *
 dlopen(const char *name, int mode)
 {
 	Obj_Entry *obj = NULL;
+	const Obj_Entry *refobj = _rtld_objmain;
 	int flags = _RTLD_DLOPEN;
 	bool nodelete;
 	bool now;
@@ -1744,8 +1769,18 @@ dlopen(const char *name, int mode)
 		obj = _rtld_objmain;
 		assert(obj->refcount > 0);
 		obj->refcount++;
-	} else
-		obj = _rtld_load_library(name, _rtld_objmain, flags, &mask);
+	} else {
+#ifdef RTLD_GLIBC_PATH
+		if (__predict_false(_rtld_glibc != NULL)) {
+			const Obj_Entry *caller = _rtld_obj_from_addr(
+			    __builtin_return_address(0));
+
+			if (caller != NULL && caller->glibc)
+				refobj = caller;
+		}
+#endif
+		obj = _rtld_load_library(name, refobj, flags, &mask);
+	}
 
 	if (obj != NULL) {
 		assert(obj->refcount > 0);
@@ -1848,7 +1883,7 @@ do_dlsym(void *handle, const char *name, const Ver_Entry *ventry, void *retaddr)
 	const Elf_Sym *def;
 	const Obj_Entry *defobj;
 	DoneList donelist;
-	const u_int flags = SYMLOOK_DLSYM | SYMLOOK_IN_PLT;
+	u_int flags = SYMLOOK_DLSYM | SYMLOOK_IN_PLT;
 	/*
 	 * If the main program takes a function's address without being
 	 * position-independent, its PLT entry is the function's address for
@@ -1856,9 +1891,9 @@ do_dlsym(void *handle, const char *name, const Ver_Entry *ventry, void *retaddr)
 	 * to say so too, or the two don't compare equal.
 	 */
 #ifdef __HAVE_FUNCTION_DESCRIPTORS
-	const u_int global_flags = flags;
+	u_int global_flags = flags;
 #else
-	const u_int global_flags = SYMLOOK_DLSYM;
+	u_int global_flags = SYMLOOK_DLSYM;
 #endif
 #ifdef __HAVE_FUNCTION_DESCRIPTORS
 	sigset_t mask;
@@ -1869,6 +1904,14 @@ do_dlsym(void *handle, const char *name, const Ver_Entry *ventry, void *retaddr)
 	_rtld_hash_init(&hash);
 	def = NULL;
 	defobj = NULL;
+
+#ifdef RTLD_GLIBC_PATH
+	if (__predict_false(_rtld_glibc != NULL) &&
+	    (obj = _rtld_obj_from_addr(retaddr)) != NULL && obj->glibc) {
+		flags |= SYMLOOK_GLIBC;
+		global_flags |= SYMLOOK_GLIBC;
+	}
+#endif
 
 	switch ((intptr_t)handle) {
 	case (intptr_t)NULL:
@@ -1965,6 +2008,17 @@ do_dlsym(void *handle, const char *name, const Ver_Entry *ventry, void *retaddr)
 
 		break;
 	}
+
+#ifdef RTLD_GLIBC_PATH
+	/* Every program has glibc, for those that were linked with it. */
+	if (def == NULL && __predict_false((flags & SYMLOOK_GLIBC) != 0) &&
+	    (handle == RTLD_NEXT || (handle != NULL && handle != RTLD_SELF &&
+	    handle != RTLD_DEFAULT && obj->mainprog))) {
+		def = _rtld_symlook_obj(name, &hash, _rtld_glibc, flags,
+		    ventry);
+		defobj = _rtld_glibc;
+	}
+#endif
 
 	if (def != NULL) {
 		void *p;

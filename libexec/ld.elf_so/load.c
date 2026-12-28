@@ -202,6 +202,10 @@ restart:
 #endif
 		dbg(("  %p .. %p: %s", obj->mapbase,
 		    obj->mapbase + obj->mapsize - 1, obj->path));
+#if defined(RTLD_GLIBC_PATH) && defined(RTLD_LOADER)
+		if (__predict_false(obj->glibc_layer) && _rtld_glibc == NULL)
+			_rtld_glibc = obj;
+#endif
 		if (obj->textrel)
 			dbg(("  WARNING: %s has impure text", obj->path));
 	} else {
@@ -249,6 +253,19 @@ _rtld_load_by_name(const char *name, Obj_Entry *obj, Needed_Entry **needed,
 	assert(obj->neededrefcount);
 
 	dbg(("load by name %s %p", name, x));
+
+#ifdef RTLD_GLIBC_PATH
+	/* librt.so.1 has the same name here and there: this one first. */
+	if (__predict_false(obj->glibc)) {
+		o = _rtld_load_glibc(name, flags, mask);
+		if (o == OBJ_ERR)
+			return false;
+		if (o != NULL) {
+			(*needed)->obj = o;
+			return true;
+		}
+	}
+#endif
 restart:
 	/*
 	 * Search the list of objects for a matching path.  If we find
@@ -257,6 +274,8 @@ restart:
 	 */
 	for (o = _rtld_objlist->next; o != NULL; o = o->next) {
 		if (_rtld_object_match_name(o, name)) {
+			if (__predict_false(o->glibc_layer))
+				continue;
 			if (__predict_false(_rtld_wait_for_fini(&o, mask)))
 				goto restart;
 			assert(o->refcount > 0);
@@ -414,10 +433,13 @@ restart:
 			if (status == -1)
 				break;
 
+			nobj = needed->obj;
+			if (__predict_false(obj->glibc_layer))
+				nobj->glibc_native = 1;
+
 			if (flags & _RTLD_MAIN)
 				continue;
 
-			nobj = needed->obj;
 			if (nobj->z_nodelete && !nobj->ref_nodel) {
 				dbg(("obj %s nodelete", nobj->path));
 				_rtld_ref_dag(nobj);

@@ -96,6 +96,52 @@ _rtld_object_match_name(const Obj_Entry *obj, const char *name)
 	return 0;
 }
 
+#ifdef RTLD_GLIBC_PATH
+static bool
+is_glibc_version(const char *name)
+{
+	return strncmp(name, "GLIBC_", 6) == 0;
+}
+
+/*
+ * See by its versions whether an object was linked with glibc, or stands
+ * in for it.  All versions of one file are of a kind, and so are all that
+ * an object defines: look only at the first of each.
+ */
+void
+_rtld_digest_glibc(Obj_Entry *obj)
+{
+	const Elf_Verneed *vn;
+	const Elf_Vernaux *vna;
+	const Elf_Verdef *vd;
+	const Elf_Verdaux *vda;
+
+	for (vn = obj->verneed; vn != NULL;
+	     vn = (const Elf_Verneed *)((const char *)vn + vn->vn_next)) {
+		vna = (const Elf_Vernaux *)((const char *)vn + vn->vn_aux);
+		if (is_glibc_version(obj->strtab + vna->vna_name)) {
+			obj->glibc = 1;
+			break;
+		}
+		if (vn->vn_next == 0)
+			break;
+	}
+
+	for (vd = obj->verdef; vd != NULL;
+	     vd = (const Elf_Verdef *)((const char *)vd + vd->vd_next)) {
+		if ((vd->vd_flags & VER_FLG_BASE) == 0) {
+			vda = (const Elf_Verdaux *)
+			    ((const char *)vd + vd->vd_aux);
+			if (is_glibc_version(obj->strtab + vda->vda_name))
+				obj->glibc_layer = 1;
+			break;
+		}
+		if (vd->vd_next == 0)
+			break;
+	}
+}
+#endif
+
 #ifdef RTLD_LOADER
 static Obj_Entry *
 locate_dependency(const Obj_Entry *obj, const char *name)
@@ -103,11 +149,10 @@ locate_dependency(const Obj_Entry *obj, const char *name)
 	const Objlist_Entry *entry;
 	const Needed_Entry *needed;
 
-	SIMPLEQ_FOREACH(entry, &_rtld_list_main, link) {
-		if (_rtld_object_match_name(entry->obj, name))
-			return entry->obj;
-	}
-
+	/*
+	 * First what the object itself was given: another object of the
+	 * same name may be loaded (librt.so.1 is ours and glibc's).
+	 */
 	for (needed = obj->needed; needed != NULL; needed = needed->next) {
 		dbg(("needed: name: %s, str: %s", name,
 		    &obj->strtab[needed->name]));
@@ -122,6 +167,11 @@ locate_dependency(const Obj_Entry *obj, const char *name)
 			 */
 			return needed->obj;
 		}
+	}
+
+	SIMPLEQ_FOREACH(entry, &_rtld_list_main, link) {
+		if (_rtld_object_match_name(entry->obj, name))
+			return entry->obj;
 	}
 
 	_rtld_error("%s: Unexpected inconsistency: dependency %s not found",
@@ -287,6 +337,10 @@ _rtld_verify_object_versions(Obj_Entry *obj)
 			obj->vertab[vernum].flags =
 			    (vna->vna_other & VER_NEED_HIDDEN)
 			      ? VER_INFO_HIDDEN : 0;
+#ifdef RTLD_GLIBC_PATH
+			if (is_glibc_version(obj->vertab[vernum].name))
+				obj->vertab[vernum].flags |= VER_INFO_GLIBC;
+#endif
 			dbg(("verneed: vernum: %d, hash: 0x%x, name: %s, "
 			    "file: %s, flags: 0x%x", vernum,
 			    obj->vertab[vernum].hash, obj->vertab[vernum].name,

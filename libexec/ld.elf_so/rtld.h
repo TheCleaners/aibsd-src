@@ -58,6 +58,14 @@
 #endif
 #define _PATH_LD_HINTS			"/etc/ld.so.conf"
 
+/*
+ * Where glibc's libraries are for objects that were linked with them; see
+ * ld.elf_so(1).
+ */
+#if defined(__x86_64__) && (!defined(ELFSIZE) || ELFSIZE == 64)
+#define	RTLD_GLIBC_PATH			"/usr/lib/glibc"
+#endif
+
 extern size_t _rtld_pagesz;
 
 #define round_down(x)	((x) & ~(_rtld_pagesz - 1))
@@ -135,6 +143,7 @@ typedef struct Struct_Ver_Entry {
 
 /* Ver_Entry.flags */
 #define VER_INFO_HIDDEN	0x01
+#define VER_INFO_GLIBC	0x02	/* one of glibc's versions */
 
 #define RTLD_MAX_ENTRY 10
 #define RTLD_MAX_LIBRARY 4
@@ -246,7 +255,11 @@ typedef struct Struct_Obj_Entry {
 #endif
 			ref_nodel:1,	/* Refcount increased to prevent dlclose */
 			sysv_hash:1,	/* SysV Hash available */
-			gnu_hash:1;	/* GNU Hash available */
+			gnu_hash:1,	/* GNU Hash available */
+			glibc:1,	/* True if linked with glibc */
+			glibc_layer:1,	/* True if this stands in for glibc */
+			glibc_native:1;	/* True if hidden from objects linked
+					 * with glibc: what the layer uses */
 
 	struct link_map linkmap;	/* for the debugger */
 
@@ -392,6 +405,9 @@ extern Objlist _rtld_list_global;
 extern Objlist _rtld_list_main;
 extern Elf_Sym _rtld_sym_zero;
 extern u_int _rtld_objgen;
+#ifdef RTLD_GLIBC_PATH
+extern Obj_Entry *_rtld_glibc;
+#endif
 
 #define	RTLD_MODEMASK 0x3
 
@@ -399,6 +415,7 @@ extern u_int _rtld_objgen;
 #define SYMLOOK_IN_PLT	0x01	/* Lookup for PLT symbol */
 #define SYMLOOK_DLSYM	0x02	/* Return newest versioned symbol.
 				   Used by dlsym. */
+#define SYMLOOK_GLIBC	0x04	/* For an object linked with glibc. */
 
 /* Flags for _rtld_load_object() and friends. */
 #define	_RTLD_GLOBAL	0x01	/* Add object to global DAG. */
@@ -407,7 +424,7 @@ extern u_int _rtld_objgen;
 #define	_RTLD_DLOPEN	0x08	/* Load_object() called from dlopen(). */
 
 /* Preallocation for static TLS model */
-#define	RTLD_STATIC_TLS_RESERVATION	64
+#define	RTLD_STATIC_TLS_RESERVATION	256
 
 /* rtld.c */
 __dso_public char *dlerror(void);
@@ -566,6 +583,9 @@ __dso_public extern const int __rtld_ifunc_symref;
 /* search.c */
 Obj_Entry *_rtld_load_library(const char *, const Obj_Entry *, int,
     sigset_t *);
+#ifdef RTLD_GLIBC_PATH
+Obj_Entry *_rtld_load_glibc(const char *, int, sigset_t *);
+#endif
 
 /* symbol.c */
 const Elf_Sym *_rtld_symlook_obj(const char *, Elf_Hash *,
@@ -587,6 +607,9 @@ const Elf_Sym *_rtld_symlook_needed(const char *, Elf_Hash *,
 void _rtld_object_add_name(Obj_Entry *, const char *);
 int _rtld_object_match_name(const Obj_Entry *, const char *);
 int _rtld_verify_object_versions(Obj_Entry *);
+#ifdef RTLD_GLIBC_PATH
+void _rtld_digest_glibc(Obj_Entry *);
+#endif
 
 static __inline const Ver_Entry *
 _rtld_fetch_ventry(const Obj_Entry *obj, unsigned long symnum)

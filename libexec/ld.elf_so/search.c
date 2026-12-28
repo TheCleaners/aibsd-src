@@ -108,6 +108,32 @@ _rtld_search_library_path(const char *name, size_t namelen,
 	return obj;
 }
 
+#ifdef RTLD_GLIBC_PATH
+/*
+ * Load a library that an object linked with glibc asks for, if it is one
+ * that has a stand-in.  Returns NULL if not, and leaves dlerror() alone.
+ */
+Obj_Entry *
+_rtld_load_glibc(const char *name, int flags, sigset_t *mask)
+{
+	static const char dir[] = RTLD_GLIBC_PATH;
+	char tmperror[512], *tmperrorp;
+	Obj_Entry *obj;
+
+	if ((tmperrorp = dlerror()) != NULL)
+		strlcpy(tmperror, tmperrorp, sizeof(tmperror));
+
+	obj = _rtld_search_library_path(name, strlen(name), dir,
+	    sizeof(dir) - 1, flags, mask);
+
+	if (tmperrorp != NULL)
+		_rtld_error("%s", tmperror);
+	else if (obj != OBJ_ERR)
+		(void)dlerror();
+	return obj;
+}
+#endif
+
 /*
  * Find the library with the given name, and return its full pathname.
  * The returned string is dynamically allocated.  Generates an error
@@ -146,6 +172,12 @@ _rtld_load_library(const char *name, const Obj_Entry *refobj, int flags,
 	}
 
 	namelen = strlen(name);
+
+#ifdef RTLD_GLIBC_PATH
+	if (refobj != NULL && refobj->glibc &&
+	    (obj = _rtld_load_glibc(name, flags, mask)) != NULL)
+		goto pathfound;
+#endif
 
 	for (sp = _rtld_paths; sp != NULL; sp = sp->sp_next)
 		if ((obj = _rtld_search_library_path(name, namelen,

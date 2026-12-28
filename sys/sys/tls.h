@@ -48,6 +48,14 @@ struct tls_tcb {
 	void	*tcb_self;
 	void	**tcb_dtv;
 	void	*tcb_pthread;
+#ifdef __x86_64__
+	/*
+	 * Code compiled for Linux has its stack protector's guard at
+	 * %fs:0x28: see lib/libglibc.
+	 */
+	void	*tcb_unused[2];
+	__uintptr_t tcb_guard;
+#endif
 #endif
 };
 

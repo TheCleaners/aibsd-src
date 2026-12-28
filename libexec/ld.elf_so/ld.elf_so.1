@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 13, 2026
+.Dd December 27, 2026
 .Dt LD.ELF_SO 1
 .Os
 .Sh NAME
@@ -160,6 +160,40 @@ a call to a globally defined function to be performed at procedure call time.
 This
 .Sq lazy
 method is the default (see LD_BIND_NOW).
+.Ss Libraries linked with glibc
+On x86_64 an object that needs versions of symbols whose names begin with
+.Dq GLIBC_
+has been linked with glibc, on Linux.
+For such an object, and only for such,
+.Nm
+does the following:
+.Bl -bullet
+.It
+What it needs is first looked for in
+.Pa /usr/lib/glibc .
+.It
+Its references to glibc's symbols are resolved only from there, by name:
+the version just has to exist.
+.It
+Its other references, and
+.Xr dlsym 3
+if called by it, don't find the symbols of
+.Pa libc.so.12
+and of the other libraries that those in
+.Pa /usr/lib/glibc
+are linked with.
+.It
+.Xr dlopen 3
+called by it follows the same rules.
+.It
+Its initialization functions get the arguments of
+.Fn main .
+.El
+.Pp
+No other object is given a library, or a symbol, from
+.Pa /usr/lib/glibc .
+See
+.Xr glibc 7 .
 .Ss Initialization
 A mechanism is provided for initialization and termination routines
 to be called, on a per-object basis before execution of the program proper
@@ -221,12 +255,15 @@ was compiled with debugging support
 .Bl -tag -width /etc/ld.so.conf -compact
 .It Pa /etc/ld.so.conf
 library location hints supplied by the system administrator.
+.It Pa /usr/lib/glibc
+libraries for objects that have been linked with glibc
 .El
 .Sh SEE ALSO
 .Xr ld 1 ,
 .Xr ld.aout_so 1 ,
 .Xr dlfcn 3 ,
-.Xr elf 5
+.Xr elf 5 ,
+.Xr glibc 7
 .Sh HISTORY
 The ELF shared library model employed first appeared in Sys V R4.
 .Pp

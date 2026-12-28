@@ -155,6 +155,16 @@ _rtld_symlook_obj_inline(const char *name, Elf_Hash *hash,
     const Obj_Entry *obj, u_int flags, const Ver_Entry *ventry)
 {
 
+#ifdef RTLD_GLIBC_PATH
+	/*
+	 * Objects linked with glibc don't see our C library, and nobody
+	 * else sees the stand-in for theirs.
+	 */
+	if (__predict_false(_rtld_glibc != NULL) &&
+	    ((flags & SYMLOOK_GLIBC) ? obj->glibc_native : obj->glibc_layer))
+		return NULL;
+#endif
+
 	/* Always prefer the GNU Hash as it is faster. */
 	if (__predict_true(obj->bloom_gnu != NULL)) {
 		if (__predict_false(!hash->have_gnu)) {
@@ -308,6 +318,29 @@ _rtld_symlook_obj_matched_symbol(const char *name,
 	    ELF_ST_TYPE(symp->st_info) != STT_FUNC))
 		return false;
 #endif
+
+	/*
+	 * In the stand-in for glibc each name is there once, in the first
+	 * version.  That is hidden, so that no program of ours is linked
+	 * with it.  Any other version will do if it exists, which for
+	 * references has been seen to, but not for dlvsym().
+	 */
+	if (__predict_false(obj->glibc_layer)) {
+		if ((flags & SYMLOOK_DLSYM) && ventry != NULL) {
+			int i;
+
+			for (i = 0; i < obj->vertabnum; i++) {
+				if (obj->vertab[i].name != NULL &&
+				    strcmp(obj->vertab[i].name,
+				    ventry->name) == 0)
+					break;
+			}
+			if (i == obj->vertabnum)
+				return false;
+		}
+		*vsymp = symp;
+		return true;
+	}
 
 	if (ventry == NULL) {
 		if (obj->versyms != NULL) {
@@ -493,6 +526,8 @@ _rtld_find_symdef(unsigned long symnum, const Obj_Entry *refobj,
 
 	ref = refobj->symtab + symnum;
 	name = refobj->strtab + ref->st_name;
+	if (__predict_false(refobj->glibc))
+		flags |= SYMLOOK_GLIBC;
 
 	/*
 	 * We don't have to do a full scale lookup if the symbol is local.
@@ -584,6 +619,16 @@ _rtld_symlook_default(const char *name, Elf_Hash *hash,
 	defobj = NULL;
 	DoneList donelist;
 
+#ifdef RTLD_GLIBC_PATH
+	/* What glibc has comes from its stand-in, or from nowhere. */
+	if (__predict_false((flags & SYMLOOK_GLIBC) != 0) && ventry != NULL &&
+	    (ventry->flags & VER_INFO_GLIBC) && _rtld_glibc != NULL) {
+		*defobj_out = _rtld_glibc;
+		return _rtld_symlook_obj(name, hash, _rtld_glibc, flags,
+		    ventry);
+	}
+#endif
+
 	_rtld_donelist_init(&donelist);
 
 	/* Look first in the referencing object if linked symbolically. */
@@ -649,6 +694,16 @@ _rtld_symlook_default(const char *name, Elf_Hash *hash,
 			defobj = refobj;
 		}
 	}
+
+#ifdef RTLD_GLIBC_PATH
+	/* dlsym() finds glibc's functions, also of a library not needed. */
+	if (__predict_false((flags & SYMLOOK_GLIBC) != 0) && def == NULL &&
+	    _rtld_glibc != NULL) {
+		def = _rtld_symlook_obj(name, hash, _rtld_glibc, flags,
+		    ventry);
+		defobj = _rtld_glibc;
+	}
+#endif
 
 	/*
 	 * Search the dynamic linker itself, and possibly resolve the
