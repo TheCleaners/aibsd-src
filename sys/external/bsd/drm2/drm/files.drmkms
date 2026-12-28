@@ -74,13 +74,13 @@ makeoptions	drmkms	"CWARNFLAGS.drmkms"+="-Wno-missing-field-initializers"
 # u64 with %llu, and our u64 is unsigned long (see <linux/types.h>).
 # -Wno-write-strings: string literals are not const in Linux's build.
 # -Wno-sign-compare: Linux builds C without -Wextra, which enables it.
-# -Wno-dangling-pointer, -Wno-array-bounds: Linux turns these off on GCC
+# -Wno-dangling-pointer, -Wno-array-bounds, -Wno-stringop-overflow: Linux turns these off on GCC
 # (false positives).  -Wno-unused-variable: variables only lockdep
 # assertions use, which are empty here.  For clang,
 # -Wno-gnu-variable-sized-type-not-at-end: structures with a flexible
 # array member inside other structures (radeon's SMC state tables).
 # The generated list below applies it to the upstream files only.
-makeoptions	drmkms	"DRM_LINUX_CWARNFLAGS"+="-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers ${CC_WNO_MAYBE_UNINITIALIZED} -Wno-format -Wno-write-strings -Wno-sign-compare ${CC_WNO_DANGLING_POINTER} -Wno-array-bounds -Wno-unused-variable ${${ACTIVE_CC} == clang :? -Wno-gnu-variable-sized-type-not-at-end :}"
+makeoptions	drmkms	"DRM_LINUX_CWARNFLAGS"+="-Wno-pointer-arith -Wno-cast-qual -Wno-shadow -Wno-missing-field-initializers ${CC_WNO_MAYBE_UNINITIALIZED} -Wno-format -Wno-write-strings -Wno-sign-compare ${CC_WNO_DANGLING_POINTER} -Wno-array-bounds ${CC_WNO_STRINGOP_OVERFLOW} ${${ACTIVE_CC} == gcc :? -Wno-restrict :} -Wno-unused-variable ${${ACTIVE_CC} == clang :? -Wno-gnu-variable-sized-type-not-at-end :}"
 
 # NetBSD additions.
 file	external/bsd/drm2/drm/drm_cdevsw.c		drmkms
