@@ -786,6 +786,27 @@ gicv3_irq_handler(void *frame)
 	pic_do_pending_ints(I32_bit, oldipl, frame);
 }
 
+/*
+ * Does the distributor return the lowest bit of a priority that the CPU
+ * interface implements?  It is lost in the non-secure view.
+ */
+static bool
+gicv3_dist_keeps_priority(struct gicv3_softc *sc)
+{
+	const uint32_t lowest = __BIT(8 -
+	    (__SHIFTOUT(icc_ctlr_read(), ICC_CTLR_EL1_PRIbits) + 1));
+
+	/* The first shared interrupt, if there is one */
+	if (GICD_TYPER_LINES(sc->sc_gicd_typer) <= 32)
+		return false;
+	const uint32_t oprio = gicd_read_4(sc, GICD_IPRIORITYRn(8));
+	gicd_write_4(sc, GICD_IPRIORITYRn(8), oprio | 0xff);
+	const uint32_t nprio = gicd_read_4(sc, GICD_IPRIORITYRn(8));
+	gicd_write_4(sc, GICD_IPRIORITYRn(8), oprio);
+
+	return (nprio & lowest) != 0;
+}
+
 static bool
 gicv3_cpuif_is_nonsecure(struct gicv3_softc *sc)
 {
@@ -875,9 +896,17 @@ gicv3_init(struct gicv3_softc *sc)
 	 * if we are making secure or non-secure accesses to each, and adjust
 	 * the values that we write to each accordingly.
 	 */
-	const bool dist_ns = gicv3_dist_is_nonsecure(sc);
-	sc->sc_priority_shift = dist_ns ? GIC_PRIO_SHIFT_NS : GIC_PRIO_SHIFT_S;
+	bool dist_ns = gicv3_dist_is_nonsecure(sc);
 	const bool cpuif_ns = gicv3_cpuif_is_nonsecure(sc);
+
+	/*
+	 * Some hypervisors announce a secure state and give us the full
+	 * view of the priorities nevertheless.
+	 */
+	if (dist_ns && !cpuif_ns && gicv3_dist_keeps_priority(sc))
+		dist_ns = false;
+
+	sc->sc_priority_shift = dist_ns ? GIC_PRIO_SHIFT_NS : GIC_PRIO_SHIFT_S;
 	sc->sc_pmr_shift = cpuif_ns ? GIC_PRIO_SHIFT_NS : GIC_PRIO_SHIFT_S;
 
 	/*
