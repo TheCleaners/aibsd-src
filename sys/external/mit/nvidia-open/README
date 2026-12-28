@@ -1,0 +1,59 @@
+NVIDIA's open GPU kernel modules: nvidia(4).
+
+Current import: 620.85.02 (commit f6913565e860).
+
+Layout
+------
+
+dist/		Pristine sources, byte-identical to the imported tag, as
+		listed in import.conf.  Never edit files here.
+		  kernel-open	the interface to the Linux kernel
+		  src		the part common to all systems
+replaced/	Files built in place of the dist/ file of the same path,
+		because the change cannot be made from outside.  diff(1)
+		against dist/ shows it.
+nvidia/, nvidia-modeset/, nvidia-drm/, nvidia-uvm/
+		Our side of each module: autoconf, module(9), devsw, and
+		what stands in for sources that are not built.
+include/	Headers included before each source of kernel-open
+		(nvidia*_glue.h): what the Linux layer does not have or has
+		otherwise.  include/conftest has the answers of NVIDIA's
+		tests of the kernel; tools/import/nvidia-conftest writes it.
+empty/		Linux headers that the layer does not have and that are
+		included for nothing the build needs.  See its README.
+core/		The compiler's headers for dist/src, which is compiled
+		without any of the kernel's.
+nvidia.mk	How a module is built; included by sys/modules/nvidia*.
+components.toml	The build switches MKDRM_NVIDIA and MKDRM_NVIDIA_UVM.
+
+Rules
+-----
+
+1. dist/ stays identical to upstream.  `vendor verify' must pass.  A
+   change is made, in order of preference, in the drm2 Linux layer, in
+   the glue headers, in a file of replaced/.
+2. All of it is MIT licensed (dist/COPYING) except
+   dist/kernel-open/nvidia-uvm/uvm_common.c, which is under the GPL,
+   version 2, only.  nvidia_uvm, which it is part of, is built only with
+   MKDRM_GPL.
+3. The driver loads firmware that is not in this tree.  It must say which
+   files it misses, and leave the card alone, so that the machine comes up
+   without them.
+4. dist/src is compiled with the flags of its own makefiles, and
+   kernel-open with those of its Kbuild file: nvidia.mk turns off what the
+   kernel's makefiles add to change the code.
+
+Importing a new version
+-----------------------
+
+tools/import/README has the rules and the commands.  In short, with a
+checkout of upstream at $NV, from the top of the tree:
+
+	tools/import/vendor import -s $NV sys/external/mit/nvidia-open TAG
+	git merge --no-ff nvidia-open-TAG
+	tools/import/vendor generate sys/external/mit/nvidia-open
+
+Then carry the changes of replaced/ over to the new files, build, run
+tools/import/nvidia-conftest, and build again.  The version is also in
+nvidia(4) and in the `Current import' line above.  The firmware and
+NVIDIA's libraries must be of the same version as the driver.

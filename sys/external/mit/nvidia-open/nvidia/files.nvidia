@@ -1,0 +1,8 @@
+#	$NetBSD$
+
+# nvidia: NVIDIA's own open driver.  It is only built as a module
+# (sys/modules/nvidia): its core is linked by itself first, with names
+# that would clash with the kernel's.
+
+device	nvidia: drmkms, drmfbbus, firmload
+attach	nvidia at pci

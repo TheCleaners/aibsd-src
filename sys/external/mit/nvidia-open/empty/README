@@ -1,0 +1,6 @@
+Headers Linux has and the Linux layer (sys/external/bsd/common and
+sys/external/bsd/drm2) has not, in the last directory the compiler looks
+in.  NVIDIA's sources include them; what they need of them is in
+../include/*_glue.h, or in other headers of the layer.  So most of them
+are empty.  A header that appears in the layer is found first; then the
+one here can go.
