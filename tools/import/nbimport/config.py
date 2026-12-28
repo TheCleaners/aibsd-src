@@ -24,7 +24,9 @@
                                   are generated from (vendor cmake -c)
     source   = "llvm"             the CMake project, under dist
     args     = ["-D...", ...]     cmake arguments (no paths of the
-                                  configuring machine)
+                                  configuring machine; @TOP@ is the top
+                                  of the project's own tree, for what
+                                  another import there holds)
     targets  = ["clang", ...]     what to build and read
     output   = "host"             where the generated files go, under
                                   the project; its Makefile.inc is
@@ -122,7 +124,20 @@
                                   directories ("compat/include/") it
                                   searches last, as the hand-written
                                   Makefile.inc has them
-    external = ["z"]              as vendor meson -x
+    external = ["z"]              as vendor meson -x; also a static
+                                  library found in the sysroot, which
+                                  the Makefile.inc names the tree's
+                                  own of
+    only     = {SPIRV = ["cl"]}   a library some of the targets do not
+                                  need, though upstream links it to
+                                  them: the targets that link it
+    without  = ["-DHAVE_X"]       compile flags left out
+    patches  = ["compat/x.patch"] changes to files of dist/ (diff -u,
+                                  with a/ and b/) that no flag or header
+                                  of ours can make: the configuration
+                                  has the files with them, and those
+                                  the build reads are kept; needs
+                                  crates (its layout of links)
     crates   = "external/mit/rust-crates"
                                   the configuration has Rust code: the
                                   directory, from the top of the
@@ -323,10 +338,14 @@ class MesonConfig:
     # 'targets': [name, ...], 'files': [path, ...]}}
     switch: dict = field(default_factory=dict)
     crates: str = ''
+    only: dict = field(default_factory=dict)
+    without: list = field(default_factory=list)
+    patches: list = field(default_factory=list)
 
 
 _MESON_KEYS = {'source', 'args', 'targets', 'output', 'top', 'compiler',
-               'external', 'include', 'switch', 'crates'}
+               'external', 'include', 'switch', 'crates', 'only',
+               'without', 'patches'}
 
 # A switched flag is a word make and the shell pass as it is.
 _SWITCH_FLAG = re.compile(r'-[DU][\w=+.,/-]+')
@@ -383,10 +402,19 @@ def _meson_configs(conf, where):
             if os.path.isabs(v) or '..' in v.split('/'):
                 raise ConfigError('%s: [meson.%s]: bad %s %s'
                                   % (where, name, k, v))
-        for v in c.get('include', []):
-            if os.path.isabs(v) or '..' in v.split('/'):
-                raise ConfigError('%s: [meson.%s]: bad include %s'
-                                  % (where, name, v))
+        for k in ('include', 'patches'):
+            for v in c.get(k, []):
+                if os.path.isabs(v) or '..' in v.split('/'):
+                    raise ConfigError('%s: [meson.%s]: bad %s %s'
+                                      % (where, name, k, v))
+        if c.get('patches') and not c.get('crates'):
+            raise ConfigError('%s: [meson.%s]: patches without crates'
+                              % (where, name))
+        for lib, users in c.get('only', {}).items():
+            if not isinstance(users, list) or \
+                    set(users) - set(c['targets']):
+                raise ConfigError('%s: [meson.%s]: only: %s is for some of '
+                                  'the targets' % (where, name, lib))
         v = c.get('crates', '')
         if os.path.isabs(v) or '..' in v.split('/'):
             raise ConfigError('%s: [meson.%s]: bad crates %s'
@@ -410,7 +438,10 @@ def _meson_configs(conf, where):
                                 list(c.get('external', [])),
                                 list(c.get('include', [])),
                                 _meson_switches(c, where, name),
-                                c.get('crates', ''))
+                                c.get('crates', ''),
+                                dict(c.get('only', {})),
+                                list(c.get('without', [])),
+                                list(c.get('patches', [])))
     return out
 
 

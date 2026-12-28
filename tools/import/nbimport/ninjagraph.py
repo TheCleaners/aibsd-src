@@ -54,10 +54,12 @@ def resolve(p, builddir):
         return p
     p = os.path.realpath(p)
     if (p + '/').startswith(mono) and os.path.isdir(p):
-        for e in sorted(os.listdir(p)):
-            if os.path.islink(os.path.join(p, e)):
-                return os.path.dirname(os.path.realpath(
-                    os.path.join(p, e)))
+        # Most of them: a patched file's leads elsewhere.
+        dirs = [os.path.dirname(os.path.realpath(os.path.join(p, e)))
+                for e in sorted(os.listdir(p))
+                if os.path.islink(os.path.join(p, e))]
+        if dirs:
+            return max(dirs, key=dirs.count)
     return p
 
 

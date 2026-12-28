@@ -171,11 +171,13 @@ def _query_sources(builddir, objs):
     return out
 
 
-def read(builddir, srcroot, warn=None, targets=None, crates=None):
+def read(builddir, srcroot, warn=None, targets=None, crates=None,
+         external=(), only=None, without=()):
     """{key: Target} for the libraries and programs of BUILDDIR, whose
     sources are under SRCROOT; with TARGETS (meson target names), only
     those and the libraries they link with.  CRATES: the directory of
-    imported Rust crates."""
+    imported Rust crates.  EXTERNAL, ONLY and WITHOUT are import.conf's
+    (config.py)."""
     warn = warn or (lambda m: print('meson: %s' % m, file=sys.stderr))
     builddir = os.path.realpath(builddir)
     srcroot = os.path.realpath(srcroot)
@@ -238,7 +240,10 @@ def read(builddir, srcroot, warn=None, targets=None, crates=None):
                 if '/' in a and not a.startswith('-'):
                     return path(a)
                 return a
-            words = [os.path.basename(prog)] + [word(a) for a in argv[1:]]
+            # A prefix map only takes the importing host's paths out.
+            words = [os.path.basename(prog)] + [
+                word(a) for a in argv[1:] if not re.match(
+                    r'-f(debug|file|macro)-prefix-map=', a)]
             if capture is not None:
                 words += ['>', _mark(os.path.normpath(
                     os.path.join(builddir, capture)), builddir, srcroot)]
@@ -313,7 +318,7 @@ def read(builddir, srcroot, warn=None, targets=None, crates=None):
             halves.append(j)
             continue
         key, t = _target(j, builddir, srcroot, copies, warn, byfile,
-                         linkargs(j), importgen, sysroot)
+                         linkargs(j), importgen, sysroot, external)
         if key in out:
             raise MesonError('%s: two targets make %s' % (j['name'], key))
         out[key] = t
@@ -329,6 +334,14 @@ def read(builddir, srcroot, warn=None, targets=None, crates=None):
         t.static = True
         t.upstream_targets.append(j['name'])
     _carry(out)
+    for t in out.values():
+        t.langflags = {g: [f for f in fl if f not in without]
+                       for g, fl in t.langflags.items()}
+        # What upstream links to more than need it.
+        t.libs = [x for x in t.libs if x not in (only or {}) or
+                  set(t.upstream_targets) & set(only[x])]
+        t.syslibs = [x for x in t.syslibs if x not in (only or {}) or
+                     set(t.upstream_targets) & set(only[x])]
     if rust:
         t = out['rust'] = _crates(rust, builddir, srcroot, crates, byfile,
                                   importgen)
@@ -388,7 +401,9 @@ def _install_files(builddir, srcroot):
             d = opts[m.group(1)]
             d = os.path.normpath(os.path.join(prefix, d, m.group(2)))
             rel = os.path.relpath(d, prefix)
-            if rel.startswith('..'):
+            if d.startswith('/etc/'):
+                rel = d                 # -Dsysconfdir=/etc
+            elif rel.startswith('..'):
                 raise MesonError('%s: installed at %s, outside the prefix '
                                  '%s' % (src, d, prefix))
             tag = e.get('tag') or 'files'
@@ -431,7 +446,9 @@ def _install_files(builddir, srcroot):
         d = os.path.normpath(os.path.join(prefix, opts[m.group(1)],
                                           m.group(2)))
         rel = os.path.relpath(d, prefix)
-        if rel.startswith('..'):
+        if d.startswith('/etc/'):
+            rel = d
+        elif rel.startswith('..'):
             raise MesonError('%s: installed at %s, outside the prefix '
                              '%s' % (src, d, prefix))
         b = os.path.relpath(src, builddir)
@@ -551,7 +568,10 @@ def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
         m = re.fullmatch(r'(-D\w+=)"(/[^"]*)"', a)
         if m:
             # Where the installed system has something.
-            out.append('%s"%s"' % (m[1], _installed_md(m[2])))
+            p = m[2]
+            if _under(p, sysroot):
+                p = '/' + os.path.relpath(p, sysroot)
+            out.append('%s"%s"' % (m[1], _installed_md(p)))
             i += 1
             continue
         out.append(a)
@@ -560,7 +580,7 @@ def _flags(params, builddir, srcroot, copies, kept, built, target, warn,
 
 
 def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
-            sysroot=None):
+            sysroot=None, external=()):
     art = j['filename'][0]
     rel = os.path.relpath(art, builddir)
     owner = rel                        # its objects are in <rel>.p/
@@ -680,7 +700,7 @@ def _target(j, builddir, srcroot, copies, warn, byfile, largs, importgen,
     else:
         t.linklang = 'CXX' if 'CXX' in langs else 'C'
     t.upstream_targets = [j['name']]
-    _link(t, j, largs, builddir, srcroot, byfile, sysroot)
+    _link(t, j, largs, builddir, srcroot, byfile, sysroot, external)
     t.carries = carries
     link_only(t)
     return key, t
@@ -699,6 +719,10 @@ def _externs(params):
     return [tuple(b.split('=', 1)) for a, b in zip(params, params[1:])
             if a == '--extern' and '=' in b]
 
+
+# Where vendor puts the files of dist/ that import.conf's patches
+# change, below the build directory.
+PATCHED = 'patched/'
 
 # rustc's code generation options meson sets that are <bsd.rust.mk>'s
 # business, and those about a link, which a crate's archive has none of.
@@ -775,10 +799,26 @@ def _crate(j, builddir, srcroot, crates):
         c.files[f[len(structured):]] = place(ins[0].strip())
         return '@F/' + f[len(structured):], place(ins[0].strip())
     # Its first source is the last argument.
-    c.root = read_from(shlex.split(_command(builddir, rel))[-1])[0]
-    reads = [read_from(l.strip()) for l in
-             _ninja(builddir, '-t', 'deps', rel).splitlines()[1:]
-             if l.strip()]
+    root = shlex.split(_command(builddir, rel))[-1]
+    c.root = read_from(root)[0]
+    deps = [l.strip() for l in
+            _ninja(builddir, '-t', 'deps', rel).splitlines()[1:]
+            if l.strip()]
+    reads = [read_from(f) for f in deps]
+    if not c.root.startswith(('@K/', '@F/')) and any(
+            r.startswith('@K/' + PATCHED) for _, r in reads):
+        # A patched file is kept, the others are the source tree's:
+        # they are put together as structured sources are.
+        top = os.path.dirname(os.path.normpath(root))
+        reads = []
+        for f in map(os.path.normpath, deps):
+            name = os.path.relpath(f, top)
+            if name.startswith('../'):
+                raise MesonError('%s: reads %s, outside its directory'
+                                 % (j['name'], f))
+            c.files[name] = place(f)
+            reads.append(('@F/' + name, place(f)))
+        c.root = '@F/' + os.path.basename(root)
     if c.root not in [r for r, _ in reads]:
         raise MesonError('%s: not built, no deps of %s' % (j['name'], rel))
     c.kept = sorted(r[3:] for _, r in reads if r.startswith('@K/'))
@@ -890,7 +930,8 @@ def _linkfile(j, opt, f, builddir, srcroot):
     return opt + '@S/' + os.path.relpath(p, srcroot)
 
 
-def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
+def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None,
+          external=()):
     libs, kinds, syslibs, ldflags, whole = [], {}, [], [], []
     inwhole, fileopt = False, None
     for a in largs:
@@ -938,9 +979,14 @@ def _link(t, j, largs, builddir, srcroot, byfile, sysroot=None):
             continue
         if not a.startswith('-') and _under(f, sysroot):
             ln = _libname(f)
+            if ln and ln[0] in external:
+                libs.append(ln[0])
+                kinds[ln[0]] = ln[1]
+                continue
             if not ln or ln[1] != 'so':
                 raise MesonError('%s: links %s from the sysroot (only '
-                                 'shared libraries are handled)'
+                                 'shared libraries and external ones are '
+                                 'handled)'
                                  % (j['name'], a))
             d = os.path.dirname(os.path.relpath(f, sysroot))
             if d not in SYSLIBDIRS:

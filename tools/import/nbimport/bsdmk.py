@@ -726,6 +726,13 @@ def rust_makefile(t, generator):
     return '\n'.join(out) + '\n'
 
 
+def _dest(d):
+    """Where a file installs: D under the import's prefix, or as it is
+    (/etc) under ${DESTDIR}."""
+    return '${DESTDIR}' + d if d.startswith('/') else \
+        '${IMPORT_FILES_PREFIX}/' + d
+
+
 def files_makefile(t, generator, host):
     """The Makefile of a 'files' target: makes its built files, and
     `make install-files' installs them all under
@@ -748,9 +755,9 @@ def files_makefile(t, generator, host):
                    }.get(origin[:3], '${.OBJDIR}')
             switched.setdefault(var, []).append(
                 (os.path.dirname(dest),
-                 '\t${IMPORT_INSTALL_%s} %s/%s ${IMPORT_FILES_PREFIX}/%s'
+                 '\t${IMPORT_INSTALL_%s} %s/%s %s'
                  % ('PROGRAM' if dest in progs else 'FILE', top,
-                    origin[3:], dest)))
+                    origin[3:], _dest(dest))))
             continue
         top = {'@S/': '${IMPORT_SRCDIR}',
                '@K/': _kept_top(origin[3:])}.get(origin[:3], '${.OBJDIR}')
@@ -764,19 +771,19 @@ def files_makefile(t, generator, host):
     out.append('install-files: .PHONY realall')
     for d in sorted({d for _, d, _ in groups} |
                     {os.path.dirname(x[2]) for x in renamed}):
-        out.append('\tmkdir -p ${IMPORT_FILES_PREFIX}/%s' % d)
+        out.append('\tmkdir -p %s' % _dest(d))
     for (frm, d, prog), names in sorted(groups.items()):
         out.append('.for f in %s' % ' '.join(sorted(names)))
-        out.append('\t${IMPORT_INSTALL_%s} %s/${f} '
-                   '${IMPORT_FILES_PREFIX}/%s/${f}'
-                   % ('PROGRAM' if prog else 'FILE', frm, d))
+        out.append('\t${IMPORT_INSTALL_%s} %s/${f} %s/${f}'
+                   % ('PROGRAM' if prog else 'FILE', frm, _dest(d)))
         out.append('.endfor')
     for frm, name, dest, prog in sorted(renamed):
-        out.append('\t${IMPORT_INSTALL_%s} %s/%s ${IMPORT_FILES_PREFIX}/%s'
-                   % ('PROGRAM' if prog else 'FILE', frm, name, dest))
+        out.append('\t${IMPORT_INSTALL_%s} %s/%s %s'
+                   % ('PROGRAM' if prog else 'FILE', frm, name,
+                      _dest(dest)))
     for var, xs in sorted(switched.items()):
         out.append('.if %s' % switch_condition(var))
-        out += ['\tmkdir -p ${IMPORT_FILES_PREFIX}/%s' % d
+        out += ['\tmkdir -p %s' % _dest(d)
                 for d in sorted({d for d, _ in xs})]
         out += sorted(line for _, line in xs)
         out.append('.endif')

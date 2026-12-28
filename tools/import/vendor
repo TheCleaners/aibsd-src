@@ -19,6 +19,7 @@ SOURCE a git checkout of upstream.  See README.
 import argparse
 import configparser
 import dataclasses
+import filecmp
 import glob
 import json
 import os
@@ -260,7 +261,15 @@ def cmake_config(args):
         print('vendor: [cmake.%s]: @NETBSD_TRIPLE@ is for a NetBSD target'
               % args.config, file=sys.stderr)
         return 2
-    env = dict(os.environ)
+    if any('@TOP@' in a for a in c.args):
+        top = _installed_top(project.dir)
+        c = dataclasses.replace(c, args=[
+            a.replace('@TOP@', top[0] if top else project.dir)
+            for a in c.args])
+    # A generator of dist/'s in Python leaves no compiled files there.
+    # To one that asks git for its version, this tree is not upstream's.
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1',
+               GIT_CEILING_DIRECTORIES=os.path.realpath(project.dir))
     when = _dist_date(srcroot)
     if when:
         # Dates the build writes (the man pages') are the import's, the
@@ -391,10 +400,31 @@ def _meson_native(path):
         f.write("[binaries]\nrust = '%s'\n" % _rustc())
 
 
-def _meson_layout(srcroot, crates, out):
+def _patched(srcroot, patches, out):
+    """OUT: the files of SRCROOT that PATCHES change, changed; their
+    names."""
+    names = []
+    for p in patches:
+        with open(p) as f:
+            for line in f:
+                m = re.match(r'\+\+\+ b/(\S+)', line)
+                if m:
+                    names.append(m[1])
+                    dst = os.path.join(out, m[1])
+                    if not os.path.exists(dst):
+                        os.makedirs(os.path.dirname(dst), exist_ok=True)
+                        shutil.copyfile(os.path.join(srcroot, m[1]), dst)
+        subprocess.run(['patch', '-s', '-p1', '--fuzz=0', '--no-backup-if-'
+                        'mismatch', '-d', out, '-i', os.path.abspath(p)],
+                       check=True)
+    return names
+
+
+def _meson_layout(srcroot, crates, out, patched=None, names=()):
     """OUT: the project's tree SRCROOT as links, with what meson would
     download for its .wrap files in subprojects/: each crate from
-    CRATES, with the meson.build of the wrap's patch_directory."""
+    CRATES, with the meson.build of the wrap's patch_directory; and the
+    files NAMES from the directory PATCHED."""
     if os.path.isdir(out):
         shutil.rmtree(out)
     sub = os.path.join(srcroot, 'subprojects')
@@ -402,6 +432,19 @@ def _meson_layout(srcroot, crates, out):
     for e in os.listdir(srcroot):
         if e != 'subprojects':
             os.symlink(os.path.join(srcroot, e), os.path.join(out, e))
+    for n in names:
+        # Directories down to it, of links to the rest.
+        d = ''
+        for part in n.split('/')[:-1]:
+            d = os.path.join(d, part)
+            if os.path.islink(os.path.join(out, d)):
+                os.remove(os.path.join(out, d))
+                os.mkdir(os.path.join(out, d))
+                for e in os.listdir(os.path.join(srcroot, d)):
+                    os.symlink(os.path.join(srcroot, d, e),
+                               os.path.join(out, d, e))
+        os.remove(os.path.join(out, n))
+        os.symlink(os.path.join(patched, n), os.path.join(out, n))
     for w in sorted(glob.glob(os.path.join(sub, '*.wrap'))):
         os.symlink(w, os.path.join(out, 'subprojects', os.path.basename(w)))
         ini = configparser.ConfigParser(interpolation=None)
@@ -533,8 +576,15 @@ def meson_config(args):
         top = _installed_top(project.dir)
         crates = os.path.join(top[0] if top else project.dir, c.crates)
         source = os.path.join(builddir + '.src', c.source)
+    patches = [os.path.join(project.dir, p) for p in c.patches]
     if os.path.exists(os.path.join(builddir, 'meson-info')):
         bad = _meson_mismatches(builddir, c.args)
+        with tempfile.TemporaryDirectory() as new:
+            for n in _patched(srcroot, patches, new):
+                old = os.path.join(builddir, meson.PATCHED, n)
+                if not os.path.exists(old) or not filecmp.cmp(
+                        os.path.join(new, n), old, shallow=False):
+                    bad.append('%s was not patched so' % n)
         # The target and compiler are the cross file's.
         cross = builddir + '.cross'
         if not [v for v in TARGET_ENV if not os.environ.get(v)]:
@@ -561,7 +611,9 @@ def meson_config(args):
         _meson_cross(cross, c.compiler, include, bool(crates))
         native = []
         if crates:
-            _meson_layout(srcroot, crates, builddir + '.src')
+            patched = os.path.join(builddir, meson.PATCHED)
+            _meson_layout(srcroot, crates, builddir + '.src', patched,
+                          _patched(srcroot, patches, patched))
             _meson_native(builddir + '.native')
             native = ['--native-file', builddir + '.native']
         subprocess.run(['meson', 'setup', '--cross-file', cross] + native
@@ -577,7 +629,8 @@ def meson_config(args):
         a = argparse.Namespace(
             cmd='meson', builddir=builddir, srcroot=srcroot,
             target=c.targets, list=False, emit=tmp, host=False,
-            external=c.external, crates=crates)
+            external=c.external, crates=crates, only=c.only,
+            without=c.without)
         if os.path.exists(os.path.join(out, 'Makefile.inc')):
             shutil.copy2(os.path.join(out, 'Makefile.inc'), tmp)
         for d, _, names in os.walk(out) if os.path.isdir(out) else ():
@@ -791,6 +844,10 @@ def cmd_cmake(args):
         kw['install'] = args.install
     if getattr(args, 'crates', None):
         kw['crates'] = args.crates
+    if args.cmd == 'meson':
+        kw.update(external=args.external or (),
+                  only=getattr(args, 'only', None),
+                  without=getattr(args, 'without', ()))
     ts = reader.read(args.builddir, args.srcroot,
                      targets=args.target or None, **kw)
     if args.list:

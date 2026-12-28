@@ -28,7 +28,8 @@ from nbimport.desc import Crate, Target                # noqa: E402
 
 FILES = {
     'proj/meson.build': '''
-project('proj', 'c', 'rust', default_options : ['rust_std=2021'])
+project('proj', 'c', 'rust', default_options : ['rust_std=2021',
+  'sysconfdir=/etc'])
 dep = subproject('dep').get_variable('dep')
 mac = import('rust').proc_macro('mac', 'mac.rs',
   rust_args : ['-Aunused_imports'])
@@ -42,8 +43,11 @@ genlib = static_library('genlib', gen, rust_abi : 'rust')
 core = static_library('core', 'core/lib.rs', rust_abi : 'c',
   link_with : [dep, mac, genlib, st], rust_args : ['--cfg', 'feature="x"'])
 other = static_library('other', 'o.c')
-shared_library('drv', 'drv.c', link_with : [core, other])
-shared_library('plain', 'drv2.c', link_with : other)
+patched = static_library('patched', 'pat/lib.rs', rust_abi : 'rust')
+shared_library('drv', 'drv.c', link_with : [core, other],
+  c_args : '-DHAVE_X', link_args : '-lm')
+shared_library('plain', 'drv2.c', link_with : other, link_args : '-lm')
+install_data('gen.txt', install_dir : get_option('sysconfdir') / 'proj')
 ''',
     'proj/subprojects/dep.wrap': '[wrap-file]\ndirectory = dep-1.0\n'
                                  'patch_directory = dep\n',
@@ -67,6 +71,20 @@ pub extern "C" fn core_sum() -> i32 {
 ''',
     'proj/st/lib.rs': 'pub mod list;\n',
     'proj/core/part.rs': 'pub fn one() -> i32 { 1 }\n',
+    'proj/pat/lib.rs': 'pub mod sub;\n',
+    'proj/pat/sub/mod.rs': 'pub mod one;\npub mod two;\n',
+    'proj/pat/sub/one.rs': 'pub fn one() -> i32 {\n    1\n}\n',
+    'proj/pat/sub/two.rs': 'pub fn two() -> i32 {\n    2\n}\n',
+    'one.patch': '''What it is for.
+
+--- a/pat/sub/one.rs
++++ b/pat/sub/one.rs
+@@ -1,3 +1,3 @@
+ pub fn one() -> i32 {
+-    1
++    11
+ }
+''',
     'proj/o.c': 'int o(void) { return 1; }\n',
     'proj/drv.c': 'int core_sum(void);\nint o(void);\n'
                   'int drv(void) { return core_sum() + o(); }\n',
@@ -100,7 +118,12 @@ class RustTest(unittest.TestCase):
         spec = importlib.util.spec_from_loader('vendor_script', loader)
         vendor = importlib.util.module_from_spec(spec)
         loader.exec_module(vendor)
-        vendor._meson_layout(cls.src, cls.crates, cls.build + '.src')
+        cls.vendor = vendor
+        patched = os.path.join(cls.build, meson.PATCHED)
+        vendor._meson_layout(
+            cls.src, cls.crates, cls.build + '.src', patched,
+            vendor._patched(cls.src, [os.path.join(cls.tmp, 'one.patch')],
+                            patched))
         for c in (['meson', 'setup', cls.build, cls.build + '.src'],
                   ['ninja', '-C', cls.build]):
             r = subprocess.run(c, capture_output=True, text=True)
@@ -122,6 +145,7 @@ class RustTest(unittest.TestCase):
                           'mac': ('proc-macro', True),
                           'genlib': ('rlib', False),
                           'st': ('rlib', False),
+                          'patched': ('rlib', False),
                           'core': ('staticlib', False)})
         self.assertEqual(sorted(self.rust['core'].deps),
                          ['dep', 'genlib', 'mac', 'st'])
@@ -139,7 +163,8 @@ class RustTest(unittest.TestCase):
         self.assertEqual(self.rust['core'].root, 'core/lib.rs')
         self.assertEqual(self.rust['dep'].root, '@C/dep-1.0/src/lib.rs')
         self.assertEqual(self.rust['genlib'].root, '@K/gen.rs')
-        self.assertEqual(self.targets['rust'].kept, ['gen.rs', 'list.rs'])
+        self.assertEqual(self.targets['rust'].kept,
+                         ['gen.rs', 'list.rs', 'patched/pat/sub/one.rs'])
 
     def test_structured(self):
         st = self.rust['st']
@@ -150,6 +175,44 @@ class RustTest(unittest.TestCase):
         self.assertIn('RUST_SRC.st=\tlib.rs\n', mk)
         self.assertIn('RUST_FILES.st=\tlib.rs=${IMPORT_SRCDIR}/st/lib.rs '
                       'list.rs=${IMPORT_KEPTDIR}/list.rs\n', mk)
+
+    def test_patched(self):
+        """A crate with a patched file is put together from dist/ and
+        the kept file; dist/ is as it was."""
+        c = self.rust['patched']
+        self.assertEqual(c.root, '@F/lib.rs')
+        self.assertEqual(c.files, {
+            'lib.rs': 'pat/lib.rs', 'sub/mod.rs': 'pat/sub/mod.rs',
+            'sub/one.rs': '@K/patched/pat/sub/one.rs',
+            'sub/two.rs': 'pat/sub/two.rs'})
+        with open(os.path.join(self.build, 'patched/pat/sub/one.rs')) as f:
+            self.assertIn('11', f.read())
+        with open(os.path.join(self.src, 'pat/sub/one.rs')) as f:
+            self.assertEqual(f.read(), FILES['proj/pat/sub/one.rs'])
+
+    def test_stale_patch(self):
+        """A patch that no longer applies is an error."""
+        p = os.path.join(self.tmp, 'stale.patch')
+        with open(p, 'w') as f:
+            f.write(FILES['one.patch'].replace('-    1\n', '-    3\n'))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.vendor._patched(self.src, [p],
+                                 os.path.join(self.tmp, 'stale'))
+
+    def test_only_without(self):
+        ts = meson.read(self.build, self.src, crates=self.crates,
+                        only={'m': ['drv']}, without=['-DHAVE_X'])
+        self.assertIn('m', self.targets['libplain'].syslibs)
+        self.assertNotIn('m', ts['libplain'].syslibs)
+        self.assertIn('m', ts['libdrv'].syslibs)
+        self.assertIn('-DHAVE_X', self.targets['libdrv'].langflags['C'])
+        self.assertNotIn('-DHAVE_X', ts['libdrv'].langflags['C'])
+
+    def test_etc(self):
+        """A file for /etc goes there, not below the prefix."""
+        mk = bsdmk.makefile(self.targets['install-files'], 'test', None)
+        self.assertIn('${DESTDIR}/etc/proj/', mk)
+        self.assertNotIn('${IMPORT_FILES_PREFIX}//etc', mk)
 
     def test_library(self):
         drv = self.targets['libdrv']
