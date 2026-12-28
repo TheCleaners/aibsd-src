@@ -24,6 +24,9 @@
 
 _NV_KO=		${NVIDIA_OPEN}/dist/kernel-open
 
+# The lists of names to keep are in these.
+_NV_MK=		${.CURDIR}/Makefile ${.CURDIR}/srcs.mk
+
 # NVIDIA's sources make no CTF: the compiler would have to describe the
 # types of 1400 files.
 NOCTF=		# defined
@@ -118,7 +121,7 @@ CLEANFILES+=	${b}.xz ${b}.xz.o ${b}.xz.tmp ${b}.xz.o.tmp
 
 _NV_CORE_EXPORTS=	${NV_CORE_DIR}/exports_link_command.txt
 
-_core.o: ${_NV_CORE_OBJS} ${NV_CORE_LDSCRIPT} ${_NV_CORE_EXPORTS}
+_core.o: ${_NV_CORE_OBJS} ${NV_CORE_LDSCRIPT} ${_NV_CORE_EXPORTS} ${_NV_MK}
 	${_MKTARGET_LINK}
 	${LD} -r --gc-sections ${NV_CORE_LDFLAGS} -T ${NV_CORE_LDSCRIPT} \
 	    -o ${.TARGET}.tmp ${_NV_CORE_OBJS} @${_NV_CORE_EXPORTS}
@@ -132,7 +135,7 @@ _NV_CORE_O=	_core.o
 
 ##### The module's objects
 .if !empty(NV_KEEP)
-_nvidia.o: ${_NV_OPEN_OBJS} ${_NV_CORE_O}
+_nvidia.o: ${_NV_OPEN_OBJS} ${_NV_CORE_O} ${_NV_MK}
 	${_MKTARGET_LINK}
 	${LD} -r -o ${.TARGET}.tmp ${_NV_OPEN_OBJS} ${_NV_CORE_O}
 	${OBJCOPY} ${NV_KEEP:@k@--keep-global-symbol=${k}@} \
