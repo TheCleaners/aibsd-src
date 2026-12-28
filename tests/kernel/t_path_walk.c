@@ -133,13 +133,25 @@ moment(unsigned us)
 	} while (timespeccmp(&now, &end, <));
 }
 
+/* Whether a run that began at start has looked enough, or too long. */
+static bool
+enough(time_t start)
+{
+	time_t now = time(NULL);
+
+	if (now < start + SECS)
+		return false;
+	return (atomic_load(&checked[0]) > 0 &&
+	    atomic_load(&checked[1]) > 0) || now >= start + 20 * SECS;
+}
+
 /* Go to and fro between the two states while threads look. */
 static void
 against(const char *p, void (*change)(int))
 {
 	pthread_t t[NTHREADS];
 	struct answer a;
-	time_t end;
+	time_t start;
 	unsigned i, n = 0;
 
 	path = p;
@@ -153,11 +165,12 @@ against(const char *p, void (*change)(int))
 
 	for (i = 0; i < NTHREADS; i++)
 		RZ(pthread_create(&t[i], NULL, looker, NULL));
-	for (end = time(NULL) + SECS; time(NULL) < end; n++) {
+	for (start = time(NULL); !enough(start); n++) {
 		atomic_fetch_add(&phase, 1);
 		change((n + 1) % 2);
 		atomic_fetch_add(&phase, 1);
-		moment(n % 16);
+		/* On a slow machine a look takes longer than that. */
+		moment(time(NULL) < start + SECS ? n % 16 : 10000);
 	}
 	atomic_store(&stop, true);
 	for (i = 0; i < NTHREADS; i++)
@@ -388,7 +401,7 @@ ATF_TC_BODY(reuse, tc)
 	pthread_t t[NTHREADS];
 	char name[64], tmp[64];
 	unsigned i, d, n = 0;
-	time_t end;
+	time_t start;
 
 	for (d = 0; d < 4; d++) {
 		snprintf(name, sizeof(name), "d%u", d);
@@ -397,7 +410,7 @@ ATF_TC_BODY(reuse, tc)
 	for (i = 0; i < NTHREADS; i++)
 		RZ(pthread_create(&t[i], NULL, churn_looker,
 		    (void *)(uintptr_t)(i + 1)));
-	for (end = time(NULL) + SECS; time(NULL) < end; n++) {
+	for (start = time(NULL); !enough(start); n++) {
 		d = n % 4;
 		i = (n / 4) % NFILES;
 		/* Whole when it gets its name. */
