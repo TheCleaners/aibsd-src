@@ -303,4 +303,11 @@ struct linux_cmsghdr {
 #define LINUX_SOCK_NONBLOCK	LINUX_O_NONBLOCK
 #endif
 
+#ifdef _KERNEL
+int	linux_do_sendmsg(struct lwp *, int, const struct linux_msghdr *, int,
+	    bool, register_t *);
+int	linux_do_recvmsg(struct lwp *, int, struct linux_msghdr *, int, bool,
+	    register_t *);
+#endif
+
 #endif /* !_LINUX_SOCKET_H */

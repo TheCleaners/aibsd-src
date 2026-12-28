@@ -439,6 +439,69 @@ accepted(void)
 	OK(close(s));
 }
 
+/*
+ * A descriptor passed along: the control data may end without the padding of
+ * its last message.
+ */
+struct fdmsg {
+	size_t	len;
+	int	level;
+	int	type;
+	int	fd;
+	int	pad;
+};
+
+static void
+passing(void)
+{
+	struct name a;
+	struct fdmsg f;
+	struct iov iov = { &byte, 1 };
+	struct msg m;
+	int s, c, d, n, i, len = name(&a, 'p');
+
+	OK(bind(s = socket(SOCK_DGRAM), &a, len));
+	CHECK((c = socket(SOCK_DGRAM)) != -1);
+	for (i = 0; i < 2; i++) {
+		m = (struct msg){ .name = 0 };
+		f = (struct fdmsg){ .len = 0 };
+		m.name = &a;
+		m.namelen = len;
+		m.iov = &iov;
+		m.iovlen = 1;
+		m.control = &f;
+		m.controllen = i ? sizeof(f) : sizeof(f) - sizeof(f.pad);
+		f.len = sizeof(f) - sizeof(f.pad);
+		f.level = 1;		/* SOL_SOCKET */
+		f.type = 1;		/* SCM_RIGHTS */
+		f.fd = s;
+		CHECK(sendmsg(c, &m) == 1);
+
+		f = (struct fdmsg){ .len = 0 };
+		m.name = 0;
+		m.controllen = sizeof(f);
+		CHECK(recvmsg(s, &m) == 1);
+		CHECK(m.controllen == sizeof(f));
+		CHECK(f.len == sizeof(f) - sizeof(f.pad));
+		CHECK(f.level == 1 && f.type == 1);
+		CHECK((d = f.fd) != -1 && d != s);
+		n = MAX;
+		OK(getsockname(d, &a, &n));
+		CHECK(n == len);
+		OK(close(d));
+	}
+	/* More than there is, and less than a header. */
+	f.len = sizeof(f) + 1;
+	m.name = &a;
+	m.namelen = len;
+	m.controllen = sizeof(f);
+	FAILS(LINUX_EINVAL, sendmsg(c, &m));
+	f.len = sizeof(f) - 2 * sizeof(int) - 1;
+	FAILS(LINUX_EINVAL, sendmsg(c, &m));
+	OK(close(c));
+	OK(close(s));
+}
+
 void __attribute__((__force_align_arg_pointer__))
 _start(void)
 {
@@ -449,6 +512,7 @@ _start(void)
 	automatic();
 	senders();
 	accepted();
+	passing();
 
 	connected(SOCK_SEQPACKET);
 	connected(SOCK_STREAM);

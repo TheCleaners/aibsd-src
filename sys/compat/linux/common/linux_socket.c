@@ -543,11 +543,64 @@ linux_to_bsd_cmsg_type(int level, int type)
 	}
 }
 
+/* The header of a control message as 32-bit programs have it. */
+struct linux32_cmsghdr {
+	uint32_t	cmsg_len;
+	int32_t		cmsg_level;
+	int32_t		cmsg_type;
+};
+
+static size_t
+linux_cmsg_hdrlen(bool c32)
+{
+
+	return c32 ? sizeof(struct linux32_cmsghdr) :
+	    sizeof(struct linux_cmsghdr);
+}
+
+static size_t
+linux_cmsg_align(size_t len, bool c32)
+{
+
+	return c32 ? roundup2(len, sizeof(uint32_t)) : LINUX_CMSG_ALIGN(len);
+}
+
+static int
+linux_cmsg_copyin(const void *uaddr, struct linux_cmsghdr *lc, bool c32)
+{
+	struct linux32_cmsghdr lc32;
+	int error;
+
+	if (!c32)
+		return copyin(uaddr, lc, sizeof(*lc));
+	if ((error = copyin(uaddr, &lc32, sizeof(lc32))) != 0)
+		return error;
+	memset(lc, 0, sizeof(*lc));
+	lc->cmsg_len = lc32.cmsg_len;
+	lc->cmsg_level = lc32.cmsg_level;
+	lc->cmsg_type = lc32.cmsg_type;
+	return 0;
+}
+
+static int
+linux_cmsg_copyout(const struct linux_cmsghdr *lc, void *uaddr, bool c32)
+{
+	struct linux32_cmsghdr lc32;
+
+	if (!c32)
+		return copyout(lc, uaddr, sizeof(*lc));
+	lc32.cmsg_len = lc->cmsg_len;
+	lc32.cmsg_level = lc->cmsg_level;
+	lc32.cmsg_type = lc->cmsg_type;
+	return copyout(&lc32, uaddr, sizeof(lc32));
+}
+
 /* What a control message for a Linux program holds, if not the same. */
 union linux_cmsg_buf {
 	struct linux_ucred	ucred;
 	struct linux_in_pktinfo	pktinfo;
 	struct linux_timeval	tv;
+	int32_t			tv32[2];	/* of 32-bit programs */
 	int			val;
 };
 
@@ -720,7 +773,7 @@ linux_received_flags(int flags)
  */
 static int
 linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
-    struct msghdr *msg)
+    struct msghdr *msg, bool c32)
 {
 	struct sockaddr_big nam;
 	struct mbuf *ctl_mbuf = NULL, *m;
@@ -731,7 +784,7 @@ linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
 	if (error)
 		return error;
 
-	msg->msg_flags = MSG_IOVUSRSPACE;
+	msg->msg_flags = c32 ? 0 : MSG_IOVUSRSPACE;
 
 	error = linux_autobind(l, s, true);
 	if (error)
@@ -754,11 +807,13 @@ linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
 	/*
 	 * Handle cmsg if there is any.
 	 */
-	if (LINUX_CMSG_FIRSTHDR(lmsg)) {
-		struct linux_cmsghdr l_cmsg, *l_cc;
+	if (lmsg->msg_controllen >= linux_cmsg_hdrlen(c32)) {
+		const size_t hdrlen = linux_cmsg_hdrlen(c32);
+		struct linux_cmsghdr l_cmsg;
+		const char *l_cc = lmsg->msg_control;
 		struct cmsghdr *cmsg;
 		socklen_t resid = msg->msg_controllen;
-		size_t clen, cidx = 0, cspace;
+		size_t clen, cidx = 0, cspace, dlen, step;
 		int bsdtype;
 		bool pktinfo;
 
@@ -766,39 +821,23 @@ linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
 		clen = MLEN;
 		control = mtod(ctl_mbuf, void *);
 
-		l_cc = LINUX_CMSG_FIRSTHDR(lmsg);
-		do {
-			if (resid < sizeof(l_cmsg)) {
-				error = EINVAL;
-				goto done;
-			}
-			error = copyin(l_cc, &l_cmsg, sizeof(l_cmsg));
+		for (; resid >= hdrlen; resid -= step, l_cc += step) {
+			error = linux_cmsg_copyin(l_cc, &l_cmsg, c32);
 			if (error)
 				goto done;
 
 			/*
-			 * Sanity check the control message length.
-			 * If either:
-			 *
-			 * 1. aligning it would overflow socklen_t, or
-			 * 2. aligning it exceeds msg_controllen, or
-			 * 3. adding the delta would overflow socklen_t, or
-			 * 4. it's not enough for a struct cmsghdr,
-			 *
-			 * then fail with EINVAL.
+			 * The message lies within what is left.  The last
+			 * one may come without its padding.
 			 */
-			CTASSERT(LINUX_CMSG_ALIGN(1) <=
-			    __type_max(__typeof(resid)));
-			if ((l_cmsg.cmsg_len >= __type_max(__typeof(resid)) -
-				LINUX_CMSG_ALIGN(1)) ||
-			    (LINUX_CMSG_ALIGN(l_cmsg.cmsg_len) > resid) ||
-			    (l_cmsg.cmsg_len >
-				__type_max(__typeof(cmsg->cmsg_len)) -
-				LINUX_CMSG_ALIGN_DELTA) ||
-			    (l_cmsg.cmsg_len < sizeof(l_cmsg))) {
+			if (l_cmsg.cmsg_len < hdrlen ||
+			    l_cmsg.cmsg_len > resid) {
 				error = EINVAL;
 				goto done;
 			}
+			dlen = l_cmsg.cmsg_len - hdrlen;
+			step = MIN(linux_cmsg_align(l_cmsg.cmsg_len, c32),
+			    resid);
 
 			/*
 			 * Refuse unsupported control messages, and
@@ -821,8 +860,6 @@ linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
 					 * The kernel tells the receiver who
 					 * sent it, if it wants to know.
 					 */
-					resid -= MIN(resid,
-					    LINUX_CMSG_ALIGN(l_cmsg.cmsg_len));
 					continue;
 
 				default:
@@ -833,7 +870,7 @@ linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
 				break;
 			case LINUX_SOL_IP:
 				if (l_cmsg.cmsg_type == LINUX_IP_PKTINFO) {
-					if (l_cmsg.cmsg_len != sizeof(l_cmsg) +
+					if (dlen !=
 					    sizeof(struct linux_in_pktinfo)) {
 						error = EINVAL;
 						goto done;
@@ -852,7 +889,7 @@ linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
 				break;
 			}
 
-			cspace = CMSG_SPACE(l_cmsg.cmsg_len - sizeof(l_cmsg));
+			cspace = CMSG_SPACE(dlen);
 
 			/* Check the buffer is big enough */
 			if (__predict_false(cidx + cspace > clen)) {
@@ -879,7 +916,7 @@ linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
 
 			/* Copy header */
 			cmsg = (void *)&control[cidx];
-			cmsg->cmsg_len = l_cmsg.cmsg_len + LINUX_CMSG_ALIGN_DELTA;
+			cmsg->cmsg_len = CMSG_LEN(dlen);
 			cmsg->cmsg_level = l_cmsg.cmsg_level;
 			cmsg->cmsg_type = l_cmsg.cmsg_type;
 
@@ -888,9 +925,7 @@ linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
 				CMSG_ALIGN(sizeof(*cmsg)) - sizeof(*cmsg));
 
 			/* Copyin the data */
-			error = copyin(LINUX_CMSG_DATA(l_cc),
-				CMSG_DATA(cmsg),
-				l_cmsg.cmsg_len - sizeof(l_cmsg));
+			error = copyin(l_cc + hdrlen, CMSG_DATA(cmsg), dlen);
 			if (error)
 				goto done;
 
@@ -908,9 +943,8 @@ linux_send_msghdr(struct lwp *l, int s, const struct linux_msghdr *lmsg,
 				cspace = CMSG_SPACE(sizeof(pi));
 			}
 
-			resid -= LINUX_CMSG_ALIGN(l_cmsg.cmsg_len);
 			cidx += cspace;
-		} while ((l_cc = LINUX_CMSG_NXTHDR(msg, l_cc, &l_cmsg)) && resid > 0);
+		}
 
 		if (cidx == 0) {
 			/* Nothing but what we drop. */
@@ -954,23 +988,35 @@ linux_sys_sendmsg(struct lwp *l, const struct linux_sys_sendmsg_args *uap, regis
 		syscallarg(struct linux_msghdr *) msg;
 		syscallarg(u_int) flags;
 	} */
-	struct msghdr	msg;
 	struct linux_msghdr lmsg;
 	int		error;
-	int		bflags;
 
 	error = copyin(SCARG(uap, msg), &lmsg, sizeof(lmsg));
 	if (error)
 		return error;
+	return linux_do_sendmsg(l, SCARG(uap, s), &lmsg, SCARG(uap, flags),
+	    false, retval);
+}
 
-	error = linux_send_flags(SCARG(uap, s), SCARG(uap, flags), &bflags);
+/*
+ * With c32 for a 32-bit program: control messages have the layout they have
+ * there, and msg_iov is the caller's, in the kernel.
+ */
+int
+linux_do_sendmsg(struct lwp *l, int s, const struct linux_msghdr *lmsg,
+    int flags, bool c32, register_t *retval)
+{
+	struct msghdr msg;
+	int error, bflags;
+
+	error = linux_send_flags(s, flags, &bflags);
 	if (error)
 		return error;
 
-	error = linux_send_msghdr(l, SCARG(uap, s), &lmsg, &msg);
+	error = linux_send_msghdr(l, s, lmsg, &msg, c32);
 	if (error)
 		return error;
-	return do_sys_sendmsg(l, SCARG(uap, s), &msg, bflags, retval);
+	return do_sys_sendmsg(l, s, &msg, bflags, retval);
 }
 
 /*
@@ -1035,8 +1081,10 @@ linux_sys_recvfrom(struct lwp *l, const struct linux_sys_recvfrom_args *uap, reg
 }
 
 static int
-linux_copyout_msg_control(struct lwp *l, struct msghdr *mp, struct mbuf *control)
+linux_copyout_msg_control(struct lwp *l, struct msghdr *mp,
+    struct mbuf *control, bool c32)
 {
+	const size_t hdrlen = linux_cmsg_hdrlen(c32);
 	int error = 0;
 	struct cmsghdr *cmsg;
 	struct linux_cmsghdr linux_cmsg;
@@ -1075,30 +1123,38 @@ linux_copyout_msg_control(struct lwp *l, struct msghdr *mp, struct mbuf *control
 		dlen = cmsg->cmsg_len - CMSG_LEN(0);
 		if (!bsd_to_linux_cmsg(&linux_cmsg, &data, &dlen, &buf))
 			continue;
-		linux_cmsg.cmsg_len = LINUX_CMSG_LEN(dlen);
+		if (c32 && cmsg->cmsg_level == SOL_SOCKET &&
+		    cmsg->cmsg_type == SCM_TIMESTAMP) {
+			const struct linux_timeval tv = buf.tv;
+
+			buf.tv32[0] = tv.tv_sec;
+			buf.tv32[1] = tv.tv_usec;
+			dlen = sizeof(buf.tv32);
+		}
+		linux_cmsg.cmsg_len = hdrlen + dlen;
 
 		if (linux_cmsg.cmsg_len > q_end - q) {
 			/* Not enough room for the parameter */
 			mp->msg_flags |= MSG_CTRUNC;
-			if (q_end - q <= sizeof(linux_cmsg))
+			if (q_end - q <= hdrlen)
 				/* Discard if header wont fit */
 				break;
 			if (cmsg->cmsg_level == SOL_SOCKET &&
 			    cmsg->cmsg_type == SCM_RIGHTS)
 				/* Do not truncate me ... */
 				break;
-			dlen = q_end - q - sizeof(linux_cmsg);
-			linux_cmsg.cmsg_len = LINUX_CMSG_LEN(dlen);
+			dlen = q_end - q - hdrlen;
+			linux_cmsg.cmsg_len = hdrlen + dlen;
 		}
 
 		/* There can be padding between the header and data... */
-		error = copyout(&linux_cmsg, q, sizeof(linux_cmsg));
+		error = linux_cmsg_copyout(&linux_cmsg, q, c32);
 		if (error != 0)
 			break;
-		error = copyout(data, q + sizeof(linux_cmsg), dlen);
+		error = copyout(data, q + hdrlen, dlen);
 		if (error != 0)
 			break;
-		q += MIN(LINUX_CMSG_SPACE(dlen), q_end - q);
+		q += MIN(hdrlen + linux_cmsg_align(dlen, c32), q_end - q);
 	}
 
 	/* The files of messages that didn't get there are closed. */
@@ -1116,51 +1172,61 @@ linux_sys_recvmsg(struct lwp *l, const struct linux_sys_recvmsg_args *uap, regis
 		syscallarg(struct linux_msghdr *) msg;
 		syscallarg(u_int) flags;
 	} */
-	struct msghdr	msg;
 	struct linux_msghdr lmsg;
 	int		error;
-	struct mbuf	*from, *control;
 
 	error = copyin(SCARG(uap, msg), &lmsg, sizeof(lmsg));
 	if (error)
 		return error;
-	error = linux_to_bsd_msghdr(&lmsg, &msg);
+	error = linux_do_recvmsg(l, SCARG(uap, s), &lmsg, SCARG(uap, flags),
+	    false, retval);
+	if (error)
+		return error;
+	return copyout(&lmsg, SCARG(uap, msg), sizeof(lmsg));
+}
+
+/* As linux_do_sendmsg.  Lengths and flags in *lmsg are updated. */
+int
+linux_do_recvmsg(struct lwp *l, int s, struct linux_msghdr *lmsg, int flags,
+    bool c32, register_t *retval)
+{
+	struct msghdr msg;
+	struct mbuf *from, *control;
+	int error;
+
+	error = linux_to_bsd_msghdr(lmsg, &msg);
 	if (error)
 		return error;
 
-	error = linux_recv_flags(SCARG(uap, s), SCARG(uap, flags),
-	    &msg.msg_flags);
+	error = linux_recv_flags(s, flags, &msg.msg_flags);
 	if (error)
 		return error;
-	msg.msg_flags |= MSG_IOVUSRSPACE;
+	if (!c32)
+		msg.msg_flags |= MSG_IOVUSRSPACE;
 
-	error = do_sys_recvmsg(l, SCARG(uap, s), &msg, &from,
+	error = do_sys_recvmsg(l, s, &msg, &from,
 	    msg.msg_control != NULL ? &control : NULL, retval);
 	if (error != 0)
 		return error;
 
 	if (msg.msg_control != NULL)
-		error = linux_copyout_msg_control(l, &msg, control);
+		error = linux_copyout_msg_control(l, &msg, control, c32);
 
 	if (error == 0)
 		error = linux_copyout_from(msg.msg_name, NULL,
 		    &msg.msg_namelen, from);
 	else
 		m_freem(from);
+	if (error)
+		return error;
 
-	if (error == 0) {
-		msg.msg_flags = linux_received_flags(msg.msg_flags);
-		if (msg.msg_flags < 0)
-			/* Some flag unsupported by Linux */
-			error = EINVAL;
-		else {
-			ktrkuser("msghdr", &msg, sizeof(msg));
-			bsd_to_linux_msghdr(&msg, &lmsg);
-			error = copyout(&lmsg, SCARG(uap, msg), sizeof(lmsg));
-		}
-	}
-
-	return (error);
+	msg.msg_flags = linux_received_flags(msg.msg_flags);
+	if (msg.msg_flags < 0)
+		/* Some flag unsupported by Linux */
+		return EINVAL;
+	ktrkuser("msghdr", &msg, sizeof(msg));
+	bsd_to_linux_msghdr(&msg, lmsg);
+	return 0;
 }
 
 /*
@@ -2513,7 +2579,7 @@ linux_sys_sendmmsg(struct lwp *l, const struct linux_sys_sendmmsg_args *uap,
 		error = copyin(SCARG(uap, msgvec) + dg, &lmsg, sizeof(lmsg));
 		if (error)
 			break;
-		error = linux_send_msghdr(l, s, &lmsg.msg_hdr, msg);
+		error = linux_send_msghdr(l, s, &lmsg.msg_hdr, msg, false);
 		if (error)
 			break;
 
@@ -2625,7 +2691,8 @@ linux_sys_recvmmsg(struct lwp *l, const struct linux_sys_recvmmsg_args *uap,
 		}
 
 		if (msg->msg_control != NULL)
-			error = linux_copyout_msg_control(l, msg, control);
+			error = linux_copyout_msg_control(l, msg, control,
+			    false);
 		if (error)
 			break;
 

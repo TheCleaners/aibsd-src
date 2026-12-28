@@ -41,6 +41,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux32_socket.c,v 1.33 2026/09/20 13:43:51 riastrad
 #include <sys/signal.h>
 #include <sys/dirent.h>
 #include <sys/kernel.h>
+#include <sys/kmem.h>
 #include <sys/fcntl.h>
 #include <sys/select.h>
 #include <sys/proc.h>
@@ -80,6 +81,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux32_socket.c,v 1.33 2026/09/20 13:43:51 riastrad
 #include <compat/linux/common/linux_sockio.h>
 #include <compat/linux/common/linux_ipc.h>
 #include <compat/linux/common/linux_sem.h>
+#include <compat/linux/common/linux_socket.h>
 #include <compat/linux/linux_syscallargs.h>
 
 #include <compat/linux32/common/linux32_types.h>
@@ -322,6 +324,44 @@ linux32_sys_getsockname(struct lwp *l, const struct linux32_sys_getsockname_args
 	return linux_sys_getsockname(l, &ua, retval);
 }
 
+/*
+ * Copy in the header of a message, which has the layout of ours, and its
+ * iovec.  *iovp is aiov, or to be freed if there are more than fit.
+ */
+static int
+linux32_msghdr_copyin(const struct netbsd32_msghdr *umsg,
+    struct netbsd32_msghdr *msg32, struct linux_msghdr *lmsg,
+    struct iovec *aiov, struct iovec **iovp)
+{
+	struct iovec *iov = aiov;
+	int error;
+
+	error = copyin(umsg, msg32, sizeof(*msg32));
+	if (error)
+		return error;
+	if (msg32->msg_iovlen > UIO_MAXIOV)
+		return EMSGSIZE;
+	if (msg32->msg_iovlen > UIO_SMALLIOV)
+		iov = kmem_alloc(msg32->msg_iovlen * sizeof(*iov), KM_SLEEP);
+	error = netbsd32_to_iovecin(NETBSD32PTR64(msg32->msg_iov), iov,
+	    msg32->msg_iovlen);
+	if (error) {
+		if (iov != aiov)
+			kmem_free(iov, msg32->msg_iovlen * sizeof(*iov));
+		return error;
+	}
+
+	memset(lmsg, 0, sizeof(*lmsg));
+	lmsg->msg_name = NETBSD32PTR64(msg32->msg_name);
+	lmsg->msg_namelen = msg32->msg_namelen;
+	lmsg->msg_iov = iov;
+	lmsg->msg_iovlen = msg32->msg_iovlen;
+	lmsg->msg_control = NETBSD32PTR64(msg32->msg_control);
+	lmsg->msg_controllen = msg32->msg_controllen;
+	*iovp = iov;
+	return 0;
+}
+
 int
 linux32_sys_sendmsg(struct lwp *l, const struct linux32_sys_sendmsg_args *uap, register_t *retval)
 {
@@ -330,14 +370,20 @@ linux32_sys_sendmsg(struct lwp *l, const struct linux32_sys_sendmsg_args *uap, r
 		syscallarg(netbsd32_msghdrp_t) msg;
 		syscallarg(int) flags;
 	} */
-	struct linux_sys_sendmsg_args ua;
+	struct netbsd32_msghdr msg32;
+	struct linux_msghdr lmsg;
+	struct iovec aiov[UIO_SMALLIOV], *iov;
+	int error;
 
-	memset(&ua, 0, sizeof(ua));
-	NETBSD32TO64_UAP(s);
-	NETBSD32TOP_UAP(msg, struct msghdr);
-	NETBSD32TO64_UAP(flags);
-
-	return linux_sys_sendmsg(l, &ua, retval);
+	error = linux32_msghdr_copyin(SCARG_P32(uap, msg), &msg32, &lmsg,
+	    aiov, &iov);
+	if (error)
+		return error;
+	error = linux_do_sendmsg(l, SCARG(uap, s), &lmsg, SCARG(uap, flags),
+	    true, retval);
+	if (iov != aiov)
+		kmem_free(iov, msg32.msg_iovlen * sizeof(*iov));
+	return error;
 }
 
 int
@@ -348,14 +394,26 @@ linux32_sys_recvmsg(struct lwp *l, const struct linux32_sys_recvmsg_args *uap, r
 		syscallarg(netbsd32_msghdrp_t) msg;
 		syscallarg(int) flags;
 	} */
-	struct linux_sys_recvmsg_args ua;
+	struct netbsd32_msghdr msg32;
+	struct linux_msghdr lmsg;
+	struct iovec aiov[UIO_SMALLIOV], *iov;
+	int error;
 
-	memset(&ua, 0, sizeof(ua));
-	NETBSD32TO64_UAP(s);
-	NETBSD32TOP_UAP(msg, struct msghdr);
-	NETBSD32TO64_UAP(flags);
+	error = linux32_msghdr_copyin(SCARG_P32(uap, msg), &msg32, &lmsg,
+	    aiov, &iov);
+	if (error)
+		return error;
+	error = linux_do_recvmsg(l, SCARG(uap, s), &lmsg, SCARG(uap, flags),
+	    true, retval);
+	if (iov != aiov)
+		kmem_free(iov, msg32.msg_iovlen * sizeof(*iov));
+	if (error)
+		return error;
 
-	return linux_sys_recvmsg(l, &ua, retval);
+	msg32.msg_namelen = lmsg.msg_namelen;
+	msg32.msg_controllen = lmsg.msg_controllen;
+	msg32.msg_flags = lmsg.msg_flags;
+	return copyout(&msg32, SCARG_P32(uap, msg), sizeof(msg32));
 }
 
 int
