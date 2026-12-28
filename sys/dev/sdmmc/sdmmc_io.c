@@ -149,11 +149,13 @@ sdmmc_io_scan(struct sdmmc_softc *sc)
 	SDMMC_LOCK(sc);
 
 	sf0 = sdmmc_function_alloc(sc);
+	if (sf0 == NULL)
+		goto out;
 	sf0->number = 0;
 	error = sdmmc_set_relative_addr(sc, sf0);
 	if (error) {
 		aprint_error_dev(sc->sc_dev, "couldn't set I/O RCA\n");
-		SET(sf0->flags, SFF_ERROR);
+		sdmmc_function_free(sf0);
 		goto out;
 	}
 	sc->sc_fn0 = sf0;
@@ -173,6 +175,8 @@ sdmmc_io_scan(struct sdmmc_softc *sc)
 
 	for (i = 1; i <= sc->sc_function_count; i++) {
 		sf = sdmmc_function_alloc(sc);
+		if (sf == NULL)
+			break;
 		sf->number = i;
 		sf->rca = sf0->rca;
 		SIMPLEQ_INSERT_TAIL(&sc->sf_head, sf, sf_list);
@@ -788,7 +792,7 @@ sdmmc_intr_establish(device_t dev, int (*fun)(void *), void *arg,
 		free(ih, M_DEVBUF);
 		return NULL;
 	}
-	strlcpy(ih->ih_name, name, strlen(name));
+	strlcpy(ih->ih_name, name, strlen(name) + 1);
 	ih->ih_softc = sc;
 	ih->ih_fun = fun;
 	ih->ih_arg = arg;
