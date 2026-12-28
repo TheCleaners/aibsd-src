@@ -56,7 +56,7 @@ static lockops_t mutex_spin_lockops = {
 	.lo_type = LOCKOPS_SPIN,
 	.lo_dump = NULL,
 };
-static lockops_t mutex_adaptive_lockops = {
+lockops_t mutex_adaptive_lockops = {	/* subr_lockdebug.c asks */
 	.lo_name = "mutex",
 	.lo_type = LOCKOPS_SLEEP,
 	.lo_dump = NULL,
