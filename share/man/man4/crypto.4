@@ -53,7 +53,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 .\" THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd January 27, 2014
+.Dd December 28, 2026
 .Dt CRYPTO 4
 .Os
 .Sh NAME
@@ -409,6 +409,12 @@ field is filled with the error code.
 The failure of an operation does not
 prevent the other operations from being started.
 .Pp
+The operations of one open file, together with the results that have not
+been retrieved yet, can hold up to 16 megabytes of memory.
+Beyond that the status of new operations is
+.Er ENOMEM
+until results are retrieved.
+.Pp
 The
 .Xr select 2
 or
@@ -514,6 +520,8 @@ must be filled in with exactly
 arguments, each encoded as a
 .Fa struct crparam
 (address, bitlength) pair.
+.Pp
+An argument can have up to 65536 bits.
 .Pp
 The semantics of these arguments are currently undocumented.
 .It Dv CIOCNFKEYM Fa struct crypt_mkop *mkop

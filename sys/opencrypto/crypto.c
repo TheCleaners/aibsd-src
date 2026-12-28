@@ -1325,21 +1325,7 @@ crypto_dispatch(struct cryptop *crp)
 	crp_qs = crypto_get_crp_qs(&s);
 	crp_q = crp_qs->crp_q;
 	cap = crypto_checkdriver_lock(CRYPTO_SESID2HID(crp->crp_sid));
-	/*
-	 * TODO:
-	 * If we can ensure the driver has been valid until the driver is
-	 * done crypto_unregister(), this migrate operation is not required.
-	 */
-	if (cap == NULL) {
-		/*
-		 * The driver must be detached, so this request will migrate
-		 * to other drivers in cryptointr() later.
-		 */
-		TAILQ_INSERT_TAIL(crp_q, crp, crp_next);
-		goto out;
-	}
-
-	if (cap->cc_qblocked != 0) {
+	if (cap != NULL && cap->cc_qblocked != 0) {
 		crypto_driver_unlock(cap);
 		/*
 		 * The driver is blocked, just queue the op until
@@ -1352,9 +1338,11 @@ crypto_dispatch(struct cryptop *crp)
 	/*
 	 * Caller marked the request to be processed
 	 * immediately; dispatch it directly to the
-	 * driver unless the driver is currently blocked.
+	 * driver unless the driver is currently blocked.  If the driver is
+	 * gone, crypto_invoke() completes the request with an error.
 	 */
-	crypto_driver_unlock(cap);
+	if (cap != NULL)
+		crypto_driver_unlock(cap);
 	result = crypto_invoke(crp, 0);
 	KASSERTMSG(result == 0 || result == ERESTART, "result=%d", result);
 	if (result == ERESTART) {
@@ -1394,44 +1382,25 @@ crypto_kdispatch(struct cryptkop *krp)
 
 	crp_qs = crypto_get_crp_qs(&s);
 	crp_kq = crp_qs->crp_kq;
-	cap = crypto_checkdriver_lock(krp->krp_hid);
-	/*
-	 * TODO:
-	 * If we can ensure the driver has been valid until the driver is
-	 * done crypto_unregister(), this migrate operation is not required.
-	 */
-	if (cap == NULL) {
-		TAILQ_INSERT_TAIL(crp_kq, krp, krp_next);
-		goto out;
-	}
-
-	if (cap->cc_kqblocked != 0) {
-		crypto_driver_unlock(cap);
-		/*
-		 * The driver is blocked, just queue the op until
-		 * it unblocks and the swi thread gets kicked.
-		 */
-		TAILQ_INSERT_TAIL(crp_kq, krp, krp_next);
-		goto out;
-	}
-
-	crypto_driver_unlock(cap);
 	result = crypto_kinvoke(krp, 0);
 	KASSERTMSG(result == 0 || result == ERESTART, "result=%d", result);
 	if (result == ERESTART) {
 		/*
-		 * The driver ran out of resources, mark the
-		 * driver ``blocked'' for cryptop's and put
-		 * the op on the queue.
+		 * The driver that crypto_kinvoke() chose ran out of
+		 * resources, or it is blocked since an earlier request:
+		 * queue the op until it unblocks and the swi thread gets
+		 * kicked.
 		 */
-		crypto_driver_lock(cap);
-		cap->cc_kqblocked = 1;
+		cap = crypto_checkdriver_lock(krp->krp_hid);
+		if (cap->cc_kqblocked) {
+			TAILQ_INSERT_TAIL(crp_kq, krp, krp_next);
+		} else {
+			cap->cc_kqblocked = 1;
+			TAILQ_INSERT_HEAD(crp_kq, krp, krp_next);
+			cryptostats.cs_kblocks++;
+		}
 		crypto_driver_unlock(cap);
-		TAILQ_INSERT_HEAD(crp_kq, krp, krp_next);
-		cryptostats.cs_kblocks++;
 	}
-
-out:
 	crypto_put_crp_qs(&s);
 }
 
@@ -1471,14 +1440,21 @@ crypto_kinvoke(struct cryptkop *krp, int hint)
 		}
 		break;
 	}
+	/* The last driver may have been one of those passed over. */
+	if (hid == crypto_drivers_num)
+		cap = NULL;
 	mutex_exit(&crypto_drv_mtx);
 	if (cap != NULL) {
 		int (*process)(void *, struct cryptkop *, int);
 		void *arg;
 
+		krp->krp_hid = hid;
+		if (cap->cc_kqblocked) {
+			crypto_driver_unlock(cap);
+			return ERESTART;
+		}
 		process = cap->cc_kprocess;
 		arg = cap->cc_karg;
-		krp->krp_hid = hid;
 		krp->reqcpu = curcpu();
 		crypto_driver_unlock(cap);
 		error = (*process)(arg, krp, hint);
@@ -1555,11 +1531,11 @@ crypto_invoke(struct cryptop *crp, int hint)
 		    error);
 		return error;
 	} else {
-		if (cap != NULL) {
+		/* The session stays with its owner, who frees it. */
+		if (cap != NULL)
 			crypto_driver_unlock(cap);
-			crypto_freesession(crp->crp_sid);
-		}
 		crp->crp_etype = SET_ERROR(ENODEV);
+		crp->reqcpu = curcpu();
 		crypto_done(crp);
 		return 0;
 	}
@@ -1779,7 +1755,7 @@ crypto_getfeat(int *featp)
 		if (cap->cc_kprocess == NULL)
 			goto unlock;
 
-		for (int kalg = 0; kalg < CRK_ALGORITHM_MAX; kalg++)
+		for (int kalg = 0; kalg <= CRK_ALGORITHM_MAX; kalg++)
 			if ((cap->cc_kalg[kalg] &
 			    CRYPTO_ALG_FLAG_SUPPORTED) != 0)
 				feat |=  1 << kalg;
@@ -1968,7 +1944,7 @@ cryptoret_softint(void *arg __unused)
 		krp = TAILQ_FIRST(crp_ret_kq);
 		if (krp != NULL) {
 			TAILQ_REMOVE(crp_ret_kq, krp, krp_next);
-			qs->crp_ret_q_len--;
+			qs->crp_ret_kq_len--;
 			krp->krp_flags &= ~CRYPTO_F_ONRETQ;
 		}
 
