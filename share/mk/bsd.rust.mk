@@ -126,6 +126,8 @@ ${_RUST_OUT.${_c}}: ${_RUST_SRC.${_c}} ${_RUST_IN.${_c}} ${TOOL_RUSTC:M/*}
 ##### Basic targets
 realall:	${_RUST_OUTS}
 
+${TARGETS}:	# ensure existence
+
 CLEANFILES+=	${_RUST_OUTS}
 CLEANDIRFILES+=	${_RUST_DEPFILES}
 
