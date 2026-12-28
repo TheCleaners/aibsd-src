@@ -100,7 +100,9 @@ __KERNEL_RCSID(0, "$NetBSD: kern_heartbeat.c,v 1.15 2026/01/04 01:34:05 riastrad
 #include <sys/heartbeat.h>
 #include <sys/ipi.h>
 #include <sys/kernel.h>
+#include <sys/lwp.h>
 #include <sys/mutex.h>
+#include <sys/proc.h>
 #include <sys/sdt.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
@@ -458,6 +460,107 @@ heartbeat_start(void)
 }
 
 /*
+ * heartbeat_trace_ipi(cookie)
+ *
+ *	IPI handler: print what this CPU is doing.
+ */
+static void
+heartbeat_trace_ipi(void *cookie)
+{
+	bool *ack = cookie;
+
+	printf("%s[%d %s]:\n", cpu_name(curcpu()), curlwp->l_lid,
+	    curlwp->l_name ? curlwp->l_name : curproc->p_comm);
+#ifdef DDB
+	db_stacktrace();
+#endif
+	atomic_store_release(ack, true);
+}
+
+/*
+ * heartbeat_show_cpus()
+ *
+ *	Soft interrupts are stuck on this CPU, likely for a lock.  Print
+ *	for each CPU the LWP on it and the one below, if that is a soft
+ *	interrupt, with the lock it waits for and the lock's owner; then
+ *	the stacks of the other CPUs.  Called once, about to panic.
+ *
+ *	LWPs are never unmapped, so that a stale one can be read.  The
+ *	owner is only compared, as the lock may be of any kind.
+ */
+static void __noinline
+heartbeat_show_cpus(void)
+{
+	static volatile unsigned once;
+	static bool ack;
+	static ipi_msg_t msg = {
+		.func = &heartbeat_trace_ipi,
+		.arg = &ack,
+	};
+	CPU_INFO_ITERATOR cii, cij;
+	struct cpu_info *ci, *cj;
+	struct lwp *l, *onproc;
+	volatile uintptr_t *lock;
+	uintptr_t owner;
+	unsigned countdown;
+
+	if (atomic_swap_uint(&once, 1) != 0)
+		return;
+
+	/* No other CPU is to panic for this one meanwhile. */
+	atomic_store_relaxed(&heartbeat_max_period_ticks, 0);
+
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		l = atomic_load_relaxed(&ci->ci_curlwp);
+		onproc = atomic_load_relaxed(&ci->ci_onproc);
+		if (l == NULL)
+			continue;
+		printf("%s: lwp %p %d.%d stat %d", cpu_name(ci), l,
+		    l->l_proc->p_pid, l->l_lid, l->l_stat);
+		if (onproc != NULL && onproc != l)
+			printf(" on top of %p %d.%d stat %d", onproc,
+			    onproc->l_proc->p_pid, onproc->l_lid,
+			    onproc->l_stat);
+		lock = atomic_load_relaxed(&l->l_ld_wanted);
+		if (lock != NULL) {
+			owner = atomic_load_relaxed(lock) &
+			    ~(uintptr_t)(MIN_LWP_ALIGNMENT - 1);
+			printf(" wants lock %p owner %#jx", lock,
+			    (uintmax_t)owner);
+			for (CPU_INFO_FOREACH(cij, cj)) {
+				if (owner != 0 &&
+				    (owner == (uintptr_t)cj->ci_curlwp ||
+				    owner == (uintptr_t)cj->ci_onproc))
+					printf(" (%s)", cpu_name(cj));
+			}
+		}
+		printf("\n");
+	}
+
+	if (!ipi_percpu_ready())
+		return;
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		if (ci == curcpu() ||
+		    atomic_load_relaxed(&ci->ci_heartbeat_suspend))
+			continue;
+		atomic_store_relaxed(&ack, false);
+		ipi_unicast(&msg, ci);
+		/* A console may be slow. */
+		for (countdown = 2000; countdown != 0; countdown--) {
+			if (atomic_load_acquire(&ack))
+				break;
+			DELAY(1000);
+		}
+		if (countdown == 0) {
+			/* The message is still in use: no more of them. */
+			printf("%s: no answer\n", cpu_name(ci));
+			break;
+		}
+		ipi_wait(&msg);
+	}
+}
+
+/*
  * defibrillator(cookie)
  *
  *	IPI handler for defibrillation.  If the CPU's heart has stopped
@@ -492,6 +595,7 @@ defibrillator(void *cookie)
 	if (atomic_load_relaxed(&panicstr) != NULL)
 		return;
 
+	heartbeat_show_cpus();
 	panic("%s[%d %s]: heart stopped beating", cpu_name(curcpu()),
 	    curlwp->l_lid,
 	    curlwp->l_name ? curlwp->l_name : curproc->p_comm);
@@ -716,6 +820,9 @@ heartbeat(void)
 	 */
 	d = uptime - cache;
 	if (__predict_false(d > period_secs)) {
+		printf("%s: softints stuck for %u seconds\n",
+		    cpu_name(curcpu()), d);
+		heartbeat_show_cpus();
 		panic("%s: softints stuck for %u seconds",
 		    cpu_name(curcpu()), d);
 	}
