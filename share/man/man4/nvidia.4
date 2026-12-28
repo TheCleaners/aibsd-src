@@ -58,10 +58,12 @@ They run with
 .Xr compat_linux 8 ,
 and must be of the same version as the driver.
 .Ss Firmware
-The driver starts no card without two firmware files of its own version,
-which are not part of the system.
-They belong in the directory
-.Pa /libdata/firmware/nvidia/620.85.02 :
+The driver starts no card without two firmware files of its own version.
+They are in the directory
+.Pa /libdata/firmware/nvidia/620.85.02 ,
+installed with the system unless it was built with
+.Sy MKNVIDIAFIRMWARE=no
+.Pq see Xr mk.conf 5 :
 .Bl -tag -width "ucodes_ga10x.bin"
 .It Pa gsp_tu10x.bin , ucodes_tu10x.bin
 for cards with PCI device numbers up to 21ff: Turing and GA100

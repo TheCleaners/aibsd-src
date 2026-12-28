@@ -4,6 +4,9 @@
 
 # nouveau's firmware is in external/linux-firmware.
 
+.if ${MKNVIDIAFIRMWARE} != "no"
+SUBDIR+=	open
+.endif
 .if ${MKTEGRAFIRMWARE} != "no"
 SUBDIR+=	tegra
 .endif

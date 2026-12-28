@@ -2,3 +2,7 @@
 	path = external/linux-firmware/dist
 	url = https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git
 	shallow = true
+[submodule "external/nvidia-firmware/open/dist"]
+	path = external/nvidia-firmware/open/dist
+	url = https://github.com/TheCleaners/nvidia-open-firmware.git
+	shallow = true

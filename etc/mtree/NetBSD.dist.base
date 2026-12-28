@@ -215,6 +215,7 @@
 ./libdata/firmware/nouveau/nvidia/tu117/nvdec
 ./libdata/firmware/nouveau/nvidia/tu117/sec2
 ./libdata/firmware/nvidia
+./libdata/firmware/nvidia/620.85.02
 ./libdata/firmware/nvidia/tegra124
 ./libdata/firmware/nvidia/tegra210
 ./libdata/firmware/qat

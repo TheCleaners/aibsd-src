@@ -1023,7 +1023,12 @@ A component (see
 .Sy PRESET ) ;
 it needs
 .Sy MKDRM .
-The firmware that the driver loads is not part of the source tree.
+When it is
+.Dq no ,
+.Sy MKNVIDIAFIRMWARE
+defaults to
+.Dq no
+too.
 .DFLT
 .Dq yes
 .
@@ -1832,6 +1837,21 @@ will be built and installed.
 on
 .Sy m68000 ;
 .Dq yes
+on other platforms.
+.
+.It Sy MKNVIDIAFIRMWARE
+.YorN
+Indicates whether to install the firmware that
+.Xr nvidia 4 ,
+NVIDIA's own driver, loads: the directory of the driver's version in
+.Pa /libdata/firmware/nvidia ,
+about 100 megabytes.
+Without it the driver takes no card, and nouveau is used.
+.DFLT
+.Dq yes
+on
+.Sy x86_64 ,
+.Dq no
 on other platforms.
 .
 .It Sy MKOBJ

@@ -953,6 +953,9 @@ FIRMWAREDIR?=	/libdata/firmware
 # The firmware of the DRM drivers: Linux's linux-firmware, a submodule
 # (git submodule update --init external/linux-firmware/dist).
 FIRMWARESRCDIR?=	${NETBSDSRCDIR}/external/linux-firmware/dist
+# The firmware of NVIDIA's own driver, a submodule too
+# (external/nvidia-firmware/open/dist).
+NVIDIAFIRMWARESRCDIR?=	${NETBSDSRCDIR}/external/nvidia-firmware/open/dist
 FIRMWAREGRP?=	wheel
 FIRMWAREOWN?=	root
 FIRMWAREMODE?=	${NONBINMODE}
@@ -1620,6 +1623,7 @@ MKI915FIRMWARE.x86_64=		yes
 MKNOUVEAUFIRMWARE.aarch64=	yes
 MKNOUVEAUFIRMWARE.i386=		yes
 MKNOUVEAUFIRMWARE.x86_64=	yes
+MKNVIDIAFIRMWARE.x86_64=	yes
 MKRADEONFIRMWARE.aarch64=	yes
 MKRADEONFIRMWARE.i386=		yes
 MKRADEONFIRMWARE.x86_64=	yes
@@ -1688,6 +1692,12 @@ FIRMWARE_MISSING=	yes
 ${_v}?=	no
 .endfor
 .endif
+.if !exists(${NVIDIAFIRMWARESRCDIR}/LICENSE)
+.if !defined(MKNVIDIAFIRMWARE) && ${MKNVIDIAFIRMWARE.${MACHINE_ARCH}:Uno} != "no"
+NVIDIAFIRMWARE_MISSING=	yes
+.endif
+MKNVIDIAFIRMWARE?=	no
+.endif
 
 # compat with old names
 MKDEBUGKERNEL?=${MKKDEBUG:Uno}
@@ -1722,6 +1732,7 @@ _MKVARS.no= \
 	MKMANZ \
 	MKNOUVEAUFIRMWARE \
 	MKNSD \
+	MKNVIDIAFIRMWARE \
 	MKOBJDIRS \
 	MKPCC \
 	MKPICINSTALL \

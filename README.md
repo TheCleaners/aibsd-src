@@ -39,8 +39,8 @@ Linux.  To build for amd64, in the src directory:
     git submodule update --init
     ./build.sh -U -u -j4 -m amd64 -O ~/obj release
 
-The submodule is linux-firmware, needed for GPU and wireless
-firmware.  The X window system lives in a separate repository,
+The submodules are linux-firmware, for the GPU drivers, and the
+firmware of NVIDIA's open driver.  The X window system lives in a separate repository,
 [aibsd-xsrc](https://github.com/TheCleaners/aibsd-xsrc).  See
 [BUILDING](BUILDING) for `build.sh` itself and the wiki's
 [Building](https://github.com/TheCleaners/aibsd-src/wiki/Building)

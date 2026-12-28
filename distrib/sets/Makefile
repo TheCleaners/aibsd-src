@@ -189,6 +189,13 @@ check_FIRMWARE: .PHONY
 	@echo "MKNOUVEAUFIRMWARE=no MKRADEONFIRMWARE=no)." >&2
 	@false
 .endif
+.if ${NVIDIAFIRMWARE_MISSING:Uno} == "yes"
+	@echo "No firmware for NVIDIA's driver in ${NVIDIAFIRMWARESRCDIR}." >&2
+	@echo "Fetch it (git submodule update --init" >&2
+	@echo "external/nvidia-firmware/open/dist) or build without" >&2
+	@echo "(MKNVIDIAFIRMWARE=no)." >&2
+	@false
+.endif
 
 checkflist: .PRECIOUS .PHONY check_DESTDIR sanitise_METALOG
 	${_MKMSG_EXECUTE} "checkflist"

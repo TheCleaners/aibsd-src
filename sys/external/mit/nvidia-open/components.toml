@@ -1,12 +1,13 @@
 # Components of NVIDIA's open kernel modules; see
-# tools/import/nbimport/components.py.  Built for amd64 only.  They load
-# firmware that is not part of this system: nvidia(4) names the files.
+# tools/import/nbimport/components.py.  Built for amd64 only.  Their
+# firmware is in external/nvidia-firmware/open.
 
 [MKDRM_NVIDIA]
-description = "NVIDIA's own driver, for NVIDIA GPUs from Turing on (amd64): the resource manager, display and DRM modules"
+description = "NVIDIA's own driver, for NVIDIA GPUs from Turing on (amd64): the resource manager, display and DRM modules, and its firmware"
 needs = ["MKDRM"]
 presets = ["desktop"]
 modules = ["nvidia", "nvidia_modeset", "nvidia_drm"]
+follow = ["MKNVIDIAFIRMWARE"]
 
 # One of its sources, uvm_common.c, is GPL only.
 [MKDRM_NVIDIA_UVM]
