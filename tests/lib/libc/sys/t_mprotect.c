@@ -398,9 +398,9 @@ ATF_TC_BODY(mprotect_mremap_fork_exec, tc)
 	void *map, *map2;
 	pid_t pid;
 
-	atf_tc_expect_fail("PR lib/55177");
-
 	/*
+	 * PR lib/55177
+	 *
 	 * Map a page read/write/exec and duplicate it.
 	 * Map the copy executable.
 	 * Copy a function to the writeable mapping and execute it
