@@ -14,15 +14,19 @@
  * The rule tested everywhere: as long as this process has the memory mapped,
  * it and the device see the same, and whatever it does with the mapping, the
  * page the device has is nobody else's until it is unpinned.
+ *
+ * A pin that meets memory in some state, shared, lent, busy or paged out, is
+ * only tested if the memory was in that state: look() asks the module, and
+ * each case requires it before it pins.
  */
 
 #include <sys/cdefs.h>
 __RCSID("$NetBSD$");
 
 #include <sys/param.h>
+#include <sys/evcnt.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
-#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/sysctl.h>
@@ -41,6 +45,7 @@ __RCSID("$NetBSD$");
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <atf-c.h>
@@ -143,6 +148,40 @@ census(int id, uint32_t state)
 
 	ATF_REQUIRE_EQ_MSG(error, 0, "census: %s", strerror(error));
 	return pr.pr_count;
+}
+
+/*
+ * This process's own memory, pinned or not: how many of the pages are in one
+ * of these states, and more about the first.
+ */
+static struct pin_req
+look_at(volatile void *va, size_t npages, uint32_t state)
+{
+	struct pin_req pr = { .pr_op = PIN_LOOK, .pr_va = (uintptr_t)va,
+	    .pr_len = npages * pgsz, .pr_state = state };
+	const int error = request(&pr);
+
+	ATF_REQUIRE_EQ_MSG(error, 0, "look: %s", strerror(error));
+	return pr;
+}
+
+static size_t
+look(volatile void *va, size_t npages, uint32_t state)
+{
+
+	return look_at(va, npages, state).pr_count;
+}
+
+static int
+try_lend(volatile void *va, size_t npages, int *idp)
+{
+	struct pin_req pr = { .pr_op = PIN_LEND, .pr_va = (uintptr_t)va,
+	    .pr_len = npages * pgsz };
+	const int error = request(&pr);
+
+	if (error == 0)
+		*idp = pr.pr_id;
+	return error;
 }
 
 static long
@@ -448,6 +487,10 @@ PIN_TC(fork_after, "After fork the parent keeps the pinned pages")
 		_exit(differ(p, n, 7) != 0 ? 2 : 0);
 	}
 	child_ready();
+	ATF_CHECK_EQ_MSG(look(p + 8 * WORDS, 16, PIN_S_COW), 0,
+	    "the child shares pinned pages");
+	ATF_REQUIRE_MSG(look(p, 8, PIN_S_COW) > 0,
+	    "nothing is shared with the child");
 	fill(p, n, 2);
 	for (size_t i = 8; i < 24; i++)
 		ATF_CHECK_EQ_MSG(dev_read(id, (i - 8) * pgsz), PAT(i, 2),
@@ -493,7 +536,11 @@ fork_before(int flags)
 		_exit(differ(p, n, 9) != 0 ? 2 : 0);
 	}
 	child_ready();
+	ATF_REQUIRE_EQ_MSG(look(p, n, PIN_S_COW), n,
+	    "only %zu pages are shared with the child",
+	    look(p, n, PIN_S_COW));
 	id = pin(p, n * pgsz, flags);
+	ATF_CHECK_EQ(look(p, n, PIN_S_COW), 0);
 	ATF_CHECK_EQ(dev_differ(id, n, 1), 0);
 	fill(p, n, 2);
 	ATF_CHECK_EQ_MSG(dev_differ(id, n, 2), 0,
@@ -542,12 +589,16 @@ PIN_TC(fork_writing, "Fork while a thread writes to pinned memory")
 	volatile uint64_t *p = anon(2, MAP_PRIVATE);
 	pthread_t t;
 	pid_t pid;
-	int id, status;
+	uint64_t before;
+	int id, status, moving = 0;
 
 	id = pin(p, 2 * pgsz, RW);
 	atomic_store(&stop, false);
 	ATF_REQUIRE_EQ(pthread_create(&t, NULL, writer, __UNVOLATILE(p)), 0);
+	while (p[WORDS] == 0)
+		sched_yield();
 	for (int i = 0; i < 300; i++) {
+		before = p[0];
 		pid = fork();
 		ATF_REQUIRE(pid != -1);
 		if (pid == 0) {
@@ -559,12 +610,15 @@ PIN_TC(fork_writing, "Fork while a thread writes to pinned memory")
 			usleep(1000);
 			_exit(p[0] != a || p[WORDS] != b ? 2 : 0);
 		}
+		moving += p[0] != before;
 		ATF_REQUIRE_EQ(waitpid(pid, &status, 0), pid);
 		ATF_REQUIRE_EQ_MSG(status, 0, "fork %d: status %#x", i,
 		    status);
 	}
 	atomic_store(&stop, true);
 	pthread_join(t, NULL);
+	printf("the thread wrote during %d forks of 300\n", moving);
+	ATF_CHECK_MSG(moving > 0, "the thread never wrote during a fork");
 	ATF_CHECK_EQ_MSG(dev_read(id, 0), p[0], "fork gave us a copy");
 	ATF_CHECK_EQ(dev_read(id, pgsz), p[WORDS]);
 	unpin(id);
@@ -614,6 +668,7 @@ PIN_TC(shm_truncate, "A shared memory object that is truncated")
 	p = mmap(NULL, n * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	ATF_REQUIRE(p != MAP_FAILED);
 	id = pin(p, n * pgsz, RW);
+	ATF_REQUIRE_EQ(census(id, PIN_S_OBJECT), n);
 	together(p, id, n, 1);
 	ATF_REQUIRE_EQ(ftruncate(fd, 0), 0);
 	ATF_CHECK_EQ(get("vm.pin.orphaned"), orphaned_before + (long)n);
@@ -645,6 +700,7 @@ PIN_TC(file, "Files: to read in any case, to write if in memory only")
 		    (ssize_t)sizeof(v));
 	}
 	ATF_REQUIRE_EQ(fstatvfs(fd, &vfs), 0);
+	printf("the file is on %s\n", vfs.f_fstypename);
 
 	/* Shared, to read. */
 	p = mmap(NULL, n * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
@@ -680,6 +736,14 @@ PIN_TC(file, "Files: to read in any case, to write if in memory only")
 		    "a pin that was refused changed the file");
 		if (error == 0)
 			unpin(id);
+		if (strcmp(vfs.f_fstypename, "ffs") == 0) {
+			/* It would have shown. */
+			p[0] = PAT(0, 2);
+			ATF_REQUIRE_EQ(fsync(fd), 0);
+			ATF_REQUIRE_EQ(fstat(fd, &st2), 0);
+			ATF_CHECK_MSG(timespeccmp(&st2.st_mtim, &st.st_mtim,
+			    >), "a write does not change the time either");
+		}
 	}
 	ATF_REQUIRE_EQ(munmap(__UNVOLATILE(p), n * pgsz), 0);
 
@@ -707,7 +771,7 @@ PIN_TC(errors, "What cannot be pinned leaves nothing pinned")
 	const size_t n = 16;
 	volatile uint64_t *p = anon(n, MAP_PRIVATE);
 	struct pin_req pr;
-	int fd, id, bad;
+	int id, bad;
 
 	fill(p, n, 1);
 	id = pin(p, 8 * pgsz, RD);
@@ -737,14 +801,29 @@ PIN_TC(errors, "What cannot be pinned leaves nothing pinned")
 	ATF_CHECK_EQ(info(id, 0).pr_pins, 1);
 	unpin(id);
 	ATF_CHECK_EQ(get("vm.pin.charged"), charged_before);
+}
 
-	/* Memory of a device. */
-	if ((fd = open("/dev/mem", O_RDONLY)) != -1) {
-		p = mmap(NULL, pgsz, PROT_READ, MAP_SHARED, fd, 0);
-		if (p != MAP_FAILED)
-			ATF_CHECK_EQ(try_pin(p, pgsz, RD, &bad), EOPNOTSUPP);
-		close(fd);
+PIN_TC(device, "Memory that a device driver mapped")
+{
+	volatile uint64_t *p = anon(1, MAP_PRIVATE), *q;
+	int fd, id, bad = -1;
+
+	/* A page of our own, by way of /dev/mem. */
+	p[0] = 1;
+	id = pin(p, pgsz, RW);
+	if ((fd = open("/dev/mem", O_RDONLY)) == -1) {
+		unpin(id);
+		atf_tc_skip("/dev/mem: %s", strerror(errno));
 	}
+	q = mmap(NULL, pgsz, PROT_READ, MAP_SHARED, fd,
+	    (off_t)info(id, 0).pr_pa);
+	ATF_REQUIRE_MSG(q != MAP_FAILED, "mmap: %s", strerror(errno));
+	ATF_CHECK_EQ(try_pin(q, pgsz, RD, &bad), EOPNOTSUPP);
+	ATF_CHECK_EQ(info(id, 0).pr_pins, 1);
+	if (bad != -1)
+		unpin(bad);
+	unpin(id);
+	close(fd);
 }
 
 PIN_TC(limit, "RLIMIT_MEMLOCK and vm.pin.max")
@@ -844,6 +923,10 @@ PIN_TC(wired, "Memory that is locked as well")
 	ATF_REQUIRE(p != MAP_FAILED);
 	ATF_REQUIRE_EQ(mlock(__UNVOLATILE(p), pgsz), 0);
 	ATF_CHECK_EQ(try_pin(p, pgsz, RD, &bad), EOPNOTSUPP);
+	/* That was because of the lock. */
+	ATF_REQUIRE_EQ(munlock(__UNVOLATILE(p), pgsz), 0);
+	id = pin(p, pgsz, RD);
+	unpin(id);
 	close(fd);
 }
 
@@ -851,7 +934,16 @@ PIN_TC(advice, "madvise(2) does not take pinned pages away")
 {
 	const size_t n = 16;
 	volatile uint64_t *p = anon(n, MAP_PRIVATE);
+	volatile uint64_t *o = anon(n, MAP_SHARED);	/* no neighbor of p */
 	int id;
+
+	/* It does take others. */
+	fill(o, n, 3);
+	ATF_REQUIRE_EQ(look(o, n, PIN_S_AWAY), 0);
+	ATF_REQUIRE_EQ(madvise(__UNVOLATILE(o), n * pgsz, MADV_FREE), 0);
+	ATF_REQUIRE_EQ_MSG(look(o, n, PIN_S_AWAY), n,
+	    "MADV_FREE left %zu pages of %zu there",
+	    n - look(o, n, PIN_S_AWAY), n);
 
 	fill(p, n, 1);
 	id = pin(p, n * pgsz, RW);
@@ -863,17 +955,75 @@ PIN_TC(advice, "madvise(2) does not take pinned pages away")
 	unpin(id);
 }
 
+/* Large pages that faults have mapped so far; false: not on this port. */
+static bool
+large_pages(uint64_t *countp)
+{
+	const int mib[4] = { CTL_KERN, KERN_EVCNT, EVCNT_TYPE_MISC,
+	    KERN_EVCNT_COUNT_ANY };
+	const struct evcnt_sysctl *ev;
+	uint64_t *buf;
+	size_t len = 0, at;
+	bool found = false;
+
+	ATF_REQUIRE_EQ_MSG(sysctl(mib, 4, NULL, &len, NULL, 0), 0,
+	    "kern.evcnt: %s", strerror(errno));
+	len += 65536;		/* for more that come meanwhile */
+	ATF_REQUIRE((buf = malloc(len)) != NULL);
+	ATF_REQUIRE_EQ_MSG(sysctl(mib, 4, buf, &len, NULL, 0), 0,
+	    "kern.evcnt: %s", strerror(errno));
+	for (at = 0; at < len / sizeof(*buf); at += ev->ev_len) {
+		ev = (const void *)&buf[at];
+		if (ev->ev_len == 0)
+			break;
+		if (strcmp(ev->ev_strings, "fault block") == 0 &&
+		    strcmp(ev->ev_strings + ev->ev_grouplen + 1,
+		    "large pages") == 0) {
+			*countp = ev->ev_count;
+			found = true;
+			break;
+		}
+	}
+	free(buf);
+	return found;
+}
+
+/* Whether the memory at p is one block that a large page can map. */
+static bool
+is_block(volatile uint64_t *p, size_t npages)
+{
+	const uint64_t pa = look_at(p, 1, 0).pr_pa;
+
+	if (look(p, npages, PIN_S_AWAY) != 0 || pa % (npages * pgsz) != 0)
+		return false;
+	for (size_t i = 1; i < npages; i++) {
+		if (look_at(p + i * WORDS, 1, 0).pr_pa != pa + i * pgsz)
+			return false;
+	}
+	return true;
+}
+
 PIN_TC(large, "Large pages")
 {
 	const size_t size = 8 << 20, n = size / pgsz;
+	const size_t blocksize = 2 << 20, nblock = blocksize / pgsz;
 	volatile uint64_t *p;
+	uint64_t made, now;
 	int id;
 
+	if (!large_pages(&made))
+		atf_tc_skip("no large pages on this port");
 	p = mmap(NULL, size, PROT_READ | PROT_WRITE,
 	    MAP_ANON | MAP_PRIVATE | MAP_ALIGNED(21), -1, 0);
 	ATF_REQUIRE(p != MAP_FAILED);
-	if (madvise(__UNVOLATILE(p), size, MADV_HUGEPAGE) == -1)
-		printf("no large pages here: %s\n", strerror(errno));
+	ATF_REQUIRE_EQ_MSG(madvise(__UNVOLATILE(p), size, MADV_HUGEPAGE), 0,
+	    "madvise: %s", strerror(errno));
+	/* One word brings in all of a large page. */
+	p[0] = 1;
+	ATF_REQUIRE(large_pages(&now));
+	if (now == made || !is_block(p, nblock))
+		atf_tc_skip("got no large page: vm.large_pages is 0, or no "
+		    "%zu MB of memory in one piece", blocksize >> 20);
 	fill(p, n / 2, 1);
 	id = pin(p, size, RW);	/* the pin's own faults make the other half */
 	ATF_CHECK_EQ(census(id, PIN_S_ANON), n);
@@ -900,44 +1050,203 @@ PIN_TC(large, "Large pages")
 	ATF_CHECK_EQ(differ(p, n / 4, 3), 0);
 }
 
-PIN_TC(loan, "Pages that are on loan to the network")
+/*
+ * p: n pages with pattern 1, all in memory.  Lend them, and pin them then.
+ * The pin has to have pages of its own, the process with it, and what was
+ * lent stays as it was.
+ */
+static void
+lent(const char *what, volatile uint64_t *p, size_t n, int flags)
 {
-	const size_t size = 64 << 10, n = size / pgsz;
-	volatile uint64_t *p = anon(n, MAP_PRIVATE);
-	int s[2], big = 256 << 10, id;
-	char *buf;
-	size_t got;
-	ssize_t r;
+	uint64_t pa[n];
+	uint32_t bad;
+	int idl, idl2, id, error;
 
-	ATF_REQUIRE_EQ(socketpair(AF_LOCAL, SOCK_STREAM, 0, s), 0);
-	(void)setsockopt(s[0], SOL_SOCKET, SO_SNDBUF, &big, sizeof(big));
-	(void)setsockopt(s[1], SOL_SOCKET, SO_RCVBUF, &big, sizeof(big));
-	ATF_REQUIRE_EQ(fcntl(s[0], F_SETFL, O_NONBLOCK), 0);
-	fill(p, n, 1);
-	r = write(s[0], __UNVOLATILE(p), size);
-	ATF_REQUIRE(r > 0);
+	printf("%s, %s\n", what, (flags & WR) != 0 ? "to write" : "to read");
+	ATF_REQUIRE_EQ_MSG(differ(p, n, 1), 0, "%s: contents", what);
+	error = try_lend(p, n, &idl);
+	ATF_REQUIRE_EQ_MSG(error, 0, "%s: lend: %s", what, strerror(error));
+	for (size_t i = 0; i < n; i++) {
+		pa[i] = info(idl, i * pgsz).pr_pa;
+		ATF_REQUIRE_MSG(info(idl, i * pgsz).pr_loans > 0,
+		    "%s: page %zu is not on loan", what, i);
+		ATF_REQUIRE_EQ_MSG(look_at(p + i * WORDS, 1, 0).pr_pa, pa[i],
+		    "%s: what is lent is not page %zu", what, i);
+	}
+	ATF_REQUIRE_EQ_MSG(look(p, n, PIN_S_LOANED), n,
+	    "%s: %zu pages of %zu are on loan", what,
+	    look(p, n, PIN_S_LOANED), n);
 
-	/* The device must not write to what is still to be sent. */
-	id = pin(p, size, RW);
-	together(p, id, n, 2);
-	ATF_REQUIRE((buf = malloc(size)) != NULL);
-	for (got = 0; got < (size_t)r; got += pgsz) {
-		uint64_t v;
+	id = pin(p, n * pgsz, flags);
+	bad = census(id, PIN_S_LOANED);
+	if (bad != 0) {
+		/* Leave the kernel no such page. */
+		unpin(id);
+		unpin(idl);
+	}
+	ATF_REQUIRE_EQ_MSG(bad, 0, "%s: %u pages are pinned and on loan",
+	    what, bad);
+	ATF_CHECK_EQ(census(idl, PIN_S_LOANED), n);
+	for (size_t i = 0; i < n; i++)
+		ATF_CHECK_MSG(info(id, i * pgsz).pr_pa != pa[i],
+		    "%s: the device has lent page %zu", what, i);
+	ATF_CHECK_EQ(dev_differ(id, n, 1), 0);
+	if ((flags & WR) != 0) {
+		together(p, id, n, 2);
+	} else {
+		fill(p, n, 2);
+		ATF_CHECK_EQ(dev_differ(id, n, 2), 0);
+	}
+	ATF_CHECK_EQ_MSG(dev_differ(idl, n, 1), 0,
+	    "%s: what was lent has changed", what);
 
-		ATF_REQUIRE_EQ(recv(s[1], buf, MIN(pgsz, (size_t)r - got),
-		    MSG_WAITALL), (ssize_t)MIN(pgsz, (size_t)r - got));
-		memcpy(&v, buf, sizeof(v));
-		ATF_CHECK_EQ_MSG(v, PAT(got / pgsz, 1),
-		    "data on its way was changed");
+	/* What is pinned cannot be lent. */
+	error = try_lend(p, n, &idl2);
+	ATF_CHECK_EQ_MSG(error, EINVAL, "%s: lend what is pinned: %s", what,
+	    strerror(error));
+	if (error == 0)
+		unpin(idl2);
+
+	/* Either can go first. */
+	if ((flags & WR) != 0) {
+		unpin(idl);
+		ATF_CHECK_EQ(dev_differ(id, n, 3), 0);
+		unpin(id);
+	} else {
+		unpin(id);
+		ATF_CHECK_EQ(dev_differ(idl, n, 1), 0);
+		unpin(idl);
+	}
+	ATF_CHECK_EQ_MSG(differ(p, n, (flags & WR) != 0 ? 3 : 2), 0,
+	    "%s: contents afterwards", what);
+
+	/* And then it can. */
+	error = try_lend(p, n, &idl);
+	ATF_CHECK_EQ_MSG(error, 0, "%s: lend again: %s", what,
+	    strerror(error));
+	if (error == 0)
+		unpin(idl);
+}
+
+PIN_TC(loan, "Private and shared anonymous memory that is on loan")
+{
+	const size_t n = 16;
+	volatile uint64_t *p;
+
+	for (int flags = RD; flags <= RW; flags += WR) {
+		p = anon(n, MAP_PRIVATE);
+		fill(p, n, 1);
+		lent("private", p, n, flags);
+		p = anon(n, MAP_SHARED);
+		fill(p, n, 1);
+		lent("shared", p, n, flags);
+	}
+}
+
+PIN_TC(loan_object, "Pages of objects that are on loan")
+{
+	const size_t n = 16;
+	struct statvfs vfs;
+	volatile uint64_t *p;
+	uint64_t v;
+	int fd;
+
+	for (int flags = RD; flags <= RW; flags += WR) {
+		fd = shm_open("/t_uvm_pin", O_RDWR | O_CREAT | O_TRUNC, 0600);
+		ATF_REQUIRE_MSG(fd != -1, "shm_open: %s", strerror(errno));
+		ATF_REQUIRE_EQ(shm_unlink("/t_uvm_pin"), 0);
+		ATF_REQUIRE_EQ(ftruncate(fd, n * pgsz), 0);
+		p = mmap(NULL, n * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+		    fd, 0);
+		ATF_REQUIRE(p != MAP_FAILED);
+		fill(p, n, 1);
+		ATF_REQUIRE_EQ(look(p, n, PIN_S_OBJECT), n);
+		lent("shared memory object", p, n, flags);
+		close(fd);
 	}
 
-	/* And pinned pages can be sent. */
-	r = write(s[0], __UNVOLATILE(p), size);
-	ATF_CHECK(r > 0);
-	together(p, id, n, 4);
+	for (int flags = RD; flags <= RW; flags += WR) {
+		fd = open("file", O_RDWR | O_CREAT | O_TRUNC, 0600);
+		ATF_REQUIRE(fd != -1);
+		ATF_REQUIRE_EQ(fstatvfs(fd, &vfs), 0);
+		for (size_t i = 0; i < n; i++) {
+			v = PAT(i, 1);
+			ATF_REQUIRE_EQ(pwrite(fd, &v, sizeof(v), i * pgsz),
+			    (ssize_t)sizeof(v));
+		}
+		ATF_REQUIRE_EQ(ftruncate(fd, n * pgsz), 0);
+
+		/* The pin's pages are copies, and the file's stay lent. */
+		p = mmap(NULL, n * pgsz, PROT_READ | PROT_WRITE, MAP_PRIVATE,
+		    fd, 0);
+		ATF_REQUIRE(p != MAP_FAILED);
+		ATF_REQUIRE_EQ(differ(p, n, 1), 0);
+		ATF_REQUIRE_EQ(look(p, n, PIN_S_OBJECT), n);
+		lent("file, private", p, n, flags);
+		for (size_t i = 0; i < n; i++) {
+			ATF_REQUIRE_EQ(pread(fd, &v, sizeof(v), i * pgsz),
+			    (ssize_t)sizeof(v));
+			ATF_CHECK_EQ(v, PAT(i, 1));
+		}
+
+		p = mmap(NULL, n * pgsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+		    fd, 0);
+		ATF_REQUIRE(p != MAP_FAILED);
+		ATF_REQUIRE_EQ(differ(p, n, 1), 0);
+		ATF_REQUIRE_EQ(look(p, n, PIN_S_OBJECT), n);
+		if (flags == RD || strcmp(vfs.f_fstypename, "tmpfs") == 0)
+			lent(vfs.f_fstypename, p, n, flags);
+		close(fd);
+	}
+}
+
+static volatile uint64_t *busy_page;
+
+static void *
+keep_busy(void *arg)
+{
+	struct pin_req pr = { .pr_op = PIN_BUSY,
+	    .pr_va = (uintptr_t)busy_page, .pr_count = 1000 };
+
+	return (void *)(intptr_t)request(&pr);
+}
+
+PIN_TC(busy, "A page that is busy is waited for")
+{
+	const size_t n = 4;
+	volatile uint64_t *p = anon(n, MAP_PRIVATE);
+	struct timespec t0, t1;
+	uint32_t bad;
+	pthread_t t;
+	void *ret;
+	int id;
+
+	fill(p, n, 1);
+	busy_page = p + WORDS;
+	ATF_REQUIRE_EQ(pthread_create(&t, NULL, keep_busy, NULL), 0);
+	for (int i = 0; look(busy_page, 1, PIN_S_BUSY) == 0; i++) {
+		ATF_REQUIRE_MSG(i < 5000, "the page never was busy");
+		usleep(1000);
+	}
+	/* It is for most of a second yet. */
+	clock_gettime(CLOCK_MONOTONIC, &t0);
+	id = pin(p, n * pgsz, RW);
+	bad = census(id, PIN_S_BUSY);
+	clock_gettime(CLOCK_MONOTONIC, &t1);
+	ATF_REQUIRE_EQ(pthread_join(t, &ret), 0);
+	ATF_REQUIRE_EQ_MSG((intptr_t)ret, 0, "%s",
+	    strerror((int)(intptr_t)ret));
+	if (bad != 0)
+		unpin(id);
+	ATF_REQUIRE_EQ_MSG(bad, 0, "pinned while busy");
+	timespecsub(&t1, &t0, &t1);
+	printf("waited %lld.%03ld s\n", (long long)t1.tv_sec,
+	    t1.tv_nsec / 1000000);
+	ATF_REQUIRE_MSG(t1.tv_sec > 0 || t1.tv_nsec > 100000000,
+	    "too slow: it was no longer busy when the pin came");
+	ATF_CHECK_EQ(dev_differ(id, n, 1), 0);
+	together(p, id, n, 2);
 	unpin(id);
-	close(s[0]);
-	close(s[1]);
 }
 
 PIN_TC(inherit_shared, "Memory shared by minherit(2)")
@@ -984,22 +1293,76 @@ PIN_TC(inherit_shared, "Memory shared by minherit(2)")
 	unpin(id);
 }
 
-PIN_TC(pressure, "Pinned pages are not paged out")
+static struct uvmexp_sysctl
+memory(void)
 {
-	const size_t n = 1024;
-	volatile uint64_t *p = anon(n, MAP_PRIVATE), *s, *o, *q;
 	struct uvmexp_sysctl u;
-	size_t len = sizeof(u), want, i;
-	int64_t out;
-	int id, ids;
+	size_t len = sizeof(u);
 
 	ATF_REQUIRE_EQ(sysctlbyname("vm.uvmexp2", &u, &len, NULL, 0), 0);
-	want = u.free + u.inactive / 2 + 8192;
-	if (u.swpages - u.swpginuse < (int64_t)(want / 2 + 16384))
-		atf_tc_skip("needs swap space for %zu pages", want / 2 + 16384);
-	out = u.pdpageouts;
+	return u;
+}
 
+static int64_t
+swap_free(void)
+{
+	const struct uvmexp_sysctl u = memory();
+
+	return u.swpages - u.swpginuse;
+}
+
+/* Swap that has to be free for the test below; it uses 3/4 of what is. */
+#define	PRESSURE_SWAP	((int64_t)128 << 20)
+
+/*
+ * Take memory a little at a time until told to stop: 0.  Or until only a
+ * quarter of the swap space is left: 3, or there is no more to take: 4.
+ */
+static int
+take_memory(size_t npages, int64_t swap, atomic_bool *enough)
+{
+	volatile uint64_t *q;
+
+	q = mmap(NULL, npages * pgsz, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_PRIVATE, -1, 0);
+	if (q == MAP_FAILED)
+		return 1;
+	for (size_t i = 0; i < npages; i++) {
+		if (i % 256 == 0) {
+			if (atomic_load(enough))
+				return 0;
+			if (swap_free() < swap / 4)
+				return 3;
+		}
+		q[i * WORDS] = i;
+	}
+	return 4;
+}
+
+PIN_TC(pressure, "Pinned pages are not paged out")
+{
+	const size_t n = 1024, half = n / 2;
+	volatile uint64_t *p, *s, *o;
+	const struct uvmexp_sysctl u = memory();
+	const int64_t swap = swap_free();
+	atomic_bool *enough;
+	size_t away1, away2;
+	pid_t pid;
+	int id, ids, ido, status;
+
+	printf("%" PRId64 " MB of memory and %" PRId64 " MB of swap space "
+	    "free\n", u.free * (int64_t)pgsz >> 20,
+	    swap * (int64_t)pgsz >> 20);
+	if (swap * (int64_t)pgsz < PRESSURE_SWAP)
+		atf_tc_skip("needs %" PRId64 " MB of free swap space, "
+		    "there are %" PRId64, PRESSURE_SWAP >> 20,
+		    swap * (int64_t)pgsz >> 20);
+
+	enough = (atomic_bool *)__UNVOLATILE(anon(1, MAP_SHARED));
+	atomic_store(enough, false);
+	p = anon(n, MAP_PRIVATE);
 	s = anon(n, MAP_SHARED);
+	/* As old as these and not pinned: if it goes, they would have. */
 	o = anon(n, MAP_PRIVATE);
 	fill(p, n, 1);
 	fill(s, n, 2);
@@ -1009,38 +1372,56 @@ PIN_TC(pressure, "Pinned pages are not paged out")
 	fflush(NULL);
 	child_pid = fork();
 	ATF_REQUIRE(child_pid != -1);
-	if (child_pid == 0) {
-		q = mmap(NULL, want * pgsz, PROT_READ | PROT_WRITE,
-		    MAP_ANON | MAP_PRIVATE, -1, 0);
-		if (q == MAP_FAILED)
-			_exit(1);
-		for (int round = 0; round < 2; round++)
-			for (i = 0; i < want; i++)
-				q[i * WORDS] += i;
-		_exit(0);
-	}
+	if (child_pid == 0)
+		_exit(take_memory(u.npages + swap, swap, enough));
+
 	/* The device goes on writing. */
-	while (waitpid(child_pid, NULL, WNOHANG) == 0) {
-		for (i = 0; i < n; i += 16) {
+	while ((pid = waitpid(child_pid, &status, WNOHANG)) == 0) {
+		for (size_t i = 0; i < n; i += 16) {
 			dev_write(id, i * pgsz, PAT(i, 1));
 			ATF_REQUIRE_EQ(p[i * WORDS], PAT(i, 1));
 		}
 		ATF_REQUIRE_EQ_MSG(census(id, PIN_S_QUEUED | PIN_S_FREE |
 		    PIN_S_SWAP | PIN_S_CLEAN), 0, "on its way out");
-		ATF_REQUIRE_EQ(census(ids, PIN_S_QUEUED | PIN_S_FREE |
-		    PIN_S_CLEAN), 0);
+		ATF_REQUIRE_EQ_MSG(census(ids, PIN_S_QUEUED | PIN_S_FREE |
+		    PIN_S_SWAP | PIN_S_CLEAN), 0, "on its way out");
+		if (look(o, half, PIN_S_AWAY) >= half / 4 &&
+		    look(o + half * WORDS, half, PIN_S_AWAY) >= half / 4)
+			atomic_store(enough, true);
 	}
-	len = sizeof(u);
-	ATF_REQUIRE_EQ(sysctlbyname("vm.uvmexp2", &u, &len, NULL, 0), 0);
-	printf("%" PRId64 " pageouts meanwhile\n", u.pdpageouts - out);
-	ATF_CHECK_MSG(u.pdpageouts > out, "there was no pressure");
+	ATF_REQUIRE_EQ(pid, child_pid);
+	ATF_REQUIRE_MSG(WIFEXITED(status), "taking memory: status %#x",
+	    status);
+	away1 = look(o, half, PIN_S_AWAY);
+	away2 = look(o + half * WORDS, half, PIN_S_AWAY);
+	printf("%" PRId64 " pageouts, up to %" PRId64 " MB of swap space used,"
+	    " %zu of %zu pages out\n", memory().pdpageouts - u.pdpageouts,
+	    (swap - swap_free()) * (int64_t)pgsz >> 20, away1 + away2, n);
 	ATF_CHECK_EQ(census(id, PIN_S_ANON), n);
-	ATF_CHECK_EQ(census(ids, PIN_S_OBJECT), n);
+	ATF_CHECK_EQ(census(ids, PIN_S_ANON), n);
 	ATF_CHECK_EQ(dev_differ(id, n, 1), 0);
 	ATF_CHECK_EQ(dev_differ(ids, n, 2), 0);
+	ATF_REQUIRE_MSG(away1 > 0 && away2 > 0, "the pages that were not "
+	    "pinned are still there (%d): no pressure, or too little swap "
+	    "space", WEXITSTATUS(status));
+
+	/* Memory that is paged out, and some that came back, clean. */
+	ido = pin(o, half * pgsz, RW);
+	ATF_CHECK_EQ(dev_differ(ido, half, 3), 0);
+	ATF_CHECK_EQ_MSG(census(ido, PIN_S_SWAP | PIN_S_CLEAN), 0,
+	    "nobody would see that the device writes");
+	unpin(ido);
+	ATF_CHECK_EQ(differ(o + half * WORDS, half, 3), 0);
+	ATF_REQUIRE_MSG(look(o + half * WORDS, half, PIN_S_SWAP) > 0,
+	    "no page kept its swap slot");
+	ido = pin(o + half * WORDS, half * pgsz, RW);
+	ATF_CHECK_EQ_MSG(census(ido, PIN_S_SWAP | PIN_S_CLEAN), 0,
+	    "nobody would see that the device writes");
+	unpin(ido);
+	ATF_CHECK_EQ(differ(o, half, 3), 0);
+
 	together(p, id, n, 5);
 	together(s, ids, n, 6);
-	ATF_CHECK_EQ(differ(o, n, 3), 0);
 	unpin(id);
 	unpin(ids);
 	ATF_CHECK_EQ(differ(p, n, 6), 0);
@@ -1051,10 +1432,15 @@ PIN_TC(relocate, "Pinned pages are not moved")
 {
 	const size_t n = 256;
 	volatile uint64_t *p = anon(n, MAP_PRIVATE), *o;
-	uint64_t *pas;
-	int id, npages = 512;
-	size_t len;
+	uint64_t *pas, *opas;
+	int id, npages = 16;
+	size_t len, moved = 0;
+	bool on;
 
+	len = sizeof(on);
+	if (sysctlbyname("vm.contig.relocate", &on, &len, NULL, 0) == -1 ||
+	    !on)
+		atf_tc_skip("vm.contig.relocate is off");
 	if (sysctlbyname("kern.contig_test.result", NULL, &len, NULL, 0) == -1)
 		load_tester("/usr/tests/modules/contig_tester/"
 		    "contig_tester.kmod");
@@ -1063,12 +1449,20 @@ PIN_TC(relocate, "Pinned pages are not moved")
 	fill(o, n, 2);
 	id = pin(p, n * pgsz, RW);
 	ATF_REQUIRE((pas = calloc(n, sizeof(*pas))) != NULL);
-	for (size_t i = 0; i < n; i++)
+	ATF_REQUIRE((opas = calloc(n, sizeof(*opas))) != NULL);
+	for (size_t i = 0; i < n; i++) {
 		pas[i] = info(id, i * pgsz).pr_pa;
+		opas[i] = look_at(o + i * WORDS, 1, 0).pr_pa;
+	}
 	ATF_REQUIRE_EQ_MSG(sysctlbyname("kern.contig_test.sweep", NULL, NULL,
 	    &npages, sizeof(npages)), 0, "sweep: %s", strerror(errno));
-	for (size_t i = 0; i < n; i++)
+	for (size_t i = 0; i < n; i++) {
 		ATF_CHECK_EQ(info(id, i * pgsz).pr_pa, pas[i]);
+		moved += look(o + i * WORDS, 1, PIN_S_AWAY) == 0 &&
+		    look_at(o + i * WORDS, 1, 0).pr_pa != opas[i];
+	}
+	printf("%zu of %zu pages that are not pinned moved\n", moved, n);
+	ATF_CHECK_MSG(moved > 0, "nothing moves here, pinned or not");
 	ATF_CHECK_EQ(differ(p, n, 1), 0);
 	ATF_CHECK_EQ(differ(o, n, 2), 0);
 	together(p, id, n, 3);
@@ -1080,7 +1474,7 @@ PIN_TC(relocate, "Pinned pages are not moved")
 
 static volatile uint64_t *area;
 static atomic_uint failures;
-static atomic_ulong npins;
+static atomic_ulong npins, nmine;
 
 static void *
 pinner(void *arg)
@@ -1110,8 +1504,11 @@ pinner(void *arg)
 		/* What only this one has must be right, forks or not. */
 		mine = anon(4, MAP_PRIVATE);
 		fill(mine, 4, 1);
-		if (try_pin(mine, 4 * pgsz, RW, &id) != 0)
+		if (try_pin(mine, 4 * pgsz, RW, &id) != 0) {
+			munmap(__UNVOLATILE(mine), 4 * pgsz);
 			continue;
+		}
+		atomic_fetch_add(&nmine, 1);
 		fill(mine, 4, 2);
 		if (dev_differ(id, 4, 2) != 0)
 			atomic_fetch_add(&failures, 1);
@@ -1131,7 +1528,7 @@ PIN_TC(threads, "Pin, unpin, write, unmap and fork, all at once")
 	size_t at;
 	pid_t pid;
 	void *p;
-	int status;
+	int status, nforks = 0, nmaps = 0;
 
 	area = anon(AREA, MAP_PRIVATE);
 	atomic_store(&stop, false);
@@ -1146,8 +1543,10 @@ PIN_TC(threads, "Pin, unpin, write, unmap and fork, all at once")
 			    PROT_READ | PROT_WRITE,
 			    MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
 			ATF_REQUIRE(p != MAP_FAILED);
+			nmaps++;
 			break;
 		case 1:
+			nforks++;
 			pid = fork();
 			ATF_REQUIRE(pid != -1);
 			if (pid == 0) {
@@ -1166,10 +1565,14 @@ PIN_TC(threads, "Pin, unpin, write, unmap and fork, all at once")
 	atomic_store(&stop, true);
 	for (int i = 0; i < NTHREADS; i++)
 		pthread_join(t[i], NULL);
-	printf("%lu pins of the common area\n", atomic_load(&npins));
+	printf("%lu pins of the common area, %lu of a thread's own, "
+	    "%d forks, %d pages replaced\n", atomic_load(&npins),
+	    atomic_load(&nmine), nforks, nmaps);
 	ATF_CHECK_EQ_MSG(atomic_load(&failures), 0, "%u failures",
 	    atomic_load(&failures));
 	ATF_CHECK(atomic_load(&npins) > 0);
+	ATF_CHECK(atomic_load(&nmine) > 0);
+	ATF_CHECK(nforks > 0 && nmaps > 0);
 }
 
 ATF_TP_ADD_TCS(tp)
@@ -1186,12 +1589,15 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, shm_truncate);
 	ATF_TP_ADD_TC(tp, file);
 	ATF_TP_ADD_TC(tp, errors);
+	ATF_TP_ADD_TC(tp, device);
 	ATF_TP_ADD_TC(tp, limit);
 	ATF_TP_ADD_TC(tp, count);
 	ATF_TP_ADD_TC(tp, wired);
 	ATF_TP_ADD_TC(tp, advice);
 	ATF_TP_ADD_TC(tp, large);
 	ATF_TP_ADD_TC(tp, loan);
+	ATF_TP_ADD_TC(tp, loan_object);
+	ATF_TP_ADD_TC(tp, busy);
 	ATF_TP_ADD_TC(tp, inherit_shared);
 	ATF_TP_ADD_TC(tp, pressure);
 	ATF_TP_ADD_TC(tp, relocate);

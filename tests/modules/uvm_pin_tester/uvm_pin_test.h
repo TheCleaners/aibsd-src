@@ -25,6 +25,13 @@ enum pin_op {
 	PIN_AGAIN,	/* pin the page at off count times more, until that
 			   fails: count is how often it went, and undo it */
 	PIN_CENSUS,	/* count the pages of id that have PIN_S_* state */
+	PIN_LEND,	/* lend [va, va + len) of the caller to the kernel:
+			   id, for all of the above but PIN_AGAIN */
+	PIN_LOOK,	/* the caller's own [va, va + len), not pinned for it:
+			   count of the pages that have PIN_S_* state; and
+			   pa, value (the state), pins, wirings and loans of
+			   the first */
+	PIN_BUSY,	/* keep the anon's page at va busy for count ms */
 };
 
 /* state */
@@ -34,6 +41,11 @@ enum pin_op {
 #define	PIN_S_QUEUED	0x08	/* the page daemon can take it! */
 #define	PIN_S_CLEAN	0x10	/* not marked dirty */
 #define	PIN_S_SWAP	0x20	/* its anon has a swap slot */
+#define	PIN_S_LOANED	0x40	/* is on loan */
+#define	PIN_S_BUSY	0x80	/* is busy */
+/* only from PIN_LOOK */
+#define	PIN_S_COW	0x100	/* shared until somebody writes */
+#define	PIN_S_AWAY	0x200	/* there is none in memory */
 
 struct pin_req {
 	int32_t		pr_op;
@@ -49,6 +61,8 @@ struct pin_req {
 	uint32_t	pr_pins;
 	uint32_t	pr_wired;
 	uint32_t	pr_count;
+	uint32_t	pr_loans;
+	uint32_t	pr_pad;
 	uint64_t	pr_npages;
 };
 

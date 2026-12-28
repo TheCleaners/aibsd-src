@@ -10,6 +10,10 @@
  * A stand-in for a driver whose device works on user memory, for t_uvm_pin:
  * pins memory of the process that asks and reads and writes it through its
  * physical address, as a device would, whatever has become of the process.
+ *
+ * It also brings memory into the states that a pin has to deal with, lent or
+ * busy, and says which state it is in, so that a test can tell whether it
+ * met what it is about.
  */
 
 #include <sys/cdefs.h>
@@ -18,6 +22,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/param.h>
 #include <sys/atomic.h>
 #include <sys/kernel.h>
+#include <sys/kmem.h>
 #include <sys/module.h>
 #include <sys/mutex.h>
 #include <sys/proc.h>
@@ -25,6 +30,8 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/systm.h>
 
 #include <uvm/uvm.h>
+#include <uvm/uvm_amap.h>
+#include <uvm/uvm_loan.h>
 #include <uvm/uvm_pdpolicy.h>
 #include <uvm/uvm_pin.h>
 
@@ -36,8 +43,15 @@ __CTASSERT(UVM_PIN_WRITE == 2);
 
 #define	NPINS	256
 
+/* Pages pinned or lent */
+struct hold {
+	struct uvm_pin	*h_pin;		/* NULL: lent */
+	struct vm_page	**h_lent;
+	u_long		h_npages;
+};
+
 static kmutex_t pins_lock;
-static struct uvm_pin *pins[NPINS];
+static struct hold *pins[NPINS];
 static bool pins_taken[NPINS];		/* also while it is being made */
 
 /*
@@ -68,8 +82,9 @@ device_access(struct vm_page *pg, vsize_t off, uint64_t *valuep, bool write)
 	    UVM_KMF_VAONLY);
 }
 
+/* pr: where to put the counts, or NULL. */
 static uint32_t
-page_state(struct vm_page *pg, uint32_t *pinsp, uint32_t *wiredp)
+page_state(struct vm_page *pg, struct pin_req *pr)
 {
 	uint32_t state = 0;
 
@@ -90,16 +105,192 @@ page_state(struct vm_page *pg, uint32_t *pinsp, uint32_t *wiredp)
 	/* Not uvm_pagegetdirty(): it wants the owner's lock; this only looks. */
 	if ((pg->flags & (PG_CLEAN | PG_DIRTY)) != PG_DIRTY)
 		state |= PIN_S_CLEAN;
-	*pinsp = pg->pin_count;
-	*wiredp = pg->wire_count;
+	if ((pg->flags & PG_BUSY) != 0)
+		state |= PIN_S_BUSY;
+	if (pg->loan_count != 0)
+		state |= PIN_S_LOANED;
+	if (pr != NULL) {
+		pr->pr_pa = VM_PAGE_TO_PHYS(pg);
+		pr->pr_pins = pg->pin_count;
+		pr->pr_wired = pg->wire_count;
+		pr->pr_loans = pg->loan_count;
+	}
 	mutex_exit(&pg->interlock);
 	return state;
+}
+
+/* The page of the caller at va. */
+static uint32_t
+look_page(struct vm_map *map, vaddr_t va, struct pin_req *pr)
+{
+	struct vm_map_entry *entry;
+	struct uvm_object *uobj;
+	struct vm_anon *anon = NULL;
+	struct vm_amap *amap;
+	struct vm_page *pg = NULL;
+	uint32_t state = 0;
+	paddr_t pa;
+
+	vm_map_lock_read(map);
+	if (!uvm_map_lookup_entry(map, va, &entry)) {
+		vm_map_unlock_read(map);
+		return PIN_S_AWAY;
+	}
+	amap = entry->aref.ar_amap;
+	uobj = entry->object.uvm_obj;
+	if (amap != NULL) {
+		amap_lock(amap, RW_READER);
+		anon = amap_lookup(&entry->aref, va - entry->start);
+	}
+	if (anon != NULL) {
+		if (anon->an_ref > 1 ||
+		    (UVM_ET_ISNEEDSCOPY(entry) && amap_refs(amap) > 1))
+			state |= PIN_S_COW;
+		pg = anon->an_page;
+		if (pg != NULL)
+			state |= page_state(pg, pr);
+#ifdef VMSWAP
+		else if (anon->an_swslot != 0)
+			state |= PIN_S_SWAP;
+#endif
+	} else if (uobj != NULL) {
+		/* As mapped: tmpfs has the pages in another object. */
+		rw_enter(uobj->vmobjlock, RW_READER);
+		if (pmap_extract(map->pmap, va, &pa) &&
+		    (pg = PHYS_TO_VM_PAGE(pa)) != NULL)
+			state |= page_state(pg, pr);
+		rw_exit(uobj->vmobjlock);
+	}
+	if (pg == NULL)
+		state |= PIN_S_AWAY;
+	if (amap != NULL)
+		amap_unlock(amap);
+	vm_map_unlock_read(map);
+	return state;
+}
+
+static int
+do_look(struct pin_req *pr)
+{
+	const uint64_t npages = howmany(pr->pr_len, PAGE_SIZE);
+	uint32_t n = 0, state;
+
+	if ((pr->pr_va & PAGE_MASK) != 0 || npages == 0 || npages > 1 << 20)
+		return EINVAL;
+	for (uint64_t i = 0; i < npages; i++) {
+		state = look_page(&curproc->p_vmspace->vm_map,
+		    pr->pr_va + ptoa(i), i == 0 ? pr : NULL);
+		if (i == 0)
+			pr->pr_value = state;
+		if ((state & pr->pr_state) != 0)
+			n++;
+		preempt_point();
+	}
+	pr->pr_count = n;
+	return 0;
+}
+
+/* As a page is while it is written to swap, but with no I/O. */
+static int
+do_busy(struct pin_req *pr)
+{
+	struct vm_map * const map = &curproc->p_vmspace->vm_map;
+	struct vm_map_entry *entry;
+	struct vm_anon *anon;
+	struct vm_amap *amap;
+	struct vm_page *pg;
+	krwlock_t *lock;
+
+	if (pr->pr_count == 0 || pr->pr_count > 10000)
+		return EINVAL;
+	vm_map_lock_read(map);
+	if (!uvm_map_lookup_entry(map, trunc_page(pr->pr_va), &entry) ||
+	    (amap = entry->aref.ar_amap) == NULL) {
+		vm_map_unlock_read(map);
+		return EFAULT;
+	}
+	amap_lock(amap, RW_WRITER);
+	anon = amap_lookup(&entry->aref, trunc_page(pr->pr_va) - entry->start);
+	if (anon == NULL || (pg = anon->an_page) == NULL ||
+	    pg->uobject != NULL || (pg->flags & PG_BUSY) != 0) {
+		amap_unlock(amap);
+		vm_map_unlock_read(map);
+		return EAGAIN;
+	}
+	pg->flags |= PG_BUSY;
+	UVM_PAGE_OWN(pg, "pintest");
+	lock = amap->am_lock;
+	rw_obj_hold(lock);
+	amap_unlock(amap);
+	vm_map_unlock_read(map);
+
+	kpause("pinbusy", false, MAX(1, mstohz(pr->pr_count)), NULL);
+
+	rw_enter(lock, RW_WRITER);
+	uvm_page_unbusy(&pg, 1);
+	rw_exit(lock);
+	rw_obj_free(lock);
+	return 0;
+}
+
+static struct vm_page * const *
+hold_pages(const struct hold *h)
+{
+
+	return h->h_pin != NULL ? uvm_pin_pages(h->h_pin) : h->h_lent;
+}
+
+static int
+hold_get(struct pin_req *pr, struct hold **hp)
+{
+	struct vmspace * const vm = curproc->p_vmspace;
+	struct hold *h;
+	int error;
+
+	h = kmem_zalloc(sizeof(*h), KM_SLEEP);
+	if (pr->pr_op == PIN_PIN) {
+		error = uvm_pin(vm, pr->pr_va, pr->pr_len, pr->pr_flags,
+		    &h->h_pin);
+		if (error == 0)
+			h->h_npages = uvm_pin_npages(h->h_pin);
+	} else if ((pr->pr_va & PAGE_MASK) != 0 || pr->pr_len == 0 ||
+	    (pr->pr_len & PAGE_MASK) != 0 || pr->pr_len > ptoa(4096)) {
+		error = ERANGE;
+	} else {
+		h->h_npages = atop(pr->pr_len);
+		h->h_lent = kmem_zalloc(h->h_npages * sizeof(*h->h_lent),
+		    KM_SLEEP);
+		error = uvm_loan(&vm->vm_map, pr->pr_va, pr->pr_len,
+		    h->h_lent, UVM_LOAN_TOPAGE);
+		if (error != 0)
+			kmem_free(h->h_lent,
+			    h->h_npages * sizeof(*h->h_lent));
+	}
+	if (error != 0) {
+		kmem_free(h, sizeof(*h));
+		return error;
+	}
+	*hp = h;
+	return 0;
+}
+
+static void
+hold_put(struct hold *h)
+{
+
+	if (h->h_pin != NULL) {
+		uvm_unpin(h->h_pin);
+	} else {
+		uvm_unloan(h->h_lent, h->h_npages, UVM_LOAN_TOPAGE);
+		kmem_free(h->h_lent, h->h_npages * sizeof(*h->h_lent));
+	}
+	kmem_free(h, sizeof(*h));
 }
 
 static int
 do_pin(struct pin_req *pr)
 {
-	struct uvm_pin *up = NULL;
+	struct hold *h = NULL;
 	int id, error;
 
 	mutex_enter(&pins_lock);
@@ -112,16 +303,15 @@ do_pin(struct pin_req *pr)
 	pins_taken[id] = true;
 	mutex_exit(&pins_lock);
 
-	error = uvm_pin(curproc->p_vmspace, pr->pr_va, pr->pr_len,
-	    pr->pr_flags, &up);
+	error = hold_get(pr, &h);
 
 	mutex_enter(&pins_lock);
 	if (error != 0) {
 		pins_taken[id] = false;
 	} else {
-		pins[id] = up;
+		pins[id] = h;
 		pr->pr_id = id;
-		pr->pr_npages = uvm_pin_npages(up);
+		pr->pr_npages = h->h_npages;
 	}
 	mutex_exit(&pins_lock);
 	return error;
@@ -132,33 +322,42 @@ do_op(struct pin_req *pr)
 {
 	struct vm_page * const *pgs;
 	struct vm_page *pg;
-	struct uvm_pin *up;
-	uint32_t n, a, b;
+	struct hold *h;
+	uint32_t n;
 	u_long i;
 	int error = 0;
 
-	if (pr->pr_op == PIN_PIN)
+	switch (pr->pr_op) {
+	case PIN_PIN:
+	case PIN_LEND:
 		return do_pin(pr);
+	case PIN_LOOK:
+		return do_look(pr);
+	case PIN_BUSY:
+		return do_busy(pr);
+	default:
+		break;
+	}
 
 	/* Take it out of the table: nobody else can unpin it meanwhile. */
 	if (pr->pr_id < 0 || pr->pr_id >= NPINS)
 		return EBADF;
 	mutex_enter(&pins_lock);
-	while ((up = pins[pr->pr_id]) == NULL && pins_taken[pr->pr_id])
+	while ((h = pins[pr->pr_id]) == NULL && pins_taken[pr->pr_id])
 		kpause("pintest", false, 1, &pins_lock);
 	pins[pr->pr_id] = NULL;
 	mutex_exit(&pins_lock);
-	if (up == NULL)
+	if (h == NULL)
 		return EBADF;
 
 	if (pr->pr_op == PIN_UNPIN) {
-		uvm_unpin(up);
-		up = NULL;
+		hold_put(h);
+		h = NULL;
 		goto out;
 	}
 
-	pgs = uvm_pin_pages(up);
-	pr->pr_npages = uvm_pin_npages(up);
+	pgs = hold_pages(h);
+	pr->pr_npages = h->h_npages;
 	if (atop(pr->pr_off) >= pr->pr_npages ||
 	    (pr->pr_off & (sizeof(uint64_t) - 1)) != 0) {
 		error = EINVAL;
@@ -173,10 +372,13 @@ do_op(struct pin_req *pr)
 		    pr->pr_op == PIN_WRITE);
 		break;
 	case PIN_INFO:
-		pr->pr_pa = VM_PAGE_TO_PHYS(pg);
-		pr->pr_state = page_state(pg, &pr->pr_pins, &pr->pr_wired);
+		pr->pr_state = page_state(pg, pr);
 		break;
 	case PIN_AGAIN:
+		if (h->h_pin == NULL) {
+			error = EINVAL;
+			break;
+		}
 		for (n = 0; n < pr->pr_count; n++) {
 			error = uvm_page_repin(pg);
 			if (error != 0)
@@ -188,7 +390,7 @@ do_op(struct pin_req *pr)
 		break;
 	case PIN_CENSUS:
 		for (n = 0, i = 0; i < pr->pr_npages; i++) {
-			if ((page_state(pgs[i], &a, &b) & pr->pr_state) != 0)
+			if ((page_state(pgs[i], NULL) & pr->pr_state) != 0)
 				n++;
 		}
 		pr->pr_count = n;
@@ -199,8 +401,8 @@ do_op(struct pin_req *pr)
 	}
 
 out:	mutex_enter(&pins_lock);
-	pins[pr->pr_id] = up;
-	if (up == NULL)
+	pins[pr->pr_id] = h;
+	if (h == NULL)
 		pins_taken[pr->pr_id] = false;
 	mutex_exit(&pins_lock);
 	return error;
