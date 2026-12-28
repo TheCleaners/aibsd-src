@@ -1836,6 +1836,60 @@ ATF_TC_BODY(futex_shared_inherit_copy, tc)
 	ATF_CHECK_EQ(w[0], 2);
 }
 
+/*
+ * A waiter keeps the page of the futex alive.  This must leave the other
+ * pages of the memory alone, whichever page was the first to have a waiter.
+ */
+ATF_TC(futex_wait_other_pages);
+ATF_TC_HEAD(futex_wait_other_pages, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "a wait on one page of shared memory leaves the others alone");
+}
+ATF_TC_BODY(futex_wait_other_pages, tc)
+{
+	const size_t pgsz = (size_t)sysconf(_SC_PAGESIZE), n = 4, area = 64;
+	const struct timespec timeout = { .tv_sec = 0, .tv_nsec = 10000000 };
+	unsigned char *p, *q;
+	pid_t child;
+	int status;
+
+	/* Memory of its own, which is not merged with what is next to it. */
+	p = mmap(NULL, area * pgsz, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
+	ATF_REQUIRE(p != MAP_FAILED);
+	p = mmap(p + area / 2 * pgsz, n * pgsz, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
+	ATF_REQUIRE(p != MAP_FAILED);
+	for (size_t i = 0; i < n; i++)
+		memset(p + i * pgsz, (int)(0x40 + i), pgsz);
+	ATF_REQUIRE_EQ(minherit(p, n * pgsz, MAP_INHERIT_SHARE), 0);
+
+	memset(p + pgsz, 0, pgsz);
+	ATF_REQUIRE_ERRNO(ETIMEDOUT, __futex((int *)(void *)(p + pgsz),
+	    FUTEX_WAIT, 0, &timeout, NULL, 0, 0) == -1);
+
+	/* A process that shares the memory comes and goes. */
+	ATF_REQUIRE((child = fork()) != -1);
+	if (child == 0)
+		_exit(0);
+	ATF_REQUIRE_EQ(waitpid(child, &status, 0), child);
+	ATF_REQUIRE_EQ(status, 0);
+
+	/* Use whatever has become free. */
+	q = mmap(NULL, area * pgsz, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_PRIVATE, -1, 0);
+	ATF_REQUIRE(q != MAP_FAILED);
+	memset(q, 0x55, area * pgsz);
+
+	for (size_t i = 0; i < n; i++) {
+		const unsigned char want = i == 1 ? 0 : 0x40 + i;
+
+		ATF_CHECK_EQ_MSG(p[i * pgsz], want,
+		    "page %zu has %#x, not %#x", i, p[i * pgsz], want);
+	}
+	ATF_REQUIRE_EQ(munmap(p, n * pgsz), 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, futex_shared_inherit_share);
@@ -1872,6 +1926,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, futex_wake_op_cmp);
 
 	ATF_TP_ADD_TC(tp, futex_wake_highest_pri);
+
+	ATF_TP_ADD_TC(tp, futex_wait_other_pages);
 
 	return atf_no_error();
 }

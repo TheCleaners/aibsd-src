@@ -1828,6 +1828,8 @@ amap_adjref_anons(struct vm_amap *amap, vaddr_t offset, vsize_t len,
  *
  * => amap must not be locked (we will lock).
  * => "offset" and "len" are in units of pages.
+ * => They are those of a whole map entry: the pages before
+ *    "offset" are taken to be unused.  See amap_ref_part().
  * => Called at fork time to gain the child's reference.
  */
 void
@@ -1842,6 +1844,36 @@ amap_ref(struct vm_amap *amap, vaddr_t offset, vsize_t len, int flags)
 	amap_adjref_anons(amap, offset, len, 1, (flags & AMAP_REFALL) != 0);
 
 	UVMHIST_LOG(maphist,"<- done!  amap=%#jx", (uintptr_t)amap, 0, 0, 0);
+}
+
+/*
+ * amap_ref_part: gain a reference to some of the pages of a map entry.
+ *
+ * => amap must not be locked (we will lock).
+ * => "aref" is the entry's, whose map is locked by the caller.
+ * => "offset", from the start of the entry, and "len" are in units of pages.
+ *
+ * As long as there is no ppref array, all references are to the same range:
+ * that of the entry.  The array must be established with this range before
+ * the first reference to a part of it, or the pages in front of the part
+ * would be counted as unused.
+ */
+void
+amap_ref_part(struct vm_aref *aref, vaddr_t offset, vsize_t len, int flags)
+{
+	struct vm_amap *amap = aref->ar_amap;
+
+	amap_lock(amap, RW_WRITER);
+#ifdef UVM_AMAP_PPREF
+	if (amap->am_ppref == NULL) {
+		amap_pp_establish(amap, aref->ar_pageoff);
+	}
+#endif
+	if (flags & AMAP_SHARED) {
+		amap->am_flags |= AMAP_SHARED;
+	}
+	amap_adjref_anons(amap, aref->ar_pageoff + offset, len, 1,
+	    (flags & AMAP_REFALL) != 0);
 }
 
 /*

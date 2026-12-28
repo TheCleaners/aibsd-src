@@ -5225,7 +5225,8 @@ uvm_voaddr_acquire(struct vm_map * const map, vaddr_t const va,
 		const u_int slot = entry->aref.ar_pageoff +
 		    ((start - entry->start) >> PAGE_SHIFT);
 
-		amap_ref(amap, slot, 1, 0);
+		amap_ref_part(&entry->aref, slot - entry->aref.ar_pageoff,
+		    1, 0);
 		UVM_VOADDR_SET_AMAP(voaddr, amap);
 		voaddr->offset = ((voff_t)slot << PAGE_SHIFT) |
 		    (va & PAGE_MASK);
