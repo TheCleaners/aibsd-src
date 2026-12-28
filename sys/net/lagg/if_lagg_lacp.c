@@ -133,6 +133,7 @@ struct lacp_port {
 	struct timeval		 lp_last_lacpdu;
 	int			 lp_lacpdu_sent;
 	bool			 lp_collector;
+	bool			 lp_running;
 
 	unsigned int		 lp_flags;
 #define LACP_PORT_NTT		__BIT(0)
@@ -198,7 +199,8 @@ struct lacp_softc {
  * - Works on lsc_workq may take LAGG_LOCK.  lp_work_smtx and
  *   lp_work_marker run on lsc_txworkq and must not take it:
  *   lacp_freeport() waits for them with LAGG_LOCK held, and
- *   workqueue_wait() waits for everything that runs on the queue
+ *   workqueue_wait() waits for everything that runs on the queue.
+ *   They use the port without lp_psref, which is gone by then
  * - A holder of lp_psref must not take LAGG_LOCK, as the port is
  *   destroyed with LAGG_LOCK held
  * - Other locking notes are described in if_laggproto.h
@@ -742,7 +744,11 @@ lacp_startport(struct lagg_proto_softc *xlsc, struct lagg_port *lp)
 	lacpp = lp->lp_proto_ctx;
 
 	prio = (uint16_t)MIN(lp->lp_prio, UINT16_MAX);
+
+	LACP_LOCK((struct lacp_softc *)xlsc);
 	lacpp->lp_actor.lpi_portprio = htons(prio);
+	lacpp->lp_running = true;
+	LACP_UNLOCK((struct lacp_softc *)xlsc);
 
 	lacp_linkstate(xlsc, lp);
 }
@@ -764,6 +770,8 @@ lacp_stopport(struct lagg_proto_softc *xlsc, struct lagg_port *lp)
 		LACP_TIMER_DISARM(lacpp, i);
 	}
 
+	/* a link state change must not enable the port again */
+	lacpp->lp_running = false;
 	lacp_port_disable(lsc, lacpp);
 	LACP_UNLOCK(lsc);
 }
@@ -915,7 +923,7 @@ lacp_linkstate_ifnet_locked(struct lagg_proto_softc *xlsc, struct lagg_port *lp)
 	}
 
 	LACP_LOCK(lsc);
-	if (lsc->lsc_running) {
+	if (lsc->lsc_running && lacpp->lp_running) {
 		old_linkspeed = lacpp->lp_linkspeed;
 		old_state = lacpp->lp_actor.lpi_state;
 
@@ -1113,13 +1121,9 @@ lacp_marker_reply(struct lacp_softc *lsc, struct lacp_port *lacpp,
 	struct lagg_port *lp;
 	struct markerdu *mdu;
 	struct ifnet *ifp_port;
-	struct psref psref;
 
-	LACP_LOCK(lsc);
+	/* the caller has a reference to the port */
 	lp = lacpp->lp_laggport;
-	lagg_port_getref(lp, &psref);
-	LACP_UNLOCK(lsc);
-
 	ifp_port = lp->lp_ifp;
 	mdu = mtod(m_info, struct markerdu *);
 
@@ -1135,7 +1139,6 @@ lacp_marker_reply(struct lacp_softc *lsc, struct lacp_port *lacpp,
 	}
 
 	lagg_port_xmit(lp, m_info);
-	lagg_port_putref(lp, &psref);
 }
 
 static int
@@ -1453,7 +1456,6 @@ lacp_sm_tx_work(struct lagg_work *lw, void *xlsc)
 	struct lagg_port *lp;
 	struct lacpdu *du;
 	struct mbuf *m;
-	struct psref psref;
 	int bound;
 
 	lsc = xlsc;
@@ -1474,7 +1476,6 @@ lacp_sm_tx_work(struct lagg_work *lw, void *xlsc)
 	lacp_sm_negate_ntt(lacpp);
 	lp = lacpp->lp_laggport;
 	bound = curlwp_bind();
-	lagg_port_getref(lp, &psref);
 	LACP_UNLOCK(lsc);
 
 	if (LACP_ISDUMPING(lsc)) {
@@ -1485,7 +1486,6 @@ lacp_sm_tx_work(struct lagg_work *lw, void *xlsc)
 	}
 
 	lagg_port_xmit(lp, m);
-	lagg_port_putref(lp, &psref);
 	curlwp_bindx(bound);
 }
 
@@ -2669,7 +2669,6 @@ lacp_marker_work(struct lagg_work *lw, void *xlsc)
 	struct lagg_port *lp;
 	struct markerdu *mdu;
 	struct mbuf *m;
-	struct psref psref;
 	int bound;
 
 	lsc = xlsc;
@@ -2685,7 +2684,6 @@ lacp_marker_work(struct lagg_work *lw, void *xlsc)
 	SET(lacpp->lp_flags, LACP_PORT_MARK);
 	lp = lacpp->lp_laggport;
 	bound = curlwp_bind();
-	lagg_port_getref(lp, &psref);
 	LACP_UNLOCK(lsc);
 
 	if (LACP_ISDUMPING(lsc)) {
@@ -2695,7 +2693,6 @@ lacp_marker_work(struct lagg_work *lw, void *xlsc)
 	}
 
 	lagg_port_xmit(lp, m);
-	lagg_port_putref(lp, &psref);
 	curlwp_bindx(bound);
 }
 

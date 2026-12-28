@@ -2290,7 +2290,6 @@ lagg_port_setup(struct lagg_softc *sc,
 	    lagg_linkstate_changed, ifp_port);
 	lp->lp_ifdetach_hook = ether_ifdetachhook_establish(ifp_port,
 	    lagg_ifdetach, lp);
-	psref_target_init(&lp->lp_psref, lagg_port_psref_class);
 
 	IFNET_LOCK(ifp_port);
 	/* stop packet processing */
@@ -2318,7 +2317,13 @@ lagg_port_setup(struct lagg_softc *sc,
 		lp->lp_eccapenable = ec->ec_capenable;
 	}
 
+	/* the input path uses the data of the protocol, so allocate it first */
+	error = lagg_proto_allocport(sc, lp);
+	if (error != 0)
+		goto restart;
+
 	/* change callbacks and others */
+	psref_target_init(&lp->lp_psref, lagg_port_psref_class);
 	atomic_store_release(&ifp_port->if_lagg, (void *)lp);
 	ifp_port->if_type = if_type;
 	ifp_port->if_ioctl = lagg_port_ioctl;
@@ -2338,15 +2343,11 @@ lagg_port_setup(struct lagg_softc *sc,
 	if (error != 0)
 		goto restore_sadl;
 
-	error = lagg_proto_allocport(sc, lp);
-	if (error != 0)
-		goto restore_mtu;
-
 	/* restart packet processing */
 	if (stopped) {
 		error = if_init(ifp_port);
 		if (error != 0)
-			goto free_port;
+			goto restore_mtu;
 	}
 
 	/* setup of ifp_port is complete */
@@ -2368,9 +2369,6 @@ lagg_port_setup(struct lagg_softc *sc,
 
 	return 0;
 
-free_port:
-	KASSERT(IFNET_LOCKED(ifp_port));
-	lagg_proto_freeport(sc, lp);
 restore_mtu:
 	KASSERT(IFNET_LOCKED(ifp_port));
 	if (ifp_port->if_mtu != lp->lp_mtu)
@@ -2389,6 +2387,16 @@ restore_sadl:
 		lagg_port_setsadl(lp, NULL);
 	}
 
+	if (ifp_port->if_ioctl == lagg_port_ioctl)
+		ifp_port->if_ioctl = lp->lp_ioctl;
+	ifp_port->_if_input = lp->lp_input;
+	ifp_port->if_output = lp->lp_output;
+	atomic_store_release(&ifp_port->if_lagg, NULL);
+	pserialize_perform(sc->sc_psz);
+	psref_target_destroy(&lp->lp_psref, lagg_port_psref_class);
+	lagg_proto_freeport(sc, lp);
+restart:
+	KASSERT(IFNET_LOCKED(ifp_port));
 	lagg_in6_ifattach(ifp_port);
 	if (stopped) {
 		if (if_init(ifp_port) != 0) {
@@ -2397,14 +2405,8 @@ restore_sadl:
 			    ifp_port->if_xname);
 		}
 	}
-
-	ifp_port->if_ioctl = lp->lp_ioctl;
-	ifp_port->_if_input = lp->lp_input;
-	ifp_port->if_output = lp->lp_output;
-	atomic_store_release(&ifp_port->if_lagg, NULL);
 	IFNET_UNLOCK(ifp_port);
 
-	psref_target_destroy(&lp->lp_psref, lagg_port_psref_class);
 	if_linkstate_change_disestablish(ifp_port,
 	    lp->lp_linkstate_hook, NULL);
 	ether_ifdetachhook_disestablish(ifp_port,
@@ -2477,8 +2479,6 @@ lagg_port_teardown(struct lagg_softc *sc, struct lagg_port *lp,
 		stopped = true;
 	}
 
-	lagg_proto_freeport(sc, lp);
-
 	/* change if_type before set sadl */
 	iftype_changed = ifp_port->if_type != lp->lp_iftype ?
 	    true : false;
@@ -2501,6 +2501,10 @@ lagg_port_teardown(struct lagg_softc *sc, struct lagg_port *lp,
 		ifp_port->if_ioctl = lp->lp_ioctl;
 	atomic_store_release(&ifp_port->if_lagg, NULL);
 	pserialize_perform(sc->sc_psz);
+	psref_target_destroy(&lp->lp_psref, lagg_port_psref_class);
+
+	/* nobody finds the port or has a reference to it any more */
+	lagg_proto_freeport(sc, lp);
 
 	/* to assign ipv6 link local address */
 	if (is_ifdetach == false) {
@@ -2518,8 +2522,6 @@ lagg_port_teardown(struct lagg_softc *sc, struct lagg_port *lp,
 		}
 	}
 	IFNET_UNLOCK(ifp_port);
-
-	psref_target_destroy(&lp->lp_psref, lagg_port_psref_class);
 
 	/*
 	 * The hook keeps ether_ifdetach() from going on while we use
