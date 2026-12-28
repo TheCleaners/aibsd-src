@@ -21,8 +21,9 @@
  * any context that can take a mutex, and has only the page to show; so there
  * is a record of each page, found by its frame number.  A page that several
  * users have pinned has one for each of them.  Which of those pins a driver
- * gives back cannot be told: take them in any order, it adds up when all are
- * back.
+ * gives back cannot be told.  References that get_page took are not charged,
+ * and those are taken first: while pins are left, so is somebody's charge.
+ * Among users any order will do, it adds up when all are back.
  *
  * put_page and release_pages come here as well for such a page (see
  * folio_put), since that is how what get_user_pages returned is given back.
@@ -130,16 +131,24 @@ static struct uidinfo *
 linux_gup_unrecord(struct page *page)
 {
 	const uint64_t key = linux_gup_key(page);
-	struct linux_upin *lu;
+	struct linux_upin *head, *lu, *prev = NULL;
 	struct uidinfo *uip;
 
 	mutex_enter(&linux_gup_lock);
-	lu = radix_tree_lookup_node(&linux_gup_tree, key);
-	KASSERTMSG(lu != NULL, "page %p was not pinned with pin_user_pages "
+	head = radix_tree_lookup_node(&linux_gup_tree, key);
+	KASSERTMSG(head != NULL, "page %p was not pinned with pin_user_pages "
 	    "or get_user_pages", page);
+	for (lu = head; lu != NULL && lu->lu_uip != NULL; lu = lu->lu_next)
+		prev = lu;
+	if (lu == NULL) {
+		lu = head;
+		prev = NULL;
+	}
 	uip = lu->lu_uip;
 	if (--lu->lu_count > 0) {
 		lu = NULL;
+	} else if (prev != NULL) {
+		prev->lu_next = lu->lu_next;
 	} else if (lu->lu_next != NULL) {
 		(void)radix_tree_replace_node(&linux_gup_tree, key,
 		    lu->lu_next);
