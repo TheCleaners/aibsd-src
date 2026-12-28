@@ -4,7 +4,9 @@ A file's license is the first SPDX-License-Identifier in its first 40
 lines.  Without one, a permissive notice ("Permission is hereby
 granted" (MIT), "Redistribution and use" (BSD), "Permission to use,
 copy, modify" (ISC, HPND and the old X11 notices)) or a GPL notice
-there decides.  GPL text and a permissive notice together mean GPL
+there decides, and one that names NCSA's license ("University of
+Illinois Open Source License") or the Apache License 2.0 stands for its
+tag.  GPL text and a permissive notice together mean GPL
 (permissive parts in a GPL file), unless the text offers the GPL as an
 alternative ("Alternatively").
 
@@ -33,6 +35,11 @@ _COMMENT_END = re.compile(r'[ \t]*(\*/|-->|\*\|).*$')
 _GPL_TEXT = re.compile(r'GNU General Public License')
 _PERM_TEXT = re.compile(r'Permission is hereby granted|Redistribution and use|'
                         r'Permission to use, copy, modify')
+# Notices that name a license, and its SPDX id; matched in the head as
+# one line, without the comment's edges.
+_NAMED = ((re.compile(r'University of Illinois Open Source License'), 'NCSA'),
+          (re.compile(r'under the Apache License, Version 2\.0'),
+           'Apache-2.0'))
 _OR = re.compile(r'[ \t]+OR[ \t]+|[ \t]+or[ \t]+')
 _GPL_ID = re.compile(r'GPL')
 _AND = re.compile(r'[ \t]+AND[ \t]+|[ \t]+and[ \t]+')
@@ -66,6 +73,11 @@ def license_of(data):
         return '(permissive notice)'
     if gpl:
         return '(GPL notice)'
+    head = re.sub(r'[\s*#/;]+', ' ', b' '.join(
+        lines[:HEAD_LINES]).decode('latin-1'))
+    for pat, spdx in _NAMED:
+        if pat.search(head):
+            return spdx
     return '-'
 
 
