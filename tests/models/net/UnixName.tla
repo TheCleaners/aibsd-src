@@ -13,8 +13,8 @@
  * to it.
  *
  * unp_name_lock (table) protects the names.  A socket that binds has a
- * lock of its own; listen exchanges it for uipc_lock, after SO_ACCEPTCONN
- * is set (solisten, unp_listen, unp_resetlock).  A connect finds the
+ * lock of its own; listen exchanges it for uipc_lock, before it sets
+ * SO_ACCEPTCONN (solisten, unp_listen, unp_resetlock).  A connect finds the
  * socket under the table's lock, takes uipc_lock before it lets go of
  * that, and queues a new socket if the one found listens.  Close empties
  * the queue, then drops the socket's lock to take the name out of the
@@ -25,7 +25,8 @@
  * in its queue.  Unique: a name belongs to one socket.  No deadlock.
  *
  * Kept outside the tree, to fail (Variant):
- *   "optiononly"  connect looks at SO_ACCEPTCONN only, not at the lock
+ *   "optionfirst" listen sets SO_ACCEPTCONN before it exchanges the lock,
+ *                 and connect looks at the option only, not at the lock
  *   "stillopen"   close leaves SO_ACCEPTCONN set
  *   "letgo"       connect lets go of the table before it has uipc_lock
  *   "closeorder"  close takes the table's lock with the socket's held
@@ -75,17 +76,17 @@ bsolock:
   table := table \cup {self};
   tlock := None;
 listen:
-  \* solisten: the lock, then the option
   either { await own[self] = None; own[self] := self }
   or goto close;                        \* closed without listen
 option:
-  listens[self] := TRUE;
+  if (V("optionfirst")) listens[self] := TRUE;
 reset:
   await uipc = None;
   uipc := self;
   changed[self] := TRUE;
   own[self] := None;
 unlisten:
+  listens[self] := TRUE;
   uipc := None;
 close:
   if (changed[self]) { await uipc = None; uipc := self }
@@ -132,7 +133,7 @@ take:
   uipc := self;
 look:
   if (freed[so2]) dead := TRUE;
-  ok := listens[so2] /\ (changed[so2] \/ V("optiononly"));
+  ok := listens[so2] /\ (changed[so2] \/ V("optionfirst"));
   if (~V("letgo")) tlock := None;
 queueit:
   if (ok) {
@@ -146,7 +147,7 @@ cdone:
   skip;
 }
 } *)
-\* BEGIN TRANSLATION (chksum(pcal) = "862c52fa" /\ chksum(tla) = "b5cad8a8")
+\* BEGIN TRANSLATION (chksum(pcal) = "ab8a5f5e" /\ chksum(tla) = "d7b23323")
 VARIABLES table, tlock, uipc, own, changed, listens, queue, freed, dead, 
           unlocked, pc
 
@@ -225,7 +226,10 @@ listen(self) == /\ pc[self] = "listen"
                                 freed, dead, unlocked, mine, so2, ok >>
 
 option(self) == /\ pc[self] = "option"
-                /\ listens' = [listens EXCEPT ![self] = TRUE]
+                /\ IF V("optionfirst")
+                      THEN /\ listens' = [listens EXCEPT ![self] = TRUE]
+                      ELSE /\ TRUE
+                           /\ UNCHANGED listens
                 /\ pc' = [pc EXCEPT ![self] = "reset"]
                 /\ UNCHANGED << table, tlock, uipc, own, changed, queue, freed, 
                                 dead, unlocked, mine, so2, ok >>
@@ -240,10 +244,11 @@ reset(self) == /\ pc[self] = "reset"
                                unlocked, mine, so2, ok >>
 
 unlisten(self) == /\ pc[self] = "unlisten"
+                  /\ listens' = [listens EXCEPT ![self] = TRUE]
                   /\ uipc' = None
                   /\ pc' = [pc EXCEPT ![self] = "close"]
-                  /\ UNCHANGED << table, tlock, own, changed, listens, queue, 
-                                  freed, dead, unlocked, mine, so2, ok >>
+                  /\ UNCHANGED << table, tlock, own, changed, queue, freed, 
+                                  dead, unlocked, mine, so2, ok >>
 
 close(self) == /\ pc[self] = "close"
                /\ IF changed[self]
@@ -365,7 +370,7 @@ look(self) == /\ pc[self] = "look"
                     THEN /\ dead' = TRUE
                     ELSE /\ TRUE
                          /\ dead' = dead
-              /\ ok' = [ok EXCEPT ![self] = listens[so2[self]] /\ (changed[so2[self]] \/ V("optiononly"))]
+              /\ ok' = [ok EXCEPT ![self] = listens[so2[self]] /\ (changed[so2[self]] \/ V("optionfirst"))]
               /\ IF ~V("letgo")
                     THEN /\ tlock' = None
                     ELSE /\ TRUE
