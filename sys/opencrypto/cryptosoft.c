@@ -61,8 +61,21 @@ union authctx {
 	AES_GMAC_CTX aesgmacctx;
 };
 
-struct swcr_data **swcr_sessions = NULL;
-uint32_t swcr_sesnum = 0;
+/*
+ * The sessions, by local id; id 0 is not used.
+ *
+ * swcr_lock serializes the changes.  swcr_process() reads without it, for
+ * sessions that their owners keep alive.  It may still use a table after a
+ * larger one replaced it, so the old tables stay: together they are not
+ * larger than the current one.
+ */
+struct swcr_table {
+	uint32_t		st_num;
+	struct swcr_table	*st_old;
+	struct swcr_data	*st_ses[];
+};
+static struct swcr_table *swcr_table;
+static kmutex_t swcr_lock;
 int32_t swcr_id = -1;
 
 #define COPYBACK(x, a, b, c, d) \
@@ -74,7 +87,7 @@ int32_t swcr_id = -1;
 
 static	int swcr_encdec(struct cryptodesc *, const struct swcr_data *, void *, int);
 static	int swcr_compdec(struct cryptodesc *, const struct swcr_data *, void *, int, int *);
-static	int swcr_combined(struct cryptop *, int);
+static	int swcr_combined(struct cryptop *, struct swcr_data *, int);
 static	int swcr_process(void *, struct cryptop *, int);
 static	int swcr_newsession(void *, uint32_t *, struct cryptoini *);
 static void swcr_freesession(void *, uint64_t);
@@ -560,7 +573,7 @@ swcr_authcompute(struct cryptop *crp, struct cryptodesc *crd,
  * Apply a combined encryption-authentication transformation
  */
 static int
-swcr_combined(struct cryptop *crp, int outtype)
+swcr_combined(struct cryptop *crp, struct swcr_data *swd, int outtype)
 {
 	uint32_t blkbuf[howmany(EALG_MAX_BLOCK_LEN, sizeof(uint32_t))];
 	u_char *blk = (u_char *)blkbuf;
@@ -576,7 +589,7 @@ swcr_combined(struct cryptop *crp, int outtype)
 	int i, blksz = 0, ivlen = 0, len;
 
 	for (crd = crp->crp_desc; crd; crd = crd->crd_next) {
-		for (sw = swcr_sessions[crp->crp_sid & 0xffffffff];
+		for (sw = swd;
 		     sw && sw->sw_alg != crd->crd_alg;
 		     sw = sw->sw_next)
 			;
@@ -753,6 +766,58 @@ swcr_compdec(struct cryptodesc *crd, const struct swcr_data *sw,
 }
 
 /*
+ * Find a free id for the session and enter it into the table, which may
+ * have to grow for that.
+ */
+static int
+swcr_enter(struct swcr_data *swd, uint32_t *sid)
+{
+	struct swcr_table *t, *newt = NULL;
+	uint32_t i, num, newnum = 0;
+
+	for (;;) {
+		mutex_enter(&swcr_lock);
+		t = swcr_table;
+		num = t != NULL ? t->st_num : 0;
+		for (i = 1; i < num; i++) {
+			if (t->st_ses[i] == NULL)
+				break;
+		}
+		if (i < num)
+			break;
+		if (newt != NULL && newnum > num) {
+			newt->st_num = newnum;
+			newt->st_old = t;
+			if (t != NULL)
+				memcpy(newt->st_ses, t->st_ses,
+				    num * sizeof(t->st_ses[0]));
+			i = MAX(num, 1);
+			atomic_store_release(&swcr_table, newt);
+			t = newt;
+			newt = NULL;
+			break;
+		}
+		mutex_exit(&swcr_lock);
+
+		if (newt != NULL)
+			kmem_free(newt, offsetof(struct swcr_table,
+			    st_ses[newnum]));
+		newnum = num != 0 ? num * 2 : CRYPTO_SW_SESSIONS;
+		newt = kmem_zalloc(offsetof(struct swcr_table, st_ses[newnum]),
+		    KM_NOSLEEP);
+		if (newt == NULL)
+			return SET_ERROR(ENOBUFS);
+	}
+	atomic_store_release(&t->st_ses[i], swd);
+	mutex_exit(&swcr_lock);
+
+	if (newt != NULL)
+		kmem_free(newt, offsetof(struct swcr_table, st_ses[newnum]));
+	*sid = i;
+	return 0;
+}
+
+/*
  * Generate a new software session.
  */
 static int
@@ -763,43 +828,7 @@ swcr_newsession(void *arg, uint32_t *sid, struct cryptoini *cri)
 	const struct swcr_auth_hash *axf;
 	const struct swcr_enc_xform *txf;
 	const struct swcr_comp_algo *cxf;
-	uint32_t i;
 	int k, error;
-
-	if (swcr_sessions) {
-		for (i = 1; i < swcr_sesnum; i++)
-			if (swcr_sessions[i] == NULL)
-				break;
-	} else
-		i = 1;		/* NB: to silence compiler warning */
-
-	if (swcr_sessions == NULL || i == swcr_sesnum) {
-		uint32_t newnum;
-		struct swcr_data **newsessions;
-
-		if (swcr_sessions == NULL) {
-			i = 1; /* We leave swcr_sessions[0] empty */
-			newnum = CRYPTO_SW_SESSIONS;
-		} else
-			newnum = swcr_sesnum * 2;
-
-		newsessions = kmem_zalloc(newnum * sizeof(struct swcr_data *),
-		    KM_NOSLEEP);
-		if (newsessions == NULL) {
-			return SET_ERROR(ENOBUFS);
-		}
-
-		/* Copy existing sessions */
-		if (swcr_sessions) {
-			memcpy(newsessions, swcr_sessions,
-			    swcr_sesnum * sizeof(struct swcr_data *));
-			kmem_free(swcr_sessions,
-			    swcr_sesnum * sizeof(struct swcr_data *));
-		}
-
-		swcr_sesnum = newnum;
-		swcr_sessions = newsessions;
-	}
 
 	first = NULL;
 	swd = &tmp;
@@ -1019,9 +1048,10 @@ swcr_newsession(void *arg, uint32_t *sid, struct cryptoini *cri)
 		swd = &((*swd)->sw_next);
 	}
 
-	swcr_sessions[i] = first;
-	*sid = i;
-	return 0;
+	error = swcr_enter(first, sid);
+	if (error)
+		swcr_freesession_internal(first);
+	return error;
 }
 
 static void
@@ -1125,12 +1155,14 @@ swcr_freesession(void *arg, uint64_t tid)
 	struct swcr_data *swd;
 	uint32_t sid = ((uint32_t) tid) & 0xffffffff;
 
-	KASSERTMSG(sid < swcr_sesnum, "sid=%"PRIu32" swcr_sesnum=%"PRIu32,
-	    sid, swcr_sesnum);
-	KASSERT(swcr_sessions[sid]);
+	mutex_enter(&swcr_lock);
+	KASSERTMSG(sid < swcr_table->st_num, "sid=%"PRIu32" num=%"PRIu32,
+	    sid, swcr_table->st_num);
+	swd = swcr_table->st_ses[sid];
+	KASSERT(swd != NULL);
+	swcr_table->st_ses[sid] = NULL;
+	mutex_exit(&swcr_lock);
 
-	swd = swcr_sessions[sid];
-	swcr_sessions[sid] = NULL;
 	swcr_freesession_internal(swd);
 }
 
@@ -1140,8 +1172,9 @@ swcr_freesession(void *arg, uint64_t tid)
 static int
 swcr_process(void *arg, struct cryptop *crp, int hint)
 {
+	const struct swcr_table *t;
 	struct cryptodesc *crd;
-	struct swcr_data *sw;
+	struct swcr_data *sw, *swd;
 	uint32_t lid;
 	int type;
 
@@ -1155,7 +1188,9 @@ swcr_process(void *arg, struct cryptop *crp, int hint)
 	}
 
 	lid = crp->crp_sid & 0xffffffff;
-	if (lid >= swcr_sesnum || lid == 0 || swcr_sessions[lid] == NULL) {
+	t = atomic_load_consume(&swcr_table);
+	if (t == NULL || lid >= t->st_num ||
+	    (swd = atomic_load_consume(&t->st_ses[lid])) == NULL) {
 		crp->crp_etype = SET_ERROR(ENOENT);
 		goto done;
 	}
@@ -1180,7 +1215,7 @@ swcr_process(void *arg, struct cryptop *crp, int hint)
 		 * XXX between the various instances of an algorithm (so we can
 		 * XXX locate the correct crypto context).
 		 */
-		for (sw = swcr_sessions[lid];
+		for (sw = swd;
 		    sw && sw->sw_alg != crd->crd_alg;
 		    sw = sw->sw_next)
 			;
@@ -1232,7 +1267,7 @@ swcr_process(void *arg, struct cryptop *crp, int hint)
 		case CRYPTO_AES_128_GMAC:
 		case CRYPTO_AES_192_GMAC:
 		case CRYPTO_AES_256_GMAC:
-			crp->crp_etype = swcr_combined(crp, type);
+			crp->crp_etype = swcr_combined(crp, swd, type);
 			goto done;
 
 		case CRYPTO_DEFLATE_COMP:
@@ -1260,6 +1295,8 @@ done:
 static int
 swcr_init(void)
 {
+
+	mutex_init(&swcr_lock, MUTEX_DEFAULT, IPL_NET);
 
 	swcr_id = crypto_get_driverid(CRYPTOCAP_F_SOFTWARE);
 	if (swcr_id < 0)

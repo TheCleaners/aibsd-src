@@ -49,6 +49,9 @@ __KERNEL_RCSID(0, "$NetBSD: deflate.c,v 1.26 2026/07/05 15:33:44 riastradh Exp $
 
 #define ZBUF 10
 
+/* Largest output buffer. */
+#define ZBUF_MAXSIZE	1000000
+
 struct deflate_buf {
 	uint8_t *out;
 	uint32_t size;
@@ -146,7 +149,7 @@ deflate_global(uint8_t *data, uint32_t size, int decomp, uint8_t **out,
 		else if (zbuf.avail_out == 0) {
 			/* we need more output space, allocate size */
 			int nextsize = buf[i-1].size * 2;
-			if (i == ZBUF || nextsize > 1000000)
+			if (i == ZBUF || nextsize > ZBUF_MAXSIZE)
 				goto bad;
 			buf[i].out = malloc(nextsize, M_CRYPTO_DATA, M_NOWAIT);
 			if (buf[i].out == NULL)
@@ -158,6 +161,8 @@ deflate_global(uint8_t *data, uint32_t size, int decomp, uint8_t **out,
 	}
 
 	result = count = zbuf.total_out;
+	if (result == 0)
+		goto bad;	/* the caller takes 0 for an error */
 
 	if (i != 1) { /* copy everything into one buffer */
 		output = malloc(result, M_CRYPTO_DATA, M_NOWAIT);
@@ -291,6 +296,11 @@ gzip_global(uint8_t *data, uint32_t size,
 				data[size-2],
 				data[size-1]);
 
+		if (isize == 0 || isize > ZBUF_MAXSIZE) {
+			DPRINTF("unsupported size %u\n", isize);
+			return 0;
+		}
+
 		buf[0].size = isize;
 		crc = crc32(0, NULL, 0);	/* get initial crc value */
 
@@ -340,7 +350,7 @@ gzip_global(uint8_t *data, uint32_t size,
 		else if (zbuf.avail_out == 0) {
 			/* we need more output space, allocate size */
 			int nextsize = buf[i-1].size * 2;
-			if (i == ZBUF || nextsize > 1000000)
+			if (i == ZBUF || nextsize > ZBUF_MAXSIZE)
 				goto bad;
 			buf[i].out = malloc(nextsize, M_CRYPTO_DATA, M_NOWAIT);
 			if (buf[i].out == NULL)
@@ -353,6 +363,8 @@ gzip_global(uint8_t *data, uint32_t size,
 
 	if (decomp) {
 		count = result = zbuf.total_out;
+		if (result == 0)
+			goto bad;
 	} else {
 		/* need room for header, CRC, and ISIZE */
 		result = zbuf.total_out + sizeof(gzip_header) + GZIP_TAIL_SIZE;
