@@ -1337,7 +1337,8 @@ out:
 }
 
 /*
- * uvm_pglistalloc_block: a contiguous run out of a free block, if there is one
+ * uvm_pglistalloc_block: a contiguous run, or a single page, out of a free
+ * block, if there is one
  *
  * => a block is aligned to its size, so a run at its start is well aligned
  *    and crosses no boundary, if those are no larger than the block
@@ -1469,6 +1470,13 @@ uvm_pglistalloc(psize_t size, paddr_t low, paddr_t high, paddr_t alignment,
 		ns = (uint64_t)t1.tv_sec * 1000000000 + t1.tv_nsec;
 		SDT_PROBE3(sdt, uvm, contig, done, res, path, ns / 1000);
 		uvm_contig_account(num, res, path, ns, waitok, waited);
+	} else if (num == 1 && uvm_pglistalloc_block(1, low, high, PAGE_SIZE,
+	    0, rlist)) {
+		/*
+		 * One page needs neither a walk through the segments nor the
+		 * pages that the CPUs have cached.
+		 */
+		res = 0;
 	} else {
 		/*
 		 * Turn off the caching of free pages - we need everything
