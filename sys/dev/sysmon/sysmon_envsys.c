@@ -94,6 +94,7 @@ static uint32_t sysmon_envsys_next_sensor_index;
 static struct sysmon_envsys *sysmon_envsys_find_40(u_int);
 
 static void sysmon_envsys_destroy_plist(prop_array_t);
+static void sme_free(struct sysmon_envsys *);
 static void sme_remove_userprops(void);
 static int sme_add_property_dictionary(struct sysmon_envsys *, prop_array_t,
 				       prop_dictionary_t);
@@ -554,10 +555,93 @@ sysmon_envsys_destroy(struct sysmon_envsys *sme)
 		edata = TAILQ_FIRST(&sme->sme_sensors_list);
 		TAILQ_REMOVE(&sme->sme_sensors_list, edata, sensors_head);
 	}
+
+	/* Registration tasks still to come?  Then the last one frees it. */
+	mutex_enter(&sme->sme_mtx);
+	sme->sme_flags |= SME_FLAG_GONE | SME_FLAG_DEAD;
+	if (sme->sme_tasks > 0) {
+		mutex_exit(&sme->sme_mtx);
+		return;
+	}
+	mutex_exit(&sme->sme_mtx);
+	sme_free(sme);
+}
+
+static void
+sme_free(struct sysmon_envsys *sme)
+{
+
 	mutex_destroy(&sme->sme_mtx);
 	mutex_destroy(&sme->sme_work_mtx);
 	cv_destroy(&sme->sme_condvar);
 	kmem_free(sme, sizeof(*sme));
+}
+
+/*
+ * sme_task_sched:
+ *
+ *	+ Have the sysmon task queue do a part of the registration, once
+ *	  threads run.  The device may be unregistered before that: the
+ *	  task begins with sme_task_enter and ends with sme_task_exit.
+ */
+static int
+sme_task_sched(struct sysmon_envsys *sme, void (*func)(void *), void *arg)
+{
+	int error;
+
+	mutex_enter(&sme->sme_mtx);
+	sme->sme_tasks++;
+	mutex_exit(&sme->sme_mtx);
+
+	error = sysmon_task_queue_sched(0, func, arg);
+	if (error) {
+		mutex_enter(&sme->sme_mtx);
+		sme->sme_tasks--;
+		mutex_exit(&sme->sme_mtx);
+	}
+	return error;
+}
+
+/*
+ * sme_task_enter:
+ *
+ *	+ Begin a registration task: true with the device busy, or false
+ *	  if it is gone, and then neither it nor its sensors may be used.
+ */
+bool
+sme_task_enter(struct sysmon_envsys *sme)
+{
+	bool last;
+
+	mutex_enter(&sme->sme_mtx);
+	sysmon_envsys_acquire(sme, true);
+	if ((sme->sme_flags & SME_FLAG_GONE) == 0) {
+		mutex_exit(&sme->sme_mtx);
+		return true;
+	}
+	sysmon_envsys_release(sme, true);
+	KASSERT(sme->sme_tasks > 0);
+	last = --sme->sme_tasks == 0 && sme->sme_flags & SME_FLAG_DEAD;
+	mutex_exit(&sme->sme_mtx);
+	if (last)
+		sme_free(sme);
+	return false;
+}
+
+/*
+ * sme_task_exit:
+ *
+ *	+ End a registration task.
+ */
+void
+sme_task_exit(struct sysmon_envsys *sme)
+{
+
+	mutex_enter(&sme->sme_mtx);
+	KASSERT(sme->sme_tasks > 0);
+	sme->sme_tasks--;
+	sysmon_envsys_release(sme, true);
+	mutex_exit(&sme->sme_mtx);
 }
 
 /*
@@ -883,13 +967,20 @@ out:
 		}
 
 		if (sme->sme_flags & SME_INIT_REFRESH) {
-			sysmon_task_queue_sched(0, sme_initial_refresh, sme);
+			if (sme_task_sched(sme, sme_initial_refresh, sme))
+				printf("%s: no initial refresh\n",
+				    sme->sme_name);
 			DPRINTF(("%s: scheduled initial refresh for '%s'\n",
 				__func__, sme->sme_name));
 		}
 		SLIST_FOREACH(evdv, &sme_evdrv_list, evdrv_head) {
-			sysmon_task_queue_sched(0,
-			    sme_event_drvadd, evdv->evdrv);
+			if (sme_task_sched(sme, sme_event_drvadd,
+			    evdv->evdrv)) {
+				printf("%s: sensor not monitored\n",
+				    sme->sme_name);
+				kmem_free(evdv->evdrv, sizeof(*evdv->evdrv));
+				continue;
+			}
 			nevent++;
 		}
 		DPRINTF(("%s: driver '%s' registered (nsens=%d nevent=%d)\n",
@@ -981,6 +1072,15 @@ sysmon_envsys_unregister(struct sysmon_envsys *sme)
 	envsys_data_t *edata;
 
 	KASSERT(sme != NULL);
+
+	/*
+	 * Registration tasks that have not run yet do nothing from now on.
+	 */
+	mutex_enter(&sme->sme_mtx);
+	sysmon_envsys_acquire(sme, true);
+	sme->sme_flags |= SME_FLAG_GONE;
+	sysmon_envsys_release(sme, true);
+	mutex_exit(&sme->sme_mtx);
 
 	/*
 	 * Decrement global sensors counter and the first_sensor index
@@ -1124,12 +1224,13 @@ sme_initial_refresh(void *arg)
 	struct sysmon_envsys *sme = arg;
 	envsys_data_t *edata;
 
+	if (!sme_task_enter(sme))
+		return;
 	mutex_enter(&sme->sme_mtx);
-	sysmon_envsys_acquire(sme, true);
 	TAILQ_FOREACH(edata, &sme->sme_sensors_list, sensors_head)
 		sysmon_envsys_refresh_sensor(sme, edata);
-	sysmon_envsys_release(sme, true);
 	mutex_exit(&sme->sme_mtx);
+	sme_task_exit(sme);
 }
 
 /*

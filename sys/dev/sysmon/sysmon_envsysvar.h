@@ -135,6 +135,8 @@ int	sme_event_unregister(struct sysmon_envsys *, const char *, int);
 int	sme_event_unregister_sensor(struct sysmon_envsys *, envsys_data_t *);
 void	sme_event_unregister_all(struct sysmon_envsys *);
 void	sme_event_drvadd(void *);
+bool	sme_task_enter(struct sysmon_envsys *);
+void	sme_task_exit(struct sysmon_envsys *);
 int	sme_events_init(struct sysmon_envsys *);
 void	sme_events_destroy(struct sysmon_envsys *);
 void	sme_events_halt_callout(struct sysmon_envsys *);

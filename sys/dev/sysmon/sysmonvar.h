@@ -162,6 +162,8 @@ struct sysmon_envsys {
 #define SME_CLASS_ACADAPTER	2		/* device is an AC adapter */
 	int sme_flags;			/* additional flags */
 #define SME_FLAG_BUSY 		0x00000001 	/* device busy */
+#define SME_FLAG_GONE		0x20000000	/* unregistered */
+#define SME_FLAG_DEAD		0x40000000	/* to be freed */
 #define SME_DISABLE_REFRESH	0x00000002	/* disable sme_refresh */
 #define SME_INIT_REFRESH        0x00000008      /* call sme_refresh() after
 						   interrupts are enabled in
@@ -220,6 +222,8 @@ struct sysmon_envsys {
 	 *
 	 * Lock order: sme_global_mtx -> sme_mtx -> sme_work_mtx
 	 */
+	int sme_tasks;			/* registration tasks to come,
+					   protected by sme_mtx */
 	int sme_busy;			/* number of items on workqueue,
 					 * sme_work_mtx to read or write */
 	kmutex_t sme_mtx;

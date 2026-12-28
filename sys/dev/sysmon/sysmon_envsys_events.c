@@ -352,9 +352,6 @@ sme_event_unregister_all(struct sysmon_envsys *sme)
 
 	mutex_enter(&sme->sme_mtx);
 	LIST_FOREACH(see, &sme->sme_events_list, see_list) {
-		while (see->see_flags & SEE_EVENT_WORKING)
-			cv_wait(&sme->sme_condvar, &sme->sme_mtx);
-
 		if (strcmp(see->see_pes.pes_dvname, sme->sme_name) == 0)
 			evcounter++;
 	}
@@ -418,13 +415,6 @@ sme_event_unregister(struct sysmon_envsys *sme, const char *sensor, int type)
 		return EINVAL;
 	}
 
-	/*
-	 * Wait for the event to finish its work, remove it from the list
-	 * and release resources.
-	 */
-	while (see->see_flags & SEE_EVENT_WORKING)
-		cv_wait(&sme->sme_condvar, &sme->sme_mtx);
-
 	DPRINTF(("%s: removed dev=%s sensor=%s type=%d\n",
 	    __func__, see->see_pes.pes_dvname, sensor, type));
 
@@ -466,13 +456,6 @@ sme_event_unregister_sensor(struct sysmon_envsys *sme, envsys_data_t *edata)
 	if (!found)
 		return EINVAL;
 
-	/*
-	 * Wait for the event to finish its work, remove it from the list
-	 * and release resources.
-	 */
-	while (see->see_flags & SEE_EVENT_WORKING)
-		cv_wait(&sme->sme_condvar, &sme->sme_mtx);
-
 	DPRINTF(("%s: removed dev=%s sensor=%s\n",
 	    __func__, see->see_pes.pes_dvname, edata->desc));
 
@@ -481,13 +464,26 @@ sme_event_unregister_sensor(struct sysmon_envsys *sme, envsys_data_t *edata)
 	return 0;
 }
 
+/*
+ * sme_remove_event:
+ *
+ *	+ Remove an event from the list and free it, once it is neither
+ *	  on the workqueue nor being worked on.  May release sme_mtx to
+ *	  wait; only one thread removes a device's events at a time.
+ */
 static void
 sme_remove_event(sme_event_t *see, struct sysmon_envsys *sme)
 {
 
 	KASSERT(mutex_owned(&sme->sme_mtx));
 
+	/* sme_events_check puts it there again unless we keep work_mtx. */
 	mutex_enter(&sme->sme_work_mtx);
+	while (sme->sme_busy > 0) {
+		mutex_exit(&sme->sme_work_mtx);
+		cv_wait(&sme->sme_condvar, &sme->sme_mtx);
+		mutex_enter(&sme->sme_work_mtx);
+	}
 	LIST_REMOVE(see, see_list);
 	mutex_exit(&sme->sme_work_mtx);
 
@@ -505,11 +501,24 @@ sme_event_drvadd(void *arg)
 {
 	sme_event_drv_t *sed_t = arg;
 	sysmon_envsys_lim_t lims;
+	envsys_data_t *edata;
 	uint32_t props;
 	int error = 0;
 	const struct ev_reg_t *reg;
 
 	KASSERT(sed_t != NULL);
+
+	if (!sme_task_enter(sed_t->sed_sme)) {
+		kmem_free(sed_t, sizeof(*sed_t));
+		return;
+	}
+	/* The sensor may be gone too; the device is busy, so it stays. */
+	TAILQ_FOREACH(edata, &sed_t->sed_sme->sme_sensors_list, sensors_head) {
+		if (edata == sed_t->sed_edata)
+			break;
+	}
+	if (edata == NULL)
+		goto out;
 
 	/*
 	 * If driver provides a method to retrieve its internal limit
@@ -554,9 +563,11 @@ sme_event_drvadd(void *arg)
 		}
 	}
 
+out:
 	/*
 	 * we are done, free memory now.
 	 */
+	sme_task_exit(sed_t->sed_sme);
 	kmem_free(sed_t, sizeof(*sed_t));
 }
 
@@ -626,17 +637,19 @@ sme_events_halt_callout(struct sysmon_envsys *sme)
 {
 
 	KASSERT(mutex_owned(&sme->sme_mtx));
+	KASSERT(mutex_owned(&sme->sme_work_mtx));
 	KASSERT(sme->sme_callout_state == SME_CALLOUT_READY);
 
 	/*
 	 * Set HALTED before callout_halt to ensure callout is not
 	 * scheduled again during callout_halt.  (callout_halt()
 	 * can potentially release the mutex, so an active callout
-	 * could reschedule itself if it grabs the mutex.)
+	 * could reschedule itself if it grabs the mutex.)  It must
+	 * be the mutex the callout takes, or both wait for ever.
 	 */
 
 	sme->sme_callout_state = SME_CALLOUT_HALTED;
-	callout_halt(&sme->sme_callout, &sme->sme_mtx);
+	callout_halt(&sme->sme_callout, &sme->sme_work_mtx);
 }
 
 /*
