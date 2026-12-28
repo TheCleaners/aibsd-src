@@ -297,7 +297,8 @@ An import's [meson.NAME] tables record the configuration, and
 redoes it for the NetBSD target in the environment (the variables
 netbsd.cmake reads): vendor writes the cross file (build.sh's cross
 compiler, gcc or clang as the table says, the destdir as sysroot and
-pkg-config's directories), configures, builds the targets and writes
+pkg-config's directories; the table's include headers, local ones
+beside dist/, come before every source file), configures, builds the targets and writes
 the output directory.  Mesa's sources are an xsrc project
 (xsrc/external/mit/mesa, its own vendor branch in xsrc); its
 Makefiles go into this tree (top = true).

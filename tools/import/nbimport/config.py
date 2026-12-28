@@ -117,6 +117,11 @@
     compiler = "gcc"              the cross compiler meson tests its
                                   flags against: gcc (build.sh's
                                   default) or clang
+    include  = ["compat/x.h"]     headers of the project (beside dist/)
+                                  the cross compiler includes first, or
+                                  directories ("compat/include/") it
+                                  searches last, as the hand-written
+                                  Makefile.inc has them
     external = ["z"]              as vendor meson -x
 
     [meson.<name>.switch.<MKVAR>] what of the configuration follows a
@@ -301,12 +306,13 @@ class MesonConfig:
     top: bool = False
     compiler: str = 'gcc'
     external: list = field(default_factory=list)
+    include: list = field(default_factory=list)
     # {MK variable: {'flags': {on: off}, 'sources': [path, ...]}}
     switch: dict = field(default_factory=dict)
 
 
 _MESON_KEYS = {'source', 'args', 'targets', 'output', 'top', 'compiler',
-               'external', 'switch'}
+               'external', 'include', 'switch'}
 
 # A switched flag is a word make and the shell pass as it is.
 _SWITCH_FLAG = re.compile(r'-[DU][\w=+.,/-]+')
@@ -354,6 +360,10 @@ def _meson_configs(conf, where):
             if os.path.isabs(v) or '..' in v.split('/'):
                 raise ConfigError('%s: [meson.%s]: bad %s %s'
                                   % (where, name, k, v))
+        for v in c.get('include', []):
+            if os.path.isabs(v) or '..' in v.split('/'):
+                raise ConfigError('%s: [meson.%s]: bad include %s'
+                                  % (where, name, v))
         if c.get('compiler', 'gcc') not in ('gcc', 'clang'):
             raise ConfigError('%s: [meson.%s]: compiler is gcc or clang'
                               % (where, name))
@@ -371,6 +381,7 @@ def _meson_configs(conf, where):
                                 bool(c.get('top', False)),
                                 c.get('compiler', 'gcc'),
                                 list(c.get('external', [])),
+                                list(c.get('include', [])),
                                 _meson_switches(c, where, name))
     return out
 

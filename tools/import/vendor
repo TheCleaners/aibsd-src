@@ -363,10 +363,12 @@ MESON_CPU = {
 }
 
 
-def _meson_cross(path, compiler):
+def _meson_cross(path, compiler, include=()):
     """Write a meson cross file for the NetBSD target in the
     environment (TARGET_ENV), as netbsd.cmake reads it: build.sh's
-    cross tools, the destdir as sysroot and pkg-config's directory."""
+    cross tools, the destdir as sysroot and pkg-config's directory;
+    the compilers include the headers INCLUDE (paths) first, and
+    search the directories in it (ending in /) last."""
     env = {v: os.environ[v] for v in TARGET_ENV}
     arch = env['NETBSD_ARCH']
     if arch not in MESON_CPU:
@@ -378,10 +380,13 @@ def _meson_cross(path, compiler):
 
     def q(x):
         return "'%s'" % x.replace('\\', '\\\\').replace("'", "\\'")
+    first = ['--sysroot=' + root]
+    for h in include:
+        first += ['-idirafter' if h.endswith('/') else '-include', h]
     lines = [
         '[binaries]',
-        'c = [%s, %s]' % (q(t + '-' + cc), q('--sysroot=' + root)),
-        'cpp = [%s, %s]' % (q(t + '-' + cxx), q('--sysroot=' + root)),
+        'c = [%s]' % ', '.join(map(q, [t + '-' + cc] + first)),
+        'cpp = [%s]' % ', '.join(map(q, [t + '-' + cxx] + first)),
         'ar = %s' % q(t + '-ar'), 'strip = %s' % q(t + '-strip'),
         "pkg-config = 'pkg-config'",
     ] + _meson_llvm(root, q) + [
@@ -459,12 +464,13 @@ def meson_config(args):
         return 2
     c = project.meson[args.config]
     srcroot = project.dist_dir
+    include = [os.path.join(project.dir, h) for h in c.include]
     if os.path.exists(os.path.join(builddir, 'meson-info')):
         bad = _meson_mismatches(builddir, c.args)
         # The target and compiler are the cross file's.
         cross = builddir + '.cross'
         if not [v for v in TARGET_ENV if not os.environ.get(v)]:
-            _meson_cross(cross + '.new', c.compiler)
+            _meson_cross(cross + '.new', c.compiler, include)
             with open(cross + '.new') as f, open(cross) as g:
                 if f.read() != g.read():
                     bad.append('another target or compiler (%s)' % cross)
@@ -484,7 +490,7 @@ def meson_config(args):
                   % (args.config, ' '.join(need)), file=sys.stderr)
             return 2
         cross = builddir + '.cross'
-        _meson_cross(cross, c.compiler)
+        _meson_cross(cross, c.compiler, include)
         subprocess.run(['meson', 'setup', '--cross-file', cross] + c.args
                        + [builddir, os.path.join(srcroot, c.source)],
                        check=True, env=_NOBYTECODE)
