@@ -905,7 +905,9 @@ PIN_TC(wired, "Memory that is locked as well")
 {
 	const size_t n = 8;
 	volatile uint64_t *p = anon(n, MAP_PRIVATE);
-	int fd, id, bad;
+	const uint64_t one = 1;
+	int fd, id, error;
+	bool copy;
 
 	ATF_REQUIRE_EQ_MSG(mlock(__UNVOLATILE(p), n * pgsz), 0, "%s",
 	    strerror(errno));
@@ -934,15 +936,28 @@ PIN_TC(wired, "Memory that is locked as well")
 	ATF_CHECK_EQ(info(id, 0).pr_wired, 1);
 	unpin(id);
 
-	/* The page of the file is the one that is locked. */
+	/*
+	 * The page of the file is the one that is locked, if the mapping can
+	 * never be written (PaX MPROTECT).  Locking makes a copy otherwise.
+	 */
 	fd = open("file", O_RDWR | O_CREAT | O_TRUNC, 0600);
 	ATF_REQUIRE(fd != -1);
 	ATF_REQUIRE_EQ(ftruncate(fd, pgsz), 0);
 	p = mmap(NULL, pgsz, PROT_READ, MAP_PRIVATE, fd, 0);
 	ATF_REQUIRE(p != MAP_FAILED);
 	ATF_REQUIRE_EQ(mlock(__UNVOLATILE(p), pgsz), 0);
-	ATF_CHECK_EQ(try_pin(p, pgsz, RD, &bad), EOPNOTSUPP);
-	/* That was because of the lock. */
+	ATF_REQUIRE_EQ(pwrite(fd, &one, sizeof(one), 0), (ssize_t)sizeof(one));
+	copy = p[0] != one;
+	printf("locked: %s\n", copy ? "a copy" : "the page of the file");
+	error = try_pin(p, pgsz, RD, &id);
+	ATF_CHECK_EQ_MSG(error, copy ? 0 : EOPNOTSUPP, "pin: %s",
+	    strerror(error));
+	if (error == 0) {
+		ATF_CHECK_EQ(info(id, 0).pr_wired, 2);
+		ATF_CHECK_EQ(info(id, 0).pr_state, PIN_S_ANON);
+		unpin(id);
+	}
+	/* If not, that was because of the lock. */
 	ATF_REQUIRE_EQ(munlock(__UNVOLATILE(p), pgsz), 0);
 	id = pin(p, pgsz, RD);
 	unpin(id);
