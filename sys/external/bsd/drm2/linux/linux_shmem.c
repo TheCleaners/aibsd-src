@@ -231,6 +231,29 @@ folio_lock(struct folio *folio)
 	rw_exit(uobj->vmobjlock);
 }
 
+/*
+ * Drivers lock a page that they pinned only to mark it dirty.  A page of
+ * a process is dirty for as long as it is pinned: there is nothing to
+ * mark, and no lock to be had.
+ */
+bool
+folio_trylock(struct folio *folio)
+{
+	struct vm_page *pg = &folio->page.p_vmp;
+	struct uvm_object *uobj;
+	bool locked;
+
+	if (folio_is_user(folio))
+		return false;
+	uobj = folio_object(folio);
+	rw_enter(uobj->vmobjlock, RW_WRITER);
+	locked = (pg->flags & PG_BUSY) == 0;
+	if (locked)
+		pg->flags |= PG_BUSY;
+	rw_exit(uobj->vmobjlock);
+	return locked;
+}
+
 void
 folio_unlock(struct folio *folio)
 {

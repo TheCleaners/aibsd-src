@@ -231,12 +231,14 @@ nth_page(struct page *page, unsigned long n)
 #define	folio_get		linux_folio_get
 #define	folio_put		linux_folio_put
 #define	folio_lock		linux_folio_lock
+#define	folio_trylock		linux_folio_trylock
 #define	folio_unlock		linux_folio_unlock
 #define	folio_mark_dirty	linux_folio_mark_dirty
 
 void	folio_get(struct folio *);
 void	folio_put(struct folio *);
 void	folio_lock(struct folio *);
+bool	folio_trylock(struct folio *);
 void	folio_unlock(struct folio *);
 bool	folio_mark_dirty(struct folio *);
 
@@ -339,6 +341,9 @@ set_page_dirty(struct page *page)
 }
 
 #define	set_page_dirty_lock(page)	set_page_dirty(page)
+
+#define	trylock_page(page)	folio_trylock(page_folio(page))
+#define	unlock_page(page)	folio_unlock(page_folio(page))
 
 /*
  * Mappings of Linux files into processes (linux_mmap.c).  See
@@ -623,16 +628,18 @@ void	linux_gup_again(struct page *);
 void	linux_gup_init(void);
 void	linux_gup_fini(void);
 
+/* The first VMA of mm that ends above addr, under the same rules.  */
 static inline struct vm_area_struct *
 find_vma(struct mm_struct *mm, unsigned long addr)
 {
-	(void)mm; (void)addr;
-	return NULL;
+
+	return find_vma_intersection(mm, addr, ULONG_MAX);
 }
 
 /*
- * The VMAs of a process over a range: none are visible, as for
- * find_vma.
+ * The VMAs of a process over a range, in order: the entries of its map,
+ * of which there may be several for what is one VMA on Linux.  mm must be
+ * locked for as long as they are looked at.
  */
 struct vma_iterator {
 	struct mm_struct	*vmi_mm;
@@ -644,8 +651,13 @@ struct vma_iterator {
 static inline struct vm_area_struct *
 vma_find(struct vma_iterator *vmi, unsigned long max)
 {
-	(void)vmi; (void)max;
-	return NULL;
+	struct vm_area_struct *vma;
+
+	if (vmi->vmi_addr >= max)
+		return NULL;
+	vma = find_vma_intersection(vmi->vmi_mm, vmi->vmi_addr, max);
+	vmi->vmi_addr = vma != NULL ? vma->vm_end : max;
+	return vma;
 }
 #define	for_each_vma_range(vmi, vma, end)				      \
 	while (((vma) = vma_find(&(vmi), (end))) != NULL)

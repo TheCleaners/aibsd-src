@@ -1227,6 +1227,9 @@ find_vma_intersection(struct mm_struct *mm, unsigned long start,
 		vma->vm_file = lv->lv_vma.vm_file;
 		vma->vm_ops = lv->lv_vma.vm_ops;
 		vma->vm_private_data = lv->lv_vma.vm_private_data;
+	} else if (UVM_ET_ISOBJ(entry) &&
+	    entry->object.uvm_obj->pgops == &uvm_deviceops) {
+		vma->vm_flags |= VM_IO | VM_PFNMAP;
 	}
 	vma->vm_page_prot = vm_get_page_prot(vma->vm_flags);
 	return vma;

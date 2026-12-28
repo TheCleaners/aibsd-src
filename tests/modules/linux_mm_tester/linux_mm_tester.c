@@ -1389,6 +1389,29 @@ uptr_map(struct uptr *u, const unsigned long *pfns, struct page **pgs)
 	return ret;
 }
 
+/*
+ * How far memory is mapped without a hole from va on, at most to end, as
+ * i915 asks it; *np: in how many VMAs.
+ */
+static vaddr_t
+uptr_walk(struct mm_struct *mm, vaddr_t va, vaddr_t end, unsigned *np)
+{
+	VMA_ITERATOR(vmi, mm, va);
+	struct vm_area_struct *vma;
+
+	*np = 0;
+	mmap_read_lock(mm);
+	for_each_vma_range(vmi, vma, end) {
+		if (vma->vm_start > va ||
+		    (vma->vm_flags & (VM_PFNMAP | VM_MIXEDMAP)) != 0)
+			break;
+		va = vma->vm_end;
+		++*np;
+	}
+	mmap_read_unlock(mm);
+	return MIN(va, end);
+}
+
 static void
 test_userptr(void)
 {
@@ -1433,6 +1456,9 @@ test_userptr(void)
 	    vma->vm_end >= va + size && vma->vm_file == NULL;
 	mmap_read_unlock(mm);
 	CHECK(have);
+	CHECK(uptr_walk(mm, va, va + size, &i) == va + size);
+	CHECK(i == 1);
+	CHECK(uptr_walk(mm, va, va, &i) == va && i == 0);
 
 	/* The pages are the process's, and stay so.  */
 	CHECK(mmu_interval_notifier_insert(&u->u_mni, mm, va, size,
@@ -1463,6 +1489,8 @@ test_userptr(void)
 	CHECK(u->u_calls == 1);
 	CHECK(u->u_event == MMU_NOTIFY_PROTECTION_VMA);
 	CHECK(u->u_start == va && u->u_end == va + PAGE_SIZE);
+	CHECK(uptr_walk(mm, va, va + size, &i) == va + size);
+	CHECK(i == 2);
 	CHECK(mmu_interval_read_retry(&u->u_mni, seq));
 	CHECK(uptr_fault(u, va, rw, seq, pfns) == -EBUSY);
 	dma_unmap_sgtable(&dev, &u->u_sgt, DMA_BIDIRECTIONAL, 0);
@@ -1490,6 +1518,7 @@ test_userptr(void)
 	uvm_unmap(map, va, va + size);
 	mapped = false;
 	CHECK(u->u_calls == i);
+	CHECK(uptr_walk(mm, va, va + size, &i) == va && i == 0);
 
 	/* Nobody else gets the pages.  */
 	reused = false;
