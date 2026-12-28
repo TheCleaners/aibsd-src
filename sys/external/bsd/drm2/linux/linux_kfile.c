@@ -1248,6 +1248,7 @@ linux_fop_close(file_t *fp)
 
 static const struct fileops linux_fileops = {
 	.fo_name = "linux",
+	.fo_flags = FO_IOCTL_COPYOUT,	/* as Linux's drivers do */
 	.fo_read = linux_fop_read,
 	.fo_write = linux_fop_write,
 	.fo_ioctl = linux_fop_ioctl,

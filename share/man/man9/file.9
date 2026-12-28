@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd May 17, 2009
+.Dd December 28, 2026
 .Dt FILE 9
 .Os
 .Sh NAME
@@ -112,6 +112,23 @@ A reference to the data structure is passed as the first parameter to a
 function that implements a file operation.
 The operations that must be implemented for each descriptor type are
 read, write, ioctl, fcntl, poll, stat, and close.
+The
+.Em fo_flags
+of the array tell what else holds for the type:
+.Bl -tag -width FO_IOCTL_COPYOUT
+.It Dv FO_IOCTL_COPYOUT
+.Xr ioctl 2
+copies the argument of a command that has one to the caller also when
+.Fn fo_ioctl
+fails, or is to be called again
+.Pq Er ERESTART .
+The error that
+.Fn fo_ioctl
+returned is the one that the caller sees.
+Without the flag an ioctl that fails leaves the caller's argument as
+it was.
+.El
+.Pp
 See
 .Xr vnfileops 9
 for an overview of the vnode file operations.

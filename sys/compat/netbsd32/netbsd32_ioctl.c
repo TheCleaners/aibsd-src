@@ -1711,9 +1711,9 @@ netbsd32_ioctl(struct lwp *l,
 		{
 			size = IOCPARM_LEN(CLOCKCTL_NTP_ADJTIME);
 			if (size > sizeof(stkbuf))
-				data = memp = kmem_alloc(size, KM_SLEEP);
+				data = memp = kmem_zalloc(size, KM_SLEEP);
 			else
-				data = (void *)stkbuf;
+				data = memset(stkbuf, 0, sizeof(stkbuf));
 
 			netbsd32_to_clockctl_ntp_adjtime(
 				(const struct netbsd32_clockctl_ntp_adjtime *)data32,
@@ -1788,12 +1788,18 @@ netbsd32_ioctl(struct lwp *l,
 
 	/*
 	 * Copy any data to user, size was
-	 * already set and checked above.
+	 * already set and checked above.  data32 is filled whatever
+	 * became of the ioctl: copied in, or zeroed.
 	 */
-	if (error == 0 && (com&IOC_OUT) && size32) {
-		error = copyout(data32, SCARG_P32(uap, data), size32);
+	if ((com&IOC_OUT) && size32 && (error == 0 ||
+	    (fp->f_ops->fo_flags & FO_IOCTL_COPYOUT) != 0)) {
+		const int error1 = copyout(data32, SCARG_P32(uap, data),
+		    size32);
+
 		ktrgenio(fd, UIO_READ, SCARG_P32(uap, data),
-		    size32, error);
+		    size32, error1);
+		if (error == 0)
+			error = error1;
 	}
 
  out:

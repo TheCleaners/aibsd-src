@@ -44,13 +44,19 @@
 
 #include <compat/netbsd32/netbsd32.h>
 
-/* we define some handy macros here... */
+/*
+ * We define some handy macros here...
+ *
+ * The native structure starts out as zeros: not every member has one in
+ * the 32-bit structure to come from, and all are converted back, also
+ * when the driver has failed and set none.
+ */
 #define IOCTL_STRUCT_CONV_TO(cmd, type)	\
 		size = IOCPARM_LEN(cmd); \
 		if (size > sizeof(stkbuf)) \
-			data = memp = kmem_alloc(size, KM_SLEEP); \
+			data = memp = kmem_zalloc(size, KM_SLEEP); \
 		else \
-			data = (void *)stkbuf; \
+			data = memset(stkbuf, 0, sizeof(stkbuf)); \
 		__CONCAT(netbsd32_to_, type)((struct __CONCAT(netbsd32_, type) *) \
 			data32, (struct type *)data, cmd); \
 		error = (*fp->f_ops->fo_ioctl)(fp, cmd, data); \
@@ -61,9 +67,9 @@
 #define IOCTL_CONV_TO(cmd, type)	\
 		size = IOCPARM_LEN(cmd); \
 		if (size > sizeof(stkbuf)) \
-			data = memp = kmem_alloc(size, KM_SLEEP); \
+			data = memp = kmem_zalloc(size, KM_SLEEP); \
 		else \
-			data = (void *)stkbuf; \
+			data = memset(stkbuf, 0, sizeof(stkbuf)); \
 		__CONCAT(netbsd32_to_, type)((__CONCAT(netbsd32_, type) *) \
 			data32, (type *)data, cmd); \
 		error = (*fp->f_ops->fo_ioctl)(fp, cmd, data); \

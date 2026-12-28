@@ -84,6 +84,9 @@ struct uvm_object;
 
 struct fileops {
 	const char *fo_name;
+	unsigned int fo_flags;
+#define	FO_IOCTL_COPYOUT	0x1	/* fo_ioctl has something to say also
+					   when it fails: copy out */
 	int	(*fo_read)	(struct file *, off_t *, struct uio *,
 				    kauth_cred_t, int);
 	int	(*fo_write)	(struct file *, off_t *, struct uio *,

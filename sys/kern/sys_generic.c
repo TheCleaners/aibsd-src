@@ -677,11 +677,15 @@ sys_ioctl(struct lwp *l, const struct sys_ioctl_args *uap, register_t *retval)
 		 * Copy any data to user, size was
 		 * already set and checked above.
 		 */
-		if (error == 0 && (com&IOC_OUT) && size) {
-			error = copyout(data, SCARG(uap, data),
+		if ((com&IOC_OUT) && size && (error == 0 ||
+		    (fp->f_ops->fo_flags & FO_IOCTL_COPYOUT) != 0)) {
+			const int error1 = copyout(data, SCARG(uap, data),
 			    zero_size(size));
+
 			ktrgenio(SCARG(uap, fd), UIO_READ, SCARG(uap, data),
-			    size, error);
+			    size, error1);
+			if (error == 0)
+				error = error1;
 		}
 		break;
 	}
