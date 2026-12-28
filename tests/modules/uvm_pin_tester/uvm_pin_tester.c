@@ -87,7 +87,8 @@ page_state(struct vm_page *pg, uint32_t *pinsp, uint32_t *wiredp)
 		state |= PIN_S_FREE;
 	if (uvmpdpol_pageisqueued_p(pg))
 		state |= PIN_S_QUEUED;
-	if (uvm_pagegetdirty(pg) != UVM_PAGE_STATUS_DIRTY)
+	/* Not uvm_pagegetdirty(): it wants the owner's lock; this only looks. */
+	if ((pg->flags & (PG_CLEAN | PG_DIRTY)) != PG_DIRTY)
 		state |= PIN_S_CLEAN;
 	*pinsp = pg->pin_count;
 	*wiredp = pg->wire_count;
