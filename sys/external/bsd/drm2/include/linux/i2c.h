@@ -339,7 +339,8 @@ i2c_acpi_find_adapter_by_handle(acpi_handle handle)
 
 /*
  * An I2C connection among a device's ACPI resources (I2cSerialBus), in
- * Linux's spelling of ACPICA's structure.
+ * Linux's spelling of ACPICA's structure, which is packed or not
+ * depending on the kernel's options.
  */
 #define	acpi_resource_i2c_serialbus	linux_acpi_resource_i2c_serialbus
 struct linux_acpi_resource_i2c_serialbus {
@@ -350,7 +351,13 @@ struct linux_acpi_resource_i2c_serialbus {
 				    ResourceSource)];
 			struct {
 				uint8_t		index;
+				char		pad2[offsetof(
+				    ACPI_RESOURCE_SOURCE, StringLength) - 1];
 				uint16_t	string_length;
+				char		pad3[offsetof(
+				    ACPI_RESOURCE_SOURCE, StringPtr) -
+				    offsetof(ACPI_RESOURCE_SOURCE,
+				    StringLength) - 2];
 				char		*string_ptr;
 			} __packed resource_source;
 		} __packed;
