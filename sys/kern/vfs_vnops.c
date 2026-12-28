@@ -1302,6 +1302,8 @@ mapped:
 		 * indirectly execute the file.
 		 */
 		if (prot & VM_PROT_EXECUTE) {
+			if (uobj != NULL)
+				(*uobj->pgops->pgo_detach)(uobj);
 			return SET_ERROR(EPERM);
 		}
 

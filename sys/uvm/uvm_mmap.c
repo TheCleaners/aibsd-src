@@ -431,10 +431,10 @@ sys_mmap(struct lwp *l, const struct sys_mmap_args *uap, register_t *retval)
 	maxprot = PAX_MPROTECT_MAXPROTECT(l, prot, extraprot, maxprot);
 	if (((prot | extraprot) & maxprot) != (prot | extraprot)) {
 		error = EACCES;
-		goto out;
+		goto unref;
 	}
 	if ((error = PAX_MPROTECT_VALIDATE(l, prot)))
-		goto out;
+		goto unref;
 
 	pax_aslr_mmap(l, &addr, orig_addr, flags);
 
@@ -486,7 +486,11 @@ sys_mmap(struct lwp *l, const struct sys_mmap_args *uap, register_t *retval)
 
 	/* remember to add offset */
 	*retval = (register_t)(addr + pageoff);
+	goto out;
 
+ unref:	/* uvm_mmap was not called and has not taken the reference */
+	if (uobj != NULL)
+		(*uobj->pgops->pgo_detach)(uobj);
  out:
 	if (fp != NULL)
 		fd_putfile(fd);
@@ -903,8 +907,8 @@ sys_munlockall(struct lwp *l, const void *v, register_t *retval)
  * - uobj is a struct uvm_object pointer or NULL for MAP_ANON
  * - caller must page-align the file offset
  *
- * XXX This appears to leak the uobj in various error branches?  Need
- * to clean up the contract around uobj reference.
+ * The caller's reference to uobj goes to the mapping, or is given back if
+ * there is none in the end: the caller has lost it either way.
  */
 
 static int
@@ -920,12 +924,12 @@ uvm_mmap(struct vm_map *map, vaddr_t *addr, vsize_t size, vm_prot_t prot,
 	 * check params
 	 */
 
-	if (size == 0)
-		return 0;
+	KASSERT(size != 0);
+	error = EINVAL;
 	if (foff & PAGE_MASK)
-		return EINVAL;
+		goto fail;
 	if ((prot & maxprot) != prot)
-		return EINVAL;
+		goto fail;
 
 	/*
 	 * for non-fixed mappings, round off the suggested address.
@@ -936,7 +940,7 @@ uvm_mmap(struct vm_map *map, vaddr_t *addr, vsize_t size, vm_prot_t prot,
 		*addr = round_page(*addr);
 	} else {
 		if (*addr & PAGE_MASK)
-			return EINVAL;
+			goto fail;
 		uvmflag |= UVM_FLAG_FIXED | UVM_FLAG_UNMAP;
 	}
 
@@ -951,15 +955,17 @@ uvm_mmap(struct vm_map *map, vaddr_t *addr, vsize_t size, vm_prot_t prot,
 	align = (flags & MAP_ALIGNMENT_MASK) >> MAP_ALIGNMENT_SHIFT;
 	if (align) {
 		if (align >= sizeof(vaddr_t) * NBBY)
-			return EINVAL;
+			goto fail;
 		align = 1UL << align;
 		if (align < PAGE_SIZE)
-			return EINVAL;
-		if (align >= vm_map_max(map))
-			return ENOMEM;
+			goto fail;
+		if (align >= vm_map_max(map)) {
+			error = ENOMEM;
+			goto fail;
+		}
 		if (flags & MAP_FIXED) {
 			if ((*addr & (align-1)) != 0)
-				return EINVAL;
+				goto fail;
 			align = 0;
 		}
 	}
@@ -970,8 +976,10 @@ uvm_mmap(struct vm_map *map, vaddr_t *addr, vsize_t size, vm_prot_t prot,
 
 	if (!VM_MAP_IS_KERNEL(map) &&
 	    (((rlim_t)curproc->p_vmspace->vm_map.size + (rlim_t)size) >
-	    curproc->p_rlimit[RLIMIT_AS].rlim_cur))
-		return ENOMEM;
+	    curproc->p_rlimit[RLIMIT_AS].rlim_cur)) {
+		error = ENOMEM;
+		goto fail;
+	}
 
 	/*
 	 * handle anon vs. non-anon mappings.   for non-anon mappings attach
@@ -999,11 +1007,8 @@ uvm_mmap(struct vm_map *map, vaddr_t *addr, vsize_t size, vm_prot_t prot,
 	    (flags & MAP_SHARED) ? UVM_INH_SHARE : UVM_INH_COPY, advice,
 	    uvmflag);
 	error = uvm_map(map, addr, size, uobj, foff, align, uvmflag);
-	if (error) {
-		if (uobj)
-			uobj->pgops->pgo_detach(uobj);
-		return error;
-	}
+	if (error)
+		goto fail;
 
 	/*
 	 * POSIX 1003.1b -- if our address space was configured
@@ -1044,6 +1049,11 @@ uvm_mmap(struct vm_map *map, vaddr_t *addr, vsize_t size, vm_prot_t prot,
 		return 0;
 	}
 	return 0;
+
+ fail:	/* nothing mapped: the reference is still ours */
+	if (uobj != NULL)
+		(*uobj->pgops->pgo_detach)(uobj);
+	return error;
 }
 
 vaddr_t
