@@ -1677,6 +1677,7 @@
 ./usr/share/man/cat4/ntwo.0			man-sys-catman		.cat
 ./usr/share/man/cat4/ntwoc.0			man-sys-catman		.cat
 ./usr/share/man/cat4/null.0			man-sys-catman		.cat
+./usr/share/man/cat4/nvidia.0			man-sys-catman		.cat
 ./usr/share/man/cat4/nvme.0			man-sys-catman		.cat
 ./usr/share/man/cat4/nvmm.0			man-sys-catman		.cat
 ./usr/share/man/cat4/nxp75a.0			man-sys-catman		.cat
@@ -5291,6 +5292,7 @@
 ./usr/share/man/man4/ntwo.4			man-sys-man		.man
 ./usr/share/man/man4/ntwoc.4			man-sys-man		.man
 ./usr/share/man/man4/null.4			man-sys-man		.man
+./usr/share/man/man4/nvidia.4			man-sys-man		.man
 ./usr/share/man/man4/nvme.4			man-sys-man		.man
 ./usr/share/man/man4/nvmm.4			man-sys-man		.man
 ./usr/share/man/man4/nxp75a.4			man-sys-man		.man

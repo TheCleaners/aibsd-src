@@ -55,7 +55,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd December 25, 2026
+.Dd December 27, 2026
 .Dt RC.CONF 5
 .Os
 .Sh NAME
@@ -528,6 +528,29 @@ to trim log files before syslogd starts.
 Intended for laptop users.
 Passes
 .Sy newsyslog_flags .
+.It Sy nvidia_driver
+Which driver takes the NVIDIA display cards that have none after the
+kernel has started.
+Both are kernel modules, and a card has one driver.
+.Bl -tag -width nouveau
+.It Dv auto
+.Xr nvidia 4 ,
+and nouveau for the cards that it leaves alone: older ones, and all of
+them when it or its firmware is not installed.
+This is the default.
+.It Dv nvidia
+.Xr nvidia 4
+only.
+.It Dv nouveau
+nouveau only.
+.It Dv none
+No driver is loaded: the cards stay with the console of the firmware.
+.El
+.Pp
+Where
+.Xr nvidia 4
+has a card, its device files are made in
+.Pa /dev .
 .It Sy per_user_tmp
 Boolean value.
 Enables a per-user

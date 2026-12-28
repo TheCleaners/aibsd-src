@@ -1,0 +1,165 @@
+#!/bin/sh
+#
+# Copyright (c) 2026 The aiBSD contributors
+# SPDX-License-Identifier: BSD-2-Clause
+#
+
+# PROVIDE: nvidia
+# REQUIRE: mountcritremote modules
+# BEFORE:  wscons securelevel
+
+$_rc_subr_loaded . /etc/rc.subr
+
+name="nvidia"
+start_cmd="nvidia_start"
+stop_cmd=":"
+
+#
+# Which driver NVIDIA's display cards get: nvidia(4) or nouveau(4), both
+# modules.  A card has one driver, the first that takes it, so the order of
+# loading decides.  nvidia(4) leaves alone what it cannot run: older cards,
+# and all when its firmware is not installed.
+#
+
+# Print the driver of each NVIDIA display card (class 03), or "-".
+nvidia_cards()
+{
+	pcictl pci0 list -nN 2>/dev/null | while read -r _at _id _class _drv; do
+		case $_id$_class in
+		0x????10de\(0x03*)
+			_drv=${_drv#\[}
+			echo "${_drv:--}" | tr -d ']'
+			;;
+		esac
+	done
+}
+
+# nvidia_has PATTERN: whether a card has such a driver.
+nvidia_has()
+{
+	local _d
+
+	for _d in $(nvidia_cards); do
+		case $_d in
+		$1)	return 0 ;;
+		esac
+	done
+	return 1
+}
+
+nvidia_loaded()
+{
+	modstat -n "$1" 2>/dev/null | grep -q "^$1[[:space:]]"
+}
+
+nvidia_installed()
+{
+	[ -f "$(sysctl -n kern.module.path)/$1/$1.kmod" ]
+}
+
+nvidia_load()
+{
+	nvidia_loaded "$1" || modload "$1"
+}
+
+nvidia_major()
+{
+	sysctl -n kern.drivers | tr ',' '\n' | tr -d '[]' |
+	    while read -r _c _b _n; do
+		[ "$_n" = "$1" ] && echo "$_c"
+	done | tail -1
+}
+
+# nvidia_node NAME MAJOR MINOR
+#	The major numbers can be others than at the last start.  The mode is
+#	the one that NVIDIA's libraries expect: the driver itself keeps
+#	users apart.
+nvidia_node()
+{
+	rm -f "/dev/$1" && mknod -m 666 "/dev/$1" c "$2" "$3"
+}
+
+nvidia_nodes()
+{
+	local _m _d
+
+	_m=$(nvidia_major nvidia)
+	if [ -n "$_m" ]; then
+		nvidia_node nvidiactl "$_m" 255
+		nvidia_node nvidia-modeset "$_m" 254
+		for _d in $(nvidia_cards); do
+			case $_d in
+			nvidia[0-9]*)
+				nvidia_node "$_d" "$_m" "${_d#nvidia}" ;;
+			esac
+		done
+	fi
+	_m=$(nvidia_major nvidia-uvm)
+	if [ -n "$_m" ]; then
+		nvidia_node nvidia-uvm "$_m" 0
+		nvidia_node nvidia-uvm-tools "$_m" 1
+	fi
+}
+
+# NVIDIA's driver, and what is on top of it.
+nvidia_start_nvidia()
+{
+	local _m
+
+	if ! nvidia_installed nvidia; then
+		[ "$nvidia_driver" = auto ] ||
+		    warn "the nvidia module is not installed"
+		return
+	fi
+	if nvidia_loaded nvidia && ! nvidia_has 'nvidia[0-9]*'; then
+		# From the boot loader, before there was firmware to read.
+		modunload nvidia
+	fi
+	nvidia_load nvidia || return
+	if ! nvidia_has 'nvidia[0-9]*'; then
+		# The kernel's messages say why.
+		modunload nvidia
+		return
+	fi
+	for _m in nvidia_modeset nvidia_drm nvidia_uvm; do
+		if nvidia_installed $_m; then
+			nvidia_load $_m
+		fi
+	done
+	nvidia_nodes
+}
+
+# Whether a card has no driver yet, or only one of the firmware's console.
+nvidia_free()
+{
+	nvidia_has '-' || nvidia_has 'genfb*' || nvidia_has 'vga*'
+}
+
+nvidia_start()
+{
+	case $nvidia_driver in
+	[Nn][Oo][Nn][Ee]|[Nn][Oo])
+		return ;;
+	auto|nvidia|nouveau)
+		;;
+	*)
+		warn "\$nvidia_driver is not auto, nvidia, nouveau or none"
+		return 1 ;;
+	esac
+
+	# nvidia may have been loaded earlier, by /etc/modules.conf.
+	nvidia_free || nvidia_has 'nvidia[0-9]*' || return 0
+
+	echo "Starting the driver for NVIDIA graphics ($nvidia_driver)."
+	if [ "$nvidia_driver" != nouveau ]; then
+		nvidia_start_nvidia
+	fi
+	if [ "$nvidia_driver" != nvidia ] && nvidia_free &&
+	    nvidia_installed nouveau; then
+		nvidia_load nouveau
+	fi
+	return 0
+}
+
+load_rc_config $name
+run_rc_command "$1"

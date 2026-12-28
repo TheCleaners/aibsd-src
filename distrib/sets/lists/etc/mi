@@ -281,6 +281,7 @@
 ./etc/rc.d/nsd					etc-nsd-rc		nsd
 ./etc/rc.d/ntpd					etc-ntp-rc
 ./etc/rc.d/ntpdate				etc-ntp-rc
+./etc/rc.d/nvidia				etc-sys-rc
 ./etc/rc.d/perusertmp				etc-sys-rc
 ./etc/rc.d/pf					etc-net-rc
 ./etc/rc.d/pf_boot				etc-net-rc

@@ -1513,6 +1513,7 @@
 ./usr/share/man/html4/ntwo.html			man-sys-htmlman		html
 ./usr/share/man/html4/ntwoc.html		man-sys-htmlman		html
 ./usr/share/man/html4/null.html			man-sys-htmlman		html
+./usr/share/man/html4/nvidia.html		man-sys-htmlman		html
 ./usr/share/man/html4/nvme.html			man-sys-htmlman		html
 ./usr/share/man/html4/nvmm.html			man-sys-htmlman		html
 ./usr/share/man/html4/nxp75a.html		man-sys-htmlman		html

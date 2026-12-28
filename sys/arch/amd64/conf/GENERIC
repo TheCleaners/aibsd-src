@@ -464,7 +464,9 @@ radeon* 	at pci? dev ? function ?	# AMD/ATI R100 to GCN 1.1
 #amdgpu*	at pci? dev ? function ?
 #amdgpufb*	at amdgpufbbus?
 
-nouveau*	at pci? dev ? function ?	# NVIDIA
+# NVIDIA: modules only, nvidia(4) and nouveau(4).  A card can have one
+# driver; /etc/rc.d/nvidia chooses (rc.conf(5), nvidia_driver).
+#nouveau*	at pci? dev ? function ?
 
 # The console of every DRM driver above.
 drmfb*		at drmfbbus?

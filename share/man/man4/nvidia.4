@@ -1,0 +1,154 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2026 The aiBSD contributors
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 27, 2026
+.Dt NVIDIA 4
+.Os
+.Sh NAME
+.Nm nvidia
+.Nd NVIDIA's own driver for its GPUs
+.Sh SYNOPSIS
+.Cd "nvidia* at pci? dev ? function ?"
+.Pp
+In
+.Xr rc.conf 5 :
+.Pp
+.Dl nvidia_driver=auto
+.Sh DESCRIPTION
+The
+.Nm
+driver is NVIDIA's open kernel driver, version 620.85.02, for amd64.
+It runs cards that have a GPU system processor (GSP): Turing (GeForce RTX
+20 and GTX 16 series) and later.
+.Pp
+It consists of four kernel modules:
+.Bl -tag -width nvidia_modeset
+.It Nm nvidia
+attaches to the card and starts it.
+.It Nm nvidia_modeset
+sets display modes.
+.It Nm nvidia_drm
+is the
+.Xr drm 4
+driver, and has the console.
+.It Nm nvidia_uvm
+manages memory shared by programs and the GPU.
+CUDA needs it.
+.El
+.Pp
+The modules are not in the kernel.
+At startup
+.Pa /etc/rc.d/nvidia
+loads them for the cards they support, and nouveau for the others; the
+variable
+.Sy nvidia_driver
+in
+.Xr rc.conf 5
+chooses.
+Loading them with the boot loader is of no use: they need the firmware from
+the root file system.
+.Pp
+NVIDIA's libraries and programs, such as
+.Ic nvidia-smi
+and CUDA, are Linux programs.
+They run with
+.Xr compat_linux 8 ,
+and must be of the same version as the driver.
+.Ss Firmware
+The driver starts no card without two firmware files of its own version,
+which are not part of the system.
+They belong in the directory
+.Pa /libdata/firmware/nvidia/620.85.02 :
+.Bl -tag -width "ucodes_ga10x.bin"
+.It Pa gsp_tu10x.bin , ucodes_tu10x.bin
+for cards with PCI device numbers up to 21ff: Turing and GA100
+.It Pa gsp_ga10x.bin , ucodes_ga10x.bin
+for all later cards
+.El
+.Pp
+Files compressed with
+.Xr xz 1 ,
+with
+.Pa .xz
+added to the name, are found too, and other directories can be named in
+the
+.Xr sysctl 7
+variable
+.Va hw.firmware.path .
+.Pp
+The driver looks for the files before it takes a card.
+If they are not there, it says so and leaves the card alone: it stays with
+the console of the firmware,
+.Xr genfb 4 ,
+or goes to nouveau.
+.Ss Parameters
+The modules' parameters are the
+.Xr sysctl 7
+variables below
+.Va hw.drm2.nvidia_drm
+and
+.Va hw.drm2.nvidia_uvm ,
+and are set when the module is loaded, as in
+.Pp
+.Dl modload -b fbdev=false nvidia_drm
+.Pp
+which leaves
+.Nm nvidia_drm
+without a console.
+.Ss Unloading
+A module that a program uses cannot be unloaded, and a card in use cannot
+be detached.
+When the machine goes down with the card still in use, the card is
+stopped without waiting for the programs.
+.Sh FILES
+.Bl -tag -width "/libdata/firmware/nvidia/620.85.02" -compact
+.It Pa /dev/nvidiactl
+control device
+.It Pa /dev/nvidia Ns Ar N
+card
+.Ar N
+.It Pa /dev/nvidia-modeset
+display modes, for NVIDIA's libraries
+.It Pa /dev/nvidia-uvm , /dev/nvidia-uvm-tools
+.Nm nvidia_uvm
+.It Pa /dev/dri/card* , /dev/dri/render*
+.Xr drm 4
+devices
+.It Pa /libdata/firmware/nvidia/620.85.02
+firmware
+.El
+.Pp
+.Pa /etc/rc.d/nvidia
+makes the
+.Pa /dev/nvidia*
+files at each start, as their major numbers can change.
+.Sh DIAGNOSTICS
+.Bl -diag
+.It "nvidia: card 10de:%x: cannot open firmware %s (error %d)"
+The file is missing, or cannot be read; see
+.Xr errno 2
+for the number.
+.It "nvidia: card 10de:%x is left alone until these files are there"
+The card was not touched.
+When the files are installed, start
+.Pa /etc/rc.d/nvidia
+again; if nouveau has taken the card in the meantime, restart the machine.
+.It "nvidia%d: in use, not detached"
+A program has a device of the driver open.
+.El
+.Sh SEE ALSO
+.Xr drm 4 ,
+.Xr genfb 4 ,
+.Xr rc.conf 5 ,
+.Xr compat_linux 8 ,
+.Xr modload 8
+.Sh BUGS
+After
+.Nm nvidia_drm
+is unloaded the screen stays dark until a driver is loaded again.
+.Pp
+NVLink, NVSwitch, multi-instance GPUs, virtual GPUs, Tegra and suspend are
+not supported.

@@ -23,7 +23,7 @@
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 .\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd October 21, 2023
+.Dd December 27, 2026
 .Dt DRM 4
 .Os
 .Sh NAME
@@ -34,6 +34,7 @@
 .Cd "amdgpu*                at pci? dev ? function ?"
 .Cd "i915drmkms*            at pci? dev ? function ?"
 .Cd "nouveau*               at pci? dev ? function ?"
+.Cd "nvidia*                at pci? dev ? function ?"
 .Cd "radeon*                at pci? dev ? function ?"
 .Cd "rkdrm*                 at fdt? pass 5"
 .Cd "sunxidrm*              at fdt? pass 5"
@@ -64,10 +65,17 @@ The
 device nodes additionally provide access to the display configuration.
 .Pp
 .Tn KMS
-drivers provided as modules must generally be loaded by the bootloader,
-configured in
-.Xr boot.cfg 8 ,
-and cannot be loaded dynamically.
+drivers provided as modules can be loaded by the bootloader, configured in
+.Xr boot.cfg 5 ,
+or later, from
+.Xr modules.conf 5 :
+the driver takes the console over from the firmware's.
+For
+.Tn NVIDIA
+devices, see
+.Sy nvidia_driver
+in
+.Xr rc.conf 5 .
 .Pp
 The user mode-setting
 .Pq Tn UMS
@@ -92,6 +100,12 @@ i7xx is not supported.
 .It nouveau
 .Tn NVIDIA
 graphics devices.
+.It nvidia
+.Tn NVIDIA
+graphics devices from Turing on, with
+.Tn NVIDIA Ap s
+own driver; see
+.Xr nvidia 4 .
 .It radeon
 Older
 .Tn AMD
