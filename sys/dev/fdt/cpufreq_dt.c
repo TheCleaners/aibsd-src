@@ -92,6 +92,10 @@ cpufreq_dt_change_cb(void *arg1, void *arg2)
 	ci->ci_data.cpu_cc_freq = clk_get_rate(sc->sc_clk);
 }
 
+/*
+ * Change the rate and the voltage.  The caller has set sc_busy.  The rate is
+ * compared in MHz, the unit of the sysctl nodes.
+ */
 static int
 cpufreq_dt_set_rate(struct cpufreq_dt_softc *sc, u_int freq_khz)
 {
@@ -102,7 +106,7 @@ cpufreq_dt_set_rate(struct cpufreq_dt_softc *sc, u_int freq_khz)
 	ssize_t n;
 
 	for (n = 0; n < sc->sc_nopp; n++)
-		if (sc->sc_opp[n].freq_khz == freq_khz) {
+		if (sc->sc_opp[n].freq_khz / 1000 == freq_khz / 1000) {
 			opp = &sc->sc_opp[n];
 			break;
 		}
@@ -110,7 +114,7 @@ cpufreq_dt_set_rate(struct cpufreq_dt_softc *sc, u_int freq_khz)
 		return EINVAL;
 
 	old_rate = clk_get_rate(sc->sc_clk);
-	new_rate = freq_khz * 1000;
+	new_rate = opp->freq_khz * 1000;
 	target_uv = opp->voltage_target_uv;
 	min_uv = opp->voltage_min_uv;
 	max_uv = opp->voltage_max_uv;
@@ -175,8 +179,6 @@ cpufreq_dt_throttle_enable(device_t dev)
 		aprint_debug_dev(sc->sc_dev, "throttle enabled (%u.%03u MHz)\n",
 		    freq_khz / 1000, freq_khz % 1000);
 		sc->sc_freq_throttle = true;
-		if (sc->sc_freq_target == 0)
-			sc->sc_freq_target = clk_get_rate(sc->sc_clk) / 1000000;
 	}
 
 	atomic_dec_uint(&sc->sc_busy);
@@ -215,18 +217,13 @@ cpufreq_dt_sysctl_helper(SYSCTLFN_ARGS)
 	node = *rnode;
 	node.sysctl_data = &fq;
 
-	if (rnode->sysctl_num == sc->sc_node_target) {
-		if (sc->sc_freq_target == 0)
-			sc->sc_freq_target = clk_get_rate(sc->sc_clk) / 1000000;
+	if (rnode->sysctl_num == sc->sc_node_target)
 		fq = sc->sc_freq_target;
-	} else
+	else
 		fq = clk_get_rate(sc->sc_clk) / 1000000;
 
 	if (rnode->sysctl_num == sc->sc_node_target)
 		oldfq = fq;
-
-	if (sc->sc_freq_target == 0)
-		sc->sc_freq_target = fq;
 
 	error = sysctl_lookup(SYSCTLFN_CALL(&node));
 	if (error || newp == NULL)
@@ -552,6 +549,14 @@ cpufreq_dt_init(device_t self)
 	if ((error = cpufreq_dt_parse(sc)) != 0)
 		return;
 
+	/*
+	 * Keep throttle events and the sysctl out until the first change
+	 * of the rate is done.
+	 */
+	sc->sc_busy = 1;
+	sc->sc_freq_target = sc->sc_nopp > 0 ? sc->sc_opp[0].freq_khz / 1000 :
+	    clk_get_rate(sc->sc_clk) / 1000000;
+
 	pmf_event_register(sc->sc_dev, PMFE_THROTTLE_ENABLE, cpufreq_dt_throttle_enable, true);
 	pmf_event_register(sc->sc_dev, PMFE_THROTTLE_DISABLE, cpufreq_dt_throttle_disable, true);
 
@@ -563,8 +568,11 @@ cpufreq_dt_init(device_t self)
 		aprint_normal_dev(sc->sc_dev, "rate: %u.%03u MHz, %u uV\n",
 		    opp->freq_khz / 1000, opp->freq_khz % 1000,
 		    opp->voltage_target_uv);
-		cpufreq_dt_set_rate(sc, opp->freq_khz);
+		if (cpufreq_dt_set_rate(sc, opp->freq_khz) != 0)
+			sc->sc_freq_target = clk_get_rate(sc->sc_clk) / 1000000;
 	}
+
+	atomic_dec_uint(&sc->sc_busy);
 }
 
 static int
