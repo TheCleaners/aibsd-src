@@ -72,6 +72,8 @@ struct khook_list {
 	enum hook_list_st
 			 hl_state;
 	khook_t		*hl_active_hk;
+	unsigned int	 hl_nwaiters;	/* in simplehook_disestablish */
+	kcondvar_t	 hl_drain_cv;	/* hl_nwaiters became 0 */
 	char		 hl_namebuf[HOOKNAMSIZ];
 };
 
@@ -572,6 +574,7 @@ simplehook_create(int ipl, const char *wmsg)
 	mutex_init(&l->hl_lock, MUTEX_DEFAULT, ipl);
 	strlcpy(l->hl_namebuf, wmsg, sizeof(l->hl_namebuf));
 	cv_init(&l->hl_cv, l->hl_namebuf);
+	cv_init(&l->hl_drain_cv, l->hl_namebuf);
 	LIST_INIT(&l->hl_list);
 	l->hl_state = HKLIST_IDLE;
 
@@ -585,11 +588,21 @@ simplehook_destroy(khook_list_t *l)
 
 	KASSERT(l->hl_state == HKLIST_IDLE);
 
+	/*
+	 * Who waited in simplehook_disestablish has been woken up, but
+	 * may still have to leave.
+	 */
+	mutex_enter(&l->hl_lock);
+	while (l->hl_nwaiters > 0)
+		cv_wait(&l->hl_drain_cv, &l->hl_lock);
+	mutex_exit(&l->hl_lock);
+
 	while ((hd = LIST_FIRST(&l->hl_list)) != NULL) {
 		LIST_REMOVE(hd, hk_list);
 		kmem_free(hd, sizeof(*hd));
 	}
 
+	cv_destroy(&l->hl_drain_cv);
 	cv_destroy(&l->hl_cv);
 	mutex_destroy(&l->hl_lock);
 	kmem_free(l, sizeof(*l));
@@ -711,6 +724,7 @@ simplehook_disestablish(khook_list_t *l, khook_t *hd, kmutex_t *lock)
 	/* If the hook is running, wait for the completion */
 	if (l->hl_active_hk == hd &&
 	    l->hl_lwp != curlwp) {
+		l->hl_nwaiters++;
 		if (lock != NULL) {
 			cv_lock = lock;
 			KASSERT(l->hl_cvlock == NULL);
@@ -722,11 +736,12 @@ simplehook_disestablish(khook_list_t *l, khook_t *hd, kmutex_t *lock)
 
 		cv_wait(&l->hl_cv, cv_lock);
 
-		if (lock == NULL)
-			mutex_exit(&l->hl_lock);
-	} else {
-		mutex_exit(&l->hl_lock);
+		if (lock != NULL)
+			mutex_enter(&l->hl_lock);
+		if (--l->hl_nwaiters == 0)
+			cv_broadcast(&l->hl_drain_cv);
 	}
+	mutex_exit(&l->hl_lock);
 }
 
 bool
