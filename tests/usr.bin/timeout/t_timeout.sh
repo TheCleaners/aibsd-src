@@ -39,8 +39,32 @@ session_leader_body()
 	atf_check -s exit:124 "$(atf_get_srcdir)/h_sessleader" timeout 1 sleep 10
 }
 
+atf_test_case signal_name
+signal_name_head() {
+	atf_set "descr" "-s takes the names that kill takes, and numbers"
+	atf_set "timeout" "60"
+}
+signal_name_body() {
+	# The shell reports how sleep ended; that is not our subject.
+	cat > got <<'EOF'
+exec 2> /dev/null
+trap 'echo USR1; exit 0' USR1
+trap 'echo TERM; exit 0' TERM
+while :; do sleep 0.1; done
+EOF
+	for s in USR1 usr1 SIGUSR1 sigusr1 30; do
+		atf_check -s exit:124 -o inline:"USR1\n" \
+		    timeout -s $s 1 sh ./got
+	done
+	atf_check -s exit:124 -o inline:"TERM\n" timeout -s TERM 1 sh ./got
+	atf_check -s exit:64 -e match:"invalid signal" \
+	    timeout -s NOSUCH 1 true
+	atf_check -s exit:64 -e match:"invalid signal" timeout -s SIG 1 true
+}
+
 atf_init_test_cases() {
 	atf_add_test_case expires
 	atf_add_test_case own_group
 	atf_add_test_case session_leader
+	atf_add_test_case signal_name
 }

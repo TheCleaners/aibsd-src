@@ -111,19 +111,12 @@ static int
 parse_signal(const char *str)
 {
 	long sig;
-	int i;
+	int signo;
 	char *ep;
 
-	if (strncasecmp(str, "SIG", 3) == 0) {
-		str += 3;
-
-		for (i = 1; i < sys_nsig; i++) {
-			if (strcasecmp(str, sys_signame[i]) == 0)
-				return (i);
-		}
-
-		goto err;
-	}
+	/* Any case, with or without "SIG", as for kill(1). */
+	if ((signo = signalnumber(str)) != 0)
+		return signo;
 
 	errno = 0;
 	sig = strtol(str, &ep, 10);
