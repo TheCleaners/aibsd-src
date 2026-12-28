@@ -181,10 +181,15 @@ amdgpu_modcmd(modcmd_t cmd, void *arg)
 		return 0;
 	case MODULE_CMD_FINI:
 #ifdef _MODULE
-		error = config_fini_component(cfdriver_ioconf_amdgpu,
-		    cfattach_ioconf_amdgpu, cfdata_ioconf_amdgpu);
+		error = linux_module_stop(THIS_MODULE);
 		if (error)
 			return error;
+		error = config_fini_component(cfdriver_ioconf_amdgpu,
+		    cfattach_ioconf_amdgpu, cfdata_ioconf_amdgpu);
+		if (error) {
+			linux_module_unstop(THIS_MODULE);
+			return error;
+		}
 		LINUX_EXITCALLS_RUN();
 		drm_sysctl_fini(&amdgpu_sysctl);
 		LINUX_STATIC_FINI_RUN();

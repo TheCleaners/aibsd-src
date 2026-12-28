@@ -45,6 +45,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <linux/aperture.h>
 #include <linux/init.h>
+#include <linux/module.h>
 #include <linux/pci.h>
 #include <linux/static_init_netbsd.h>
 
@@ -145,10 +146,15 @@ nouveau_modcmd(modcmd_t cmd, void *arg)
 		return 0;
 	case MODULE_CMD_FINI:
 #ifdef _MODULE
-		error = config_fini_component(cfdriver_ioconf_nouveau,
-		    cfattach_ioconf_nouveau, cfdata_ioconf_nouveau);
+		error = linux_module_stop(THIS_MODULE);
 		if (error)
 			return error;
+		error = config_fini_component(cfdriver_ioconf_nouveau,
+		    cfattach_ioconf_nouveau, cfdata_ioconf_nouveau);
+		if (error) {
+			linux_module_unstop(THIS_MODULE);
+			return error;
+		}
 		LINUX_EXITCALLS_RUN();
 		drm_sysctl_fini(&nouveau_sysctl);
 		LINUX_STATIC_FINI_RUN();

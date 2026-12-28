@@ -41,6 +41,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/module.h>
 
 #include <linux/init.h>
+#include <linux/module.h>
 #include <linux/static_init_netbsd.h>
 
 #include <drm/drm_sysctl.h>
@@ -85,6 +86,9 @@ vgem_modcmd(modcmd_t cmd, void *arg)
 		return 0;
 	case MODULE_CMD_FINI:
 #ifdef _MODULE
+		error = linux_module_stop(THIS_MODULE);
+		if (error)
+			return error;
 		LINUX_EXITCALLS_RUN();
 		drm_sysctl_fini(&vgem_sysctl);
 		LINUX_STATIC_FINI_RUN();

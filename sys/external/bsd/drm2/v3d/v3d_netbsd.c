@@ -47,6 +47,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include <linux/device.h>
 #include <linux/init.h>
+#include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/platform_device.h>
@@ -196,10 +197,15 @@ v3ddrm_modcmd(modcmd_t cmd, void *arg)
 		return 0;
 	case MODULE_CMD_FINI:
 #ifdef _MODULE
-		error = config_fini_component(cfdriver_ioconf_v3ddrm,
-		    cfattach_ioconf_v3ddrm, cfdata_ioconf_v3ddrm);
+		error = linux_module_stop(THIS_MODULE);
 		if (error)
 			return error;
+		error = config_fini_component(cfdriver_ioconf_v3ddrm,
+		    cfattach_ioconf_v3ddrm, cfdata_ioconf_v3ddrm);
+		if (error) {
+			linux_module_unstop(THIS_MODULE);
+			return error;
+		}
 		LINUX_EXITCALLS_RUN();
 		drm_sysctl_fini(&v3ddrm_sysctl);
 		LINUX_STATIC_FINI_RUN();

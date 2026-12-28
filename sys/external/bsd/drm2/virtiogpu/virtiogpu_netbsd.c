@@ -42,6 +42,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/module.h>
 
 #include <linux/init.h>
+#include <linux/module.h>
 #include <linux/static_init_netbsd.h>
 #include <linux/virtio.h>
 
@@ -142,10 +143,15 @@ virtiogpu_modcmd(modcmd_t cmd, void *arg)
 		return 0;
 	case MODULE_CMD_FINI:
 #ifdef _MODULE
-		error = config_fini_component(cfdriver_ioconf_virtiogpu,
-		    cfattach_ioconf_virtiogpu, cfdata_ioconf_virtiogpu);
+		error = linux_module_stop(THIS_MODULE);
 		if (error)
 			return error;
+		error = config_fini_component(cfdriver_ioconf_virtiogpu,
+		    cfattach_ioconf_virtiogpu, cfdata_ioconf_virtiogpu);
+		if (error) {
+			linux_module_unstop(THIS_MODULE);
+			return error;
+		}
 		linux_virtio_unevict(VIRTIO_GPU_DRIVER);
 		LINUX_EXITCALLS_RUN();
 		drm_sysctl_fini(&virtiogpu_sysctl);
