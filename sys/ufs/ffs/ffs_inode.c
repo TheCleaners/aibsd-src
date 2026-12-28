@@ -126,8 +126,10 @@ ffs_update(struct vnode *vp, const struct timespec *acc,
 		flags = ip->i_flag & (IN_MODIFIED | IN_ACCESSED);
 	else
 		flags = ip->i_flag & IN_MODIFIED;
-	if (flags == 0)
+	if (flags == 0) {
+		ffs_pendfree_written(ip, false, false);
 		return (0);
+	}
 	fs = ip->i_fs;
 
 	if ((flags & IN_MODIFIED) != 0 &&
@@ -189,11 +191,16 @@ ffs_update(struct vnode *vp, const struct timespec *acc,
 			memcpy(cp, ip->i_din.ffs2_din, DINODE2_SIZE);
 	}
 	if (waitfor) {
-		return (bwrite(bp));
+		error = bwrite(bp);
 	} else {
 		bdwrite(bp);
-		return (0);
+		error = 0;
 	}
+	if (error == 0)
+		ffs_pendfree_written(ip, waitfor != 0, false);
+	else if (ip->i_ffs_pendfree != NULL)
+		ip->i_flag |= IN_MODIFIED;	/* it still has to be written */
+	return (error);
 }
 
 #define	SINGLE	0	/* index of single indirect block */

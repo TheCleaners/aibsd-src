@@ -74,6 +74,7 @@ struct ffs_inode_ext {
 	/* follow two fields are used by contiguous allocation code only. */
 	daddr_t ffs_first_data_blk;	/* first data block on disk. */
 	daddr_t ffs_first_indir_blk;	/* first indirect block on disk. */
+	struct ffs_pendfree *ffs_pendfree; /* freed when inode is on disk */
 };
 
 struct ext2fs_inode_ext {
@@ -136,6 +137,7 @@ struct inode {
 #define	i_snapblklist		inode_ext.ffs.ffs_snapblklist
 #define	i_ffs_first_data_blk	inode_ext.ffs.ffs_first_data_blk
 #define	i_ffs_first_indir_blk	inode_ext.ffs.ffs_first_indir_blk
+#define	i_ffs_pendfree		inode_ext.ffs.ffs_pendfree
 #define	i_e2fs_last_lblk	inode_ext.e2fs.ext2fs_last_lblk
 #define	i_e2fs_last_blk		inode_ext.e2fs.ext2fs_last_blk
 	/*

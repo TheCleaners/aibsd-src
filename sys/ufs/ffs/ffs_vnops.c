@@ -546,6 +546,8 @@ ffs_reclaim(void *v)
 	if ((error = ufs_reclaim(vp)) != 0) {
 		return (error);
 	}
+	/* If the inode could not be updated, this is the last chance. */
+	ffs_pendfree_written(ip, false, true);
 	if (ip->i_din.ffs1_din != NULL) {
 		if (ump->um_fstype == UFS1)
 			pool_cache_put(ffs_dinode1_cache, ip->i_din.ffs1_din);

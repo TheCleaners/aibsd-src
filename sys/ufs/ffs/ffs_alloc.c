@@ -121,6 +121,8 @@ static void ffs_blkfree_common(struct ufsmount *, struct fs *, dev_t, struct buf
     daddr_t, long, bool);
 static void ffs_freefile_common(struct ufsmount *, struct fs *, dev_t, struct buf *, ino_t,
     int, bool);
+static void ffs_pendfree_add(struct inode *, daddr_t, int);
+static bool ffs_pendfree_reap(struct inode *);
 
 /* if 1, changes in optimalization strategy are logged */
 int ffs_log_changeopt = 0;
@@ -148,6 +150,215 @@ ffs_check_bad_allocation(const char *func, struct fs *fs, daddr_t bno,
 		return EINVAL;
 	}
 	return 0;
+}
+
+/*
+ * Postponed frees, for file systems without a log.
+ *
+ * When the last fragments of a file move to a larger place, the inode on
+ * disk points to the old place until it is written.  If somebody else got the
+ * old place before that, there would be two owners after a crash.  Writing the
+ * inode each time would be slow.  Instead, the old place stays allocated:
+ *
+ * - at first it is on a list of the inode, protected by the vnode lock;
+ * - when the inode has been copied to its buffer, and the data moved with it
+ *   have been written, it goes to a list of the mount;
+ * - when that has grown, at a sync, and when there is no space left, the
+ *   buffers of the inodes are written, many inodes with one write, and only
+ *   then the old places are freed.
+ *
+ * With a log, wapbl(4) postpones the frees until the log is written.
+ */
+struct ffs_pendfree {
+	struct ffs_pendfree *pf_next;
+	daddr_t		pf_bno;
+	ino_t		pf_ino;
+	int		pf_size;
+};
+
+#define	FFS_PENDFREE_MAX	64	/* write the inodes from here on */
+
+static void
+ffs_pendfree_add(struct inode *ip, daddr_t bno, int size)
+{
+	struct ffs_pendfree *pf;
+
+	/* Who mounts async does not ask for any order. */
+	if ((ip->i_ump->um_mountp->mnt_flag & MNT_ASYNC) != 0) {
+		ffs_blkfree(ip->i_fs, ip->i_devvp, bno, size, ip->i_number);
+		return;
+	}
+
+	pf = kmem_alloc(sizeof(*pf), KM_SLEEP);
+	pf->pf_bno = bno;
+	pf->pf_ino = ip->i_number;
+	pf->pf_size = size;
+	pf->pf_next = ip->i_ffs_pendfree;
+	ip->i_ffs_pendfree = pf;
+}
+
+static void
+ffs_pendfree_free(struct ufsmount *ump, struct ffs_pendfree *pf)
+{
+	struct fs *fs = ump->um_fs;
+
+	/* The log may have been switched on in the meantime. */
+	if (ump->um_mountp->mnt_wapbl != NULL) {
+		(void)UFS_WAPBL_REGISTER_DEALLOCATION_FORCE(ump->um_mountp,
+		    FFS_FSBTODB(fs, pf->pf_bno), pf->pf_size);
+	} else {
+		ffs_blkfree(fs, ump->um_devvp, pf->pf_bno, pf->pf_size,
+		    pf->pf_ino);
+	}
+	kmem_free(pf, sizeof(*pf));
+}
+
+/*
+ * The inode was copied to its buffer, or even written ("ondisk").
+ *
+ * => "force": don't wait for the data.
+ */
+void
+ffs_pendfree_written(struct inode *ip, bool ondisk, bool force)
+{
+	struct ufsmount *ump = ip->i_ump;
+	struct vnode *vp = ITOV(ip);
+	struct ffs_pendfree *pf, *last;
+	bool dirty, flush;
+	u_int n;
+
+	if (__predict_true(ip->i_ffs_pendfree == NULL))
+		return;
+
+	if (ondisk) {
+		while ((pf = ip->i_ffs_pendfree) != NULL) {
+			ip->i_ffs_pendfree = pf->pf_next;
+			ffs_pendfree_free(ump, pf);
+		}
+		return;
+	}
+
+	/*
+	 * We are going to have the inode written early.  Its data should
+	 * be there first.
+	 */
+	if (!force) {
+		mutex_enter(vp->v_interlock);
+		dirty = (vp->v_iflag & VI_ONWORKLST) != 0 ||
+		    vp->v_numoutput != 0;
+		mutex_exit(vp->v_interlock);
+		if (dirty)
+			return;
+	}
+
+	n = 1;
+	for (last = ip->i_ffs_pendfree; last->pf_next != NULL;
+	    last = last->pf_next)
+		n++;
+	mutex_enter(&ump->um_lock);
+	last->pf_next = ump->um_pendfree;
+	ump->um_pendfree = ip->i_ffs_pendfree;
+	ump->um_npendfree += n;
+	flush = ump->um_npendfree >= FFS_PENDFREE_MAX;
+	mutex_exit(&ump->um_lock);
+	ip->i_ffs_pendfree = NULL;
+
+	if (flush && ump->um_mountp->mnt_wapbl == NULL)
+		ffs_pendfree_flush(ump);
+}
+
+/*
+ * Write the inodes of the list of the mount, then free what is in it.
+ *
+ * => with a log, called in a transaction.
+ */
+void
+ffs_pendfree_flush(struct ufsmount *ump)
+{
+	struct fs *fs = ump->um_fs;
+	struct ffs_pendfree *pf, *next;
+	struct buf *bp;
+	daddr_t blk, lastblk = -1;
+	int error = 0;
+
+	mutex_enter(&ump->um_lock);
+	pf = ump->um_pendfree;
+	ump->um_pendfree = NULL;
+	ump->um_npendfree = 0;
+	mutex_exit(&ump->um_lock);
+
+	for (; pf != NULL; pf = next) {
+		next = pf->pf_next;
+		blk = FFS_FSBTODB(fs, ino_to_fsba(fs, pf->pf_ino));
+		if (blk != lastblk) {
+			lastblk = blk;
+			/* This waits for a write that is under way. */
+			error = bread(ump->um_devvp, blk, (int)fs->fs_bsize,
+			    0, &bp);
+			if (error == 0) {
+				if ((bp->b_oflags & BO_DELWRI) != 0)
+					error = bwrite(bp);
+				else
+					brelse(bp, 0);
+			}
+		}
+		if (error == 0) {
+			ffs_pendfree_free(ump, pf);
+		} else {
+			/* Better lost, until the next fsck, than shared. */
+			kmem_free(pf, sizeof(*pf));
+		}
+	}
+}
+
+static bool
+ffs_pendfree_selector(void *cl, struct vnode *vp)
+{
+	struct inode *ip = VTOI(vp);
+
+	return ip != NULL && vp->v_type != VNON && ip->i_ffs_pendfree != NULL;
+}
+
+/*
+ * There is no space: free all we can.  Returns true if there was anything.
+ *
+ * => called with the vnode of ip locked, and without um_lock.
+ */
+static bool
+ffs_pendfree_reap(struct inode *ip)
+{
+	struct ufsmount *ump = ip->i_ump;
+	struct mount *mp = ump->um_mountp;
+	struct vnode_iterator *marker;
+	struct vnode *vp;
+	bool any;
+
+	if (mp->mnt_wapbl != NULL)
+		return false;
+
+	if (ip->i_ffs_pendfree != NULL &&
+	    ffs_update(ITOV(ip), NULL, NULL, 0) == 0)
+		ffs_pendfree_written(ip, false, true);
+
+	/* We hold a vnode lock: don't wait for those of the others. */
+	vfs_vnode_iterator_init(mp, &marker);
+	while ((vp = vfs_vnode_iterator_next(marker, ffs_pendfree_selector,
+	    NULL)) != NULL) {
+		if (vn_lock(vp, LK_EXCLUSIVE | LK_NOWAIT) == 0) {
+			if (ffs_update(vp, NULL, NULL, 0) == 0)
+				ffs_pendfree_written(VTOI(vp), false, true);
+			VOP_UNLOCK(vp);
+		}
+		vrele_async(vp);
+	}
+	vfs_vnode_iterator_destroy(marker);
+
+	mutex_enter(&ump->um_lock);
+	any = ump->um_pendfree != NULL;
+	mutex_exit(&ump->um_lock);
+	if (any)
+		ffs_pendfree_flush(ump);
+	return any;
 }
 
 /*
@@ -180,6 +391,7 @@ ffs_alloc(struct inode *ip, daddr_t lbn, daddr_t bpref, int size,
 	struct fs *fs;
 	daddr_t bno;
 	u_int cg;
+	bool again = false;
 #if defined(QUOTA) || defined(QUOTA2)
 	int error;
 #endif
@@ -236,6 +448,7 @@ ffs_alloc(struct inode *ip, daddr_t lbn, daddr_t bpref, int size,
 	    "bad size: dev = 0x%llx, bsize = %d, size = %d, fs = %s",
 	    (unsigned long long)ip->i_dev, fs->fs_bsize, size, fs->fs_fsmnt);
 
+ retry:
 	if (size == fs->fs_bsize && fs->fs_cstotal.cs_nbfree == 0)
 		goto nospace;
 	if (freespace(fs, fs->fs_minfree) <= 0 &&
@@ -287,6 +500,11 @@ ffs_alloc(struct inode *ip, daddr_t lbn, daddr_t bpref, int size,
 	}
 nospace:
 	mutex_exit(&ump->um_lock);
+	if (!again && ffs_pendfree_reap(ip)) {
+		again = true;
+		mutex_enter(&ump->um_lock);
+		goto retry;
+	}
 	ffs_fserr(fs, cred, "file system full");
 	uprintf("\n%s: write failed, file system is full\n", fs->fs_fsmnt);
 	return (ENOSPC);
@@ -314,6 +532,7 @@ ffs_realloccg(struct inode *ip, daddr_t lbprev, daddr_t bprev, daddr_t bpref,
 	u_int cg, request;
 	int error;
 	daddr_t bno;
+	bool again = false;
 
 	fs = ip->i_fs;
 	ump = ip->i_ump;
@@ -368,6 +587,7 @@ ffs_realloccg(struct inode *ip, daddr_t lbprev, daddr_t bprev, daddr_t bpref,
 	    (unsigned long long)ip->i_dev, fs->fs_bsize, osize, nsize,
 	    fs->fs_fsmnt);
 
+ retry:
 	if (freespace(fs, fs->fs_minfree) <= 0 &&
 	    kauth_authorize_system(cred, KAUTH_SYSTEM_FS_RESERVEDSPACE, 0, NULL,
 	    NULL, NULL) != 0) {
@@ -490,13 +710,16 @@ ffs_realloccg(struct inode *ip, daddr_t lbprev, daddr_t bprev, daddr_t bpref,
 	bno = ffs_hashalloc(ip, cg, bpref, request, nsize, 0, ffs_alloccg);
 	if (bno > 0) {
 		/*
+		 * The inode on disk still points to the old location.
+		 * Until it is written nobody else may get that, not even
+		 * for data: after a crash there would be two owners.
+		 *
 		 * Use forced deallocation registration, we can't handle
 		 * failure here. This is safe, as this place is ever hit
 		 * maximum once per write operation, when fragment is extended
 		 * to longer fragment, or a full block.
 		 */
-		if ((ip->i_ump->um_mountp->mnt_wapbl) &&
-		    (ITOV(ip)->v_type != VREG)) {
+		if (ip->i_ump->um_mountp->mnt_wapbl) {
 			/* this should never fail */
 			error = UFS_WAPBL_REGISTER_DEALLOCATION_FORCE(
 			    ip->i_ump->um_mountp, FFS_FSBTODB(fs, bprev),
@@ -504,8 +727,7 @@ ffs_realloccg(struct inode *ip, daddr_t lbprev, daddr_t bprev, daddr_t bpref,
 			if (error)
 				panic("ffs_realloccg: dealloc registration failed");
 		} else {
-			ffs_blkfree(fs, ip->i_devvp, bprev, (long)osize,
-			    ip->i_number);
+			ffs_pendfree_add(ip, bprev, osize);
 		}
 		DIP_ADD(ip, blocks, btodb(nsize - osize));
 		if (flags & IO_EXT)
@@ -543,6 +765,11 @@ nospace:
 	/*
 	 * no space available
 	 */
+	if (!again && ffs_pendfree_reap(ip)) {
+		again = true;
+		mutex_enter(&ump->um_lock);
+		goto retry;
+	}
 	ffs_fserr(fs, cred, "file system full");
 	uprintf("\n%s: write failed, file system is full\n", fs->fs_fsmnt);
 	return (ENOSPC);

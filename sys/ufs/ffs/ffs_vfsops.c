@@ -1935,6 +1935,10 @@ ffs_flushfiles(struct mount *mp, int flags, struct lwp *l)
 	error = vflush(mp, NULLVP, flags);
 	if (error)
 		return (error);
+	if (UFS_WAPBL_BEGIN(mp) == 0) {
+		ffs_pendfree_flush(ump);
+		UFS_WAPBL_END(mp);
+	}
 	/*
 	 * Flush filesystem metadata.
 	 */
@@ -2027,6 +2031,7 @@ ffs_sync_selector(void *cl, struct vnode *vp)
 	 */
 	if ((ip->i_flag & (IN_ACCESS | IN_CHANGE | IN_UPDATE |
 	    IN_MODIFY | IN_MODIFIED | IN_ACCESSED)) == 0 &&
+	    ip->i_ffs_pendfree == NULL &&
 	    (c->waitfor == MNT_LAZY || (LIST_EMPTY(&vp->v_dirtyblkhd) &&
 	    (vp->v_iflag & VI_ONWORKLST) == 0)))
 		return false;
@@ -2084,6 +2089,14 @@ ffs_sync(struct mount *mp, int waitfor, kauth_cred_t cred)
 		vput(vp);
 	}
 	vfs_vnode_iterator_destroy(marker);
+
+	error = UFS_WAPBL_BEGIN(mp);
+	if (error) {
+		allerror = error;
+	} else {
+		ffs_pendfree_flush(ump);
+		UFS_WAPBL_END(mp);
+	}
 
 	/*
 	 * Force stale file system control information to be flushed.

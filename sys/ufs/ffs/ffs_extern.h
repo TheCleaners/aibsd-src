@@ -97,6 +97,8 @@ daddr_t	ffs_blkpref_ufs2(struct inode *, daddr_t, int, int, int64_t *);
 int	ffs_blkalloc(struct inode *, daddr_t, long);
 int	ffs_blkalloc_ump(struct ufsmount *, daddr_t, long);
 void	ffs_blkfree(struct fs *, struct vnode *, daddr_t, long, ino_t);
+void	ffs_pendfree_written(struct inode *, bool, bool);
+void	ffs_pendfree_flush(struct ufsmount *);
 void	*ffs_discard_init(struct vnode *, struct fs *);
 void	ffs_discard_finish(void *, int);
 void	ffs_blkfree_snap(struct fs *, struct vnode *, daddr_t, long, ino_t);

@@ -126,6 +126,10 @@ struct ufsmount {
 	const struct ufs_ops *um_ops;
 
 	void *um_discarddata;
+
+	/* Freed fragments an inode on disk may still point to (FFS). */
+	struct	ffs_pendfree *um_pendfree;	/* um_lock */
+	u_int	um_npendfree;			/* um_lock */
 };
 
 struct ufs_ops {
