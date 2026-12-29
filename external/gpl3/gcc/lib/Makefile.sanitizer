@@ -84,6 +84,9 @@ CSHLIBFLAGS+= -DPIC
 SRCS+=	${INTERCEPTION_SRCS} ${SANITIZER_SRCS}
 CPPFLAGS+=-I${SANITIZER}/include -I${SANITIZER}
 CPPFLAGS.sanitizer_netbsd.cc+=-I${GCCDIST}/gcc/ginclude
+# System headers may pull in C++ library headers (<sys/midiio.h> includes
+# <math.h>), which the runtime's guard against using them rejects.
+CPPFLAGS.sanitizer_platform_limits_netbsd.cpp+=-DSANITIZER_COMMON_NO_REDEFINE_BUILTINS
 CPPFLAGS+=-D_DEBUG -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS
 CPPFLAGS+=-D__STDC_LIMIT_MACROS 
 CPPFLAGS+=-DASAN_NEEDS_SEGV=1

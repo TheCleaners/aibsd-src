@@ -3929,6 +3929,7 @@
 ./usr/include/g++/lset.h			comp-obsolete		obsolete
 ./usr/include/g++/map				comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/map.h				comp-obsolete		obsolete
+./usr/include/g++/math.h			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/mdspan			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/memory			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/memory_resource		comp-cxx-include	gcc,cxx,libstdcxx
@@ -4137,6 +4138,7 @@
 ./usr/include/g++/stdexcept			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/stdfloat			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/stdiostream.h			comp-obsolete		obsolete
+./usr/include/g++/stdlib.h			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/stl.h				comp-obsolete		obsolete
 ./usr/include/g++/stl_algo.h			comp-obsolete		obsolete
 ./usr/include/g++/stl_algobase.h		comp-obsolete		obsolete

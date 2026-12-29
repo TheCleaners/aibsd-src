@@ -106,6 +106,28 @@ stdbit_body()
 	try gnu++26 t.cc
 }
 
+newcase cmath_first "<cmath> before <math.h> and <cstdlib> before <stdlib.h>"
+cmath_first_body()
+{
+	cat > t.cc <<-'END'
+	#include <cmath>
+	#include <cstdlib>
+	#include <math.h>
+	#include <stdlib.h>
+	#include <stdio.h>
+	int
+	main()
+	{
+		double zero = 0;
+
+		if (isnan(zero / zero) && isinf(1 / zero) && signbit(-zero) &&
+		    abs(-2.5) == 2.5)
+			puts("ok");
+	}
+	END
+	try gnu++17 t.cc
+}
+
 newcase from_chars "std::from_chars for floating point"
 from_chars_body()
 {
@@ -208,6 +230,7 @@ atf_init_test_cases()
 	atf_add_test_case module_std_compat
 	atf_add_test_case stdatomic
 	atf_add_test_case stdbit
+	atf_add_test_case cmath_first
 	atf_add_test_case from_chars
 	atf_add_test_case stacktrace
 	atf_add_test_case text_encoding
