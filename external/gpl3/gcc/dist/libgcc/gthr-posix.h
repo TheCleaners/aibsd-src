@@ -207,15 +207,15 @@ __gthread_active (void)
   static volatile int __gthread_active_var = -1;
   return &__gthread_active_var;
 }
-#pragma GCC visibility pop
 
+/* Hidden like the variable: each library has its own, and must not set
+   that of another one.  */
 __GTHREAD_INLINE void
 __gthread_trigger (void)
 {
   *__gthread_active () = 1;
 }
 
-#pragma GCC visibility push(hidden)
 __GTHREAD_INLINE int
 __gthread_active_p (void)
 {

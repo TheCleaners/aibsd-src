@@ -128,6 +128,41 @@ cmath_first_body()
 	try gnu++17 t.cc
 }
 
+# Each library has its own idea of whether there are threads; the first one
+# that asks must not keep the others from finding out.
+newcase call_once_two_libs "std::call_once in two shared libraries"
+call_once_two_libs_body()
+{
+	cat > l.cc <<-'END'
+	#include <mutex>
+	int
+	NAME()
+	{
+		static std::once_flag f;
+		int n = 0;
+
+		std::call_once(f, [&]{ n = 1; });
+		return n;
+	}
+	END
+	cat > t.cc <<-'END'
+	#include <stdio.h>
+	int one(), two();
+	int
+	main()
+	{
+		if (one() + two() == 2)
+			puts("ok");
+	}
+	END
+	local n
+	for n in one two; do
+		atf_check -s exit:0 -o ignore -e ignore \
+		    c++ -fPIC -shared -DNAME=$n -o lib$n.so l.cc -pthread
+	done
+	try gnu++17 t.cc -L. -Wl,-rpath,"$(pwd)" -lone -ltwo -pthread
+}
+
 newcase from_chars "std::from_chars for floating point"
 from_chars_body()
 {
@@ -231,6 +266,7 @@ atf_init_test_cases()
 	atf_add_test_case stdatomic
 	atf_add_test_case stdbit
 	atf_add_test_case cmath_first
+	atf_add_test_case call_once_two_libs
 	atf_add_test_case from_chars
 	atf_add_test_case stacktrace
 	atf_add_test_case text_encoding
