@@ -8,6 +8,15 @@
 # -c openmp external/apache2/llvm BUILDDIR' once per port, the ports'
 # runs merged (see import.conf); this file is not generated.
 
+# libomp takes the compiler's arithmetic helpers (__divxc3 and friends)
+# from libgcc, into itself, before libm is searched.  libm has them too,
+# and taken from there they stay undefined names in libomp, which every
+# program linked with it has to resolve: a C program then draws them from
+# the compiler's own library and fails to link without -lm.
+.if ${.CURDIR:T} == "libomp"
+LDADD+=		-lgcc
+.endif
+
 # The generated flags are upstream's for clang 23 (its warning options
 # among them): the tools build's clang compiles this tree.
 UNSUPPORTED_COMPILER.gcc=
