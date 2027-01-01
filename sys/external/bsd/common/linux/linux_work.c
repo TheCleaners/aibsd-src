@@ -212,12 +212,6 @@ dw_callout_schedule(struct delayed_work *dw, int ticks)
 	dw->timer.expires = getticks() + (unsigned long)ticks;
 	callout_schedule(&dw->dw_callout, ticks);
 }
-/*
- * linux_workqueue_init()
- *
- *	Initialize the Linux workqueue subsystem.  Return 0 on success,
- *	NetBSD error on failure.
- */
 static void
 workqueue_manager_fini(void)
 {
@@ -235,10 +229,20 @@ workqueue_manager_fini(void)
 	mutex_destroy(&workqueue_manager.wm_lock);
 }
 
+/*
+ * linux_workqueue_init()
+ *
+ *	Initialize the Linux workqueue subsystem.  Return 0 on success,
+ *	NetBSD error on failure.
+ */
 static int
 linux_workqueue_init0(void)
 {
 	int error;
+
+	/* A second start would set up locks and threads in use. */
+	KASSERTMSG(workqueue_manager.wm_lwp == NULL,
+	    "Linux work queues started twice");
 
 	error = lwp_specific_key_create(&workqueue_key, NULL);
 	if (error)
