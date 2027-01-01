@@ -15,8 +15,12 @@ MAN.tcp_shutdown=	# empty
 BINDIR.tcp_shutdown=	${TESTSDIR}
 
 TESTS_C=	t_tcp_connect_port
+TESTS_C+=	t_tcp_keepalive
 
 LDADD.t_tcp_connect_port+=	-lrumpnet_netinet -lrumpnet_netinet6 -lrumpnet_net
 LDADD.t_tcp_connect_port+=	-lrumpnet_local -lrumpnet ${LIBRUMPBASE}
+
+LDADD.t_tcp_keepalive+=		-lrumpnet_netinet -lrumpnet_net -lrumpnet
+LDADD.t_tcp_keepalive+=		${LIBRUMPBASE}
 
 .include <bsd.test.mk>

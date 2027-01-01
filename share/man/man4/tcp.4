@@ -30,7 +30,7 @@
 .\"
 .\"     @(#)tcp.4	8.1 (Berkeley) 6/5/93
 .\"
-.Dd February 14, 2015
+.Dd January 1, 2027
 .Dt TCP 4
 .Os
 .Sh NAME
@@ -168,11 +168,11 @@ will be visible on the system console:
 .\" option is enabled,
 TCP probes a connection that
 has been idle for some amount of time.
-The default value for this idle period is 4 hours.
+The default value for this idle period is 2 hours.
 The
 .Dv TCP_KEEPIDLE
 option can be used to affect this value for a given socket, and specifies
-the number of seconds of idle time between keepalive probes.
+the number of seconds of idle time before the first keepalive probe.
 This option takes an
 .Vt "unsigned int"
 value, with a value greater than 0.
@@ -194,7 +194,7 @@ has been idle for some amount of time.
 If the remote system does not
 respond to a keepalive probe, TCP retransmits the probe after some
 amount of time.
-The default value for this retransmit interval is 150 seconds.
+The default value for this retransmit interval is 75 seconds.
 The
 .Dv TCP_KEEPINTVL
 option can be used to affect this value for
@@ -231,15 +231,19 @@ value, with a value greater than 0.
 If a TCP connection cannot be established within some amount of time,
 TCP will time out the connect attempt.
 The default value for this initial connection establishment timeout
-is 150 seconds.
+is 75 seconds.
 The
 .Dv TCP_KEEPINIT
 option can be used to affect this initial timeout period for a given
 socket, and specifies the number of seconds to wait before the connect
 attempt is timed out.
-For passive connections, the
+An accepted connection takes the values of
+.Dv TCP_KEEPIDLE ,
+.Dv TCP_KEEPINTVL ,
+.Dv TCP_KEEPCNT
+and
 .Dv TCP_KEEPINIT
-option value is inherited from the listening socket.
+from its listening socket.
 This option takes an
 .Vt "unsigned int"
 value, with a value greater than 0.

@@ -2822,6 +2822,7 @@
 ./usr/libdata/debug/usr/tests/net/sys/t_rfc6056.debug			tests-net-debug		debug,atf,compattestfile
 ./usr/libdata/debug/usr/tests/net/sys/t_socketpair.debug		tests-obsolete		obsolete,compattestfile
 ./usr/libdata/debug/usr/tests/net/tcp/t_tcp_connect_port.debug		tests-net-debug		debug,atf,rump
+./usr/libdata/debug/usr/tests/net/tcp/t_tcp_keepalive.debug		tests-net-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/net/tcp/tcp_shutdown.debug		tests-net-debug		debug,atf,rump
 ./usr/libdata/debug/usr/tests/rump/modautoload/t_modautoload.debug	tests-syscall-debug	debug,atf,rump
 ./usr/libdata/debug/usr/tests/rump/rumpkern/h_client/h_forkcli.debug			tests-syscall-debug	debug,atf,rump

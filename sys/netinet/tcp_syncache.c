@@ -695,6 +695,12 @@ syn_cache_get(struct sockaddr *src, struct sockaddr *dst,
 	tp = intotcpcb(inp);
 
 	tp->t_flags = sototcpcb(oso)->t_flags & TF_NODELAY;
+	/* Keepalive values of the listening socket hold for its own. */
+	tp->t_keepinit = sototcpcb(oso)->t_keepinit;
+	tp->t_keepidle = sototcpcb(oso)->t_keepidle;
+	tp->t_keepintvl = sototcpcb(oso)->t_keepintvl;
+	tp->t_keepcnt = sototcpcb(oso)->t_keepcnt;
+	tp->t_maxidle = sototcpcb(oso)->t_maxidle;
 	if (sc->sc_request_r_scale != 15) {
 		tp->requested_s_scale = sc->sc_requested_s_scale;
 		tp->request_r_scale = sc->sc_request_r_scale;

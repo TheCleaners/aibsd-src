@@ -174,22 +174,33 @@ tcp_debug_trace(struct socket *so, struct tcpcb *tp, int ostate, int req)
 static void
 change_keepalive(struct socket *so, struct tcpcb *tp)
 {
+	uint32_t idle;
+
 	tp->t_maxidle = tp->t_keepcnt * MIN(tp->t_keepintvl,
 	    TCP_TIMER_MAXTICKS / tp->t_keepcnt);
-	TCP_TIMER_DISARM(tp, TCPT_KEEP);
-	TCP_TIMER_DISARM(tp, TCPT_2MSL);
 
-	if (tp->t_state == TCPS_SYN_RECEIVED ||
-	    tp->t_state == TCPS_SYN_SENT) {
+	/*
+	 * Which timers run depends on the state.  A socket that is not
+	 * connected only keeps the values for the connection to come,
+	 * and one that is done keeps its timers as they are.
+	 */
+	switch (tp->t_state) {
+	case TCPS_CLOSED:
+	case TCPS_LISTEN:
+	case TCPS_TIME_WAIT:
+		return;
+	case TCPS_SYN_SENT:
+	case TCPS_SYN_RECEIVED:
 		TCP_TIMER_ARM(tp, TCPT_KEEP, tp->t_keepinit);
-	} else if (so->so_options & SO_KEEPALIVE &&
-	    tp->t_state <= TCPS_CLOSE_WAIT) {
-		TCP_TIMER_ARM(tp, TCPT_KEEP, tp->t_keepintvl);
-	} else {
-		TCP_TIMER_ARM(tp, TCPT_KEEP, tp->t_keepidle);
+		return;
 	}
 
-	if ((tp->t_state == TCPS_FIN_WAIT_2) && (tp->t_maxidle > 0))
+	/* The idle time that has passed counts. */
+	idle = tcp_now() - tp->t_rcvtime;
+	TCP_TIMER_ARM(tp, TCPT_KEEP,
+	    idle < tp->t_keepidle ? tp->t_keepidle - idle : 1);
+
+	if (tp->t_state == TCPS_FIN_WAIT_2 && tp->t_maxidle > 0)
 		TCP_TIMER_ARM(tp, TCPT_2MSL, tp->t_maxidle);
 }
 
@@ -337,8 +348,8 @@ tcp_ctloutput(int op, struct socket *so, struct sockopt *sopt)
 			error = sockopt_get(sopt, &ui, sizeof(ui));
 			if (error)
 				break;
-			if (ui > 0 && ui <= TCP_TIMER_MAXTICKS) {
-				tp->t_keepidle = ui;
+			if (ui > 0 && ui <= TCP_TIMER_MAXTICKS / PR_SLOWHZ) {
+				tp->t_keepidle = ui * PR_SLOWHZ;
 				change_keepalive(so, tp);
 			} else
 				error = EINVAL;
@@ -348,8 +359,8 @@ tcp_ctloutput(int op, struct socket *so, struct sockopt *sopt)
 			error = sockopt_get(sopt, &ui, sizeof(ui));
 			if (error)
 				break;
-			if (ui > 0 && ui <= TCP_TIMER_MAXTICKS) {
-				tp->t_keepintvl = ui;
+			if (ui > 0 && ui <= TCP_TIMER_MAXTICKS / PR_SLOWHZ) {
+				tp->t_keepintvl = ui * PR_SLOWHZ;
 				change_keepalive(so, tp);
 			} else
 				error = EINVAL;
@@ -370,8 +381,8 @@ tcp_ctloutput(int op, struct socket *so, struct sockopt *sopt)
 			error = sockopt_get(sopt, &ui, sizeof(ui));
 			if (error)
 				break;
-			if (ui > 0 && ui <= TCP_TIMER_MAXTICKS) {
-				tp->t_keepinit = ui;
+			if (ui > 0 && ui <= TCP_TIMER_MAXTICKS / PR_SLOWHZ) {
+				tp->t_keepinit = ui * PR_SLOWHZ;
 				change_keepalive(so, tp);
 			} else
 				error = EINVAL;
@@ -404,17 +415,18 @@ tcp_ctloutput(int op, struct socket *so, struct sockopt *sopt)
 		case TCP_CONGCTL:
 			break;
 #endif
+		/* The times are in seconds, the timers count faster. */
 		case TCP_KEEPIDLE:
-			optval = tp->t_keepidle;
+			optval = howmany(tp->t_keepidle, PR_SLOWHZ);
 			goto setval;
 		case TCP_KEEPINTVL:
-			optval = tp->t_keepintvl;
+			optval = howmany(tp->t_keepintvl, PR_SLOWHZ);
 			goto setval;
 		case TCP_KEEPCNT:
 			optval = tp->t_keepcnt;
 			goto setval;
 		case TCP_KEEPINIT:
-			optval = tp->t_keepinit;
+			optval = howmany(tp->t_keepinit, PR_SLOWHZ);
 setval:			error = sockopt_set(sopt, &optval, sizeof(optval));
 			break;
 		default:

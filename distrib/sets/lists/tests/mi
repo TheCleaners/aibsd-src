@@ -4860,6 +4860,7 @@
 ./usr/tests/net/tcp/Atffile				tests-net-tests		atf,rump
 ./usr/tests/net/tcp/Kyuafile				tests-net-tests		atf,rump,kyua
 ./usr/tests/net/tcp/t_tcp_connect_port			tests-net-tests		atf,rump
+./usr/tests/net/tcp/t_tcp_keepalive			tests-net-tests		atf,rump
 ./usr/tests/net/tcp/t_tcp_nc				tests-net-tests		atf,rump
 ./usr/tests/net/tcp/t_tcp_shutdown			tests-net-tests		atf,rump
 ./usr/tests/net/tcp/tcp_shutdown			tests-net-tests		atf,rump

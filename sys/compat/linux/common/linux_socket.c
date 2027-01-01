@@ -1628,8 +1628,6 @@ linux_int_sockopt_p(int level, int name)
 		return name == SO_ERROR;
 	case IPPROTO_IP:
 		return name == IP_MULTICAST_TTL || name == IP_MULTICAST_LOOP;
-	case IPPROTO_TCP:
-		return name == TCP_KEEPIDLE || name == TCP_KEEPINTVL;
 	default:
 		return false;
 	}
@@ -1676,8 +1674,6 @@ linux_get_int_sockopt(int s, int level, int name, void *optval,
 
 	if (level == SOL_SOCKET)
 		val = -native_to_linux_errno[val];
-	else if (level == IPPROTO_TCP)
-		val /= PR_SLOWHZ;
 
 	if (level == IPPROTO_IP && len < sizeof(val)) {
 		byte = val;
@@ -1693,13 +1689,13 @@ linux_get_int_sockopt(int s, int level, int name, void *optval,
 	return copyout(&len, optlen, sizeof(len));
 }
 
-/* Linux counts these in seconds, we in PR_SLOWHZ ticks. */
+/* Linux takes no more than this; in seconds, as we do. */
 static int
 linux_set_keepalive(struct lwp *l, int s, int name, const void *optval,
     socklen_t optlen)
 {
 	struct socket *so;
-	unsigned int ticks;
+	unsigned int seconds;
 	int error, val;
 
 	if (optlen < sizeof(val))
@@ -1709,13 +1705,13 @@ linux_set_keepalive(struct lwp *l, int s, int name, const void *optval,
 		return error;
 	if (val < 1 || val > LINUX_MAX_TCP_KEEPIDLE)
 		return EINVAL;
-	ticks = val * PR_SLOWHZ;
+	seconds = val;
 
 	error = fd_getsock(s, &so);
 	if (error)
 		return error;
-	error = so_setsockopt(l, so, IPPROTO_TCP, name, &ticks,
-	    sizeof(ticks));
+	error = so_setsockopt(l, so, IPPROTO_TCP, name, &seconds,
+	    sizeof(seconds));
 	fd_putfile(s);
 	return error;
 }
