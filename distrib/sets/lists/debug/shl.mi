@@ -74,6 +74,7 @@
 ./usr/libdata/debug/usr/lib/i18n/libmapper_zone.so.5.0.debug	comp-i18n-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libOpenCL.so.1.0.debug	comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libamu.so.5.0.debug			comp-amd-debug	debug,compatfile
+./usr/libdata/debug/usr/lib/libarcher.so.1.0.debug	comp-sys-debug		debug,llvm
 ./usr/libdata/debug/usr/lib/libarchive.so.5.2.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libasan.so.7.0.debug		comp-sys-debug	debug,compatfile,cxx,gcccmds,gcc=16
 ./usr/libdata/debug/usr/lib/libasn1.so.10.0.debug		comp-krb5-debug	debug,compatfile,kerberos
@@ -156,6 +157,7 @@
 ./usr/libdata/debug/usr/lib/libnvmm.so.0.1.debug		comp-sys-shlib		nvmm,pic,debug
 ./usr/libdata/debug/usr/lib/libnvpair.so.0.0.debug		comp-zfs-debug	debug,compatfile,zfs
 ./usr/libdata/debug/usr/lib/libobjc.so.4.0.debug		comp-sys-debug	debug,compatfile,gcc
+./usr/libdata/debug/usr/lib/libomp.so.5.0.debug	comp-sys-debug		debug,llvm
 ./usr/libdata/debug/usr/lib/libopcodes.so.14.0.debug		comp-c-debug	debug,compatfile,binutils=247
 ./usr/libdata/debug/usr/lib/libossaudio.so.1.1.debug		comp-sys-debug	debug,compatfile
 ./usr/libdata/debug/usr/lib/libp2k.so.2.0.debug			comp-puffs-debug	debug,compatfile,rump

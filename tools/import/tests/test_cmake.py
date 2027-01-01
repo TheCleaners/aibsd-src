@@ -10,11 +10,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from nbimport import bsdmk, cmake                     # noqa: E402
+from nbimport import bsdmk, cmake, ninjagraph         # noqa: E402
 from nbimport.desc import Rule, Source, Target         # noqa: E402
 
 # The project sits in up/proj, so sources are read relative to the
@@ -469,6 +470,34 @@ class EmitterTest(unittest.TestCase):
                          '-Wl,-rpath,/usr/X11R7/lib')
         self.assertEqual(bsdmk._quote(cmake._rpath(t, '/b')),
                          "'-Wl,-rpath,$$ORIGIN/../lib'")
+
+    def test_sysroot_paths(self):
+        # A run path into the sysroot is the installed system's, once.
+        self.assertEqual(cmake._rpath('-Wl,-rpath,/dd/usr/lib/x:/usr/lib/x',
+                                      '/b', '/dd'),
+                         '-Wl,-rpath,/usr/lib/x')
+        self.assertEqual(bsdmk._rulearg('-I@D/usr/include', None),
+                         '-I${DESTDIR}/usr/include')
+
+    def test_rule_made_and_copied(self):
+        # Made under one name and copied to another: made under the
+        # latter.
+        answers = {
+            ('-t', 'commands', '-s', 'inc/api.h'):
+                'cd /b && /usr/bin/cmake -E copy_if_different '
+                '/b/gen/API.h /b/inc/api.h',
+            ('-t', 'commands', '-s', 'gen/API.h'):
+                '/b/bin/tblgen -o gen/API.h',
+            ('-t', 'deps', 'gen/API.h'): '',
+            ('-t', 'query', 'gen/API.h'): '',
+        }
+        with mock.patch.object(ninjagraph, '_ninja',
+                               lambda b, *a: answers[a]):
+            r = ninjagraph._rule('/b', '/s', 'inc/api.h',
+                                 {'/b/bin/tblgen': 'tblgen'})
+        self.assertEqual(r.outputs, ['inc/api.h'])
+        self.assertIn('inc/api.h', r.args)
+        self.assertNotIn('gen/API.h', r.args)
 
     def test_cxx_program(self):
         t = Target('prog', 'p')

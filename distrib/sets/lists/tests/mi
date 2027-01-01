@@ -5231,6 +5231,7 @@
 ./usr/tests/usr.bin/clang/Atffile			tests-usr.bin-tests	compattestfile,atf,llvm
 ./usr/tests/usr.bin/clang/Kyuafile			tests-usr.bin-tests	compattestfile,atf,llvm,kyua
 ./usr/tests/usr.bin/clang/t_hip				tests-usr.bin-tests	compattestfile,atf,llvm
+./usr/tests/usr.bin/clang/t_openmp			tests-usr.bin-tests	compattestfile,atf,llvm
 ./usr/tests/usr.bin/clinfo/Atffile			tests-usr.bin-tests	compattestfile,atf
 ./usr/tests/usr.bin/clinfo/Kyuafile			tests-usr.bin-tests	compattestfile,atf,kyua
 ./usr/tests/usr.bin/clinfo/t_clinfo			tests-usr.bin-tests	compattestfile,atf

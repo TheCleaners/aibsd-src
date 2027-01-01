@@ -140,6 +140,15 @@ SUBDIR+= \
 	llvm
 .endif
 
+# On tools/llvm's libraries: llvm-link, which makes GPU bitcode libraries,
+# and offload-tblgen, for the headers of LLVM's offloading runtime.
+.if ${MKLLVM} != "no" || ${MKROCM} != "no"
+SUBDIR+= .WAIT llvm-link
+.endif
+.if ${MKLLVM} != "no"
+SUBDIR+= offload-tblgen
+.endif
+
 # Host tools for ROCm's GPU libraries, on tools/llvm's libraries.
 .if ${MKROCM} != "no"
 .if ${MKX11} == "no"

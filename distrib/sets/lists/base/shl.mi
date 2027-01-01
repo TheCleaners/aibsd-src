@@ -206,6 +206,9 @@
 ./usr/lib/libOpenCL.so.1.0			base-sys-shlib		compatfile
 ./usr/lib/libamu.so.5				base-amd-shlib		compatfile
 ./usr/lib/libamu.so.5.0				base-amd-shlib		compatfile
+./usr/lib/libarcher.so				base-sys-shlib		llvm
+./usr/lib/libarcher.so.1			base-sys-shlib		llvm
+./usr/lib/libarcher.so.1.0			base-sys-shlib		llvm
 ./usr/lib/libarchive.so				base-sys-shlib		compatfile
 ./usr/lib/libarchive.so.5			base-sys-shlib		compatfile
 ./usr/lib/libarchive.so.5.2			base-sys-shlib		compatfile
@@ -467,6 +470,9 @@
 ./usr/lib/libobjc.so				base-sys-shlib		gcc,compatfile
 ./usr/lib/libobjc.so.4				base-sys-shlib		gcc,compatfile
 ./usr/lib/libobjc.so.4.0			base-sys-shlib		gcc,compatfile
+./usr/lib/libomp.so				base-sys-shlib		llvm
+./usr/lib/libomp.so.5				base-sys-shlib		llvm
+./usr/lib/libomp.so.5.0				base-sys-shlib		llvm
 ./usr/lib/libopenpgpsdk.so			base-obsolete		obsolete
 ./usr/lib/libossaudio.so			base-sys-shlib		compatfile
 ./usr/lib/libossaudio.so.1			base-sys-shlib		compatfile

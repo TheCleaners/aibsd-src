@@ -1,0 +1,16 @@
+--- a/openmp/runtime/src/kmp_affinity.h
++++ b/openmp/runtime/src/kmp_affinity.h
+@@ -494,7 +494,12 @@
+ #if KMP_OS_LINUX
+       long retval =
+           syscall(__NR_sched_getaffinity, 0, __kmp_affin_mask_size, mask);
+-#elif KMP_OS_FREEBSD || KMP_OS_NETBSD || KMP_OS_DRAGONFLY
++#elif KMP_OS_NETBSD
++      // The CPUs the thread may run on.  pthread_getaffinity_np() gives the
++      // set the thread was given, which is empty for one given none.
++      int retval = sched_getaffinity(0, __kmp_affin_mask_size,
++                                     reinterpret_cast<cpu_set_t *>(mask));
++#elif KMP_OS_FREEBSD || KMP_OS_DRAGONFLY
+       int r = pthread_getaffinity_np(pthread_self(), __kmp_affin_mask_size,
+                                      reinterpret_cast<cpuset_t *>(mask));
+       int retval = (r == 0 ? 0 : -1);

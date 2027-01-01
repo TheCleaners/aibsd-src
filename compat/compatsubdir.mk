@@ -27,6 +27,9 @@ SUBDIR= ../../../lib .WAIT \
 	../../../libexec/ld.elf_so
 .if ${MKLLVM} != "no"
 SUBDIR+= ../../../external/bsd/compiler_rt	# clang's builtins
+.if ${MLIBDIR:U} == "i386"
+SUBDIR+= ../../../external/apache2/llvm/openmp	# libomp
+.endif
 .endif
 .if ${MKCOMPATTESTS} != "no"
 SUBDIR+= ../../../tests

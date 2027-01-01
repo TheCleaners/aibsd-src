@@ -5817,6 +5817,7 @@
 ./usr/lib/clang/9.0.0/include/xray/xray_records.h	comp-obsolete	obsolete
 ./usr/lib/clang/9.0.0/share/asan_blacklist.txt	comp-obsolete	obsolete
 ./usr/lib/clang/9.0.0/share/msan_blacklist.txt	comp-obsolete	obsolete
+./usr/lib/cmake/openmp/FindOpenMPTarget.cmake	comp-c-include		llvm
 ./usr/lib/crt0.o				comp-c-lib		compatfile
 ./usr/lib/gcrt0.o				comp-c-lib		compatfile
 ./usr/lib/libOpenCL.a				comp-c-lib		compatfile
@@ -5846,6 +5847,7 @@
 ./usr/lib/i18n/libmapper_zone.a			comp-i18n-lib		compatfile
 ./usr/lib/libamu.a				comp-obsolete		obsolete
 ./usr/lib/libamu_p.a				comp-obsolete		obsolete
+./usr/lib/libarcher_static.a			comp-c-lib		llvm
 ./usr/lib/libarchive.a				comp-c-lib		compatfile
 ./usr/lib/libarchive_p.a			comp-c-proflib		compatfile,profile
 ./usr/lib/libasan.a				comp-c-lib		compatfile,cxx,gcccmds,gcc
@@ -10111,6 +10113,11 @@
 ./usr/lib/llvm-23/lib/clang/23/include/mwaitxintrin.h	comp-cxx-include	llvm
 ./usr/lib/llvm-23/lib/clang/23/include/nmmintrin.h	comp-cxx-include	llvm
 ./usr/lib/llvm-23/lib/clang/23/include/nvptxintrin.h	comp-cxx-include	llvm
+./usr/lib/llvm-23/lib/clang/23/include/omp-tools.h	comp-cxx-include	llvm
+./usr/lib/llvm-23/lib/clang/23/include/omp.h	comp-cxx-include	llvm
+./usr/lib/llvm-23/lib/clang/23/include/ompt-multiplex.h	comp-cxx-include	llvm
+./usr/lib/llvm-23/lib/clang/23/include/ompt.h	comp-cxx-include	llvm
+./usr/lib/llvm-23/lib/clang/23/include/ompx.h	comp-cxx-include	llvm
 ./usr/lib/llvm-23/lib/clang/23/include/opencl-c-base.h	comp-cxx-include	llvm
 ./usr/lib/llvm-23/lib/clang/23/include/opencl-c.h	comp-cxx-include	llvm
 ./usr/lib/llvm-23/lib/clang/23/include/openmp_wrappers/__clang_openmp_device_functions.h	comp-cxx-include	llvm

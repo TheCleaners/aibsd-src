@@ -96,7 +96,7 @@
 #   do-compat-lib:   builds and installs prerequisites from compat/lib
 #                    if ${MKCOMPAT} != "no".
 #   do-llvm:         builds and installs LLVM (MKLLVMRT), which X11's
-#                    Mesa links, before do-x11.
+#                    Mesa and LLVM's offloading runtime link.
 #   do-x11:          builds and installs X11 tools and libraries
 #                    from src/external/mit/xorg if ${MKX11} != "no".
 #   do-build:        builds and installs the entire system.
@@ -246,8 +246,10 @@ BUILDTARGETS+=	do-sanitizer
 BUILDTARGETS+=	do-sanitizer-tools
 .endif
 .endif
-# LLVM before X11: Mesa links libLLVM.so and includes its headers.
-.if ${MKLLVMRT:Uno} != "no" && ${MKX11} != "no"
+# LLVM before X11: Mesa links libLLVM.so and includes its headers.  And
+# before the rest: LLVM's offloading runtime (external/apache2/llvm/offload)
+# does both too.
+.if ${MKLLVMRT:Uno} != "no" && (${MKX11} != "no" || ${MKLLVM} != "no")
 BUILDTARGETS+=	do-llvm
 .endif
 .if ${MKX11} != "no"

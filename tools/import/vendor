@@ -262,10 +262,11 @@ def cmake_config(args):
         # environment, as the toolchain file takes the rest.
         c = dataclasses.replace(c, args=[
             a.replace('@NETBSD_TRIPLE@', os.environ['NETBSD_TRIPLE'])
+             .replace('@NETBSD_SYSROOT@', os.environ['NETBSD_SYSROOT'])
             for a in c.args])
-    if any('@NETBSD_TRIPLE@' in a for a in c.args):
-        print('vendor: [cmake.%s]: @NETBSD_TRIPLE@ is for a NetBSD target'
-              % args.config, file=sys.stderr)
+    if any('@NETBSD_' in a for a in c.args):
+        print('vendor: [cmake.%s]: @NETBSD_TRIPLE@ and @NETBSD_SYSROOT@ are '
+              'for a NetBSD target' % args.config, file=sys.stderr)
         return 2
     if any('@TOP@' in a for a in c.args):
         top = _installed_top(project.dir)
@@ -1032,6 +1033,10 @@ def cmd_cmake(args):
     gen = 'tools/import/vendor ' + args.cmd
     out = args.emit
     external = set(getattr(args, 'external', None) or ())
+    # A library the tree provides that this build also makes (libomp, in
+    # offload's): the tree's is linked, and this one is not imported.
+    ts = {k: t for k, t in ts.items()
+          if not (t.kind == 'lib' and t.name in external)}
     unused = external - {lib for t in ts.values() for lib in t.libs}
     if unused:
         print('vendor: -x %s: no target links with it'

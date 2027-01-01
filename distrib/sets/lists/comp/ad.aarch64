@@ -191,6 +191,8 @@
 ./usr/include/gcc-9/arm_neon.h			comp-obsolete		obsolete
 ./usr/include/gcc-9/tgmath.h			comp-obsolete		obsolete
 ./usr/include/ieeefp.h				comp-c-include
+./usr/include/offload/OffloadAPI.h		comp-c-include		llvm
+./usr/include/offload/OffloadPrint.hpp		comp-cxx-include	llvm
 ./usr/lib/eabi/libarm.a				comp-c-lib		compat,llvm
 ./usr/lib/eabi/libarm_p.a			comp-c-proflib		compat,profile,llvm
 ./usr/lib/eabi/libarm_pic.a			comp-c-piclib		compat,pic,picinstall,llvm
@@ -204,7 +206,13 @@
 ./usr/lib/libtsan_p.a				comp-c-proflib		arch64,profile,cxx,gcccmds
 ./usr/lib/libtsan_pic.a				comp-c-piclib		arch64,picinstall,cxx,gcccmds
 ./usr/lib/libtsan_preinit.o			comp-c-lib		arch64,cxx,gcccmds
+./usr/lib/llvm-23/bin/llvm-offload-device-info	comp-c-bin		llvm
+./usr/lib/llvm-23/bin/llvm-omp-kernel-replay	comp-c-bin		llvm
+./usr/lib/llvm-23/lib/amdgcn-amd-amdhsa/libompdevice.a	comp-c-lib		llvm
+./usr/lib/llvm-23/lib/amdgcn-amd-amdhsa/libomptarget-amdgpu.bc	comp-c-lib		llvm
 ./usr/lib/llvm-23/lib/clang/23/lib/netbsd/libclang_rt.builtins-aarch64.a	comp-cxx-lib		llvm
+./usr/lib/llvm-23/lib/nvptx64-nvidia-cuda/libompdevice.a	comp-c-lib		llvm
+./usr/lib/llvm-23/lib/nvptx64-nvidia-cuda/libomptarget-nvptx.bc	comp-c-lib		llvm
 ./usr/lib/oabi/libarm.a				comp-obsolete		obsolete
 ./usr/lib/oabi/libarm.so			base-obsolete		obsolete
 ./usr/lib/oabi/libarm_p.a			comp-obsolete		obsolete

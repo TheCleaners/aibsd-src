@@ -1488,6 +1488,8 @@
 ./usr/include/ieeefp.h				comp-c-include
 ./usr/include/mm_malloc.h			comp-obsolete		obsolete
 ./usr/include/mmintrin.h			comp-obsolete		obsolete
+./usr/include/offload/OffloadAPI.h		comp-c-include		llvm
+./usr/include/offload/OffloadPrint.hpp		comp-cxx-include	llvm
 ./usr/include/pmmintrin.h			comp-obsolete		obsolete
 ./usr/include/x64_64				comp-obsolete		obsolete
 ./usr/include/x64_64/ansi.h			comp-obsolete		obsolete
@@ -1764,6 +1766,10 @@
 ./usr/lib/libx86_64.a				comp-c-lib
 ./usr/lib/libx86_64_p.a				comp-c-proflib		profile
 ./usr/lib/libx86_64_pic.a			comp-c-piclib		pic,picinstall
+./usr/lib/llvm-23/bin/llvm-offload-device-info	comp-c-bin		llvm
+./usr/lib/llvm-23/bin/llvm-omp-kernel-replay	comp-c-bin		llvm
+./usr/lib/llvm-23/lib/amdgcn-amd-amdhsa/libompdevice.a	comp-c-lib		llvm
+./usr/lib/llvm-23/lib/amdgcn-amd-amdhsa/libomptarget-amdgpu.bc	comp-c-lib		llvm
 ./usr/lib/llvm-23/lib/clang/23/include/fuzzer/FuzzedDataProvider.h	comp-cxx-include		llvm
 ./usr/lib/llvm-23/lib/clang/23/include/orc/c_api.h	comp-cxx-include		llvm
 ./usr/lib/llvm-23/lib/clang/23/include/profile/InstrProfData.inc	comp-cxx-include		llvm
@@ -1848,6 +1854,8 @@
 ./usr/lib/llvm-23/lib/clang/23/share/asan_ignorelist.txt	comp-cxx-include		llvm
 ./usr/lib/llvm-23/lib/clang/23/share/cfi_ignorelist.txt	comp-cxx-include		llvm
 ./usr/lib/llvm-23/lib/clang/23/share/msan_ignorelist.txt	comp-cxx-include		llvm
+./usr/lib/llvm-23/lib/nvptx64-nvidia-cuda/libompdevice.a	comp-c-lib		llvm
+./usr/lib/llvm-23/lib/nvptx64-nvidia-cuda/libomptarget-nvptx.bc	comp-c-lib		llvm
 ./usr/libdata/ldscripts/elf_i386.x		comp-util-bin		binutils
 ./usr/libdata/ldscripts/elf_i386.xbn		comp-util-bin		binutils
 ./usr/libdata/ldscripts/elf_i386.xc		comp-util-bin		binutils

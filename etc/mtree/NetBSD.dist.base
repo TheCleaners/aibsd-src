@@ -467,6 +467,7 @@
 ./usr/include/nfs
 ./usr/include/ntfs
 ./usr/include/objc
+./usr/include/offload
 ./usr/include/openssl
 ./usr/include/pcap
 ./usr/include/ppath
@@ -490,6 +491,8 @@
 ./usr/include/ufs/ufs
 ./usr/include/uvm
 ./usr/lib
+./usr/lib/cmake
+./usr/lib/cmake/openmp
 ./usr/lib/i18n
 ./usr/lib/llvm-23
 ./usr/lib/llvm-23/bin
@@ -708,6 +711,7 @@
 ./usr/lib/llvm-23/include/llvm-c
 ./usr/lib/llvm-23/include/llvm-c/Transforms
 ./usr/lib/llvm-23/lib
+./usr/lib/llvm-23/lib/amdgcn-amd-amdhsa
 ./usr/lib/llvm-23/lib/clang
 ./usr/lib/llvm-23/lib/clang/23
 ./usr/lib/llvm-23/lib/clang/23/include
@@ -734,6 +738,7 @@
 ./usr/lib/llvm-23/lib/libear
 ./usr/lib/llvm-23/lib/libscanbuild
 ./usr/lib/llvm-23/lib/libscanbuild/resources
+./usr/lib/llvm-23/lib/nvptx64-nvidia-cuda
 ./usr/lib/llvm-23/libexec
 ./usr/lib/llvm-23/man
 ./usr/lib/llvm-23/man/man1

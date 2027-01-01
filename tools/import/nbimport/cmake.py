@@ -109,13 +109,27 @@ def _tokens(fragment):
             for t in shlex.split(fragment.replace('$$', '$'))]
 
 
-def _rpath(t, builddir):
+def _joined(toks):
+    """TOKS with a -D or -U that stands alone (-D NAME, as libomp writes
+    its definitions) joined to its argument."""
+    out = []
+    for t in toks:
+        if out and out[-1] in ('-D', '-U'):
+            out[-1] += t
+        else:
+            out.append(t)
+    return out
+
+
+def _rpath(t, builddir, root=None):
     """-Wl,-rpath,LIST without LIST's build-tree entries (CMake's build
     run path) and empty ones (which would search the current
-    directory), or None if nothing else is left."""
+    directory), a sysroot ROOT's made the installed system's, or None
+    if nothing else is left."""
     head, _, paths = t.partition('-rpath,')
-    keep = [p for p in paths.split(':')
-            if p and not p.startswith(builddir)]
+    keep = [p[len(root):] if root and p.startswith(root + '/') else p
+            for p in paths.split(':') if p and not p.startswith(builddir)]
+    keep = list(dict.fromkeys(keep))
     return head + '-rpath,' + ':'.join(keep) if keep else None
 
 
@@ -136,14 +150,14 @@ def _sysroot_flag(t, root):
 def _group_flags(g, copies, kept, built, target, warn):
     toks = []
     for f in g.get('compileCommandFragments', []):
-        toks += _tokens(f['fragment'])
+        toks += _joined(_tokens(f['fragment']))
     root = g.get('sysroot', {}).get('path')
     toks = [f for t in _clean(toks, copies.builddir)
             for f in _sysroot_flag(t, root)]
     defs = ['-D' + d['define'] for d in g.get('defines', [])]
     incs = _includes([(i['path'], i.get('isSystem', False))
                       for i in g.get('includes', [])],
-                     copies, kept, built, target, warn)
+                     copies, kept, built, target, warn, sysroot=root)
     return defs + incs + toks       # the order of CMake's Ninja rules
 
 
@@ -378,7 +392,7 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
                     elif t.startswith('-Wl,-rpath-link,') and builddir in t:
                         continue                    # the build tree
                     elif t.startswith('-Wl,-rpath,'):
-                        t = _rpath(t, builddir)     # the build tree's
+                        t = _rpath(t, builddir, root)     # the build tree's
                         if t:
                             ldflags.append(t)
                     else:
@@ -398,7 +412,7 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
                     if t.startswith('-Wl,-rpath-link,') and builddir in t:
                         continue
                     if t.startswith('-Wl,-rpath,'):
-                        t = _rpath(t, builddir)
+                        t = _rpath(t, builddir, root)
                         if not t:
                             continue
                     if builddir in t or srcroot in t:
@@ -453,9 +467,15 @@ def read(builddir, srcroot, warn=None, targets=None, native=None,
     if inst is not None:
         _install(out, inst, raw, plan, builddir, srcroot, copies, add_rules,
                  native_names)
-    _check_paths(out, builddir, srcroot, projtop, *{
-        s['path'] for j in raw.values() for s in [
-            g.get('sysroot') for g in j.get('compileGroups', [])] if s})
+    sysroots = {s['path'] for j in raw.values() for s in [
+        g.get('sysroot') for g in j.get('compileGroups', [])] if s}
+    # The rules' tools (TableGen) may be told the sysroot's headers too:
+    # the destdir's.
+    root = next(iter(sysroots), None)
+    for t in out.values():
+        for r in t.rules:
+            r.args = [f for a in r.args for f in _sysroot_flag(a, root)]
+    _check_paths(out, builddir, srcroot, projtop, *sysroots)
     return out
 
 
