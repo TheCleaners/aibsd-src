@@ -4,7 +4,7 @@
 .\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
-.Dd December 28, 2026
+.Dd January 1, 2027
 .Dt UVM_MIRROR 9
 .Os
 .Sh NAME
@@ -215,3 +215,7 @@ As with
 a device cannot write to shared mappings of files that have a vnode, other than
 those of
 .Xr tmpfs 5 .
+.Pp
+Shortening a file whose pages a mirror has held looks at every page of
+every mirror that holds pages of files or shared memory, so it takes
+longer the more memory devices mirror.
