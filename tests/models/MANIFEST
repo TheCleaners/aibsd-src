@@ -666,7 +666,7 @@ vfs/VnodeCache.tla	sys/kern/vfs_vnode.c		vcache_make_anon		08dbca90c641ac3d3eab8
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_open		cf0307e371e3660206e4635b9776cf72fb96e09433c9de83cb3d8d57e74369c6
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_open_enter		c795a12ef0925a1e137f02c9ce4d7a81a6003449b04b9289645c001d99c4aba3
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_open_leave		a8fe42eb808f6de523bc3cf0a73b1dfd27cd9b31c1503cb52b39935b4020c01b
-vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_close		9206c286022a2eb2e714301e7f1bf7e1b8c291fc13d4940d393a312b01082aff
+vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_close		356bd5fe1622b1ae32e7fdb25c3505b34f06968e5530001d73583fe35784c670
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_node_revoke		7766e4a79c21d445f604a52f1a1beba4c2efeea4256e80b53f5ab4aa0a32f515
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_node_lookup_by_dev		2eccc06fb7a0691a12a65e7352ae17f0365a0890179a3c3e90f188c8943981ff
 vfs/SpecDetach.tla	sys/miscfs/specfs/spec_vnops.c		spec_io_enter		ee2ac233c163b75255499029cb48f79b3c87635ad09033f042b9611086c51d6e

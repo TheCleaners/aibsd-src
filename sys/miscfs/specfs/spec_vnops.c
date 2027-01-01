@@ -1743,6 +1743,7 @@ spec_close(void *v)
 	dev_t dev;
 	int flags = ap->a_fflag;
 	int mode, error, count;
+	int flusherror = 0;
 	specnode_t *sn;
 	specdev_t *sd;
 	bool due;
@@ -1812,9 +1813,14 @@ spec_close(void *v)
 		 * we must invalidate any in core blocks, so that
 		 * we can, for instance, change floppy disks.
 		 */
-		error = vinvalbuf(vp, V_SAVE, ap->a_cred, curlwp, 0, 0);
-		if (error)
-			return error;
+		flusherror = vinvalbuf(vp, V_SAVE, ap->a_cred, curlwp, 0, 0);
+		if (flusherror != 0) {
+			/*
+			 * What cannot be written is lost.  Close all the
+			 * same, and say so.
+			 */
+			(void)vinvalbuf(vp, 0, ap->a_cred, curlwp, 0, 0);
+		}
 		/*
 		 * We do not want to really close the device if it
 		 * is still in use unless we are trying to close it
@@ -1970,7 +1976,7 @@ closed:
 	if (!(flags & FNONBLOCK))
 		vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 
-	return error;
+	return flusherror != 0 ? flusherror : error;
 }
 
 /*
