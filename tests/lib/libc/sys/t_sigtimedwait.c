@@ -304,6 +304,42 @@ ATF_TC_BODY(sigtimedwait_blocked_ignored, tc)
 	check_blocked_ignored(SIGUSR1, SIG_IGN);
 }
 
+/*
+ * Making a stop signal discards a SIGCONT that is pending, and the reverse,
+ * whether either is for the process or for one of its threads.
+ */
+static void
+check_discards(int waiting, bool towaiting, int next, bool tonext)
+{
+	sigset_t set;
+
+	REQUIRE_LIBC(signal(waiting, SIG_DFL), SIG_ERR);
+	REQUIRE_LIBC(signal(next, SIG_DFL), SIG_ERR);
+	block(waiting, &set);
+	block(next, &set);
+	RL(towaiting ? raise(waiting) : kill(getpid(), waiting));
+	ATF_REQUIRE(pending(waiting));
+	RL(tonext ? raise(next) : kill(getpid(), next));
+	ATF_CHECK_MSG(!pending(waiting), "signal %d for a %s, then %d for a %s",
+	    waiting, towaiting ? "thread" : "process",
+	    next, tonext ? "thread" : "process");
+	ATF_CHECK(pending(next));
+
+	/* Drop it again without being stopped. */
+	REQUIRE_LIBC(signal(next, SIG_IGN), SIG_ERR);
+	ATF_CHECK(!pending(next));
+}
+
+ATF_TC_WITHOUT_HEAD(sigtimedwait_stop_and_continue);
+ATF_TC_BODY(sigtimedwait_stop_and_continue, tc)
+{
+
+	for (int i = 0; i < 4; i++) {
+		check_discards(SIGCONT, (i & 1) != 0, SIGTSTP, (i & 2) != 0);
+		check_discards(SIGTSTP, (i & 1) != 0, SIGCONT, (i & 2) != 0);
+	}
+}
+
 ATF_TC_WITHOUT_HEAD(sigtimedwait_ignored_dropped);
 ATF_TC_BODY(sigtimedwait_ignored_dropped, tc)
 {
@@ -455,6 +491,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, sigwaitinfo_other_sig);
 	ATF_TP_ADD_TC(tp, sigtimedwait_blocked_ignored);
 	ATF_TP_ADD_TC(tp, sigtimedwait_ignored_dropped);
+	ATF_TP_ADD_TC(tp, sigtimedwait_stop_and_continue);
 	ATF_TP_ADD_TC(tp, sigtimedwait_ignored_wakes);
 	ATF_TP_ADD_TC(tp, sigtimedwait_continued);
 	ATF_TP_ADD_TC(tp, sigtimedwait_orphaned_stop);
