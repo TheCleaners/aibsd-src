@@ -94,6 +94,8 @@ __KERNEL_RCSID(0, "$NetBSD: ipmi.c,v 1.14 2024/12/04 15:26:07 riastradh Exp $");
 #include <sys/poll.h>
 #include <sys/conf.h>
 #include <sys/vnode.h>
+#include <sys/atomic.h>
+#include <sys/intr.h>
 
 #include <dev/isa/isareg.h>
 #include <dev/isa/isavar.h>
@@ -229,6 +231,7 @@ static	void ipmi_delay(struct ipmi_softc *, int);
 static	int ipmi_get_device_id(struct ipmi_softc *, struct ipmi_device_id *);
 static	int ipmi_watchdog_setmode(struct sysmon_wdog *);
 static	int ipmi_watchdog_tickle(struct sysmon_wdog *);
+static	void ipmi_tickle_softint(void *);
 static	void ipmi_dotickle(struct ipmi_softc *);
 
 #if 0
@@ -2136,14 +2139,22 @@ ipmi_thread(void *cookie)
 	sc->sc_thread_ready = true;
 	cv_broadcast(&sc->sc_mode_cv);
 	while (sc->sc_thread_running) {
-		if (sc->sc_tickle_due) {
+		/*
+		 * Not with the mutex held: talking to the controller
+		 * sleeps and may print, and printing tickles the watchdog.
+		 */
+		mutex_exit(&sc->sc_poll_mtx);
+		if (atomic_load_relaxed(&sc->sc_tickle_due)) {
+			atomic_store_relaxed(&sc->sc_tickle_due, false);
 			ipmi_dotickle(sc);
-			sc->sc_tickle_due = false;
 		}
 		ipmi_refresh_sensors(sc);
+		mutex_enter(&sc->sc_poll_mtx);
 
-		cv_timedwait(&sc->sc_poll_cv, &sc->sc_poll_mtx,
-		    SENSOR_REFRESH_RATE);
+		if (sc->sc_thread_running &&
+		    !atomic_load_relaxed(&sc->sc_tickle_due))
+			cv_timedwait(&sc->sc_poll_cv, &sc->sc_poll_mtx,
+			    SENSOR_REFRESH_RATE);
 	}
 	mutex_exit(&sc->sc_poll_mtx);
 	kthread_exit(0);
@@ -2165,6 +2176,9 @@ ipmi_attach(device_t parent, device_t self, void *aux)
 	mutex_init(&sc->sc_poll_mtx, MUTEX_DEFAULT, IPL_SOFTCLOCK);
 	cv_init(&sc->sc_poll_cv, "ipmipoll");
 	cv_init(&sc->sc_mode_cv, "ipmimode");
+
+	sc->sc_tickle_si = softint_establish(SOFTINT_CLOCK | SOFTINT_MPSAFE,
+	    ipmi_tickle_softint, sc);
 
 	/* Before the thread: a detach may clear it before the thread runs. */
 	sc->sc_thread_running = true;
@@ -2248,6 +2262,7 @@ ipmi_detach(device_t self, int flags)
 	ipmi_unmap_regs(sc);
 
 destroy:
+	softint_disestablish(sc->sc_tickle_si);
 	cv_destroy(&sc->sc_mode_cv);
 	cv_destroy(&sc->sc_poll_cv);
 	mutex_destroy(&sc->sc_poll_mtx);
@@ -2348,11 +2363,25 @@ ipmi_watchdog_tickle(struct sysmon_wdog *smwdog)
 {
 	struct ipmi_softc	*sc = smwdog->smw_cookie;
 
+	/*
+	 * Called from wherever the console is written to, interrupt
+	 * handlers and holders of our own locks included: take no lock.
+	 */
+	atomic_store_relaxed(&sc->sc_tickle_due, true);
+	kpreempt_disable();
+	softint_schedule(sc->sc_tickle_si);
+	kpreempt_enable();
+	return 0;
+}
+
+static void
+ipmi_tickle_softint(void *arg)
+{
+	struct ipmi_softc	*sc = arg;
+
 	mutex_enter(&sc->sc_poll_mtx);
-	sc->sc_tickle_due = true;
 	cv_signal(&sc->sc_poll_cv);
 	mutex_exit(&sc->sc_poll_mtx);
-	return 0;
 }
 
 static void

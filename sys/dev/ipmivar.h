@@ -104,7 +104,8 @@ struct ipmi_softc {
 	struct ipmi_sensor	*current_sensor;
 	bool			sc_thread_running;
 	bool			sc_thread_ready;
-	bool			sc_tickle_due;
+	volatile bool		sc_tickle_due;
+	void			*sc_tickle_si;
 	struct sysmon_wdog	sc_wdog;
 	struct sysmon_envsys	*sc_envsys;
 	envsys_data_t		*sc_sensor;
