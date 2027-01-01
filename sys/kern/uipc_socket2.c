@@ -68,6 +68,7 @@ __KERNEL_RCSID(0, "$NetBSD: uipc_socket2.c,v 1.152 2026/11/10 03:43:28 thorpej E
 #endif
 
 #include <sys/param.h>
+#include <sys/atomic.h>
 #include <sys/types.h>
 
 #include <sys/buf.h>
@@ -335,6 +336,7 @@ sonewconn(struct socket *head, bool soready)
 	so->so_linger = head->so_linger;
 	so->so_state = head->so_state | SS_NOFDREF;
 	so->so_proto = head->so_proto;
+	soproto_hold(so->so_proto);
 	so->so_timeo = head->so_timeo;
 	so->so_pgid = head->so_pgid;
 	so->so_send = head->so_send;
@@ -422,9 +424,37 @@ soget(bool waitok)
 	return so;
 }
 
+/*
+ * Count a socket of a protocol that wants it; to be called when so_proto
+ * is set.  soput() gives the reference back.
+ */
+void
+soproto_hold(const struct protosw *prp)
+{
+	struct protosw_counted *prc;
+
+	if ((prp->pr_flags & PR_COUNTED) == 0)
+		return;
+	prc = (struct protosw_counted *)__UNCONST(prp);
+	atomic_inc_uint(&prc->prc_nsockets);
+}
+
+static void
+soproto_rele(const struct protosw *prp)
+{
+	struct protosw_counted *prc;
+
+	if ((prp->pr_flags & PR_COUNTED) == 0)
+		return;
+	prc = (struct protosw_counted *)__UNCONST(prp);
+	membar_release();
+	atomic_dec_uint(&prc->prc_nsockets);
+}
+
 void
 soput(struct socket *so)
 {
+	const struct protosw *prp = so->so_proto;
 
 	KASSERT(!cv_has_waiters(&so->so_cv));
 	KASSERT(!cv_has_waiters(&so->so_rcv.sb_cv));
@@ -436,6 +466,8 @@ soput(struct socket *so)
 	cv_destroy(&so->so_rcv.sb_cv);
 	cv_destroy(&so->so_snd.sb_cv);
 	pool_cache_put(socket_cache, so);
+	if (prp != NULL)
+		soproto_rele(prp);
 }
 
 /*

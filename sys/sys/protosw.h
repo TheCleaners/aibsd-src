@@ -123,7 +123,21 @@ struct protosw {
 					   pr_purgeif() must be called on ifnet
 					   deletion */
 #define	PR_ADDR_OPT	0x200		/* Allow address during delivery */
+#define	PR_COUNTED	0x400		/* part of a struct protosw_counted */
 
+
+/*
+ * A protocol whose sockets are counted.  One that is not registered with
+ * a domain, and is reached only through fsocreate_proto(), can come and
+ * go with a module: it sets PR_COUNTED, and may be removed once
+ * prc_nsockets, read with acquire ordering, is zero and nothing can
+ * create another socket.  The count drops after the last use of the
+ * protocol by the socket layer.
+ */
+struct protosw_counted {
+	struct protosw	prc_protosw;	/* must be first */
+	volatile unsigned int prc_nsockets;
+};
 
 /*
  * The arguments to usrreq are:

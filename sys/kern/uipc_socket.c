@@ -485,40 +485,18 @@ soinit1(void)
 }
 
 /*
- * socreate: create a new socket of the specified type and the protocol.
- *
- * => Caller may specify another socket for lock sharing (must not be held).
- * => Returns the new socket without lock held.
+ * socreate1: create a socket of the protocol prp, once the caller has
+ * been authorized to.
  */
-int
-socreate(int dom, struct socket **aso, int type, int proto, struct lwp *l,
-    struct socket *lockso)
+static int
+socreate1(const struct protosw *prp, struct socket **aso, int type, int proto,
+    struct lwp *l, struct socket *lockso)
 {
-	const struct protosw *prp;
 	struct socket *so;
 	uid_t uid;
 	int error;
 	kmutex_t *lock;
 
-	error = kauth_authorize_network(l->l_cred, KAUTH_NETWORK_SOCKET,
-	    KAUTH_REQ_NETWORK_SOCKET_OPEN, KAUTH_ARG(dom), KAUTH_ARG(type),
-	    KAUTH_ARG(proto));
-	if (error != 0)
-		return error;
-
-	if (proto)
-		prp = pffindproto(dom, proto, type);
-	else
-		prp = pffindtype(dom, type);
-	if (prp == NULL) {
-		/* no support for domain */
-		if (pffinddomain(dom) == 0)
-			return SET_ERROR(EAFNOSUPPORT);
-		/* no support for socket type */
-		if (proto == 0 && type != 0)
-			return SET_ERROR(EPROTOTYPE);
-		return SET_ERROR(EPROTONOSUPPORT);
-	}
 	if (prp->pr_usrreqs == NULL)
 		return SET_ERROR(EPROTONOSUPPORT);
 	if (prp->pr_type != type)
@@ -527,13 +505,21 @@ socreate(int dom, struct socket **aso, int type, int proto, struct lwp *l,
 	so = soget(true);
 	so->so_type = type;
 	so->so_proto = prp;
+	soproto_hold(prp);
 	so->so_send = sosend;
 	so->so_receive = soreceive;
 	so->so_options = sooptions;
 #ifdef MBUFTRACE
-	so->so_rcv.sb_mowner = &prp->pr_domain->dom_mowner;
-	so->so_snd.sb_mowner = &prp->pr_domain->dom_mowner;
-	so->so_mowner = &prp->pr_domain->dom_mowner;
+	/*
+	 * domain_attach() registers a domain's mbuf owner; the domain of a
+	 * counted protocol is not registered, and a module, which need not
+	 * know of MBUFTRACE, cannot do it.  Such sockets have none.
+	 */
+	if ((prp->pr_flags & PR_COUNTED) == 0) {
+		so->so_rcv.sb_mowner = &prp->pr_domain->dom_mowner;
+		so->so_snd.sb_mowner = &prp->pr_domain->dom_mowner;
+		so->so_mowner = &prp->pr_domain->dom_mowner;
+	}
 #endif
 	uid = kauth_cred_geteuid(l->l_cred);
 	so->so_uidinfo = uid_find(uid);
@@ -573,32 +559,16 @@ socreate(int dom, struct socket **aso, int type, int proto, struct lwp *l,
 }
 
 /*
- * fsocreate: create a socket and a file descriptor associated with it.
- * Returns the allocated file structure in *fpp, but the descriptor
- * is not visible yet for the process.
- * Caller is responsible for calling fd_affix() for the returned *fpp once
- * it's socket initialization is finished successfully, or fd_abort() if it's
- * initialization fails.
- *
- *
- * => On success, write file descriptor to *fdout and *fpp and return zero.
- * => On failure, return non-zero; *fdout and *fpp will be undefined.
+ * sofd: give a new socket a file descriptor.  The socket is closed when
+ * there is none to be had.
  */
-int
-fsocreate(int domain, struct socket **sop, int type, int proto, int *fdout,
-    file_t **fpp, struct socket *lockso)
+static int
+sofd(struct socket *so, int flags, struct socket **sop, int *fdout,
+    file_t **fpp)
 {
 	lwp_t *l = curlwp;
-	int error, fd, flags;
-	struct socket *so;
+	int error, fd;
 	file_t *fp;
-
-	flags = type & SOCK_FLAGS_MASK;
-	type &= ~SOCK_FLAGS_MASK;
-	error = socreate(domain, &so, type, proto, l, lockso);
-	if (error) {
-		return error;
-	}
 
 	if ((error = fd_allocfile(&fp, &fd)) != 0) {
 		soclose(so);
@@ -621,6 +591,98 @@ fsocreate(int domain, struct socket **sop, int type, int proto, int *fdout,
 	*fdout = fd;
 	*fpp = fp;
 	return error;
+}
+
+/*
+ * socreate: create a new socket of the specified type and the protocol.
+ *
+ * => Caller may specify another socket for lock sharing (must not be held).
+ * => Returns the new socket without lock held.
+ */
+int
+socreate(int dom, struct socket **aso, int type, int proto, struct lwp *l,
+    struct socket *lockso)
+{
+	const struct protosw *prp;
+	int error;
+
+	error = kauth_authorize_network(l->l_cred, KAUTH_NETWORK_SOCKET,
+	    KAUTH_REQ_NETWORK_SOCKET_OPEN, KAUTH_ARG(dom), KAUTH_ARG(type),
+	    KAUTH_ARG(proto));
+	if (error != 0)
+		return error;
+
+	if (proto)
+		prp = pffindproto(dom, proto, type);
+	else
+		prp = pffindtype(dom, type);
+	if (prp == NULL) {
+		/* no support for domain */
+		if (pffinddomain(dom) == 0)
+			return SET_ERROR(EAFNOSUPPORT);
+		/* no support for socket type */
+		if (proto == 0 && type != 0)
+			return SET_ERROR(EPROTOTYPE);
+		return SET_ERROR(EPROTONOSUPPORT);
+	}
+
+	return socreate1(prp, aso, type, proto, l, lockso);
+}
+
+/*
+ * fsocreate: create a socket and a file descriptor associated with it.
+ * Returns the allocated file structure in *fpp, but the descriptor
+ * is not visible yet for the process.
+ * Caller is responsible for calling fd_affix() for the returned *fpp once
+ * it's socket initialization is finished successfully, or fd_abort() if it's
+ * initialization fails.
+ *
+ *
+ * => On success, write file descriptor to *fdout and *fpp and return zero.
+ * => On failure, return non-zero; *fdout and *fpp will be undefined.
+ */
+int
+fsocreate(int domain, struct socket **sop, int type, int proto, int *fdout,
+    file_t **fpp, struct socket *lockso)
+{
+	int error, flags;
+	struct socket *so;
+
+	flags = type & SOCK_FLAGS_MASK;
+	type &= ~SOCK_FLAGS_MASK;
+	error = socreate(domain, &so, type, proto, curlwp, lockso);
+	if (error) {
+		return error;
+	}
+
+	return sofd(so, flags, sop, fdout, fpp);
+}
+
+/*
+ * fsocreate_proto: fsocreate() for a protocol that no domain has
+ * registered, so that socket(2) cannot reach it.  The request is
+ * authorized like one for a socket of the domain adom.
+ */
+int
+fsocreate_proto(int adom, const struct protosw *prp, struct socket **sop,
+    int type, int proto, int *fdout, file_t **fpp)
+{
+	lwp_t *l = curlwp;
+	int error, flags;
+	struct socket *so;
+
+	flags = type & SOCK_FLAGS_MASK;
+	type &= ~SOCK_FLAGS_MASK;
+	error = kauth_authorize_network(l->l_cred, KAUTH_NETWORK_SOCKET,
+	    KAUTH_REQ_NETWORK_SOCKET_OPEN, KAUTH_ARG(adom), KAUTH_ARG(type),
+	    KAUTH_ARG(proto));
+	if (error != 0)
+		return error;
+	error = socreate1(prp, &so, type, proto, l, NULL);
+	if (error != 0)
+		return error;
+
+	return sofd(so, flags, sop, fdout, fpp);
 }
 
 int

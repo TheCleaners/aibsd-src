@@ -307,6 +307,9 @@ int	soconnect(struct socket *, struct sockaddr *, struct lwp *);
 int	soconnect2(struct socket *, struct socket *);
 int	socreate(int, struct socket **, int, int, struct lwp *,
 		 struct socket *);
+int	fsocreate_proto(int, const struct protosw *, struct socket **, int,
+	    int, int *, file_t **);
+void	soproto_hold(const struct protosw *);
 int	fsocreate(int, struct socket **, int, int, int *, file_t **,
 		struct socket *);
 int	sodisconnect(struct socket *);
