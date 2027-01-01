@@ -23,6 +23,27 @@ procfs_cleanup() {
 	umount $(pwd)/proc
 }
 
+atf_test_case zombie cleanup
+zombie_head() {
+	atf_set "descr" "A process that has exited stays in /proc until" \
+	    "it is waited for"
+	atf_set "require.user" "root"
+}
+
+zombie_body() {
+	h_ensure_emul_exists
+	mkdir proc
+	atf_check mount -t procfs -o linux procfs $(pwd)/proc
+	atf_expect_fail "the process file system does not have exited" \
+	    "processes"
+	atf_check -s exit:0 "$(atf_get_srcdir)/h_procfs_zombie"
+}
+
+zombie_cleanup() {
+	umount $(pwd)/proc
+}
+
 atf_init_test_cases() {
+	atf_add_test_case zombie
 	atf_add_test_case procfs
 }

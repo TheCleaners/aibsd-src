@@ -34,7 +34,7 @@
 .\"	@(#)mount_procfs.8	8.3 (Berkeley) 6/1/94
 .\"
 .\"
-.Dd April 18, 2023
+.Dd January 1, 2027
 .Dt MOUNT_PROCFS 8
 .Os
 .Sh NAME
@@ -311,12 +311,25 @@ mount option is used, the following files are also available:
 .Pp
 .Bl -tag -width /proc/meminfo -compact
 .It Pa /proc/#/stat
+.It Pa /proc/#/statm
 .It Pa /proc/cpuinfo
 .It Pa /proc/devices
+.It Pa /proc/loadavg
 .It Pa /proc/meminfo
 .It Pa /proc/mounts
+.It Pa /proc/stat
 .It Pa /proc/uptime
+.It Pa /proc/version
+.It Pa /proc/vmstat
 .El
+.Pp
+The file
+.Pa /proc/#/status
+then has the Linux form too.
+In these files signals have their Linux numbers, times are in hundredths
+of a second, and
+.Pa /proc/vmstat
+counts the transfers of all disks.
 .Sh SEE ALSO
 .Xr mount 2 ,
 .Xr sigaction 2 ,

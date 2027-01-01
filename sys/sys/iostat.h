@@ -113,6 +113,11 @@ struct io_stats {
 TAILQ_HEAD(iostatlist_head, io_stats);	/* the iostatlist is a TAILQ */
 
 #ifdef _KERNEL
+#include <sys/rwlock.h>
+
+extern struct iostatlist_head iostatlist;
+extern krwlock_t iostatlist_lock;
+
 void	iostat_init(void);
 void	iostat_wait(struct io_stats *);
 void	iostat_busy(struct io_stats *);

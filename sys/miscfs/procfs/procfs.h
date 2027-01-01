@@ -127,6 +127,7 @@ typedef enum {
 	PFStask,	/* task subdirectory (if -o linux) */
 	PFSuptime,	/* elapsed time since (if -o linux) */
 	PFSversion,	/* kernel version (if -o linux) */
+	PFSvmstat,	/* virtual memory counts (if -o linux) */
 #ifdef __HAVE_PROCFS_MACHDEP
 	PROCFS_MACHDEP_NODE_TYPES
 #endif
@@ -250,6 +251,7 @@ int procfs_domem(struct lwp *, struct lwp *, struct pfsnode *,
     struct uio *);
 int procfs_do_pid_stat(struct lwp *, struct lwp *, struct pfsnode *,
     struct uio *);
+int procfs_do_pid_status_linux(struct lwp *, struct uio *);
 int procfs_dostatus(struct lwp *, struct lwp *, struct pfsnode *,
     struct uio *);
 int procfs_domap(struct lwp *, struct proc *, struct pfsnode *,
@@ -263,6 +265,8 @@ int procfs_dodevices(struct lwp *, struct proc *, struct pfsnode *,
 int procfs_docpuinfo(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);
 int procfs_docpustat(struct lwp *, struct proc *, struct pfsnode *,
+    struct uio *);
+int procfs_dovmstat(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);
 int procfs_doloadavg(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);

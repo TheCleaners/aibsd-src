@@ -11,6 +11,7 @@
  */
 
 #include <sys/cdefs.h>
+#include <sys/null.h>
 __RCSID("$NetBSD$");
 
 #include "h_linux.h"
@@ -21,13 +22,26 @@ __RCSID("$NetBSD$");
 
 #define	CHECK(x)	do {						\
 	if (!(x))							\
-		exit(__LINE__);						\
+		failed(__LINE__);					\
 } while (0)
 #define	OK(x)		CHECK((x) == 0)
 #define	FAILS(e, x)	CHECK((x) == -1 && errno == (e))
 #define	P(x)		((register_t)(x))
 
-static char buf[65536];
+static char buf[1 << 20];
+
+/* Says which check failed; the exit status holds only eight bits. */
+static void __attribute__((__noreturn__))
+failed(int at)
+{
+	char text[32] = "h_procfs: failed at line 00000\n";
+
+	for (char *p = text + 29; at != 0; at /= 10)
+		*p-- = '0' + at % 10;
+	write(2, text, strlen(text));
+	exit(1);
+	__builtin_unreachable();
+}
 
 static int
 slurp(const char *name)
@@ -37,7 +51,7 @@ slurp(const char *name)
 	CHECK((fd = open(name, LINUX_O_RDONLY)) != -1);
 	while ((n = read(fd, buf + got, sizeof(buf) - 1 - got)) > 0)
 		got += n;
-	CHECK(n == 0 && got > 0);
+	CHECK(n == 0 && got > 0 && got < (int)sizeof(buf) - 1);
 	OK(close(fd));
 	buf[got] = '\0';
 	return got;
@@ -203,12 +217,406 @@ fds(void)
 	OK(unlink("name"));
 }
 
+/* The value of the line of buf that starts with key, and its end. */
+static const char *
+line(const char *key)
+{
+	const size_t n = strlen(key);
+	const char *s = buf;
+
+	while (*s != '\0') {
+		size_t i;
+
+		for (i = 0; i < n && s[i] == key[i]; i++)
+			continue;
+		if (i == n) {
+			for (s += n; *s == ' ' || *s == '\t'; s++)
+				continue;
+			return s;
+		}
+		while (*s != '\0' && *s++ != '\n')
+			continue;
+	}
+	return NULL;
+}
+
+static const char *
+num(const char *s, long long *v)
+{
+	bool neg = false;
+
+	while (*s == ' ' || *s == '\t')
+		s++;
+	if (*s == '-') {
+		neg = true;
+		s++;
+	}
+	CHECK(*s >= '0' && *s <= '9');
+	for (*v = 0; *s >= '0' && *s <= '9'; s++)
+		*v = *v * 10 + *s - '0';
+	if (neg)
+		*v = -*v;
+	return s;
+}
+
+/* Up to max numbers from s to the end of its line; returns how many. */
+static int
+nums(const char *s, long long *v, int max)
+{
+	int n;
+
+	for (n = 0; n < max; n++) {
+		while (*s == ' ' || *s == '\t')
+			s++;
+		if (*s == '\n' || *s == '\0')
+			break;
+		s = num(s, &v[n]);
+	}
+	return n;
+}
+
+static long long
+value(const char *key)
+{
+	const char *s = line(key);
+	long long v;
+
+	CHECK(s != NULL);
+	num(s, &v);
+	return v;
+}
+
+/* "name" followed by the decimal number n */
+static const char *
+numbered(const char *name, long long n, const char *tail)
+{
+	static char path[128];
+	char digits[24], *p = path, *d = digits;
+
+	while (*name != '\0')
+		*p++ = *name++;
+	do {
+		*d++ = '0' + n % 10;
+	} while ((n /= 10) != 0);
+	while (d > digits)
+		*p++ = *--d;
+	while (*tail != '\0')
+		*p++ = *tail++;
+	*p = '\0';
+	return path;
+}
+
+static long long
+uptime_ticks(void)
+{
+	long long s, cs;
+	const char *p;
+
+	slurp("proc/uptime");
+	p = num(buf, &s);
+	CHECK(*p == '.');
+	num(p + 1, &cs);
+	return s * 100 + cs;
+}
+
+#define	NCOL	10
+
+static void
+cpustat(void)
+{
+	long long all[NCOL], one[NCOL], sum[NCOL] = { 0 }, now[2], t;
+	int ncpu = 0, i;
+	const char *s;
+
+	slurp("proc/cpuinfo");
+	for (s = buf; (s = __builtin_strstr(s, "processor")) != NULL; s++)
+		ncpu += s == buf || s[-1] == '\n';
+	CHECK(ncpu > 0);
+
+	slurp("proc/stat");
+	CHECK(line("cpu ") == buf + 4 || line("cpu ") == buf + 5);
+	CHECK(nums(line("cpu "), all, NCOL) == NCOL);
+	for (i = 0; i < ncpu; i++) {
+		s = line(numbered("cpu", i, " "));
+		CHECK(s != NULL);
+		CHECK(nums(s, one, NCOL) == NCOL);
+		for (int c = 0; c < NCOL; c++)
+			sum[c] += one[c];
+	}
+	CHECK(line(numbered("cpu", ncpu, " ")) == NULL);
+	/* the counters run while the file is made */
+	for (i = 0; i < NCOL; i++) {
+		t = all[i] - sum[i];
+		CHECK((t < 0 ? -t : t) <= all[i] / 100 + 100);
+	}
+	CHECK(all[3] > 0);
+
+	CHECK(value("intr ") > 0);
+	CHECK(value("ctxt ") > 0);
+	CHECK(value("processes ") > 0);
+	CHECK(value("procs_running ") >= 1);
+	CHECK(value("procs_blocked ") >= 0);
+	CHECK(line("softirq ") != NULL);
+
+	t = value("btime ");
+	OK(syscall(LINUX_SYS_clock_gettime, 0 /* CLOCK_REALTIME */, P(now)));
+	t = now[0] - t - uptime_ticks() / 100;
+	CHECK(t >= -2 && t <= 2);
+}
+
+static void
+meminfo(void)
+{
+	long long total, v, w;
+	const char *s;
+
+	slurp("proc/meminfo");
+	/* every line is "Name: value", with or without "kB" */
+	for (s = buf; *s != '\0'; s++) {
+		while (*s != ':' && *s != '\n' && *s != '\0' && *s != ' ')
+			s++;
+		CHECK(*s == ':');
+		s = num(s + 1, &v);
+		CHECK(*s == '\n' || (s[0] == ' ' && s[1] == 'k' &&
+		    s[2] == 'B' && s[3] == '\n'));
+		while (*s != '\n')
+			s++;
+	}
+	CHECK(line("MemTotal:") < buf + 32);
+	CHECK((total = value("MemTotal:")) > 0);
+	CHECK((v = value("MemFree:")) > 0 && v <= total);
+	CHECK((v = value("MemAvailable:")) > 0 && v <= total);
+	CHECK(value("Buffers:") + value("Cached:") + value("MemFree:") <=
+	    total);
+	CHECK((w = value("SwapTotal:")) >= 0);
+	CHECK(value("SwapFree:") <= w);
+}
+
+static void
+loadavg(void)
+{
+	long long v, running, total;
+	const char *s;
+
+	slurp("proc/loadavg");
+	s = buf;
+	for (int i = 0; i < 3; i++) {
+		s = num(s, &v);
+		CHECK(*s == '.');
+		s = num(s + 1, &v);
+		CHECK(*s++ == ' ');
+	}
+	s = num(s, &running);
+	CHECK(*s == '/');
+	s = num(s + 1, &total);
+	num(s, &v);
+	CHECK(running >= 1 && total >= running && v > 0);
+}
+
+#define	BIG	(64L << 20)
+
+/* The fields of a "stat" file, numbered as in proc(5). */
+static char state;
+static long long
+statfields(const char *name, long long *f, int max)
+{
+	const char *s;
+	int n;
+
+	slurp(name);
+	num(buf, &f[1]);
+	for (s = buf + strlen(buf); *s != ')'; s--)
+		CHECK(s > buf);
+	CHECK(s[1] == ' ');
+	state = s[2];
+	for (n = 4, s += 3; n < max && *s == ' '; n++) {
+		unsigned long long u = 0;
+		bool neg = s[1] == '-';
+
+		for (s += neg ? 2 : 1; *s >= '0' && *s <= '9'; s++)
+			u = u * 10 + *s - '0';
+		f[n] = neg ? -(long long)u : (long long)u;
+	}
+	return n - 1;
+}
+
+static void
+self(void)
+{
+	static unsigned long blocked = 1UL << (12 - 1);	/* SIGUSR2 */
+	static struct { long handler, flags, restorer, mask; } ign = { 1 };
+	long long f[64], m[7], v[4], pid, ppid, pagekb, total, vsize, rss;
+	long long start, up;
+	unsigned long x;
+	volatile char *p;
+	const char *s;
+
+	pid = syscall(LINUX_SYS_getpid);
+	ppid = syscall(LINUX_SYS_getppid);
+	OK(syscall(LINUX_SYS_rt_sigaction, 10 /* SIGUSR1 */, P(&ign), 0, 8));
+	OK(syscall(LINUX_SYS_rt_sigprocmask, 0 /* SIG_BLOCK */, P(&blocked),
+	    0, 8));
+	OK(syscall(LINUX_SYS_setpriority, 0, 0, 5));
+	x = syscall(LINUX_SYS_mmap, 0, BIG, 3, 0x22 /* PRIVATE|ANON */, -1, 0);
+	CHECK((long)x > 0);
+	p = (volatile char *)x;
+	for (long i = 0; i < BIG; i += 4096)
+		p[i] = 1;
+	/* use some processor time */
+	up = uptime_ticks();
+	while (uptime_ticks() < up + 30)
+		continue;
+
+	slurp("proc/meminfo");
+	total = value("MemTotal:");
+	up = uptime_ticks();
+
+	CHECK(statfields("proc/self/stat", f, 64) >= 44);
+	CHECK(f[1] == pid);
+	CHECK(__builtin_strstr(buf, " (h_procfs) ") != NULL);
+	CHECK(state == 'R');
+	CHECK(f[4] == ppid);
+	CHECK(f[5] == syscall(LINUX_SYS_getpgid, 0));
+	CHECK(f[6] == syscall(LINUX_SYS_getsid, 0));
+	CHECK(f[14] + f[15] > 0 && f[14] + f[15] < 6000);
+	CHECK(f[18] == 25 && f[19] == 5);
+	CHECK(f[20] == 1);
+	CHECK(f[21] == 0);
+	start = f[22];
+	CHECK(start > 0 && start <= up + 1 && start > up - 6000);
+	vsize = f[23];
+	rss = f[24];
+	CHECK(vsize >= BIG && vsize < total * 1024);
+	CHECK(f[39] >= 0 && f[39] < 4096);
+	CHECK(f[41] == 0);
+
+	slurp("proc/self/statm");
+	CHECK(nums(buf, m, 7) == 7);
+	CHECK(m[1] > 0);
+	pagekb = 4;
+	CHECK(m[0] * pagekb * 1024 >= vsize - (1 << 20) &&
+	    m[0] * pagekb * 1024 <= vsize + (1 << 20));
+	CHECK(m[1] * pagekb >= BIG / 1024 && m[1] * pagekb < total / 2);
+	CHECK(rss >= m[1] - 256 && rss <= m[1] + 256);
+	CHECK(m[2] >= 0 && m[2] <= m[1]);
+	CHECK(m[3] > 0 && m[5] > 0);
+
+	slurp("proc/self/status");
+	CHECK((s = line("Name:")) != NULL && ends(s, s + 9, "h_procfs\n"));
+	CHECK((s = line("State:")) != NULL && *s == 'R');
+	CHECK(value("Tgid:") == pid);
+	CHECK(value("Pid:") == pid);
+	CHECK(value("PPid:") == ppid);
+	CHECK(value("TracerPid:") == 0);
+	CHECK(nums(line("Uid:"), v, 4) == 4);
+	CHECK(v[0] == syscall(LINUX_SYS_getuid));
+	CHECK(v[1] == syscall(LINUX_SYS_geteuid));
+	CHECK(nums(line("Gid:"), v, 4) == 4);
+	CHECK(v[0] == syscall(LINUX_SYS_getgid));
+	CHECK(v[1] == syscall(LINUX_SYS_getegid));
+	CHECK(value("FDSize:") >= 3);
+	CHECK(line("Groups:") != NULL);
+	CHECK(value("VmRSS:") >= BIG / 1024 && value("VmRSS:") < total / 2);
+	CHECK(value("VmSize:") >= value("VmRSS:"));
+	CHECK(value("VmSize:") * 1024 >= vsize - (1 << 20) &&
+	    value("VmSize:") * 1024 <= vsize + (1 << 20));
+	CHECK(value("VmData:") > 0 && value("VmStk:") > 0 &&
+	    value("VmExe:") > 0);
+	CHECK(value("Threads:") == 1);
+	CHECK((s = line("SigBlk:")) != NULL);
+	CHECK(hex(s, &x) == s + 16 && (x & blocked) != 0);
+	CHECK((s = line("SigIgn:")) != NULL);
+	CHECK(hex(s, &x) == s + 16 && (x & (1UL << 9)) != 0 &&
+	    (x & blocked) == 0);
+	CHECK((s = line("SigCgt:")) != NULL);
+	CHECK(hex(s, &x) == s + 16 && (x & (1UL << 9)) == 0);
+	CHECK(value("voluntary_ctxt_switches:") >= 0);
+	CHECK(value("nonvoluntary_ctxt_switches:") >= 0);
+
+	OK(syscall(LINUX_SYS_munmap, P((void *)p), BIG));
+}
+
+/* What vmstat(8) reads besides stat and meminfo. */
+static void
+vmstat(void)
+{
+	long long nfree, memfree;
+
+	slurp("proc/vmstat");
+	CHECK(value("pgpgin ") >= 0);
+	CHECK(value("pgpgout ") >= 0);
+	CHECK(value("pswpin ") >= 0);
+	CHECK(value("pswpout ") >= 0);
+	CHECK((nfree = value("nr_free_pages ")) > 0);
+
+	/* Pages of 4 kB here; the two files are read a moment apart. */
+	slurp("proc/meminfo");
+	memfree = value("MemFree:");
+	CHECK(nfree * 4 > memfree / 2 && nfree * 4 < memfree * 2);
+}
+
+/* A child that sleeps, and (h_procfs_zombie) then one that has exited. */
+static void
+others(void)
+{
+	static long long ts[2] = { 30, 0 }, tick[2] = { 0, 10000000 };
+	long long f[64], made, n;
+	int child, status;
+
+	slurp("proc/stat");
+	made = value("processes ");
+
+	CHECK((child = syscall(LINUX_SYS_fork)) >= 0);
+	if (child == 0) {
+		syscall(LINUX_SYS_nanosleep, P(ts), 0);
+		exit(0);
+	}
+	slurp("proc/stat");
+	CHECK(value("processes ") > made);
+
+	for (n = 0;; n++) {
+		CHECK(n < 500);
+		statfields(numbered("proc/", child, "/stat"), f, 64);
+		if (state == 'S')
+			break;
+		syscall(LINUX_SYS_nanosleep, P(tick), 0);
+	}
+	CHECK(f[1] == child && f[4] == syscall(LINUX_SYS_getpid));
+	slurp(numbered("proc/", child, "/status"));
+	CHECK(*line("State:") == 'S');
+	CHECK(value("Pid:") == child);
+
+	OK(syscall(LINUX_SYS_kill, child, 9));
+#ifdef ZOMBIE
+	for (n = 0;; n++) {
+		CHECK(n < 500);
+		statfields(numbered("proc/", child, "/stat"), f, 64);
+		if (state == 'Z')
+			break;
+		syscall(LINUX_SYS_nanosleep, P(tick), 0);
+	}
+	slurp(numbered("proc/", child, "/status"));
+	CHECK(*line("State:") == 'Z');
+#endif
+	CHECK(syscall(LINUX_SYS_wait4, child, P(&status), 0, 0) == child);
+}
+
 void __attribute__((__force_align_arg_pointer__))
 _start(void)
 {
 
+#ifdef ZOMBIE
+	others();
+#else
 	maps();
 	links();
 	fds();
+	cpustat();
+	meminfo();
+	loadavg();
+	vmstat();
+	self();
+	others();
+#endif
 	exit(0);
 }

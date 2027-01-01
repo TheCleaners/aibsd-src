@@ -31,6 +31,7 @@ TC_PROGS+=	h_mmap
 TC_PROGS+=	h_openat2
 TC_PROGS+=	h_process
 TC_PROGS+=	h_procfs
+TC_PROGS+=	h_procfs_zombie
 TC_PROGS+=	h_sigmissing
 TC_PROGS+=	h_sigrange
 TC_PROGS+=	h_sockopt

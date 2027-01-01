@@ -440,6 +440,7 @@ procfs_loadvnode(struct mount *mp, struct vnode *vp,
 	case PFSuptime:		/* /proc/uptime = -r--r--r-- */
 	case PFSmounts:		/* /proc/mounts = -r--r--r-- */
 	case PFSloadavg:	/* /proc/loadavg = -r--r--r-- */
+	case PFSvmstat:		/* /proc/vmstat = -r--r--r-- */
 	case PFSstatm:		/* /proc/N/statm = -r--r--r-- */
 	case PFSversion:	/* /proc/version = -r--r--r-- */
 	case PFSlimit:		/* /proc/N/limit = -r--r--r-- */

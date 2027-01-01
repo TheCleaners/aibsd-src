@@ -255,6 +255,10 @@ procfs_rw(void *v)
 		error = procfs_docpustat(curl, p, pfs, uio);
 		break;
 
+	case PFSvmstat:
+		error = procfs_dovmstat(curl, p, pfs, uio);
+		break;
+
 	case PFSloadavg:
 		error = procfs_doloadavg(curl, p, pfs, uio);
 		break;

@@ -204,6 +204,7 @@ static const struct proc_target proc_root_targets[] = {
 	{ DT_REG, N("stat"),	    PFScpustat,        procfs_validfile_linux },
 	{ DT_REG, N("loadavg"),	    PFSloadavg,        procfs_validfile_linux },
 	{ DT_REG, N("version"),     PFSversion,        procfs_validfile_linux },
+	{ DT_REG, N("vmstat"),	    PFSvmstat,	       procfs_validfile_linux },
 	{ DT_DIR, N("sys"),         PFSsys,            procfs_validfile_linux },
 	{ DT_DIR, N("sysvipc"),     PFSsysvipc,        procfs_validfile_linux },
 #undef N
@@ -785,6 +786,7 @@ procfs_getattr(void *v)
 	case PFSmounts:
 	case PFScpustat:
 	case PFSloadavg:
+	case PFSvmstat:
 	case PFSversion:
 	case PFSexe:
 	case PFSself:
@@ -930,6 +932,7 @@ procfs_getattr(void *v)
 	case PFSmounts:
 	case PFScpustat:
 	case PFSloadavg:
+	case PFSvmstat:
 	case PFSstatm:
 	case PFSversion:
 	case PFSsys:

@@ -59,6 +59,9 @@ __KERNEL_RCSID(0, "$NetBSD: procfs_linux.c,v 1.91 2026/04/11 12:21:32 fox Exp $"
 #include <sys/signalvar.h>
 #include <sys/tty.h>
 #include <sys/malloc.h>
+#include <sys/iostat.h>
+#include <sys/kmem.h>
+#include <sys/rwlock.h>
 #include <sys/mount.h>
 #include <sys/conf.h>
 #include <sys/sysctl.h>
@@ -80,6 +83,13 @@ __KERNEL_RCSID(0, "$NetBSD: procfs_linux.c,v 1.91 2026/04/11 12:21:32 fox Exp $"
 #include <miscfs/procfs/procfs.h>
 
 #include <compat/linux/common/linux_exec.h>
+#include <compat/linux/common/linux_types.h>
+/* The ports that have Linux emulation, and so Linux signal numbers. */
+#if defined(__aarch64__) || defined(__alpha__) || defined(__amd64__) || \
+    defined(__arm__) || defined(__i386__) || defined(__m68k__) || \
+    defined(__mips__) || defined(__powerpc__)
+#include <compat/linux/common/linux_signal.h>
+#endif
 #include <compat/linux32/common/linux32_sysctl.h>
 
 #include <uvm/uvm.h>
@@ -162,55 +172,45 @@ procfs_domeminfo(struct lwp *curl, struct proc *p,
 {
 	char *bf;
 	int len;
-	int error = 0;
-	long filepg, anonpg, execpg, freepg;
+	int error;
+	long filepg, anonpg, freepg, availpg;
 
 	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
 
 	/* uvm_availmem() will sync the counters if needed. */
 	freepg = (long)uvm_availmem(true);
+	/* Pages of files, those of programs among them. */
 	filepg = (long)(cpu_count_get(CPU_COUNT_FILECLEAN) +
-	    cpu_count_get(CPU_COUNT_FILEDIRTY) + 
-	    cpu_count_get(CPU_COUNT_FILEUNKNOWN) -
-	    cpu_count_get(CPU_COUNT_EXECPAGES));
+	    cpu_count_get(CPU_COUNT_FILEDIRTY) +
+	    cpu_count_get(CPU_COUNT_FILEUNKNOWN));
 	anonpg = (long)(cpu_count_get(CPU_COUNT_ANONCLEAN) +
-	    cpu_count_get(CPU_COUNT_ANONDIRTY) + 
+	    cpu_count_get(CPU_COUNT_ANONDIRTY) +
 	    cpu_count_get(CPU_COUNT_ANONUNKNOWN));
-	execpg = (long)cpu_count_get(CPU_COUNT_EXECPAGES);
+	filepg = MAX(0, MIN(filepg, uvmexp.npages - freepg));
+	/* What could be had without swapping: free pages and file pages. */
+	availpg = freepg + filepg;
 
 	len = snprintf(bf, LBFSZ,
-		"        total:    used:    free:  shared: buffers: cached:\n"
-		"Mem:  %8lu %8lu %8lu %8lu %8lu %8lu\n"
-		"Swap: %8lu %8lu %8lu\n"
-		"MemTotal:  %8lu kB\n"
-		"MemFree:   %8lu kB\n"
-		"MemShared: %8lu kB\n"
-		"Buffers:   %8lu kB\n"
-		"Cached:    %8lu kB\n"
-		"SwapTotal: %8lu kB\n"
-		"SwapFree:  %8lu kB\n",
-		PGTOB(uvmexp.npages),
-		PGTOB(uvmexp.npages - freepg),
-		PGTOB(freepg),
-		0L,
-		PGTOB(filepg),
-		PGTOB(anonpg + filepg + execpg),
-		PGTOB(uvmexp.swpages),
-		PGTOB(uvmexp.swpginuse),
-		PGTOB(uvmexp.swpages - uvmexp.swpginuse),
+		"MemTotal:       %8lu kB\n"
+		"MemFree:        %8lu kB\n"
+		"MemAvailable:   %8lu kB\n"
+		"Buffers:        %8lu kB\n"
+		"Cached:         %8lu kB\n"
+		"SwapCached:     %8lu kB\n"
+		"AnonPages:      %8lu kB\n"
+		"SwapTotal:      %8lu kB\n"
+		"SwapFree:       %8lu kB\n",
 		PGTOKB(uvmexp.npages),
 		PGTOKB(freepg),
-		0L,
+		PGTOKB(availpg),
+		0UL,
 		PGTOKB(filepg),
-		PGTOKB(anonpg + filepg + execpg),
+		0UL,
+		PGTOKB(MAX(0, anonpg)),
 		PGTOKB(uvmexp.swpages),
 		PGTOKB(uvmexp.swpages - uvmexp.swpginuse));
 
-	if (len == 0)
-		goto out;
-
 	error = uiomove_frombuf(bf, len, uio);
-out:
 	free(bf, M_TEMP);
 	return error;
 }
@@ -275,6 +275,56 @@ out:
 	return error;
 }
 
+/* The threads that run or could, that wait for I/O, and all of them. */
+static void
+procfs_count_lwps(int *running, int *blocked, int *total)
+{
+	struct lwp *l;
+
+	*running = *blocked = *total = 0;
+	mutex_enter(&proc_lock);
+	LIST_FOREACH(l, &alllwp, l_list) {
+		if ((l->l_flag & LW_IDLE) != 0)
+			continue;
+		++*total;
+		switch (l->l_stat) {
+		case LSRUN:
+		case LSONPROC:
+			++*running;
+			break;
+		case LSSLEEP:
+			if ((l->l_flag & (LW_SINTR | LW_SYSTEM)) == 0)
+				++*blocked;
+			break;
+		}
+	}
+	mutex_exit(&proc_lock);
+}
+
+/* Clock ticks of the processor time counters, as Linux's hundredths. */
+static uint64_t
+procfs_userhz(uint64_t ticks)
+{
+	const int freq = stathz != 0 ? stathz : hz;
+
+	return freq == 100 ? ticks : ticks * 100 / freq;
+}
+
+/* user nice system idle iowait irq softirq steal guest guest_nice */
+#define	LINUX_NCPUTIME	10
+
+static int
+procfs_cputime_line(char *bf, int size, int len, const char *name,
+    const uint64_t *t)
+{
+	int i;
+
+	len += snprintf(bf + len, size - len, "%s", name);
+	for (i = 0; i < LINUX_NCPUTIME; i++)
+		len += snprintf(bf + len, size - len, " %" PRIu64, t[i]);
+	return len + snprintf(bf + len, size - len, "\n");
+}
+
 /*
  * Linux compatible /proc/stat. Only active when the -o linux
  * mountflag is used.
@@ -283,71 +333,114 @@ int
 procfs_docpustat(struct lwp *curl, struct proc *p,
     struct pfsnode *pfs, struct uio *uio)
 {
-	char		*bf;
-	int	 	 error;
-	int	 	 len;
-#if defined(MULTIPROCESSOR)
-        struct cpu_info *ci;
-        CPU_INFO_ITERATOR cii;
-#endif
-	int	 	 i;
+	uint64_t (*times)[LINUX_NCPUTIME], sum[LINUX_NCPUTIME] = { 0 };
+	struct cpu_info *ci;
+	CPU_INFO_ITERATOR cii;
+	struct timeval btv;
+	int running, blocked, total;
+	int error, len, size, i, c;
+	char name[16];
+	char *bf;
 
-	error = ENAMETOOLONG;
-	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
-
-	len = snprintf(bf, LBFSZ,
-		"cpu %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
-		curcpu()->ci_schedstate.spc_cp_time[CP_USER],
-		curcpu()->ci_schedstate.spc_cp_time[CP_NICE],
-		curcpu()->ci_schedstate.spc_cp_time[CP_SYS] /*+ [CP_INTR]*/,
-		clockintr_cp_idle(curcpu()));
-	if (len == 0)
-		goto out;
-
-#if defined(MULTIPROCESSOR)
-#define ALLCPUS	CPU_INFO_FOREACH(cii, ci)
-#define CPUNAME	ci
-#else
-#define ALLCPUS	; i < 1 ;
-#define CPUNAME	curcpu()
-#endif
+	size = 512 + (ncpu + 1) * (sizeof(name) + LINUX_NCPUTIME * 21);
+	bf = kmem_alloc(size, KM_SLEEP);
+	times = kmem_zalloc(ncpu * sizeof(*times), KM_SLEEP);
 
 	i = 0;
-	for (ALLCPUS) {
-		len += snprintf(&bf[len], LBFSZ - len, 
-			"cpu%d %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64
-			"\n", i,
-			CPUNAME->ci_schedstate.spc_cp_time[CP_USER],
-			CPUNAME->ci_schedstate.spc_cp_time[CP_NICE],
-			CPUNAME->ci_schedstate.spc_cp_time[CP_SYS],
-			clockintr_cp_idle(CPUNAME));
-		if (len >= LBFSZ)
-			goto out;
-		i += 1;
+	for (CPU_INFO_FOREACH(cii, ci)) {
+		const uint64_t *cp = ci->ci_schedstate.spc_cp_time;
+
+		if (i == ncpu)
+			break;
+		times[i][0] = procfs_userhz(cp[CP_USER]);
+		times[i][1] = procfs_userhz(cp[CP_NICE]);
+		times[i][2] = procfs_userhz(cp[CP_SYS]);
+		times[i][3] = procfs_userhz(clockintr_cp_idle(ci));
+		times[i][5] = procfs_userhz(cp[CP_INTR]);
+		for (c = 0; c < LINUX_NCPUTIME; c++)
+			sum[c] += times[i][c];
+		i++;
 	}
 
-	cpu_count_sync(true);
+	len = procfs_cputime_line(bf, size, 0, "cpu ", sum);
+	for (c = 0; c < i; c++) {
+		snprintf(name, sizeof(name), "cpu%d", c);
+		len = procfs_cputime_line(bf, size, len, name, times[c]);
+	}
 
-	struct timeval btv;
+	cpu_count_sync(false);
 	getmicroboottime(&btv);
+	procfs_count_lwps(&running, &blocked, &total);
 
-	len += snprintf(&bf[len], LBFSZ - len,
-			"disk 0 0 0 0\n"
-			"page %u %u\n"
-			"swap %u %u\n"
-			"intr %"PRId64"\n"
-			"ctxt %"PRId64"\n"
-			"btime %"PRId64"\n",
-			uvmexp.pageins, uvmexp.pdpageouts,
-			uvmexp.pgswapin, uvmexp.pgswapout,
-			cpu_count_get(CPU_COUNT_NINTR),
-			cpu_count_get(CPU_COUNT_NSWTCH),
-			btv.tv_sec);
-	if (len >= LBFSZ)
-		goto out;
+	len += snprintf(bf + len, size - len,
+	    "intr %" PRId64 "\n"
+	    "ctxt %" PRId64 "\n"
+	    "btime %" PRId64 "\n"
+	    "processes %" PRId64 "\n"
+	    "procs_running %d\n"
+	    "procs_blocked %d\n"
+	    "softirq %" PRId64 "\n",
+	    cpu_count_get(CPU_COUNT_NINTR),
+	    cpu_count_get(CPU_COUNT_NSWTCH),
+	    (int64_t)btv.tv_sec,
+	    cpu_count_get(CPU_COUNT_FORKS),
+	    running, blocked,
+	    cpu_count_get(CPU_COUNT_NSOFT));
 
 	error = uiomove_frombuf(bf, len, uio);
-out:
+	kmem_free(times, ncpu * sizeof(*times));
+	kmem_free(bf, size);
+	return error;
+}
+
+/*
+ * Linux compatible /proc/vmstat. Only active when the -o linux
+ * mountflag is used.
+ */
+int
+procfs_dovmstat(struct lwp *curl, struct proc *p,
+    struct pfsnode *pfs, struct uio *uio)
+{
+	struct io_stats *io;
+	uint64_t rbytes = 0, wbytes = 0;
+	long freepg, anonpg, filepg;
+	int error, len;
+	char *bf;
+
+	rw_enter(&iostatlist_lock, RW_READER);
+	TAILQ_FOREACH(io, &iostatlist, io_link) {
+		if (io->io_type != IOSTAT_DISK)
+			continue;
+		rbytes += io->io_rbytes;
+		wbytes += io->io_wbytes;
+	}
+	rw_exit(&iostatlist_lock);
+
+	freepg = (long)uvm_availmem(true);
+	anonpg = (long)(cpu_count_get(CPU_COUNT_ANONCLEAN) +
+	    cpu_count_get(CPU_COUNT_ANONDIRTY) +
+	    cpu_count_get(CPU_COUNT_ANONUNKNOWN));
+	filepg = (long)(cpu_count_get(CPU_COUNT_FILECLEAN) +
+	    cpu_count_get(CPU_COUNT_FILEDIRTY) +
+	    cpu_count_get(CPU_COUNT_FILEUNKNOWN));
+
+	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
+	/* pgpg counts are in kB, pswp counts in pages. */
+	len = snprintf(bf, LBFSZ,
+	    "nr_free_pages %ld\n"
+	    "nr_anon_pages %ld\n"
+	    "nr_file_pages %ld\n"
+	    "pgpgin %" PRIu64 "\n"
+	    "pgpgout %" PRIu64 "\n"
+	    "pswpin 0\n"
+	    "pswpout %d\n"
+	    "pgfault %" PRId64 "\n",
+	    freepg, MAX(0, anonpg), MAX(0, filepg),
+	    rbytes / 1024, wbytes / 1024,
+	    uvmexp.pgswapout,
+	    cpu_count_get(CPU_COUNT_NFAULT));
+
+	error = uiomove_frombuf(bf, len, uio);
 	free(bf, M_TEMP);
 	return error;
 }
@@ -363,10 +456,11 @@ procfs_doloadavg(struct lwp *curl, struct proc *p,
 	char	*bf;
 	int 	 error;
 	int 	 len;
+	int	 running, blocked, total;
 
-	error = ENAMETOOLONG;
 	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
 
+	procfs_count_lwps(&running, &blocked, &total);
 	averunnable.fscale = FSCALE;
 	len = snprintf(bf, LBFSZ,
 	        "%d.%02d %d.%02d %d.%02d %d/%d %d\n",
@@ -376,14 +470,10 @@ procfs_doloadavg(struct lwp *curl, struct proc *p,
 		(int)(averunnable.ldavg[1] * 100 / averunnable.fscale % 100),
 		(int)(averunnable.ldavg[2] / averunnable.fscale),
 		(int)(averunnable.ldavg[2] * 100 / averunnable.fscale % 100),
-		1,		/* number of ONPROC processes */
-		atomic_load_relaxed(&nprocs),
-		30000);		/* last pid */
-	if (len == 0)
-		goto out;
+		running, total,
+		30000);		/* XXX last pid */
 
 	error = uiomove_frombuf(bf, len, uio);
-out:
 	free(bf, M_TEMP);
 	return error;
 }
@@ -403,46 +493,119 @@ procfs_do_pid_statm(struct lwp *curl, struct lwp *l,
 	int	 	 len;
 	struct kinfo_proc2 ki;
 
-	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
-
-	/* XXX - we use values from vmspace, since dsl says that ru figures
-	   are always 0 except for zombies. See kvm_proc.c::kvm_getproc2() */
-	if ((error = proc_vmspace_getref(p, &vm)) != 0) {
-		goto out;
-	}
+	if ((error = proc_vmspace_getref(p, &vm)) != 0)
+		return error;
 
 	mutex_enter(&proc_lock);
 	mutex_enter(p->p_lock);
-
-	/* retrieve RSS size */
 	memset(&ki, 0, sizeof(ki));
 	fill_kproc2(p, &ki, false, false);
-
 	mutex_exit(p->p_lock);
 	mutex_exit(&proc_lock);
 
 	uvmspace_free(vm);
 
+	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
+	/* All in pages.  Which resident pages are shared is not counted. */
 	len = snprintf(bf, LBFSZ,
 	        "%lu %lu %lu %lu %lu %lu %lu\n",
-		(unsigned long)(ki.p_vm_msize),	/* size */
-		(unsigned long)(ki.p_vm_rssize),/* resident */
-		(unsigned long)(ki.p_uru_ixrss),/* shared */
-		(unsigned long)(ki.p_vm_tsize),	/* text */
-		(unsigned long) 0,		/* library (unused) */
+		(unsigned long)ki.p_vm_msize,	/* size */
+		(unsigned long)ki.p_vm_rssize,	/* resident */
+		0UL,				/* shared */
+		(unsigned long)ki.p_vm_tsize,	/* text */
+		0UL,				/* library (unused) */
 		(unsigned long)(ki.p_vm_dsize + ki.p_vm_ssize),	/* data+stack */
-		(unsigned long) 0);		/* dirty */
-
-	if (len == 0)
-		goto out;
+		0UL);				/* dirty (unused) */
 
 	error = uiomove_frombuf(bf, len, uio);
-out:
 	free(bf, M_TEMP);
 	return error;
 }
 
 #define UTIME2TICKS(s,u)	(((uint64_t)(s) * 1000000 + (u)) / 10000)
+
+/* The letter and the word for what a process is doing, as Linux has them. */
+static const char *
+procfs_linux_state(const struct proc *p, const struct lwp *l)
+{
+
+	if (p->p_stat == SSTOP)
+		return "T (stopped)";
+	switch (l->l_stat) {
+	case LSSTOP:
+	case LSSUSPENDED:
+		return "T (stopped)";
+	case LSSLEEP:
+		return (l->l_flag & LW_SINTR) != 0 ?
+		    "S (sleeping)" : "D (disk sleep)";
+	case LSZOMB:
+		return "Z (zombie)";
+	default:
+		return "R (running)";
+	}
+}
+
+#ifdef LINUX_SIGHUP
+static const int procfs_linux_signo[] = {
+#include <compat/linux/common/linux_signo.inc>
+};
+#endif
+
+/*
+ * Linux's number of a native signal, 0 if it has none.  A port without
+ * Linux emulation has only its own numbers to give.
+ */
+static int
+procfs_linux_signal(int sig)
+{
+
+#ifdef LINUX_SIGHUP
+	if (sig > 0 && sig < (int)__arraycount(procfs_linux_signo))
+		return procfs_linux_signo[sig];
+	return 0;
+#else
+	return sig;
+#endif
+}
+
+/* A set of native signals as Linux's 64 bits. */
+static uint64_t
+procfs_linux_sigset(const sigset_t *set)
+{
+	uint64_t mask = 0;
+	int sig, lsig;
+
+	for (sig = 1; sig < NSIG; sig++) {
+		lsig = procfs_linux_signal(sig);
+		if (lsig != 0 && sigismember(set, sig))
+			mask |= UINT64_C(1) << (lsig - 1);
+	}
+	return mask;
+}
+
+/*
+ * The signals that are ignored and caught by choice.  ps_sigignore also has
+ * those that are ignored by default, which Linux does not list.
+ */
+static void
+procfs_linux_dispositions(struct proc *p, uint64_t *ignored, uint64_t *caught)
+{
+	sigset_t ign, cat;
+	int sig;
+
+	KASSERT(mutex_owned(p->p_lock));
+
+	sigemptyset(&ign);
+	sigemptyset(&cat);
+	for (sig = 1; sig < NSIG; sig++) {
+		if (SIGACTION(p, sig).sa_handler == SIG_IGN)
+			sigaddset(&ign, sig);
+		else if (SIGACTION(p, sig).sa_handler != SIG_DFL)
+			sigaddset(&cat, sig);
+	}
+	*ignored = procfs_linux_sigset(&ign);
+	*caught = procfs_linux_sigset(&cat);
+}
 
 /*
  * Linux compatible /proc/<pid>/stat. Only active when the -o linux
@@ -457,40 +620,60 @@ procfs_do_pid_stat(struct lwp *curl, struct lwp *l,
 	int len;
 	struct rusage *cru = &p->p_stats->p_cru;
 	unsigned long stext = 0, etext = 0, sstack = 0;
-	struct timeval rt;
+	struct timeval boot, start;
 	struct vmspace	*vm;
 	struct kinfo_proc2 ki;
-	int error;
+	uint64_t ignored, caught, pending, blocked, started;
+	const char *state;
+	int error, nice, priority, rtprio;
+
+	if ((error = proc_vmspace_getref(p, &vm)) != 0)
+		return error;
 
 	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
 
-	if ((error = proc_vmspace_getref(p, &vm)) != 0) {
-		goto out;
-	}
-
 	get_proc_size_info(p, &vm->vm_map, &stext, &etext, &sstack);
+	getmicroboottime(&boot);
 
 	mutex_enter(&proc_lock);
 	mutex_enter(p->p_lock);
 
 	memset(&ki, 0, sizeof(ki));
 	fill_kproc2(p, &ki, false, false);
-	calcru(p, NULL, NULL, NULL, &rt);
+
+	/* When it began, in ticks since the system did. */
+	timersub(&p->p_stats->p_start, &boot, &start);
+	started = start.tv_sec < 0 ? 0 :
+	    UTIME2TICKS(start.tv_sec, start.tv_usec);
+
+	nice = p->p_nice - NZERO;
+	priority = 20 + nice;
+	rtprio = 0;
+	if (l->l_class != SCHED_OTHER && l->l_priority >= PRI_USER_RT) {
+		rtprio = l->l_priority - PRI_USER_RT;
+		priority = -1 - rtprio;
+	}
+	state = procfs_linux_state(p, l);
+	procfs_linux_dispositions(p, &ignored, &caught);
+	pending = procfs_linux_sigset(&l->l_sigpend.sp_set);
+	blocked = procfs_linux_sigset(&l->l_sigmask);
 
 	len = snprintf(bf, LBFSZ,
-	    "%d (%s) %c %d %d %d %u %d "
-	    "%u "
-	    "%"PRIu64" %lu %"PRIu64" %lu %"PRIu64" %"PRIu64" %"PRIu64" %"PRIu64" "
-	    "%d %d %"PRIu64" "
-	    "%lld %"PRIu64" %"PRId64" %lu %"PRIu64" "
-	    "%lu %lu %lu "
-	    "%u %u "
-	    "%u %u %u %u "
-	    "%"PRIu64" %"PRIu64" %"PRIu64" %d %"PRIu64"\n",
+	    "%d (%s) %c %d %d %d %u %d "	/* 1-8 */
+	    "%u "				/* 9 */
+	    "%"PRIu64" %lu %"PRIu64" %lu "	/* 10-13 */
+	    "%"PRIu64" %"PRIu64" %"PRIu64" %"PRIu64" "	/* 14-17 */
+	    "%d %d %"PRIu64" 0 %"PRIu64" "	/* 18-22 */
+	    "%lu %lu %"PRIu64" "		/* 23-25 */
+	    "%lu %lu %lu 0 0 "			/* 26-30 */
+	    "%"PRIu64" %"PRIu64" %"PRIu64" %"PRIu64" "	/* 31-34 */
+	    "%"PRIu64" %"PRIu64" %"PRIu64" "	/* 35-37 */
+	    "%d %"PRIu64" %d %d "		/* 38-41 */
+	    "0 0 0 0 0 0 0 0 0 0 %u\n",	/* 42-52 */
 
 	    ki.p_pid,						/* 1 pid */
 	    ki.p_comm,						/* 2 tcomm */
-	    "0RRSTZXR8"[(ki.p_stat > 8) ? 0 : (int)ki.p_stat],	/* 3 state */
+	    state[0],						/* 3 state */
 	    ki.p_ppid,						/* 4 ppid */
 	    ki.p__pgid,						/* 5 pgrp */
 	    ki.p_sid,						/* 6 sid */
@@ -508,44 +691,128 @@ procfs_do_pid_stat(struct lwp *curl, struct lwp *l,
 	    UTIME2TICKS(cru->ru_utime.tv_sec, cru->ru_utime.tv_usec), /* 16 cutime */
 	    UTIME2TICKS(cru->ru_stime.tv_sec, cru->ru_stime.tv_usec), /* 17 cstime */
 
-	    ki.p_priority,				/* XXX: 18 priority */
-	    ki.p_nice - NZERO,				/* 19 nice */
-	    ki.p_nlwps,					/* 20 num_threads */
+	    priority,						/* 18 priority */
+	    nice,						/* 19 nice */
+	    ki.p_nlwps,						/* 20 num_threads */
+	    started,						/* 22 start_time */
+	    (unsigned long)PGTOB(ki.p_vm_msize),		/* 23 vsize */
+	    (unsigned long)ki.p_vm_rssize,			/* 24 rss */
+	    p->p_rlimit[RLIMIT_RSS].rlim_cur,			/* 25 rsslim */
 
-	    (long long)rt.tv_sec,
-	    UTIME2TICKS(ki.p_ustart_sec, ki.p_ustart_usec), /* 22 start_time */
-	    ki.p_vm_msize,				/* 23 vsize */
-	    PGTOKB(ki.p_vm_rssize),			/* 24 rss */
-	    p->p_rlimit[RLIMIT_RSS].rlim_cur,		/* 25 rsslim */
+	    stext,						/* 26 start_code */
+	    etext,						/* 27 end_code */
+	    sstack,						/* 28 start_stack */
 
-	    stext,					/* 26 start_code */
-	    etext,					/* 27 end_code */
-	    sstack,					/* 28 start_stack */
+	    pending,						/* 31 pending */
+	    blocked,						/* 32 blocked */
+	    ignored,						/* 33 sigign */
+	    caught,						/* 34 sigcatch */
 
-	    0,						/* XXX: 29 esp */
-	    0,						/* XXX: 30 eip */
-
-	    ki.p_siglist.__bits[0],			/* XXX: 31 pending */
-	    0,						/* XXX: 32 blocked */
-	    ki.p_sigignore.__bits[0],		/* 33 sigign */
-	    ki.p_sigcatch.__bits[0],		/* 34 sigcatch */
-
-	    ki.p_wchan,					/* 35 wchan */
+	    ki.p_wchan,						/* 35 wchan */
 	    ki.p_uru_nvcsw,
 	    ki.p_uru_nivcsw,
-	    ki.p_exitsig,				/* 38 exit_signal */
-	    ki.p_cpuid);				/* 39 task_cpu */
+	    procfs_linux_signal(ki.p_exitsig),			/* 38 exit_signal */
+	    ki.p_cpuid,						/* 39 task_cpu */
+	    rtprio,						/* 40 rt_priority */
+	    l->l_class,						/* 41 policy */
+	    0);							/* 52 exit_code */
 
 	mutex_exit(p->p_lock);
 	mutex_exit(&proc_lock);
 
 	uvmspace_free(vm);
 
-	if (len == 0)
-		goto out;
-
 	error = uiomove_frombuf(bf, len, uio);
-out:
+	free(bf, M_TEMP);
+	return error;
+}
+
+/*
+ * /proc/<pid>/status as Linux programs know it.
+ */
+int
+procfs_do_pid_status_linux(struct lwp *l, struct uio *uio)
+{
+	struct proc *p = l->l_proc;
+	struct kinfo_proc2 ki;
+	struct vmspace *vm;
+	uint64_t ignored, caught;
+	kauth_cred_t cr;
+	const char *state;
+	uint16_t i, ngroups;
+	int error, len;
+	char *bf;
+
+	if ((error = proc_vmspace_getref(p, &vm)) != 0)
+		return error;
+
+	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
+
+	mutex_enter(&proc_lock);
+	mutex_enter(p->p_lock);
+
+	memset(&ki, 0, sizeof(ki));
+	fill_kproc2(p, &ki, false, false);
+	cr = p->p_cred;
+	state = procfs_linux_state(p, l);
+	procfs_linux_dispositions(p, &ignored, &caught);
+
+#define	ADD(...) do {							\
+	if (len < LBFSZ)						\
+		len += snprintf(bf + len, LBFSZ - len, __VA_ARGS__);	\
+} while (0)
+	len = 0;
+	ADD("Name:\t%s\n", p->p_comm);
+	ADD("Umask:\t%04o\n", (unsigned)p->p_cwdi->cwdi_cmask);
+	ADD("State:\t%s\n", state);
+	ADD("Tgid:\t%d\n", p->p_pid);
+	ADD("Pid:\t%d\n", p->p_pid);
+	ADD("PPid:\t%d\n", p->p_ppid);
+	ADD("TracerPid:\t%d\n", 0);
+	ADD("Uid:\t%u\t%u\t%u\t%u\n", kauth_cred_getuid(cr),
+	    kauth_cred_geteuid(cr), kauth_cred_getsvuid(cr),
+	    kauth_cred_geteuid(cr));
+	ADD("Gid:\t%u\t%u\t%u\t%u\n", kauth_cred_getgid(cr),
+	    kauth_cred_getegid(cr), kauth_cred_getsvgid(cr),
+	    kauth_cred_getegid(cr));
+	ADD("FDSize:\t%u\n",
+	    atomic_load_consume(&p->p_fd->fd_dt)->dt_nfiles);
+	ADD("Groups:\t");
+	ngroups = kauth_cred_ngroups(cr);
+	for (i = 0; i < ngroups; i++)
+		ADD("%u ", kauth_cred_group(cr, i));
+	ADD("\n");
+	ADD("VmSize:\t%8" PRIu64 " kB\n",
+	    (uint64_t)PGTOKB(ki.p_vm_msize));
+	ADD("VmRSS:\t%8" PRIu64 " kB\n",
+	    (uint64_t)PGTOKB(ki.p_vm_rssize));
+	ADD("VmData:\t%8" PRIu64 " kB\n",
+	    (uint64_t)PGTOKB(ki.p_vm_dsize));
+	ADD("VmStk:\t%8" PRIu64 " kB\n",
+	    (uint64_t)PGTOKB(ki.p_vm_ssize));
+	ADD("VmExe:\t%8" PRIu64 " kB\n",
+	    (uint64_t)PGTOKB(ki.p_vm_tsize));
+	ADD("Threads:\t%d\n", p->p_nlwps);
+	ADD("SigPnd:\t%016" PRIx64 "\n",
+	    procfs_linux_sigset(&l->l_sigpend.sp_set));
+	ADD("ShdPnd:\t%016" PRIx64 "\n",
+	    procfs_linux_sigset(&p->p_sigpend.sp_set));
+	ADD("SigBlk:\t%016" PRIx64 "\n",
+	    procfs_linux_sigset(&l->l_sigmask));
+	ADD("SigIgn:\t%016" PRIx64 "\n", ignored);
+	ADD("SigCgt:\t%016" PRIx64 "\n", caught);
+	ADD("voluntary_ctxt_switches:\t%" PRIu64 "\n",
+	    (uint64_t)ki.p_uru_nvcsw);
+	ADD("nonvoluntary_ctxt_switches:\t%" PRIu64 "\n",
+	    (uint64_t)ki.p_uru_nivcsw);
+#undef ADD
+
+	mutex_exit(p->p_lock);
+	mutex_exit(&proc_lock);
+
+	uvmspace_free(vm);
+
+	error = uiomove_frombuf(bf, MIN(len, LBFSZ - 1), uio);
 	free(bf, M_TEMP);
 	return error;
 }
