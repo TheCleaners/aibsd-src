@@ -495,7 +495,6 @@ bsd_to_linux_msghdr(const struct msghdr *bmsg, struct linux_msghdr *lmsg)
 	CTASSERT(__type_min(__typeof(bmsg->msg_namelen)) == 0);
 	KASSERT(bmsg->msg_namelen <= __type_max(__typeof(lmsg->msg_namelen)));
 	CTASSERT(__type_min(__typeof(lmsg->msg_iovlen)) <= 0);
-	KASSERT(lmsg->msg_iovlen >= 0);
 	KASSERT(lmsg->msg_iovlen <= UIO_MAXIOV);
 	CTASSERT(__type_min(__typeof(lmsg->msg_controllen)) <=
 	    __type_min(__typeof(bmsg->msg_controllen)));
