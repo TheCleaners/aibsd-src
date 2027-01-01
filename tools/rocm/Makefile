@@ -1,9 +1,9 @@
 #	$NetBSD$
 #
-# Two host tools that make ROCm's GPU libraries
-# (external/mit/xorg/lib/rocm/device-libs): LLVM's llvm-link and, from
-# ROCm, prepare-builtins.  They link the libraries tools/llvm built.
+# The host tool from ROCm that makes its GPU libraries
+# (external/mit/xorg/lib/rocm/device-libs), beside tools/llvm-link: it
+# links the libraries tools/llvm built.
 
-SUBDIR=	llvm-link prepare-builtins
+SUBDIR=	prepare-builtins
 
 .include <bsd.subdir.mk>

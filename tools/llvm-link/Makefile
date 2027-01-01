@@ -1,4 +1,9 @@
 #	$NetBSD$
+#
+# LLVM's llvm-link, which merges bitcode: the GPU libraries of ROCm
+# (external/mit/xorg/lib/rocm/device-libs) and of OpenMP
+# (external/apache2/llvm/ompdevice) are made with it.  It links the
+# libraries tools/llvm built.
 
 HOSTPROG=	llvm-link
 SRCS=		llvm-link.cpp
@@ -15,6 +20,8 @@ LLVM_LIBS_USED=	ipo Instrumentation Vectorize SandboxIR \
 		Support
 
 .include <bsd.init.mk>
+
+.include "${.CURDIR}/../Makefile.llvmhostprog"
 
 .PATH:		${LLVMSRCDIR}/llvm/tools/llvm-link
 
