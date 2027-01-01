@@ -1323,6 +1323,7 @@
 ./usr/tests/compat/linux/Kyuafile			tests-compat-tests	compattestfile,atf,kyua
 ./usr/tests/compat/linux/h_auxv				tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_copy				tests-compat-tests	compattestfile,atf
+./usr/tests/compat/linux/h_emulroot				tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_inotify_directory		tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_inotify_init			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_inotify_single_file		tests-compat-tests	compattestfile,atf
@@ -1339,6 +1340,7 @@
 ./usr/tests/compat/linux/h_unixname			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_auxv				tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_copy				tests-compat-tests	compattestfile,atf
+./usr/tests/compat/linux/t_emulroot				tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_inotify			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_ioctl			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_madvise			tests-compat-tests	compattestfile,atf

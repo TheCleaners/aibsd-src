@@ -2316,6 +2316,30 @@ skiploop:
 }
 
 /*
+ * Is there something other than a directory at this path below the real
+ * root?  Looked at with the flags of the lookup that asks.
+ */
+static bool
+namei_below_realroot(const struct componentname *cnp, const char *path)
+{
+	struct nameidata nd;
+	struct pathbuf *pb;
+	bool there = false;
+
+	pb = pathbuf_create(path);
+	if (pb == NULL)
+		return false;
+	NDINIT(&nd, LOOKUP,
+	    cnp->cn_flags & (FOLLOW | NOCHROOT | RESOLVEMASK), pb);
+	if (namei(&nd) == 0) {
+		there = nd.ni_vp->v_type != VDIR;
+		vrele(nd.ni_vp);
+	}
+	pathbuf_destroy(pb);
+	return there;
+}
+
+/*
  * Do namei; wrapper layer that handles TRYEMULROOT.
  */
 static int
@@ -2327,6 +2351,7 @@ namei_tryemulroot(struct namei_state *state,
 	struct nameidata *ndp = state->ndp;
 	struct componentname *cnp = state->cnp;
 	const char *savepath = NULL;
+	bool looked_below = false;
 
 	KASSERT(cnp == &ndp->ni_cnd);
 
@@ -2356,6 +2381,27 @@ emul_retry:
 
 			goto emul_retry;
 		}
+	} else if ((cnp->cn_flags & NONEXCLHACK) != 0 && !looked_below &&
+	    ndp->ni_erootdir != NULL && ndp->ni_vp == NULL) {
+		/*
+		 * open(2) with O_CREAT and without O_EXCL opens what is
+		 * there.  The emulation root lacks the name; without
+		 * O_CREAT the file would be the one below the real root,
+		 * so it must be that one with O_CREAT too.  Otherwise a
+		 * copy appears below the emulation root, and the writer
+		 * and everybody else see different files.
+		 *
+		 * Let go of the parent first, then look.
+		 */
+		KASSERT((cnp->cn_flags & LOCKPARENT) != 0);
+		vput(ndp->ni_dvp);
+		ndp->ni_dvp = NULL;
+
+		looked_below = true;
+		if (namei_below_realroot(cnp, savepath))
+			cnp->cn_flags &= ~TRYEMULROOT;
+		strcpy(ndp->ni_pathbuf->pb_path, savepath);
+		goto emul_retry;
 	}
 	if (savepath != NULL) {
 		pathbuf_stringcopy_put(ndp->ni_pathbuf, savepath);

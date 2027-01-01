@@ -25,7 +25,7 @@
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 .\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd September 26, 2021
+.Dd January 1, 2027
 .Dt COMPAT_LINUX 8
 .Os
 .Sh NAME
@@ -88,6 +88,17 @@ and if that does not exist open the
 .Sq real
 .Pa /etc/passwd
 file.
+This holds for creating too:
+.Xr open 2
+with
+.Dv O_CREAT
+and without
+.Dv O_EXCL
+opens the real file if only that one exists.
+A file that exists in neither place is created in the shadow tree when its
+directory is there, so a directory such as
+.Pa /emul/linux/tmp
+keeps new files of Linux programs from everybody else.
 It is recommended that you install
 Linux packages that include configuration files, etc under
 .Pa /emul/linux ,
