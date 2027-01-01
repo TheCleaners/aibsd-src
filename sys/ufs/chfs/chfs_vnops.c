@@ -1584,6 +1584,12 @@ chfs_strategy(void *v)
 		mutex_exit(&chmp->chm_lock_mountfields);
 	}
 out:
+	if (!read) {
+		if (err)
+			bp->b_error = err;
+		else
+			bp->b_resid = 0;
+	}
 	biodone(bp);
 	return err;
 }
