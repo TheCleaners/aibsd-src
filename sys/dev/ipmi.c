@@ -129,6 +129,14 @@ const struct cdevsw ipmi_cdevsw = {
 
 #define IPMIUNIT(n) (minor(n))
 
+static const char *
+ipmi_xname(const struct ipmi_softc *sc)
+{
+
+	/* ipmi_match() probes with a softc that has no device. */
+	return sc->sc_dev != NULL ? device_xname(sc->sc_dev) : "ipmi";
+}
+
 struct ipmi_sensor {
 	uint8_t	*i_sdr;
 	int		i_num;
@@ -724,7 +732,7 @@ kcs_wait(struct ipmi_softc *sc, uint8_t mask, uint8_t value, const char *lbl)
 		bmc_write(sc, _KCS_COMMAND_REGISTER, KCS_GET_STATUS);
 		while (bmc_read(sc, _KCS_STATUS_REGISTER) & KCS_IBF)
 			;
-		aprint_error_dev(sc->sc_dev, "error code: %#x\n",
+		aprint_error("%s: error code: %#x\n", ipmi_xname(sc),
 		    bmc_read(sc, _KCS_DATAIN_REGISTER));
 	}
 
@@ -1017,7 +1025,7 @@ ipmi_sendcmd(struct ipmi_softc *sc, int rssa, int rslun, int netfn, int cmd,
 		    txlen, data, &txlen);
 
 	if (buf == NULL) {
-		aprint_error_dev(sc->sc_dev, "sendcmd buffer busy\n");
+		aprint_error("%s: sendcmd buffer busy\n", ipmi_xname(sc));
 		goto done;
 	}
 	rc = sc->sc_if->sendmsg(sc, txlen, buf);
@@ -1060,7 +1068,7 @@ ipmi_recvcmd(struct ipmi_softc *sc, int maxlen, int *rxlen, void *data)
 	/* Need three extra bytes: netfn/cmd/ccode + data */
 	buf = ipmi_buf_acquire(sc, maxlen + 3);
 	if (buf == NULL) {
-		aprint_error_dev(sc->sc_dev, "%s: malloc fails\n", __func__);
+		aprint_error("%s: %s: malloc fails\n", ipmi_xname(sc), __func__);
 		return -1;
 	}
 	/* Receive message from interface, copy out result data */
@@ -1940,8 +1948,7 @@ ipmi_map_regs(struct ipmi_softc *sc, struct ipmi_attach_args *ia)
 	sc->sc_if_iospacing = ia->iaa_if_iospacing;
 	if ((error = bus_space_map(sc->sc_iot, ia->iaa_if_iobase,
 	    sc->sc_if->nregs * sc->sc_if_iospacing, 0, &sc->sc_ioh)) != 0) {
-		const char *xname = sc->sc_dev ? device_xname(sc->sc_dev) :
-		    "ipmi0";
+		const char *xname = ipmi_xname(sc);
 		aprint_error("%s: %s:bus_space_map(..., %" PRIx64 ", %x"
 		    ", 0, %p) type %c failed %d\n",
 		    xname, __func__, (uint64_t)ia->iaa_if_iobase,
