@@ -4,7 +4,7 @@
 .\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
-.Dd December 27, 2026
+.Dd January 1, 2027
 .Dt GLIBC 7
 .Os
 .Sh NAME
@@ -87,9 +87,12 @@ A library that reads
 expects it as
 .Xr mount_procfs 8
 makes it with the option
-.Cm linux ;
+.Cm linux ,
+and
 .Pa /sys
-doesn't exist.
+as
+.Xr mount_sysfs 8
+does, which has less in it than the Linux one.
 .Sh FILES
 .Bl -tag -width "/usr/lib/glibc/libc.so.6" -compact
 .It Pa /usr/lib/glibc/libc.so.6
@@ -113,6 +116,7 @@ named in
 .Xr ld.so.conf 5 ,
 .Xr compat_linux 8 ,
 .Xr mount_procfs 8 ,
+.Xr mount_sysfs 8 ,
 .Xr paxctl 8
 .Sh CAVEATS
 A lock by
