@@ -647,13 +647,15 @@ sigput(sigpend_t *sp, struct proc *p, ksiginfo_t *ksi)
 		/*
 		 * The limit is on what sigqueue() queues, and only that
 		 * can be refused: the signal then does not become pending.
-		 * Other signals, and those that cannot be held back or
-		 * that continue a process, arrive without their siginfo.
+		 * Other realtime signals arrive without their siginfo.
+		 * A standard signal keeps it: at most one of each is
+		 * queued (see above), so the list stays bounded.
 		 */
 		if (ksi->ksi_code == SI_QUEUE &&
 		    (sigprop[ksi->ksi_signo] & (SA_CANTMASK | SA_CONT)) == 0)
 			return SET_ERROR(EAGAIN);
-		goto pending;
+		if (ksi->ksi_signo >= SIGRTMIN)
+			goto pending;
 	}
 	ksi->ksi_flags |= KSI_QUEUED;
 	TAILQ_INSERT_TAIL(&sp->sp_info, ksi, ksi_list);
