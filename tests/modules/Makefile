@@ -60,6 +60,7 @@ TESTS_SH+=	t_kmem_load
 TESTS_SH+=	t_modload
 TESTS_SH+= 	t_klua_pr_52864
 TESTS_SH+=	t_recmutex
+TESTS_SH+=	t_sysmon_wdog
 TESTS_SH+=	t_malloc_align
 TESTS_SH+=	t_mbuf_jumbo
 TESTS_SH+=	t_midi
@@ -120,6 +121,7 @@ SUBDIR+=	threadpool_tester
 SUBDIR+=	ufetchstore
 SUBDIR+=	uvm_pin_tester
 SUBDIR+=	uvm_mirror_tester
+SUBDIR+=	wdog_tester
 SUBDIR+=	wlan_tester
 .if ${MACHINE} == "amd64"
 TESTS_SH+=	t_msi

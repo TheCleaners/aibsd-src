@@ -25,6 +25,7 @@
 ./usr/tests/modules/t_kmem			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_kmem_load			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_pmap			tests-sys-tests		atf,rump
+./usr/tests/modules/t_sysmon_wdog		tests-sys-tests		atf,rump
 ./usr/tests/modules/uncached_tester		tests-sys-tests		atf,rump
 ./usr/tests/modules/uncached_tester/uncached_tester.kmod	tests-sys-tests	atf,rump
 ./usr/tests/modules/modmap_tester		tests-sys-tests		atf,rump
@@ -86,6 +87,8 @@
 ./usr/tests/modules/t_mbuf_jumbo		tests-sys-tests		atf,rump
 ./usr/tests/modules/t_midi			tests-sys-tests		atf,rump
 ./usr/tests/modules/t_wlan			tests-sys-tests		atf,rump
+./usr/tests/modules/wdog_tester		tests-sys-tests		atf,rump
+./usr/tests/modules/wdog_tester/wdog_tester.kmod	tests-sys-tests		atf,rump
 ./usr/tests/modules/wlan_tester			tests-sys-tests		atf,rump
 ./usr/tests/modules/wlan_tester/wlan_tester.kmod	tests-sys-tests		atf,rump
 ./usr/tests/modules/t_reclaim			tests-sys-tests		atf,rump
