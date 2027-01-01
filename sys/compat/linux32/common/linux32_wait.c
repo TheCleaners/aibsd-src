@@ -109,15 +109,7 @@ linux32_sys_wait4(struct lwp *l, const struct linux32_sys_wait4_args *uap, regis
 	if (linux_options & ~(LINUX_WAIT4_KNOWNFLAGS))
 		return EINVAL;
 
-	options = 0;
-	if (linux_options & LINUX_WNOHANG)
-		options |= WNOHANG;
-	if (linux_options & LINUX_WUNTRACED)
-		options |= WUNTRACED;
-	if (linux_options & LINUX_WALL)
-		options |= WALLSIG;
-	if (linux_options & LINUX_WCLONE)
-		options |= WALTSIG;
+	options = linux_to_native_wait_options(linux_options);
 
 	pid = SCARG(uap, pid);
 	error = do_sys_wait(&pid, &status, options,

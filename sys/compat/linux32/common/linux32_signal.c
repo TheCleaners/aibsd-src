@@ -115,6 +115,7 @@ native_to_linux32_siginfo(linux32_siginfo_t *lsi, const struct _ksiginfo *ksi)
 		break;
 
 	case SI_USER:
+	case SI_LWP:
 		lsi->lsi_pid = ksi->_reason._rt._pid;
 		lsi->lsi_uid = ksi->_reason._rt._uid;
 		if (lsi->lsi_signo == LINUX_SIGALRM ||
@@ -125,7 +126,7 @@ native_to_linux32_siginfo(linux32_siginfo_t *lsi, const struct _ksiginfo *ksi)
 
 	case SI_TIMER:
 	case SI_QUEUE:
-		lsi->lsi_uid = ksi->_reason._rt._uid;
+		lsi->lsi_pid = ksi->_reason._rt._pid;
 		lsi->lsi_uid = ksi->_reason._rt._uid;
 		NETBSD32PTR32(lsi->lsi_value.sival_ptr,
 		    ksi->_reason._rt._value.sival_ptr);
@@ -604,6 +605,28 @@ linux32_sys_sigsetmask(struct lwp *l, const struct linux32_sys_sigsetmask_args *
 	return 0;
 }
 
+static int
+linux32_to_native_si_code(int code)
+{
+
+	switch (code) {
+	case LINUX32_SI_USER:
+		return SI_USER;
+	case LINUX32_SI_QUEUE:
+		return SI_QUEUE;
+	case LINUX32_SI_TIMER:
+		return SI_TIMER;
+	case LINUX32_SI_ASYNCIO:
+		return SI_ASYNCIO;
+	case LINUX32_SI_MESGQ:
+		return SI_MESGQ;
+	case LINUX32_SI_TKILL:
+		return SI_LWP;
+	default:
+		return code;
+	}
+}
+
 int
 linux32_sys_rt_queueinfo(struct lwp *l, const struct linux32_sys_rt_queueinfo_args *uap, register_t *retval)
 {
@@ -612,18 +635,33 @@ linux32_sys_rt_queueinfo(struct lwp *l, const struct linux32_sys_rt_queueinfo_ar
 		syscallarg(int) sig;
 		syscallarg(linux32_siginfop_t) uinfo;
 	*/
-	int error;
+	int error, sig;
 	linux32_siginfo_t info;
+	ksiginfo_t ksi;
+	const int pid = SCARG(uap, pid);
+
+	if (pid <= 0)
+		return ESRCH;
 
 	error = copyin(SCARG_P32(uap, uinfo), &info, sizeof(info));
 	if (error)
 		return error;
-	if (info.lsi_code >= 0)
+	if (l->l_proc->p_pid != pid &&
+	    (info.lsi_code >= 0 || info.lsi_code == LINUX32_SI_TKILL))
 		return EPERM;
 
-	/* XXX To really implement this we need to      */
-	/* XXX keep a list of queued signals somewhere. */
-	return linux32_sys_kill(l, (const void *)uap, retval);
+	sig = SCARG(uap, sig);
+	if ((unsigned)sig >= LINUX32__NSIG)
+		return EINVAL;
+
+	KSI_INIT(&ksi);
+	ksi.ksi_signo = linux32_to_native_signo[sig];
+	ksi.ksi_code = linux32_to_native_si_code(info.lsi_code);
+	ksi.ksi_pid = info.lsi_pid;
+	ksi.ksi_uid = info.lsi_uid;
+	ksi.ksi_value.sival_ptr = NETBSD32PTR64(info.lsi_value.sival_ptr);
+
+	return kill1(l, pid, &ksi, retval);
 }
 
 int
@@ -636,6 +674,13 @@ native_to_linux32_si_code(int code)
 
 	if (code <= 0 && -code < __arraycount(si_codes))
 		return si_codes[-code];
+
+	/*
+	 * Nothing is known about the sender: Linux then says that it was
+	 * kill(2), by process 0.
+	 */
+	if (code == SI_NOINFO)
+		return LINUX32_SI_USER;
 
 	return code;
 }

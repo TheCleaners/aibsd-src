@@ -49,7 +49,7 @@ __RCSID("$NetBSD$");
 #define	B1200		0000011U
 #define	B9600		0000015U
 #define	B115200		0010002U
-#define	BNONE		0010017U	/* no code of ours */
+#define	B4000000	0010017U	/* the last code there is */
 #define	IBSHIFT		16
 #define	ECHO		0000010U
 #define	VMIN		6
@@ -111,15 +111,14 @@ speeds(int fd)
 	OK(ioctl(fd, 0x5409, 0));		/* TCSBRK */
 	OK(ioctl(fd, 0x5425, 0));		/* TCSBRKP */
 
-	/* A code that we don't know leaves the speed alone. */
-	set(fd, &t, BNONE, 0, 0);
-	CHECK(t.c_ispeed == 9600 && t.c_ospeed == 9600);
+	/* The highest code is a speed like the others, both ways. */
+	set(fd, &t, B4000000, 0, 0);
+	CHECK(t.c_ispeed == 4000000 && t.c_ospeed == 4000000);
 	OK(ioctl(fd, TCGETS, &o));
-	CHECK((o.c_cflag & CBAUD) == B9600);
-	o.c_cflag |= BNONE;
+	CHECK((o.c_cflag & CBAUD) == B4000000);
 	OK(ioctl(fd, TCSETS, &o));
 	OK(ioctl(fd, TCGETS2, &t));
-	CHECK(t.c_ispeed == 9600 && t.c_ospeed == 9600);
+	CHECK(t.c_ispeed == 4000000 && t.c_ospeed == 4000000);
 }
 
 static void

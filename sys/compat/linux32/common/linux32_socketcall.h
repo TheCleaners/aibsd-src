@@ -33,7 +33,7 @@
 #ifndef _LINUX32_SOCKETCALL_H
 #define _LINUX32_SOCKETCALL_H
 
-#define LINUX32_MAX_SOCKETCALL    17
+#define LINUX32_MAX_SOCKETCALL    18
 
 #ifdef  syscallarg
 #undef  syscallarg
@@ -156,6 +156,13 @@ struct linux32_sys_recv_args {
 	syscallarg(int) flags;
 };
 
+struct linux32_sys_accept4_args {
+	syscallarg(int) s;
+	syscallarg(netbsd32_osockaddrp_t) name;
+	syscallarg(netbsd32_intp) anamelen;
+	syscallarg(int) flags;
+};
+
 union linux32_socketcall_args {
 	struct 	linux_sys_socket_args socket_args;
 	struct 	linux32_sys_bind_args bind_args;
@@ -174,6 +181,7 @@ union linux32_socketcall_args {
 	struct 	linux32_sys_getsockopt_args getsockopt_args;
 	struct 	linux32_sys_sendmsg_args sendmsg_args;
 	struct 	linux32_sys_recvmsg_args recvmsg_args;
+	struct 	linux32_sys_accept4_args accept4_args;
 };
 
 # ifdef _KERNEL
@@ -195,6 +203,7 @@ SYS_DEF(linux32_sys_recvmsg);
 SYS_DEF(linux32_sys_recv);
 SYS_DEF(linux32_sys_send);
 SYS_DEF(linux32_sys_accept);
+SYS_DEF(linux32_sys_accept4);
 #undef SYS_DEF
 __END_DECLS
 # endif /* !_KERNEL */

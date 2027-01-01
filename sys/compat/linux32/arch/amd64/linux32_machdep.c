@@ -175,7 +175,6 @@ linux32_rt_sendsig(const ksiginfo_t *ksi, const sigset_t *mask)
 	struct trapframe *tf;
 	struct linux32_rt_sigframe *fp, frame;
 	int onstack, error;
-	linux32_siginfo_t *lsi;
 	int sig = ksi->ksi_signo;
 	sig_t catcher = SIGACTION(p, sig).sa_handler;
 	stack_t *sas = &l->l_sigstk;
@@ -204,40 +203,8 @@ linux32_rt_sendsig(const ksiginfo_t *ksi, const sigset_t *mask)
 	DPRINTF(("rt: onstack = %d, fp = %p sig = %d rip = 0x%lx\n",
 	    onstack, fp, sig, tf->tf_rip));
 
-	lsi = &frame.sf_si;
-	(void)memset(lsi, 0, sizeof(frame.sf_si));
-	lsi->lsi_errno = native_to_linux32_errno[ksi->ksi_errno];
-	lsi->lsi_code = native_to_linux_si_code(ksi->ksi_code);
-	lsi->lsi_signo = frame.sf_sig;
-	switch (lsi->lsi_signo) {
-	case LINUX32_SIGILL:
-	case LINUX32_SIGFPE:
-	case LINUX32_SIGSEGV:
-	case LINUX32_SIGBUS:
-	case LINUX32_SIGTRAP:
-		NETBSD32PTR32(lsi->lsi_addr, ksi->ksi_addr);
-		break;
-	case LINUX32_SIGCHLD:
-		lsi->lsi_uid = ksi->ksi_uid;
-		lsi->lsi_pid = ksi->ksi_pid;
-		lsi->lsi_utime = ksi->ksi_utime;
-		lsi->lsi_stime = ksi->ksi_stime;
-		lsi->lsi_status = native_to_linux_si_status(ksi->ksi_code,
-		    ksi->ksi_status);
-		break;
-	case LINUX32_SIGIO:
-		lsi->lsi_band = ksi->ksi_band;
-		lsi->lsi_fd = ksi->ksi_fd;
-		break;
-	default:
-		lsi->lsi_uid = ksi->ksi_uid;
-		lsi->lsi_pid = ksi->ksi_pid;
-		if (lsi->lsi_signo == LINUX32_SIGALRM ||
-		    lsi->lsi_signo >= LINUX32_SIGRTMIN)
-			NETBSD32PTR32(lsi->lsi_value.sival_ptr,
-			     ksi->ksi_value.sival_ptr);
-		break;
-	}
+	native_to_linux32_siginfo(&frame.sf_si, &ksi->ksi_info);
+	frame.sf_si.lsi_signo = frame.sf_sig;
 
 	/* Save register context. */
 	linux32_save_ucontext(l, tf, mask, sas, &frame.sf_uc);

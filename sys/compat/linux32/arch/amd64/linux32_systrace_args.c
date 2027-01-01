@@ -1616,8 +1616,8 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 	case 259: {
 		const struct linux32_sys_timer_create_args *p = params;
 		iarg[0] = SCARG(p, clockid); /* clockid_t */
-		uarg[1] = (intptr_t) SCARG(p, evp); /* struct linux32_sigevent * */
-		uarg[2] = (intptr_t) SCARG(p, timerid); /* timer_t * */
+		uarg[1] = (intptr_t) SCARG(p, evp).i32; /* netbsd32_voidp */
+		uarg[2] = (intptr_t) SCARG(p, timerid).i32; /* netbsd32_voidp */
 		*n_args = 3;
 		break;
 	}
@@ -1626,8 +1626,8 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		const struct linux32_sys_timer_settime_args *p = params;
 		iarg[0] = SCARG(p, timerid); /* timer_t */
 		iarg[1] = SCARG(p, flags); /* int */
-		uarg[2] = (intptr_t) SCARG(p, tim); /* const struct linux32_itimerspec * */
-		uarg[3] = (intptr_t) SCARG(p, otim); /* struct linux32_itimerspec * */
+		uarg[2] = (intptr_t) SCARG(p, tim).i32; /* netbsd32_voidp */
+		uarg[3] = (intptr_t) SCARG(p, otim).i32; /* netbsd32_voidp */
 		*n_args = 4;
 		break;
 	}
@@ -1635,7 +1635,7 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 	case 261: {
 		const struct linux32_sys_timer_gettime_args *p = params;
 		iarg[0] = SCARG(p, timerid); /* timer_t */
-		uarg[1] = (intptr_t) SCARG(p, tim); /* struct linux32_itimerspec * */
+		uarg[1] = (intptr_t) SCARG(p, tim).i32; /* netbsd32_voidp */
 		*n_args = 2;
 		break;
 	}
@@ -1900,9 +1900,9 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 4;
 		break;
 	}
-	/* linux_sys_timerfd_create */
+	/* linux32_sys_timerfd_create */
 	case 322: {
-		const struct linux_sys_timerfd_create_args *p = params;
+		const struct linux32_sys_timerfd_create_args *p = params;
 		iarg[0] = SCARG(p, clock_id); /* clockid_t */
 		iarg[1] = SCARG(p, flags); /* int */
 		*n_args = 2;
@@ -1930,8 +1930,8 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		const struct linux32_sys_timerfd_settime_args *p = params;
 		iarg[0] = SCARG(p, fd); /* int */
 		iarg[1] = SCARG(p, flags); /* int */
-		uarg[2] = (intptr_t) SCARG(p, tim); /* const struct linux32_itimerspec * */
-		uarg[3] = (intptr_t) SCARG(p, otim); /* struct linux32_itimerspec * */
+		uarg[2] = (intptr_t) SCARG(p, tim).i32; /* netbsd32_voidp */
+		uarg[3] = (intptr_t) SCARG(p, otim).i32; /* netbsd32_voidp */
 		*n_args = 4;
 		break;
 	}
@@ -1939,7 +1939,7 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 	case 326: {
 		const struct linux32_sys_timerfd_gettime_args *p = params;
 		iarg[0] = SCARG(p, fd); /* int */
-		uarg[1] = (intptr_t) SCARG(p, tim); /* struct linux32_itimerspec * */
+		uarg[1] = (intptr_t) SCARG(p, tim).i32; /* netbsd32_voidp */
 		*n_args = 2;
 		break;
 	}
@@ -4581,10 +4581,10 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			p = "clockid_t";
 			break;
 		case 1:
-			p = "struct linux32_sigevent *";
+			p = "netbsd32_voidp";
 			break;
 		case 2:
-			p = "timer_t *";
+			p = "netbsd32_voidp";
 			break;
 		default:
 			break;
@@ -4600,10 +4600,10 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			p = "int";
 			break;
 		case 2:
-			p = "const struct linux32_itimerspec *";
+			p = "netbsd32_voidp";
 			break;
 		case 3:
-			p = "struct linux32_itimerspec *";
+			p = "netbsd32_voidp";
 			break;
 		default:
 			break;
@@ -4616,7 +4616,7 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			p = "timer_t";
 			break;
 		case 1:
-			p = "struct linux32_itimerspec *";
+			p = "netbsd32_voidp";
 			break;
 		default:
 			break;
@@ -5097,7 +5097,7 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
-	/* linux_sys_timerfd_create */
+	/* linux32_sys_timerfd_create */
 	case 322:
 		switch(ndx) {
 		case 0:
@@ -5149,10 +5149,10 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			p = "int";
 			break;
 		case 2:
-			p = "const struct linux32_itimerspec *";
+			p = "netbsd32_voidp";
 			break;
 		case 3:
-			p = "struct linux32_itimerspec *";
+			p = "netbsd32_voidp";
 			break;
 		default:
 			break;
@@ -5165,7 +5165,7 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			p = "int";
 			break;
 		case 1:
-			p = "struct linux32_itimerspec *";
+			p = "netbsd32_voidp";
 			break;
 		default:
 			break;
@@ -6386,7 +6386,7 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
-	/* linux_sys_timerfd_create */
+	/* linux32_sys_timerfd_create */
 	case 322:
 		if (ndx == 0 || ndx == 1)
 			p = "int";

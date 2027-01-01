@@ -303,7 +303,31 @@ struct linux_cmsghdr {
 #define LINUX_SOCK_NONBLOCK	LINUX_O_NONBLOCK
 #endif
 
+/* Interface flags that differ from ours, and hardware types. */
+#define	LINUX_MAX_TCP_KEEPIDLE		32767	/* also of KEEPINTVL */
+
+#define	LINUX_IFF_RUNNING		0x00040
+#define	LINUX_IFF_MULTICAST		0x01000
+#define	LINUX_IFF_LOWER_UP		0x10000
+
+#define	LINUX_ARPHRD_ETHER		1
+#define	LINUX_ARPHRD_IEEE1394		24
+#define	LINUX_ARPHRD_INFINIBAND		32
+#define	LINUX_ARPHRD_PPP		512
+#define	LINUX_ARPHRD_TUNNEL		768
+#define	LINUX_ARPHRD_LOOPBACK		772
+#define	LINUX_ARPHRD_SIT		776
+#define	LINUX_ARPHRD_NONE		0xfffe
+
 #ifdef _KERNEL
+struct file;
+struct ifnet;
+
+uint32_t linux_ifflags(int, int);
+uint16_t linux_iftype(const struct ifnet *);
+int	linux_ioctl_ifflags(struct file *, void *, bool);
+int	linux_getifhwaddr(void *);
+
 int	linux_do_sendmsg(struct lwp *, int, const struct linux_msghdr *, int,
 	    bool, register_t *);
 int	linux_do_recvmsg(struct lwp *, int, struct linux_msghdr *, int, bool,

@@ -87,6 +87,9 @@ linux_sys_pipe2(struct lwp *l, const struct linux_sys_pipe2_args *uap,
 	} */
 	int fd[2], error, flags;
 
+	/* The translation drops what it doesn't know, so look first. */
+	if ((SCARG(uap, flags) & ~(LINUX_O_CLOEXEC|LINUX_O_NONBLOCK)) != 0)
+		return EINVAL;
 	flags = linux_to_bsd_ioflags(SCARG(uap, flags));
 	if ((flags & ~(O_CLOEXEC|O_NONBLOCK)) != 0)
 		return EINVAL;

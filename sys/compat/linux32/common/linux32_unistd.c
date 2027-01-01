@@ -332,6 +332,8 @@ linux32_sys_pipe2(struct lwp *l, const struct linux32_sys_pipe2_args *uap,
 	} */
 	int f[2], flags, error;
 
+	if ((SCARG(uap, flags) & ~(LINUX_O_CLOEXEC|LINUX_O_NONBLOCK)) != 0)
+		return EINVAL;
 	flags = linux_to_bsd_ioflags(SCARG(uap, flags));
 	if ((flags & ~(O_CLOEXEC|O_NONBLOCK)) != 0)
 		return EINVAL;
@@ -421,6 +423,9 @@ linux32_sys_linkat(struct lwp *l, const struct linux32_sys_linkat_args *uap, reg
 	const char *name2 = SCARG_P32(uap, name2);
 	int follow;
 
+	if (SCARG(uap, flags) &
+	    ~(LINUX_AT_SYMLINK_FOLLOW | LINUX_AT_EMPTY_PATH))
+		return EINVAL;
 	follow = SCARG(uap, flags) & LINUX_AT_SYMLINK_FOLLOW;
 
 	return do_sys_linkat(l, fd1, name1, fd2, name2, follow, retval);

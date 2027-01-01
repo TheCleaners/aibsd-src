@@ -184,7 +184,6 @@ static void linux_to_bsd_mmap_args(struct sys_mmap_args *,
     const struct linux_sys_mmap_args *);
 static int linux_mmap(struct lwp *, const struct linux_sys_mmap_args *,
     register_t *, off_t);
-static int linux_to_native_wait_options(int);
 
 /*
  * The information on a terminated (or stopped) process needs
@@ -256,7 +255,7 @@ linux_sys_wait4(struct lwp *l, const struct linux_sys_wait4_args *uap, register_
 
 	if (SCARG(uap, rusage) != NULL) {
 		rusage_to_rusage50(&ru, &ru50);
-		error = copyout(&ru, SCARG(uap, rusage), sizeof(ru));
+		error = copyout(&ru50, SCARG(uap, rusage), sizeof(ru50));
 	}
 
 	if (error == 0 && SCARG(uap, status) != NULL) {
@@ -343,7 +342,7 @@ linux_sys_waitid(struct lwp *l, const struct linux_sys_waitid_args *uap, registe
  * Convert the options argument for wait4(2) and waitid(2) from what
  * Linux wants to what NetBSD wants.
  */
-static int
+int
 linux_to_native_wait_options(int linux_options)
 {
 	int options = 0;
@@ -1650,7 +1649,7 @@ linux_sys_sysinfo(struct lwp *l, const struct linux_sys_sysinfo_args *uap, regis
  * Limits that we don't have.  Tell what is so here, and let a program set
  * what changes nothing.  Returns false for the limits that we do have.
  */
-static bool
+bool
 linux_fixed_rlimit(int which, struct rlimit *rl)
 {
 
@@ -1670,7 +1669,7 @@ linux_fixed_rlimit(int which, struct rlimit *rl)
 	}
 }
 
-static int
+int
 linux_set_fixed_rlimit(const struct rlimit *have, const struct rlimit *want)
 {
 
@@ -1842,6 +1841,8 @@ linux_do_sys_utimensat(struct lwp *l, int fd, const char *path, struct timespec 
 {
 	int follow, error;
 
+	if (flags & ~(LINUX_AT_SYMLINK_NOFOLLOW | LINUX_AT_EMPTY_PATH))
+		return EINVAL;
 	follow = (flags & LINUX_AT_SYMLINK_NOFOLLOW) ? NOFOLLOW : FOLLOW;
 
 	if (path == NULL && fd != AT_FDCWD) {
@@ -2072,6 +2073,11 @@ linux_sys_epoll_ctl(struct lwp *l, const struct linux_sys_epoll_ctl_args *uap,
 		 * the contents are the same.
 		 */
 		ee.events = lee.events;
+		/*
+		 * EPOLLMSG never happens there, and EPOLLWAKEUP is about
+		 * keeping a machine from sleeping.  Both are accepted.
+		 */
+		ee.events &= ~(LINUX_EPOLLMSG | LINUX_EPOLLWAKEUP);
 		/* It asks for fewer wakeups, and doesn't rely on that. */
 		if (SCARG(uap, op) == EPOLL_CTL_ADD)
 			ee.events &= ~LINUX_EPOLLEXCLUSIVE;

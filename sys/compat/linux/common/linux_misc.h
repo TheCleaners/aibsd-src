@@ -182,6 +182,9 @@ __packed
 __BEGIN_DECLS
 struct linux_timeval;
 int bsd_to_linux_wstat(int);
+int linux_to_native_wait_options(int);
+bool linux_fixed_rlimit(int, struct rlimit *);
+int linux_set_fixed_rlimit(const struct rlimit *, const struct rlimit *);
 int linux_select1(struct lwp *, register_t *, int, fd_set *, fd_set *,
 		       fd_set *, struct linux_timeval *);
 int linux_do_sys_utimensat(struct lwp *, int, const char *,
@@ -193,6 +196,8 @@ __END_DECLS
 
 /* epoll_ctl(2) */
 #define	LINUX_EPOLLEXCLUSIVE	0x10000000
+#define	LINUX_EPOLLMSG		0x00000400
+#define	LINUX_EPOLLWAKEUP	0x20000000
 
 /* mlock2(2) */
 #define	LINUX_MLOCK_ONFAULT	0x01

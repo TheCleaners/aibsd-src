@@ -82,6 +82,9 @@ static const struct {
 	sc(linux32_sys, getsockopt),
 	sc(linux32_sys, sendmsg),
 	sc(linux32_sys, recvmsg),
+	{ "accept4",	sizeof(struct linux32_sys_accept4_args),
+	    (int (*)(struct lwp *, const void *, register_t *))
+	    linux32_sys_accept4 },
 };
 #undef sc
 

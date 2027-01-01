@@ -627,13 +627,13 @@
 /* syscall: "set_tid_address" ret: "int" args: "linux32_intp_t" */
 #define	LINUX32_SYS_set_tid_address	258
 
-/* syscall: "timer_create" ret: "int" args: "clockid_t" "struct linux32_sigevent *" "timer_t *" */
+/* syscall: "timer_create" ret: "int" args: "clockid_t" "netbsd32_voidp" "netbsd32_voidp" */
 #define	LINUX32_SYS_timer_create	259
 
-/* syscall: "timer_settime" ret: "int" args: "timer_t" "int" "const struct linux32_itimerspec *" "struct linux32_itimerspec *" */
+/* syscall: "timer_settime" ret: "int" args: "timer_t" "int" "netbsd32_voidp" "netbsd32_voidp" */
 #define	LINUX32_SYS_timer_settime	260
 
-/* syscall: "timer_gettime" ret: "int" args: "timer_t" "struct linux32_itimerspec *" */
+/* syscall: "timer_gettime" ret: "int" args: "timer_t" "netbsd32_voidp" */
 #define	LINUX32_SYS_timer_gettime	261
 
 /* syscall: "timer_getoverrun" ret: "int" args: "timer_t" */
@@ -729,10 +729,10 @@
 /* syscall: "fallocate" ret: "int" args: "int" "int" "off_t" "off_t" */
 #define	LINUX32_SYS_fallocate	324
 
-/* syscall: "timerfd_settime" ret: "int" args: "int" "int" "const struct linux32_itimerspec *" "struct linux32_itimerspec *" */
+/* syscall: "timerfd_settime" ret: "int" args: "int" "int" "netbsd32_voidp" "netbsd32_voidp" */
 #define	LINUX32_SYS_timerfd_settime	325
 
-/* syscall: "timerfd_gettime" ret: "int" args: "int" "struct linux32_itimerspec *" */
+/* syscall: "timerfd_gettime" ret: "int" args: "int" "netbsd32_voidp" */
 #define	LINUX32_SYS_timerfd_gettime	326
 
 /* syscall: "eventfd2" ret: "int" args: "unsigned int" "int" */

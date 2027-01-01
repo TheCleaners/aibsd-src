@@ -81,14 +81,18 @@ linux32_sys_getrlimit(struct lwp *l, const struct linux32_sys_getrlimit_args *ua
 		syscallarg(netbsd32_orlimitp_t) rlp;
 	} */
 	struct orlimit orl;
+	struct rlimit frl;
 	int which;
 
-	which = linux_to_bsd_limit(SCARG(uap, which));
-	if (which < 0)
-		return -which;
-
 	memset(&orl, 0, sizeof(orl));
-	bsd_to_linux_rlimit(&orl, &l->l_proc->p_rlimit[which]);
+	if (linux_fixed_rlimit(SCARG(uap, which), &frl)) {
+		bsd_to_linux_rlimit(&orl, &frl);
+	} else {
+		which = linux_to_bsd_limit(SCARG(uap, which));
+		if (which < 0)
+			return -which;
+		bsd_to_linux_rlimit(&orl, &l->l_proc->p_rlimit[which]);
+	}
 
 	return copyout(&orl, SCARG_P32(uap, rlp), sizeof(orl));
 }
@@ -100,7 +104,7 @@ linux32_sys_setrlimit(struct lwp *l, const struct linux32_sys_setrlimit_args *ua
 		syscallarg(int) which;
 		syscallarg(netbsd32_orlimitp_t) rlp;
 	} */
-	struct rlimit rl;
+	struct rlimit rl, frl;
 	struct orlimit orl;
 	int error;
 	int which;
@@ -108,11 +112,13 @@ linux32_sys_setrlimit(struct lwp *l, const struct linux32_sys_setrlimit_args *ua
 	if ((error = copyin(SCARG_P32(uap, rlp), &orl, sizeof(orl))) != 0)
 		return error;
 
+	linux32_to_bsd_rlimit(&rl, &orl);
+	if (linux_fixed_rlimit(SCARG(uap, which), &frl))
+		return linux_set_fixed_rlimit(&frl, &rl);
+
 	which = linux_to_bsd_limit(SCARG(uap, which));
 	if (which < 0)
 		return -which;
-
-	linux32_to_bsd_rlimit(&rl, &orl);
 
 	return dosetrlimit(l, l->l_proc, which, &rl);
 }
@@ -132,23 +138,26 @@ linux32_sys_prlimit64(struct lwp *l, const struct linux32_sys_prlimit64_args *ua
 		syscallarg(netbsd32_rlimitp_t) new_rlp;
 		syscallarg(netbsd32_rlimitp_t) old_rlp;
 	}; */
-	struct rlimit rl, nrl, orl;
+	struct rlimit rl, frl, nrl, orl;
+	bool fixed;
 	struct rlimit *p;
 	int which;
 	int error;
 
 	/* XXX: Cannot operate any process other than its own */
-	if (SCARG(uap, pid) != 0)
+	if (SCARG(uap, pid) != 0 && SCARG(uap, pid) != l->l_proc->p_pid)
 		return EPERM;
 
-	which = linux_to_bsd_limit(SCARG(uap, which));
+	fixed = linux_fixed_rlimit(SCARG(uap, which), &frl);
+	which = fixed ? 0 : linux_to_bsd_limit(SCARG(uap, which));
 	if (which < 0)
 		return -which;
 
 	p = SCARG_P32(uap, old_rlp);
 	if (p != NULL) {
 		memset(&orl, 0, sizeof(orl));
-		bsd_to_linux_rlimit64(&orl, &l->l_proc->p_rlimit[which]);
+		bsd_to_linux_rlimit64(&orl, fixed ? &frl :
+		    &l->l_proc->p_rlimit[which]);
 		if ((error = copyout(&orl, p, sizeof(orl))) != 0)
 			return error;
 	}
@@ -159,6 +168,8 @@ linux32_sys_prlimit64(struct lwp *l, const struct linux32_sys_prlimit64_args *ua
 			return error;
 
 		linux_to_bsd_rlimit(&rl, &nrl);
+		if (fixed)
+			return linux_set_fixed_rlimit(&frl, &rl);
 		return dosetrlimit(l, l->l_proc, which, &rl);
 	}
 

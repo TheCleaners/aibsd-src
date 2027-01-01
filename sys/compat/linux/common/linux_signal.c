@@ -170,6 +170,13 @@ native_to_linux_si_code(int code)
 	if (code <= 0 && -code < __arraycount(si_codes))
 		return si_codes[-code];
 
+	/*
+	 * Nothing is known about the sender: Linux then says that it was
+	 * kill(2), by process 0.
+	 */
+	if (code == SI_NOINFO)
+		return LINUX_SI_USER;
+
 	return code;
 }
 

@@ -1010,17 +1010,14 @@ struct sysent linux32_sysent[] = {
 	},		/* 258 = set_tid_address */
 	{
 		ns(struct linux32_sys_timer_create_args),
-		.sy_flags = SYCALL_ARG_PTR,
 		.sy_call = (sy_call_t *)linux32_sys_timer_create
 	},		/* 259 = timer_create */
 	{
 		ns(struct linux32_sys_timer_settime_args),
-		.sy_flags = SYCALL_ARG_PTR,
 		.sy_call = (sy_call_t *)linux32_sys_timer_settime
 	},		/* 260 = timer_settime */
 	{
 		ns(struct linux32_sys_timer_gettime_args),
-		.sy_flags = SYCALL_ARG_PTR,
 		.sy_call = (sy_call_t *)linux32_sys_timer_gettime
 	},		/* 261 = timer_gettime */
 	{
@@ -1232,8 +1229,8 @@ struct sysent linux32_sysent[] = {
 		.sy_call = linux_sys_nosys,
 	},		/* 321 = filler */
 	{
-		ns(struct linux_sys_timerfd_create_args),
-		.sy_call = (sy_call_t *)linux_sys_timerfd_create
+		ns(struct linux32_sys_timerfd_create_args),
+		.sy_call = (sy_call_t *)linux32_sys_timerfd_create
 	},		/* 322 = timerfd_create */
 	{
 		ns(struct linux32_sys_eventfd_args),
@@ -1246,12 +1243,10 @@ struct sysent linux32_sysent[] = {
 	},		/* 324 = fallocate */
 	{
 		ns(struct linux32_sys_timerfd_settime_args),
-		.sy_flags = SYCALL_ARG_PTR,
 		.sy_call = (sy_call_t *)linux32_sys_timerfd_settime
 	},		/* 325 = timerfd_settime */
 	{
 		ns(struct linux32_sys_timerfd_gettime_args),
-		.sy_flags = SYCALL_ARG_PTR,
 		.sy_call = (sy_call_t *)linux32_sys_timerfd_gettime
 	},		/* 326 = timerfd_gettime */
 	{

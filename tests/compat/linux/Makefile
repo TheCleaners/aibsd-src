@@ -4,6 +4,7 @@
 
 TESTSDIR=	${TESTSBASE}/compat/linux
 TESTS_SH=	t_inotify
+TESTS_SH+=	t_abi
 TESTS_SH+=	t_auxv
 TESTS_SH+=	t_copy
 TESTS_SH+=	t_emulroot
@@ -79,6 +80,29 @@ proginstall-${_P}.out:
 ${_P}: ${_P}.out
 	${_MKTARGET_CREATE}
 	cp ${.ALLSRC} ${.TARGET}
+	${ELFEDIT} --output-osabi Linux ${.TARGET}
+.else
+${_P}:
+	echo '' > ${.TARGET}
+.endif
+
+realall: ${_P}
+.endfor
+
+# h_abi needs nothing from the system and is built for both of the
+# architectures that an x86_64 kernel runs Linux programs of.
+H_ABI_FLAGS=	-O1 -ffreestanding -fno-builtin -fno-stack-protector
+H_ABI_FLAGS+=	-fno-pie -no-pie -nostdlib -static
+
+.for _P _M in h_abi -m64 h_abi32 -m32
+CLEANFILES+=		${_P}
+FILES+=			${_P}
+FILESMODE_${_P}=	${BINMODE}
+
+.if ${MACHINE_ARCH} == "x86_64"
+${_P}: h_abi.c
+	${_MKTARGET_CREATE}
+	${CC} ${_M} ${H_ABI_FLAGS} -o ${.TARGET} ${.ALLSRC}
 	${ELFEDIT} --output-osabi Linux ${.TARGET}
 .else
 ${_P}:

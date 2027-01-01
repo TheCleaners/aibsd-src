@@ -51,6 +51,7 @@
 #endif
 
 #include <compat/linux/common/linux_types.h>
+#include <compat/linux/common/linux_socket.h>
 #include <compat/linux/common/linux_netlink.h>
 
 #define	LINUX_RTM_NEWLINK		16
@@ -68,18 +69,7 @@
 #define	LINUX_AF_PACKET_		17
 
 /* Interface flags that differ, and the one they have and we infer. */
-#define	LINUX_IFF_RUNNING		0x00040
-#define	LINUX_IFF_MULTICAST		0x01000
-#define	LINUX_IFF_LOWER_UP		0x10000
 
-#define	LINUX_ARPHRD_ETHER		1
-#define	LINUX_ARPHRD_IEEE1394		24
-#define	LINUX_ARPHRD_INFINIBAND		32
-#define	LINUX_ARPHRD_PPP		512
-#define	LINUX_ARPHRD_TUNNEL		768
-#define	LINUX_ARPHRD_LOOPBACK		772
-#define	LINUX_ARPHRD_SIT		776
-#define	LINUX_ARPHRD_NONE		0xfffe
 
 #define	LINUX_IF_OPER_UNKNOWN		0
 #define	LINUX_IF_OPER_DOWN		2
@@ -317,53 +307,6 @@ rt_if_exists(u_int idx)
 	return ifp != NULL;
 }
 
-/*
- * Links.
- */
-
-static uint32_t
-rt_linux_ifflags(const struct ifnet *ifp)
-{
-	const int f = ifp->if_flags;
-	uint32_t lf;
-
-	/* These have the same bits. */
-	lf = f & (IFF_UP | IFF_BROADCAST | IFF_DEBUG | IFF_LOOPBACK |
-	    IFF_POINTOPOINT | IFF_NOARP | IFF_PROMISC | IFF_ALLMULTI);
-	if (f & IFF_MULTICAST)
-		lf |= LINUX_IFF_MULTICAST;
-	/* There, both mean that frames can move. */
-	if ((f & IFF_UP) != 0 && (f & IFF_RUNNING) != 0 &&
-	    ifp->if_link_state != LINK_STATE_DOWN)
-		lf |= LINUX_IFF_RUNNING | LINUX_IFF_LOWER_UP;
-	return lf;
-}
-
-static uint16_t
-rt_linux_iftype(const struct ifnet *ifp)
-{
-
-	switch (ifp->if_type) {
-	case IFT_LOOP:
-		return LINUX_ARPHRD_LOOPBACK;
-	case IFT_BRIDGE:
-		return LINUX_ARPHRD_ETHER;
-	case IFT_PPP:
-		return LINUX_ARPHRD_PPP;
-	case IFT_GIF:
-		return LINUX_ARPHRD_TUNNEL;
-	case IFT_STF:
-		return LINUX_ARPHRD_SIT;
-	case IFT_IEEE1394:
-		return LINUX_ARPHRD_IEEE1394;
-	case IFT_INFINIBAND:
-		return LINUX_ARPHRD_INFINIBAND;
-	default:
-		return ifp->if_addrlen == ETHER_ADDR_LEN ?
-		    LINUX_ARPHRD_ETHER : LINUX_ARPHRD_NONE;
-	}
-}
-
 static uint8_t
 rt_operstate(const struct ifnet *ifp)
 {
@@ -418,10 +361,10 @@ rt_put_link(struct ifnet *ifp, void *arg)
 	static const uint8_t zero[ETHER_ADDR_LEN];
 	struct nl_writer *w = arg;
 	struct linux_ifinfomsg *ifi;
-	const uint32_t flags = rt_linux_ifflags(ifp);
+	const uint32_t flags = linux_ifflags(ifp->if_flags, ifp->if_link_state);
 
 	ifi = linux_nl_msg_begin(w, LINUX_RTM_NEWLINK, sizeof(*ifi));
-	ifi->ifi_type = rt_linux_iftype(ifp);
+	ifi->ifi_type = linux_iftype(ifp);
 	ifi->ifi_index = ifp->if_index;
 	ifi->ifi_flags = flags;
 

@@ -777,6 +777,9 @@ linux_sys_linkat(struct lwp *l, const struct linux_sys_linkat_args *uap,
 	const char *name2 = SCARG(uap, name2);
 	int follow;
 
+	if (SCARG(uap, flags) &
+	    ~(LINUX_AT_SYMLINK_FOLLOW | LINUX_AT_EMPTY_PATH))
+		return EINVAL;
 	follow = SCARG(uap, flags) & LINUX_AT_SYMLINK_FOLLOW;
 
 	return do_sys_linkat(l, fd1, name1, fd2, name2, follow, retval);
@@ -842,6 +845,9 @@ linux_sys_unlinkat(struct lwp *l, const struct linux_sys_unlinkat_args *uap,
 	} */
 	struct sys_unlinkat_args ua;
 	int error;
+
+	if (SCARG(uap, flag) & ~LINUX_AT_REMOVEDIR)
+		return EINVAL;
 
 	memset(&ua, 0, sizeof(ua));
 	SCARG(&ua, fd) = SCARG(uap, fd);
@@ -1155,6 +1161,10 @@ linux_sys_faccessat2(lwp_t *l, const struct linux_sys_faccessat2_args *uap,
 	int mode = SCARG(uap, amode);
 	int fd = SCARG(uap, fd);
 	const char *path = SCARG(uap, path);
+
+	if (SCARG(uap, flags) & ~(LINUX_AT_EACCESS |
+	    LINUX_AT_SYMLINK_NOFOLLOW | LINUX_AT_EMPTY_PATH))
+		return EINVAL;
 
 	return do_sys_accessat(l, fd, path, mode, flag);
 }

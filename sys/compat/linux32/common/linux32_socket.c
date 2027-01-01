@@ -50,6 +50,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux32_socket.c,v 1.33 2026/09/20 13:43:51 riastrad
 #include <sys/file.h>
 #include <sys/vnode.h>
 #include <sys/filedesc.h>
+#include <sys/socketvar.h>
 
 #include <machine/types.h>
 
@@ -95,7 +96,6 @@ __KERNEL_RCSID(0, "$NetBSD: linux32_socket.c,v 1.33 2026/09/20 13:43:51 riastrad
 
 int linux32_getifname(struct lwp *, register_t *, void *);
 int linux32_getifconf(struct lwp *, register_t *, void *);
-int linux32_getifhwaddr(struct lwp *, register_t *, u_int, void *);
 
 int
 linux32_sys_socketpair(struct lwp *l, const struct linux32_sys_socketpair_args *uap, register_t *retval)
@@ -166,6 +166,89 @@ linux32_sys_recvfrom(struct lwp *l, const struct linux32_sys_recvfrom_args *uap,
 	return linux_sys_recvfrom(l, &ua, retval);
 }
 
+/*
+ * SO_RCVTIMEO and SO_SNDTIMEO take a struct timeval, which has 32-bit
+ * members here.
+ */
+static int
+linux32_timeo_name(int level, int optname)
+{
+
+	if (level != LINUX_SOL_SOCKET)
+		return -1;
+	switch (optname) {
+	case LINUX_SO_RCVTIMEO:
+		return SO_RCVTIMEO;
+	case LINUX_SO_SNDTIMEO:
+		return SO_SNDTIMEO;
+	default:
+		return -1;
+	}
+}
+
+static int
+linux32_set_timeo(struct lwp *l, int s, int name, const void *optval,
+    int optlen)
+{
+	struct netbsd32_timeval50 tv32;
+	struct timeval tv;
+	struct socket *so;
+	int error;
+
+	if (optlen < (int)sizeof(tv32))
+		return EINVAL;
+	error = copyin(optval, &tv32, sizeof(tv32));
+	if (error)
+		return error;
+	memset(&tv, 0, sizeof(tv));
+	tv.tv_sec = tv32.tv_sec;
+	tv.tv_usec = tv32.tv_usec;
+
+	error = fd_getsock(s, &so);
+	if (error)
+		return error;
+	error = so_setsockopt(l, so, SOL_SOCKET, name, &tv, sizeof(tv));
+	fd_putfile(s);
+	return error;
+}
+
+static int
+linux32_get_timeo(int s, int name, void *optval, int *optlen)
+{
+	struct netbsd32_timeval50 tv32;
+	struct sockopt sopt;
+	struct timeval tv;
+	struct socket *so;
+	int error, len;
+
+	error = copyin(optlen, &len, sizeof(len));
+	if (error)
+		return error;
+	if (len < 0)
+		return EINVAL;
+
+	error = fd_getsock(s, &so);
+	if (error)
+		return error;
+	sockopt_init(&sopt, SOL_SOCKET, name, sizeof(tv));
+	error = sogetopt(so, &sopt);
+	if (error == 0)
+		error = sockopt_get(&sopt, &tv, sizeof(tv));
+	sockopt_destroy(&sopt);
+	fd_putfile(s);
+	if (error)
+		return error;
+
+	memset(&tv32, 0, sizeof(tv32));
+	tv32.tv_sec = tv.tv_sec;
+	tv32.tv_usec = tv.tv_usec;
+	len = MIN(len, (int)sizeof(tv32));
+	error = copyout(&tv32, optval, len);
+	if (error)
+		return error;
+	return copyout(&len, optlen, sizeof(len));
+}
+
 int
 linux32_sys_setsockopt(struct lwp *l, const struct linux32_sys_setsockopt_args *uap, register_t *retval)
 {
@@ -177,6 +260,13 @@ linux32_sys_setsockopt(struct lwp *l, const struct linux32_sys_setsockopt_args *
 		syscallarg(int) optlen;
 	} */
 	struct linux_sys_setsockopt_args ua;
+	int name;
+
+	name = linux32_timeo_name(SCARG(uap, level), SCARG(uap, optname));
+	if (name != -1) {
+		return linux32_set_timeo(l, SCARG(uap, s), name,
+		    SCARG_P32(uap, optval), SCARG(uap, optlen));
+	}
 
 	memset(&ua, 0, sizeof(ua));
 	NETBSD32TO64_UAP(s);
@@ -200,6 +290,13 @@ linux32_sys_getsockopt(struct lwp *l, const struct linux32_sys_getsockopt_args *
 		syscallarg(netbsd32_intp) optlen;
 	} */
 	struct linux_sys_getsockopt_args ua;
+	int name;
+
+	name = linux32_timeo_name(SCARG(uap, level), SCARG(uap, optname));
+	if (name != -1) {
+		return linux32_get_timeo(SCARG(uap, s), name,
+		    SCARG_P32(uap, optval), SCARG_P32(uap, optlen));
+	}
 
 	memset(&ua, 0, sizeof(ua));
 	NETBSD32TO64_UAP(s);
@@ -425,17 +522,15 @@ linux32_sys_send(struct lwp *l, const struct linux32_sys_send_args *uap, registe
 		syscallarg(int) len;
 		syscallarg(int) flags;
 	} */
-	struct sys_sendto_args ua;
+	struct linux_sys_sendto_args ua;
 
 	memset(&ua, 0, sizeof(ua));
 	NETBSD32TO64_UAP(s);
-	NETBSD32TOP_UAP(buf, void);
+	SCARG(&ua, msg) = SCARG_P32(uap, buf);
 	NETBSD32TO64_UAP(len);
 	NETBSD32TO64_UAP(flags);
-	SCARG(&ua, to) = NULL;
-	SCARG(&ua, tolen) = 0;
 
-	return sys_sendto(l, &ua, retval);
+	return linux_sys_sendto(l, &ua, retval);
 }
 
 int
@@ -447,17 +542,35 @@ linux32_sys_recv(struct lwp *l, const struct linux32_sys_recv_args *uap, registe
 		syscallarg(int) len;
 		syscallarg(int) flags;
 	} */
-	struct sys_recvfrom_args ua;
+	struct linux_sys_recvfrom_args ua;
 
 	memset(&ua, 0, sizeof(ua));
 	NETBSD32TO64_UAP(s);
 	NETBSD32TOP_UAP(buf, void);
 	NETBSD32TO64_UAP(len);
 	NETBSD32TO64_UAP(flags);
-	SCARG(&ua, from) = NULL;
-	SCARG(&ua, fromlenaddr) = NULL;
 
-	return sys_recvfrom(l, &ua, retval);
+	return linux_sys_recvfrom(l, &ua, retval);
+}
+
+int
+linux32_sys_accept4(struct lwp *l, const struct linux32_sys_accept4_args *uap, register_t *retval)
+{
+	/* {
+		syscallarg(int) s;
+		syscallarg(netbsd32_osockaddrp_t) name;
+		syscallarg(netbsd32_intp) anamelen;
+		syscallarg(int) flags;
+	} */
+	struct linux_sys_accept4_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TO64_UAP(s);
+	NETBSD32TOP_UAP(name, struct osockaddr);
+	NETBSD32TOP_UAP(anamelen, int);
+	NETBSD32TO64_UAP(flags);
+
+	return linux_sys_accept4(l, &ua, retval);
 }
 
 int
@@ -575,128 +688,6 @@ release_exit:
 }
 
 int
-linux32_getifhwaddr(struct lwp *l, register_t *retval, u_int fd,
-    void *data)
-{
-	struct linux32_ifreq lreq;
-	file_t *fp;
-	struct ifaddr *ifa;
-	struct ifnet *ifp;
-	struct sockaddr_dl *sadl;
-	int error, found;
-	int index, ifnum;
-	int s;
-
-	/*
-	 * We can't emulate this ioctl by calling sys_ioctl() to run
-	 * SIOCGIFCONF, because the user buffer is not of the right
-	 * type to take those results.  We can't use kernel buffers to
-	 * receive the results, as the implementation of sys_ioctl()
-	 * and ifconf() [which implements SIOCGIFCONF] use
-	 * copyin()/copyout() which will fail on kernel addresses.
-	 *
-	 * So, we must duplicate code from sys_ioctl() and ifconf().  Ugh.
-	 */
-
-	if ((fp = fd_getfile(fd)) == NULL)
-		return (EBADF);
-
-	KERNEL_LOCK(1, NULL);
-
-	if ((fp->f_flag & (FREAD | FWRITE)) == 0) {
-		error = EBADF;
-		goto out;
-	}
-
-	error = copyin(data, &lreq, sizeof(lreq));
-	if (error)
-		goto out;
-	lreq.ifr_name[LINUX32_IFNAMSIZ-1] = '\0';		/* just in case */
-
-	/*
-	 * Try real interface name first, then fake "ethX"
-	 */
-	found = 0;
-	s = pserialize_read_enter();
-	IFNET_READER_FOREACH(ifp) {
-		if (found)
-			break;
-		if (strcmp(lreq.ifr_name, ifp->if_xname))
-			/* not this interface */
-			continue;
-		found=1;
-		if (IFADDR_READER_EMPTY(ifp)) {
-			error = ENODEV;
-			goto out;
-		}
-		IFADDR_READER_FOREACH(ifa, ifp) {
-			sadl = satosdl(ifa->ifa_addr);
-			/* only return ethernet addresses */
-			/* XXX what about FDDI, etc. ? */
-			if (sadl->sdl_family != AF_LINK ||
-			    sadl->sdl_type != IFT_ETHER)
-				continue;
-			memcpy(&lreq.ifr_hwaddr.sa_data, CLLADDR(sadl),
-			       MIN(sadl->sdl_alen,
-				   sizeof(lreq.ifr_hwaddr.sa_data)));
-			lreq.ifr_hwaddr.sa_family =
-				sadl->sdl_family;
-			pserialize_read_exit(s);
-
-			error = copyout(&lreq, data, sizeof(lreq));
-			goto out;
-		}
-	}
-	pserialize_read_exit(s);
-
-	if (strncmp(lreq.ifr_name, "eth", 3) == 0) {
-		for (ifnum = 0, index = 3;
-		     index < LINUX32_IFNAMSIZ && lreq.ifr_name[index] != '\0';
-		     index++) {
-			ifnum *= 10;
-			ifnum += lreq.ifr_name[index] - '0';
-		}
-
-		error = EINVAL;			/* in case we don't find one */
-		s = pserialize_read_enter();
-		IFNET_READER_FOREACH(ifp) {
-			memcpy(lreq.ifr_name, ifp->if_xname,
-			       MIN(LINUX32_IFNAMSIZ, IFNAMSIZ));
-			IFADDR_READER_FOREACH(ifa, ifp) {
-				sadl = satosdl(ifa->ifa_addr);
-				/* only return ethernet addresses */
-				/* XXX what about FDDI, etc. ? */
-				if (sadl->sdl_family != AF_LINK ||
-				    sadl->sdl_type != IFT_ETHER)
-					continue;
-				if (ifnum--)
-					/* not the requested iface */
-					continue;
-				memcpy(&lreq.ifr_hwaddr.sa_data,
-				       CLLADDR(sadl),
-				       MIN(sadl->sdl_alen,
-					   sizeof(lreq.ifr_hwaddr.sa_data)));
-				lreq.ifr_hwaddr.sa_family =
-					sadl->sdl_family;
-				pserialize_read_exit(s);
-
-				error = copyout(&lreq, data, sizeof(lreq));
-				goto out;
-			}
-		}
-		pserialize_read_exit(s);
-	} else {
-		/* unknown interface, not even an "eth*" name */
-		error = ENODEV;
-	}
-
-out:
-	KERNEL_UNLOCK_ONE(NULL);
-	fd_putfile(fd);
-	return error;
-}
-
-int
 linux32_ioctl_socket(struct lwp *l, const struct linux32_sys_ioctl_args *uap, register_t *retval)
 {
 	/* {
@@ -763,10 +754,10 @@ linux32_ioctl_socket(struct lwp *l, const struct linux32_sys_ioctl_args *uap, re
 		dosys = 0;
 		break;
 	case LINUX_SIOCGIFFLAGS:
-		SCARG(&ia, com) = OSIOCGIFFLAGS32;
-		break;
 	case LINUX_SIOCSIFFLAGS:
-		SCARG(&ia, com) = OSIOCSIFFLAGS32;
+		error = linux_ioctl_ifflags(fp, SCARG_P32(uap, data),
+		    com == LINUX_SIOCSIFFLAGS);
+		dosys = 0;
 		break;
 	case LINUX_SIOCGIFADDR:
 		SCARG(&ia, com) = OOSIOCGIFADDR32;
@@ -790,8 +781,7 @@ linux32_ioctl_socket(struct lwp *l, const struct linux32_sys_ioctl_args *uap, re
 		SCARG(&ia, com) = OSIOCDELMULTI32;
 		break;
 	case LINUX_SIOCGIFHWADDR:
-		error = linux32_getifhwaddr(l, retval, SCARG(uap, fd),
-		    SCARG_P32(uap, data));
+		error = linux_getifhwaddr(SCARG_P32(uap, data));
 		dosys = 0;
 		break;
 	default:
@@ -805,6 +795,9 @@ linux32_ioctl_socket(struct lwp *l, const struct linux32_sys_ioctl_args *uap, re
 		SCARG(&ia, fd) = SCARG(uap, fd);
 		SCARG(&ia, data) = SCARG(uap, data);
 		error = netbsd32_ioctl(curlwp, &ia, retval);
+		/* No such interface, in Linux's words. */
+		if (error == ENXIO)
+			error = ENODEV;
 	}
 
 	return error;

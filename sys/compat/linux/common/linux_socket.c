@@ -57,6 +57,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_socket.c,v 1.164 2026/10/17 14:59:45 alnsn Exp
 #include <sys/domain.h>
 #include <net/if.h>
 #include <net/if_dl.h>
+#include <net/if_ether.h>
 #include <net/if_types.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -81,6 +82,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_socket.c,v 1.164 2026/10/17 14:59:45 alnsn Exp
 #include <compat/sys/sockio.h>
 
 #include <compat/linux/common/linux_types.h>
+#include <compat/linux/common/linux_errno.h>
 #include <compat/linux/common/linux_util.h>
 #include <compat/linux/common/linux_signal.h>
 #include <compat/linux/common/linux_ioctl.h>
@@ -122,7 +124,6 @@ int linux_to_bsd_tcp_sockopt(int);
 int linux_to_bsd_udp_sockopt(int);
 int linux_getifname(struct lwp *, register_t *, void *);
 int linux_getifconf(struct lwp *, register_t *, void *);
-int linux_getifhwaddr(struct lwp *, register_t *, u_int, void *);
 static int linux_get_sa(struct lwp *, int, struct sockaddr_big *,
 		const struct osockaddr *, socklen_t);
 static int linux_getsock_domain(int, int *);
@@ -1614,6 +1615,111 @@ linux_set_sockbuf(struct lwp *l, int fd, int name, const void *uval, int len)
 	return error;
 }
 
+/*
+ * Options that are an int for Linux and something else for us: another
+ * size, other units or other numbers.
+ */
+static bool
+linux_int_sockopt_p(int level, int name)
+{
+
+	switch (level) {
+	case SOL_SOCKET:
+		return name == SO_ERROR;
+	case IPPROTO_IP:
+		return name == IP_MULTICAST_TTL || name == IP_MULTICAST_LOOP;
+	case IPPROTO_TCP:
+		return name == TCP_KEEPIDLE || name == TCP_KEEPINTVL;
+	default:
+		return false;
+	}
+}
+
+static int
+linux_get_int_sockopt(int s, int level, int name, void *optval,
+    socklen_t *optlen)
+{
+	struct sockopt sopt;
+	struct socket *so;
+	unsigned int uval = 0;
+	uint8_t byte = 0;
+	socklen_t len;
+	size_t n;
+	int error, val = 0;
+
+	error = copyin(optlen, &len, sizeof(len));
+	if (error)
+		return error;
+	if ((int)len < 0)
+		return EINVAL;
+
+	error = fd_getsock(s, &so);
+	if (error)
+		return error;
+	/* The multicast options are a u_char for us. */
+	sockopt_init(&sopt, level, name,
+	    level == IPPROTO_IP ? sizeof(byte) : sizeof(uval));
+	error = sogetopt(so, &sopt);
+	if (error == 0) {
+		if (level == IPPROTO_IP) {
+			error = sockopt_get(&sopt, &byte, sizeof(byte));
+			val = byte;
+		} else {
+			error = sockopt_get(&sopt, &uval, sizeof(uval));
+			val = uval;
+		}
+	}
+	sockopt_destroy(&sopt);
+	fd_putfile(s);
+	if (error)
+		return error;
+
+	if (level == SOL_SOCKET)
+		val = -native_to_linux_errno[val];
+	else if (level == IPPROTO_TCP)
+		val /= PR_SLOWHZ;
+
+	if (level == IPPROTO_IP && len < sizeof(val)) {
+		byte = val;
+		n = MIN(len, sizeof(byte));
+		error = copyout(&byte, optval, n);
+	} else {
+		n = MIN(len, sizeof(val));
+		error = copyout(&val, optval, n);
+	}
+	if (error)
+		return error;
+	len = n;
+	return copyout(&len, optlen, sizeof(len));
+}
+
+/* Linux counts these in seconds, we in PR_SLOWHZ ticks. */
+static int
+linux_set_keepalive(struct lwp *l, int s, int name, const void *optval,
+    socklen_t optlen)
+{
+	struct socket *so;
+	unsigned int ticks;
+	int error, val;
+
+	if (optlen < sizeof(val))
+		return EINVAL;
+	error = copyin(optval, &val, sizeof(val));
+	if (error)
+		return error;
+	if (val < 1 || val > LINUX_MAX_TCP_KEEPIDLE)
+		return EINVAL;
+	ticks = val * PR_SLOWHZ;
+
+	error = fd_getsock(s, &so);
+	if (error)
+		return error;
+	error = so_setsockopt(l, so, IPPROTO_TCP, name, &ticks,
+	    sizeof(ticks));
+	fd_putfile(s);
+	return error;
+}
+
 int
 linux_sys_setsockopt(struct lwp *l, const struct linux_sys_setsockopt_args *uap, register_t *retval)
 {
@@ -1715,6 +1821,12 @@ linux_sys_setsockopt(struct lwp *l, const struct linux_sys_setsockopt_args *uap,
 	}
 	SCARG(&bsa, name) = name;
 
+	if (SCARG(&bsa, level) == IPPROTO_TCP &&
+	    (name == TCP_KEEPIDLE || name == TCP_KEEPINTVL)) {
+		return linux_set_keepalive(l, SCARG(uap, s), name,
+		    SCARG(uap, optval), SCARG(uap, optlen));
+	}
+
 	return sys_setsockopt(l, &bsa, retval);
 }
 
@@ -1791,6 +1903,12 @@ linux_sys_getsockopt(struct lwp *l, const struct linux_sys_getsockopt_args *uap,
 	}
 	SCARG(&bga, name) = name;
 
+	if (linux_int_sockopt_p(SCARG(&bga, level), name)) {
+		return linux_get_int_sockopt(SCARG(uap, s),
+		    SCARG(&bga, level), name, SCARG(uap, optval),
+		    (socklen_t *)SCARG(uap, optlen));
+	}
+
 	error = sys_getsockopt(l, &bga, retval);
 	if (error == 0 && SCARG(&bga, level) == SOL_SOCKET &&
 	    name == SO_DOMAIN && SCARG(uap, optval) != NULL) {
@@ -1842,6 +1960,194 @@ linux_getifname(struct lwp *l, register_t *retval, void *data)
 }
 
 /*
+ * Interface flags in Linux's bits.  Several of ours mean something else
+ * there.
+ */
+uint32_t
+linux_ifflags(int f, int link_state)
+{
+	uint32_t lf;
+
+	/* These have the same bits. */
+	lf = f & (IFF_UP | IFF_BROADCAST | IFF_DEBUG | IFF_LOOPBACK |
+	    IFF_POINTOPOINT | IFF_NOARP | IFF_PROMISC | IFF_ALLMULTI);
+	if (f & IFF_MULTICAST)
+		lf |= LINUX_IFF_MULTICAST;
+	/* There, both mean that frames can move. */
+	if ((f & IFF_UP) != 0 && (f & IFF_RUNNING) != 0 &&
+	    link_state != LINK_STATE_DOWN)
+		lf |= LINUX_IFF_RUNNING | LINUX_IFF_LOWER_UP;
+	return lf;
+}
+
+uint16_t
+linux_iftype(const struct ifnet *ifp)
+{
+
+	switch (ifp->if_type) {
+	case IFT_LOOP:
+		return LINUX_ARPHRD_LOOPBACK;
+	case IFT_BRIDGE:
+		return LINUX_ARPHRD_ETHER;
+	case IFT_PPP:
+		return LINUX_ARPHRD_PPP;
+	case IFT_GIF:
+		return LINUX_ARPHRD_TUNNEL;
+	case IFT_STF:
+		return LINUX_ARPHRD_SIT;
+	case IFT_IEEE1394:
+		return LINUX_ARPHRD_IEEE1394;
+	case IFT_INFINIBAND:
+		return LINUX_ARPHRD_INFINIBAND;
+	default:
+		return ifp->if_addrlen == ETHER_ADDR_LEN ?
+		    LINUX_ARPHRD_ETHER : LINUX_ARPHRD_NONE;
+	}
+}
+
+/* The interface of that name, held. */
+static struct ifnet *
+linux_if_get(const char *name, struct psref *psref)
+{
+	struct ifnet *ifp;
+
+	ifp = if_get(name, psref);
+	/* if_get() also takes a number for an index; a name is meant. */
+	if (ifp != NULL && strcmp(ifp->if_xname, name) != 0) {
+		if_put(ifp, psref);
+		ifp = NULL;
+	}
+	return ifp;
+}
+
+/*
+ * SIOCGIFFLAGS and SIOCSIFFLAGS, for both ABIs: they have the name and the
+ * flags in the same places.
+ */
+int
+linux_ioctl_ifflags(struct file *fp, void *data, bool set)
+{
+	/* Flags a program may change that have the same bit in both. */
+	const int same = IFF_UP | IFF_DEBUG | IFF_NOARP | IFF_PROMISC |
+	    IFF_ALLMULTI;
+	struct {
+		char name[IFNAMSIZ];
+		uint16_t flags;
+	} lreq;
+	struct ifreq nreq;
+	struct ifnet *ifp;
+	struct psref psref;
+	int bound, error, flags = 0, link_state = 0;
+
+	error = copyin(data, &lreq, sizeof(lreq));
+	if (error)
+		return error;
+	lreq.name[sizeof(lreq.name) - 1] = '\0';
+
+	bound = curlwp_bind();
+	ifp = linux_if_get(lreq.name, &psref);
+	if (ifp != NULL) {
+		flags = ifp->if_flags;
+		link_state = ifp->if_link_state;
+		if_put(ifp, &psref);
+	}
+	curlwp_bindx(bound);
+	if (ifp == NULL)
+		return ENODEV;
+
+	if (!set) {
+		lreq.flags = linux_ifflags(flags, link_state);
+		return copyout(&lreq.flags,
+		    (char *)data + offsetof(__typeof__(lreq), flags),
+		    sizeof(lreq.flags));
+	}
+
+	memset(&nreq, 0, sizeof(nreq));
+	/* The name comes first; "ifr_name" is Linux's member here. */
+	memcpy(&nreq, lreq.name, sizeof(lreq.name));
+	nreq.ifr_flags = (flags & ~same) | (lreq.flags & same);
+	error = fp->f_ops->fo_ioctl(fp, SIOCSIFFLAGS, &nreq);
+	return error == ENXIO ? ENODEV : error;
+}
+
+/* The N of a name "ethN", or -1. */
+static int
+linux_eth_unit(const char *name)
+{
+	int i, unit = 0;
+
+	if (strncmp(name, "eth", 3) != 0 || name[3] == '\0')
+		return -1;
+	for (i = 3; name[i] != '\0'; i++) {
+		if (name[i] < '0' || name[i] > '9' || unit > 0xffff)
+			return -1;
+		unit = unit * 10 + name[i] - '0';
+	}
+	return unit;
+}
+
+/*
+ * SIOCGIFHWADDR, for both ABIs.  "ethN" that is no interface's name stands
+ * for the Nth Ethernet.
+ */
+int
+linux_getifhwaddr(void *data)
+{
+	struct {
+		char name[IFNAMSIZ];
+		uint16_t family;
+		uint8_t addr[14];
+	} lreq;
+	struct ifnet *ifp;
+	struct psref psref;
+	int bound, error, s, unit;
+
+	error = copyin(data, &lreq, sizeof(lreq));
+	if (error)
+		return error;
+	lreq.name[sizeof(lreq.name) - 1] = '\0';
+
+	bound = curlwp_bind();
+	ifp = linux_if_get(lreq.name, &psref);
+	if (ifp == NULL && (unit = linux_eth_unit(lreq.name)) >= 0) {
+		s = pserialize_read_enter();
+		IFNET_READER_FOREACH(ifp) {
+			if (ifp->if_type == IFT_ETHER && unit-- == 0) {
+				if_acquire(ifp, &psref);
+				break;
+			}
+		}
+		pserialize_read_exit(s);
+	}
+	if (ifp == NULL) {
+		curlwp_bindx(bound);
+		return ENODEV;
+	}
+
+	lreq.family = 0;
+	memset(lreq.addr, 0, sizeof(lreq.addr));
+	IFNET_LOCK(ifp);
+	if (if_is_deactivated(ifp)) {
+		error = ENODEV;
+	} else {
+		lreq.family = linux_iftype(ifp);
+		/* Loopback has an address of zeros there. */
+		if ((ifp->if_flags & IFF_LOOPBACK) == 0 &&
+		    ifp->if_sadl != NULL) {
+			memcpy(lreq.addr, CLLADDR(ifp->if_sadl),
+			    MIN(ifp->if_addrlen, sizeof(lreq.addr)));
+		}
+	}
+	IFNET_UNLOCK(ifp);
+	if_put(ifp, &psref);
+	curlwp_bindx(bound);
+	if (error)
+		return error;
+
+	return copyout(&lreq, data, sizeof(lreq));
+}
+
+/*
  * SIOCGIFINDEX, for both ABIs: they have the name and the index in the same
  * places, and nothing else of the request is used.
  */
@@ -1859,14 +2165,13 @@ linux_getifindex(void *data)
 	name[sizeof(name) - 1] = '\0';
 
 	bound = curlwp_bind();
-	ifp = if_get(name, &psref);
-	/* if_get() also takes a number for an index; a name is meant. */
-	if (ifp == NULL || strcmp(ifp->if_xname, name) != 0)
+	ifp = linux_if_get(name, &psref);
+	if (ifp == NULL) {
 		error = ENODEV;
-	else
+	} else {
 		ifindex = ifp->if_index;
-	if (ifp != NULL)
 		if_put(ifp, &psref);
+	}
 	curlwp_bindx(bound);
 	if (error)
 		return error;
@@ -1964,132 +2269,6 @@ release_exit:
 }
 
 int
-linux_getifhwaddr(struct lwp *l, register_t *retval, u_int fd,
-    void *data)
-{
-	/* Not the full structure, just enough to map what we do here */
-	struct linux_ifreq lreq;
-	file_t *fp;
-	struct ifaddr *ifa;
-	struct ifnet *ifp;
-	struct sockaddr_dl *sadl;
-	int error, found;
-	int index, ifnum;
-	int s;
-
-	/*
-	 * We can't emulate this ioctl by calling sys_ioctl() to run
-	 * SIOCGIFCONF, because the user buffer is not of the right
-	 * type to take those results.  We can't use kernel buffers to
-	 * receive the results, as the implementation of sys_ioctl()
-	 * and ifconf() [which implements SIOCGIFCONF] use
-	 * copyin()/copyout() which will fail on kernel addresses.
-	 *
-	 * So, we must duplicate code from sys_ioctl() and ifconf().  Ugh.
-	 */
-
-	if ((fp = fd_getfile(fd)) == NULL)
-		return (EBADF);
-
-	KERNEL_LOCK(1, NULL);
-
-	if ((fp->f_flag & (FREAD | FWRITE)) == 0) {
-		error = EBADF;
-		goto out;
-	}
-
-	error = copyin(data, &lreq, sizeof(lreq));
-	if (error)
-		goto out;
-	lreq.ifr_name[LINUX_IFNAMSIZ-1] = '\0';		/* just in case */
-
-	/*
-	 * Try real interface name first, then fake "ethX"
-	 */
-	found = 0;
-	s = pserialize_read_enter();
-	IFNET_READER_FOREACH(ifp) {
-		if (found)
-			break;
-		if (strcmp(lreq.ifr_name, ifp->if_xname))
-			/* not this interface */
-			continue;
-
-		found=1;
-		if (IFADDR_READER_EMPTY(ifp)) {
-			pserialize_read_exit(s);
-			error = ENODEV;
-			goto out;
-		}
-		IFADDR_READER_FOREACH(ifa, ifp) {
-			sadl = satosdl(ifa->ifa_addr);
-			/* only return ethernet addresses */
-			/* XXX what about FDDI, etc. ? */
-			if (sadl->sdl_family != AF_LINK ||
-			    sadl->sdl_type != IFT_ETHER)
-				continue;
-			memcpy(&lreq.ifr_hwaddr.sa_data, CLLADDR(sadl),
-			       MIN(sadl->sdl_alen,
-				   sizeof(lreq.ifr_hwaddr.sa_data)));
-			lreq.ifr_hwaddr.sa_family =
-				sadl->sdl_family;
-			pserialize_read_exit(s);
-
-			error = copyout(&lreq, data, sizeof(lreq));
-			goto out;
-		}
-	}
-	pserialize_read_exit(s);
-
-	if (strncmp(lreq.ifr_name, "eth", 3) != 0) {
-		/* unknown interface, not even an "eth*" name */
-		error = ENODEV;
-		goto out;
-	}
-
-	for (ifnum = 0, index = 3;
-	     index < LINUX_IFNAMSIZ && lreq.ifr_name[index] != '\0';
-	     index++) {
-		ifnum *= 10;
-		ifnum += lreq.ifr_name[index] - '0';
-	}
-
-	error = EINVAL;			/* in case we don't find one */
-	s = pserialize_read_enter();
-	IFNET_READER_FOREACH(ifp) {
-		memcpy(lreq.ifr_name, ifp->if_xname,
-		       MIN(LINUX_IFNAMSIZ, IFNAMSIZ));
-		IFADDR_READER_FOREACH(ifa, ifp) {
-			sadl = satosdl(ifa->ifa_addr);
-			/* only return ethernet addresses */
-			/* XXX what about FDDI, etc. ? */
-			if (sadl->sdl_family != AF_LINK ||
-			    sadl->sdl_type != IFT_ETHER)
-				continue;
-			if (ifnum--)
-				/* not the requested iface */
-				continue;
-			memcpy(&lreq.ifr_hwaddr.sa_data,
-			       CLLADDR(sadl),
-			       MIN(sadl->sdl_alen,
-				   sizeof(lreq.ifr_hwaddr.sa_data)));
-			lreq.ifr_hwaddr.sa_family =
-				sadl->sdl_family;
-			pserialize_read_exit(s);
-
-			error = copyout(&lreq, data, sizeof(lreq));
-			goto out;
-		}
-	}
-	pserialize_read_exit(s);
-
-out:
-	KERNEL_UNLOCK_ONE(NULL);
-	fd_putfile(fd);
-	return error;
-}
-
-int
 linux_ioctl_socket(struct lwp *l, const struct linux_sys_ioctl_args *uap, register_t *retval)
 {
 	/* {
@@ -2156,10 +2335,10 @@ linux_ioctl_socket(struct lwp *l, const struct linux_sys_ioctl_args *uap, regist
 		dosys = 0;
 		break;
 	case LINUX_SIOCGIFFLAGS:
-		SCARG(&ia, com) = OSIOCGIFFLAGS;
-		break;
 	case LINUX_SIOCSIFFLAGS:
-		SCARG(&ia, com) = OSIOCSIFFLAGS;
+		error = linux_ioctl_ifflags(fp, SCARG(uap, data),
+		    com == LINUX_SIOCSIFFLAGS);
+		dosys = 0;
 		break;
 	case LINUX_SIOCGIFADDR:
 		SCARG(&ia, com) = OOSIOCGIFADDR;
@@ -2183,8 +2362,7 @@ linux_ioctl_socket(struct lwp *l, const struct linux_sys_ioctl_args *uap, regist
 		SCARG(&ia, com) = OSIOCDELMULTI;
 		break;
 	case LINUX_SIOCGIFHWADDR:
-		error = linux_getifhwaddr(l, retval, SCARG(uap, fd),
-		    SCARG(uap, data));
+		error = linux_getifhwaddr(SCARG(uap, data));
 		dosys = 0;
 		break;
 	default:
@@ -2198,6 +2376,9 @@ linux_ioctl_socket(struct lwp *l, const struct linux_sys_ioctl_args *uap, regist
 		SCARG(&ia, fd) = SCARG(uap, fd);
 		SCARG(&ia, data) = SCARG(uap, data);
 		error = sys_ioctl(curlwp, &ia, retval);
+		/* No such interface, in Linux's words. */
+		if (error == ENXIO)
+			error = ENODEV;
 	}
 
 	return error;

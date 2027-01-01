@@ -126,6 +126,9 @@ linux32_sys_statfs64(struct lwp *l, const struct linux32_sys_statfs64_args *uap,
 	struct linux_statfs64 ltmp;
 	int error;
 
+	if (SCARG(uap, sz) != sizeof ltmp)
+		return EINVAL;
+
 	sb = STATVFSBUF_GET();
 	error = do_sys_pstatvfs(l, SCARG_P32(uap, path), ST_WAIT, sb);
 	if (error == 0) {
@@ -147,6 +150,9 @@ linux32_sys_fstatfs64(struct lwp *l, const struct linux32_sys_fstatfs64_args *ua
 	struct statvfs *sb;
 	struct linux_statfs64 ltmp;
 	int error;
+
+	if (SCARG(uap, sz) != sizeof ltmp)
+		return EINVAL;
 
 	sb = STATVFSBUF_GET();
 	error = do_sys_fstatvfs(l, SCARG(uap, fd), ST_WAIT, sb);

@@ -172,7 +172,13 @@ struct linux_statfs64 {
 	u_int32_t	l_fnamelen;
 	u_int32_t	l_ffrsize;
 	u_int32_t	l_fspare[5];
-};
+}
+#if defined(__x86_64__) || defined(__i386__) || defined(__arm__) || \
+    defined(__aarch64__)
+/* 84 bytes there, also for the i386 and arm programs of 64-bit kernels. */
+__packed __aligned(4)
+#endif
+;
 #endif /* !LINUX_STATFS_64BIT */
 
 struct linux_statx_timestamp {

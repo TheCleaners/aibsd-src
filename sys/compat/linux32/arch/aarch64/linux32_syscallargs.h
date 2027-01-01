@@ -826,22 +826,22 @@ check_syscall_args(linux32_sys_set_tid_address)
 
 struct linux32_sys_timer_create_args {
 	syscallarg(clockid_t) clockid;
-	syscallarg(struct linux32_sigevent *) evp;
-	syscallarg(timer_t *) timerid;
+	syscallarg(netbsd32_voidp) evp;
+	syscallarg(netbsd32_voidp) timerid;
 };
 check_syscall_args(linux32_sys_timer_create)
 
 struct linux32_sys_timer_settime_args {
 	syscallarg(timer_t) timerid;
 	syscallarg(int) flags;
-	syscallarg(const struct linux32_itimerspec *) tim;
-	syscallarg(struct linux32_itimerspec *) otim;
+	syscallarg(netbsd32_voidp) tim;
+	syscallarg(netbsd32_voidp) otim;
 };
 check_syscall_args(linux32_sys_timer_settime)
 
 struct linux32_sys_timer_gettime_args {
 	syscallarg(timer_t) timerid;
-	syscallarg(struct linux32_itimerspec *) tim;
+	syscallarg(netbsd32_voidp) tim;
 };
 check_syscall_args(linux32_sys_timer_gettime)
 
@@ -1035,7 +1035,11 @@ struct linux32_sys_utimensat_args {
 };
 check_syscall_args(linux32_sys_utimensat)
 
-struct linux_sys_timerfd_create_args;
+struct linux32_sys_timerfd_create_args {
+	syscallarg(clockid_t) clock_id;
+	syscallarg(int) flags;
+};
+check_syscall_args(linux32_sys_timerfd_create)
 
 struct linux32_sys_eventfd_args {
 	syscallarg(unsigned int) initval;
@@ -1053,14 +1057,14 @@ check_syscall_args(linux32_sys_fallocate)
 struct linux32_sys_timerfd_settime_args {
 	syscallarg(int) fd;
 	syscallarg(int) flags;
-	syscallarg(const struct linux32_itimerspec *) tim;
-	syscallarg(struct linux32_itimerspec *) otim;
+	syscallarg(netbsd32_voidp) tim;
+	syscallarg(netbsd32_voidp) otim;
 };
 check_syscall_args(linux32_sys_timerfd_settime)
 
 struct linux32_sys_timerfd_gettime_args {
 	syscallarg(int) fd;
-	syscallarg(struct linux32_itimerspec *) tim;
+	syscallarg(netbsd32_voidp) tim;
 };
 check_syscall_args(linux32_sys_timerfd_gettime)
 
@@ -1591,7 +1595,7 @@ int	netbsd32___futex_get_robust_list(struct lwp *, const struct netbsd32___futex
 
 int	linux32_sys_utimensat(struct lwp *, const struct linux32_sys_utimensat_args *, register_t *);
 
-int	linux_sys_timerfd_create(struct lwp *, const struct linux_sys_timerfd_create_args *, register_t *);
+int	linux32_sys_timerfd_create(struct lwp *, const struct linux32_sys_timerfd_create_args *, register_t *);
 
 int	linux32_sys_eventfd(struct lwp *, const struct linux32_sys_eventfd_args *, register_t *);
 

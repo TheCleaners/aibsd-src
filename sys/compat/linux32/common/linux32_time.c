@@ -426,8 +426,8 @@ linux32_sys_timer_create(struct lwp *l,
 
 	error = linux_to_native_timer_create_clockid(&id, SCARG(uap, clockid));
 	if (error == 0) {
-		error = timer_create1(SCARG(uap, timerid), id,
-		    (void *)SCARG(uap, evp), linux32_sigevent_copyin, l);
+		error = timer_create1(SCARG_P32(uap, timerid), id,
+		    SCARG_P32(uap, evp), linux32_sigevent_copyin, l);
 	}
 
 	return error;
@@ -447,13 +447,13 @@ linux32_sys_timer_settime(struct lwp *l,
 	struct linux32_itimerspec tim, otim;
 	int error;
 
-	error = copyin(SCARG(uap, tim), &tim, sizeof(tim));
+	error = copyin(SCARG_P32(uap, tim), &tim, sizeof(tim));
 	if (error) {
 		return error;
 	}
 	linux32_to_native_itimerspec(&value, &tim);
 
-	if (SCARG(uap, otim)) {
+	if (SCARG_P32(uap, otim)) {
 		ovp = &ovalue;
 	}
 
@@ -469,7 +469,7 @@ linux32_sys_timer_settime(struct lwp *l,
 
 	if (ovp) {
 		native_to_linux32_itimerspec(&otim, ovp);
-		error = copyout(&otim, SCARG(uap, otim), sizeof(otim));
+		error = copyout(&otim, SCARG_P32(uap, otim), sizeof(otim));
 	}
 
 	return error;
@@ -490,7 +490,7 @@ linux32_sys_timer_gettime(struct lwp *l,
 	error = dotimer_gettime(SCARG(uap, timerid), l->l_proc, &its);
 	if (error == 0) {
 		native_to_linux32_itimerspec(&lits, &its);
-		error = copyout(&lits, SCARG(uap, tim), sizeof(lits));
+		error = copyout(&lits, SCARG_P32(uap, tim), sizeof(lits));
 	}
 
 	return error;
@@ -504,6 +504,23 @@ linux32_sys_timer_gettime(struct lwp *l,
 /*
  * timerfd_create() is handled by the standard COMPAT_LINUX call.
  */
+
+int
+linux32_sys_timerfd_create(struct lwp *l,
+    const struct linux32_sys_timerfd_create_args *uap, register_t *retval)
+{
+	/* {
+		syscallarg(clockid_t) clock_id;
+		syscallarg(int) flags;
+	} */
+	struct linux_sys_timerfd_create_args ua;
+
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TO64_UAP(clock_id);
+	NETBSD32TO64_UAP(flags);
+
+	return linux_sys_timerfd_create(l, &ua, retval);
+}
 
 int
 linux32_sys_timerfd_gettime(struct lwp *l,
@@ -520,7 +537,7 @@ linux32_sys_timerfd_gettime(struct lwp *l,
 	error = do_timerfd_gettime(l, SCARG(uap, fd), &its, retval);
 	if (error == 0) {
 		native_to_linux32_itimerspec(&lits, &its);
-		error = copyout(&lits, SCARG(uap, tim), sizeof(lits));
+		error = copyout(&lits, SCARG_P32(uap, tim), sizeof(lits));
 	}
 
 	return error;
@@ -541,7 +558,7 @@ linux32_sys_timerfd_settime(struct lwp *l,
 	int nflags;
 	int error;
 
-	error = copyin(SCARG(uap, tim), &lits, sizeof(lits));
+	error = copyin(SCARG_P32(uap, tim), &lits, sizeof(lits));
 	if (error) {
 		return error;
 	}
@@ -553,7 +570,7 @@ linux32_sys_timerfd_settime(struct lwp *l,
 		return error;
 	}
 
-	if (SCARG(uap, otim)) {
+	if (SCARG_P32(uap, otim)) {
 		oitsp = &oits;
 	}
 
@@ -561,7 +578,7 @@ linux32_sys_timerfd_settime(struct lwp *l,
 	    &nits, oitsp, retval);
 	if (error == 0 && oitsp != NULL) {
 		native_to_linux32_itimerspec(&lits, oitsp);
-		error = copyout(&lits, SCARG(uap, otim), sizeof(lits));
+		error = copyout(&lits, SCARG_P32(uap, otim), sizeof(lits));
 	}
 
 	return error;

@@ -32,6 +32,8 @@
 #ifndef _LINUX_TERMIOS_H
 #define _LINUX_TERMIOS_H
 
+#include <sys/unistd.h>
+
 #if defined(__i386__)
 #include <compat/linux/arch/i386/linux_termios.h>
 #elif defined(__m68k__)
@@ -170,15 +172,39 @@ struct linux_termios {
 
 static linux_speed_t linux_speeds[] = {
 	0, 50, 75, 110, 134, 150, 200, 300, 600, 1200, 1800, 2400, 4800,
-	9600, 19200, 38400, 57600, 115200, 230400
+	9600, 19200, 38400, 57600, 115200, 230400,
+#ifdef LINUX_B4000000
+	460800, 500000, 576000, 921600, 1000000, 1152000, 1500000, 2000000,
+	2500000, 3000000, 3500000, 4000000
+#endif
 };
 
 static const int linux_spmasks[] = {
 	LINUX_B0, LINUX_B50, LINUX_B75, LINUX_B110, LINUX_B134, LINUX_B150,
 	LINUX_B200, LINUX_B300, LINUX_B600, LINUX_B1200, LINUX_B1800,
 	LINUX_B2400, LINUX_B4800, LINUX_B9600, LINUX_B19200, LINUX_B38400,
-	LINUX_B57600, LINUX_B115200, LINUX_B230400
+	LINUX_B57600, LINUX_B115200, LINUX_B230400,
+#ifdef LINUX_B4000000
+	LINUX_B460800, LINUX_B500000, LINUX_B576000, LINUX_B921600,
+	LINUX_B1000000, LINUX_B1152000, LINUX_B1500000, LINUX_B2000000,
+	LINUX_B2500000, LINUX_B3000000, LINUX_B3500000, LINUX_B4000000
+#endif
 };
+
+/* A control character that is switched off is 0 there, ours is not. */
+static __unused cc_t
+linux_cc_to_bsd(cc_t c)
+{
+
+	return c == 0 ? _POSIX_VDISABLE : c;
+}
+
+static __unused cc_t
+bsd_cc_to_linux(cc_t c)
+{
+
+	return c == _POSIX_VDISABLE ? 0 : c;
+}
 
 /* The speed that a code in c_cflag stands for, or old if we know none. */
 static int
@@ -300,12 +326,12 @@ linux_termio_to_bsd_termios(struct linux_termio *lt, struct termios *bts)
 	bts->c_ispeed = bts->c_ospeed =
 	    linux_baud_to_speed(lt->c_cflag, bts->c_ospeed);
 
-	bts->c_cc[VINTR] = lt->c_cc[LINUX_OLD_VINTR];
-	bts->c_cc[VQUIT] = lt->c_cc[LINUX_OLD_VQUIT];
-	bts->c_cc[VERASE] = lt->c_cc[LINUX_OLD_VERASE];
-	bts->c_cc[VKILL] = lt->c_cc[LINUX_OLD_VKILL];
+	bts->c_cc[VINTR] = linux_cc_to_bsd(lt->c_cc[LINUX_OLD_VINTR]);
+	bts->c_cc[VQUIT] = linux_cc_to_bsd(lt->c_cc[LINUX_OLD_VQUIT]);
+	bts->c_cc[VERASE] = linux_cc_to_bsd(lt->c_cc[LINUX_OLD_VERASE]);
+	bts->c_cc[VKILL] = linux_cc_to_bsd(lt->c_cc[LINUX_OLD_VKILL]);
 #if LINUX_VEOF < LINUX_NCC
-	bts->c_cc[VEOF] = lt->c_cc[LINUX_OLD_VEOF];
+	bts->c_cc[VEOF] = linux_cc_to_bsd(lt->c_cc[LINUX_OLD_VEOF]);
 #endif
 	bts->c_cc[VTIME] = lt->c_cc[LINUX_OLD_VTIME];
 	bts->c_cc[VMIN] = lt->c_cc[LINUX_OLD_VMIN];
@@ -387,12 +413,12 @@ bsd_termios_to_linux_termio(struct termios *bts, struct linux_termio *lt)
 	}
 	lt->c_cflag |= mask;
 
-	lt->c_cc[LINUX_OLD_VINTR] = bts->c_cc[VINTR];
-	lt->c_cc[LINUX_OLD_VQUIT] = bts->c_cc[VQUIT];
-	lt->c_cc[LINUX_OLD_VERASE] = bts->c_cc[VERASE];
-	lt->c_cc[LINUX_OLD_VKILL] = bts->c_cc[VKILL];
+	lt->c_cc[LINUX_OLD_VINTR] = bsd_cc_to_linux(bts->c_cc[VINTR]);
+	lt->c_cc[LINUX_OLD_VQUIT] = bsd_cc_to_linux(bts->c_cc[VQUIT]);
+	lt->c_cc[LINUX_OLD_VERASE] = bsd_cc_to_linux(bts->c_cc[VERASE]);
+	lt->c_cc[LINUX_OLD_VKILL] = bsd_cc_to_linux(bts->c_cc[VKILL]);
 #if LINUX_OLD_VEOF < LINUX_NCC
-	lt->c_cc[LINUX_OLD_VEOF] = bts->c_cc[VEOF];
+	lt->c_cc[LINUX_OLD_VEOF] = bsd_cc_to_linux(bts->c_cc[VEOF]);
 #endif
 	lt->c_cc[LINUX_OLD_VTIME] = bts->c_cc[VTIME];
 	lt->c_cc[LINUX_OLD_VMIN] = bts->c_cc[VMIN];
@@ -478,22 +504,22 @@ linux_termios_to_bsd_termios(struct linux_termios *lts, struct termios *bts)
 	if (bts->c_ospeed == 0)
 		bts->c_ospeed = -1;
 
-	bts->c_cc[VINTR] = lts->c_cc[LINUX_VINTR];
-	bts->c_cc[VQUIT] = lts->c_cc[LINUX_VQUIT];
-	bts->c_cc[VERASE] = lts->c_cc[LINUX_VERASE];
-	bts->c_cc[VKILL] = lts->c_cc[LINUX_VKILL];
-	bts->c_cc[VEOF] = lts->c_cc[LINUX_VEOF];
+	bts->c_cc[VINTR] = linux_cc_to_bsd(lts->c_cc[LINUX_VINTR]);
+	bts->c_cc[VQUIT] = linux_cc_to_bsd(lts->c_cc[LINUX_VQUIT]);
+	bts->c_cc[VERASE] = linux_cc_to_bsd(lts->c_cc[LINUX_VERASE]);
+	bts->c_cc[VKILL] = linux_cc_to_bsd(lts->c_cc[LINUX_VKILL]);
+	bts->c_cc[VEOF] = linux_cc_to_bsd(lts->c_cc[LINUX_VEOF]);
 	bts->c_cc[VTIME] = lts->c_cc[LINUX_VTIME];
 	bts->c_cc[VMIN] = lts->c_cc[LINUX_VMIN];
-	bts->c_cc[VEOL] = lts->c_cc[LINUX_VEOL];
-	bts->c_cc[VEOL2] = lts->c_cc[LINUX_VEOL2];
-	bts->c_cc[VWERASE] = lts->c_cc[LINUX_VWERASE];
-	bts->c_cc[VSUSP] = lts->c_cc[LINUX_VSUSP];
-	bts->c_cc[VSTART] = lts->c_cc[LINUX_VSTART];
-	bts->c_cc[VSTOP] = lts->c_cc[LINUX_VSTOP];
-	bts->c_cc[VLNEXT] = lts->c_cc[LINUX_VLNEXT];
-	bts->c_cc[VDISCARD] = lts->c_cc[LINUX_VDISCARD];
-	bts->c_cc[VREPRINT] = lts->c_cc[LINUX_VREPRINT];
+	bts->c_cc[VEOL] = linux_cc_to_bsd(lts->c_cc[LINUX_VEOL]);
+	bts->c_cc[VEOL2] = linux_cc_to_bsd(lts->c_cc[LINUX_VEOL2]);
+	bts->c_cc[VWERASE] = linux_cc_to_bsd(lts->c_cc[LINUX_VWERASE]);
+	bts->c_cc[VSUSP] = linux_cc_to_bsd(lts->c_cc[LINUX_VSUSP]);
+	bts->c_cc[VSTART] = linux_cc_to_bsd(lts->c_cc[LINUX_VSTART]);
+	bts->c_cc[VSTOP] = linux_cc_to_bsd(lts->c_cc[LINUX_VSTOP]);
+	bts->c_cc[VLNEXT] = linux_cc_to_bsd(lts->c_cc[LINUX_VLNEXT]);
+	bts->c_cc[VDISCARD] = linux_cc_to_bsd(lts->c_cc[LINUX_VDISCARD]);
+	bts->c_cc[VREPRINT] = linux_cc_to_bsd(lts->c_cc[LINUX_VREPRINT]);
 }
 
 static void
@@ -583,22 +609,22 @@ bsd_termios_to_linux_termios(struct termios *bts, struct linux_termios *lts)
 		bts->c_ospeed = 0;
 	lts->c_cflag |= mask;
 
-	lts->c_cc[LINUX_VINTR] = bts->c_cc[VINTR];
-	lts->c_cc[LINUX_VQUIT] = bts->c_cc[VQUIT];
-	lts->c_cc[LINUX_VERASE] = bts->c_cc[VERASE];
-	lts->c_cc[LINUX_VKILL] = bts->c_cc[VKILL];
-	lts->c_cc[LINUX_VEOF] = bts->c_cc[VEOF];
+	lts->c_cc[LINUX_VINTR] = bsd_cc_to_linux(bts->c_cc[VINTR]);
+	lts->c_cc[LINUX_VQUIT] = bsd_cc_to_linux(bts->c_cc[VQUIT]);
+	lts->c_cc[LINUX_VERASE] = bsd_cc_to_linux(bts->c_cc[VERASE]);
+	lts->c_cc[LINUX_VKILL] = bsd_cc_to_linux(bts->c_cc[VKILL]);
+	lts->c_cc[LINUX_VEOF] = bsd_cc_to_linux(bts->c_cc[VEOF]);
 	lts->c_cc[LINUX_VTIME] = bts->c_cc[VTIME];
 	lts->c_cc[LINUX_VMIN] = bts->c_cc[VMIN];
-	lts->c_cc[LINUX_VEOL] = bts->c_cc[VEOL];
-	lts->c_cc[LINUX_VEOL2] = bts->c_cc[VEOL2];
-	lts->c_cc[LINUX_VWERASE] = bts->c_cc[VWERASE];
-	lts->c_cc[LINUX_VSUSP] = bts->c_cc[VSUSP];
-	lts->c_cc[LINUX_VSTART] = bts->c_cc[VSTART];
-	lts->c_cc[LINUX_VSTOP] = bts->c_cc[VSTOP];
-	lts->c_cc[LINUX_VLNEXT] = bts->c_cc[VLNEXT];
-	lts->c_cc[LINUX_VDISCARD] = bts->c_cc[VDISCARD];
-	lts->c_cc[LINUX_VREPRINT] = bts->c_cc[VREPRINT];
+	lts->c_cc[LINUX_VEOL] = bsd_cc_to_linux(bts->c_cc[VEOL]);
+	lts->c_cc[LINUX_VEOL2] = bsd_cc_to_linux(bts->c_cc[VEOL2]);
+	lts->c_cc[LINUX_VWERASE] = bsd_cc_to_linux(bts->c_cc[VWERASE]);
+	lts->c_cc[LINUX_VSUSP] = bsd_cc_to_linux(bts->c_cc[VSUSP]);
+	lts->c_cc[LINUX_VSTART] = bsd_cc_to_linux(bts->c_cc[VSTART]);
+	lts->c_cc[LINUX_VSTOP] = bsd_cc_to_linux(bts->c_cc[VSTOP]);
+	lts->c_cc[LINUX_VLNEXT] = bsd_cc_to_linux(bts->c_cc[VLNEXT]);
+	lts->c_cc[LINUX_VDISCARD] = bsd_cc_to_linux(bts->c_cc[VDISCARD]);
+	lts->c_cc[LINUX_VREPRINT] = bsd_cc_to_linux(bts->c_cc[VREPRINT]);
 	lts->c_cc[LINUX_VSWTC] = 0;
 
 	/* XXX should be fixed someday */
