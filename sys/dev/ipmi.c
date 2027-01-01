@@ -93,6 +93,7 @@ __KERNEL_RCSID(0, "$NetBSD: ipmi.c,v 1.14 2024/12/04 15:26:07 riastradh Exp $");
 #include <sys/ioctl.h>
 #include <sys/poll.h>
 #include <sys/conf.h>
+#include <sys/vnode.h>
 
 #include <dev/isa/isareg.h>
 #include <dev/isa/isavar.h>
@@ -121,6 +122,8 @@ const struct cdevsw ipmi_cdevsw = {
 	.d_mmap = nommap,
 	.d_kqfilter = nokqfilter,
 	.d_discard = nodiscard,
+	.d_cfdriver = &ipmi_cd,
+	.d_devtounit = dev_minor_unit,
 	.d_flag = D_OTHER
 };
 
@@ -1999,8 +2002,6 @@ ipmi_thread(void *cookie)
 	struct ipmi_device_id	id;
 	int i;
 
-	sc->sc_thread_running = true;
-
 	/* setup ticker */
 	sc->sc_max_retries = hz * 90; /* 90 seconds max */
 
@@ -2164,11 +2165,17 @@ ipmi_attach(device_t parent, device_t self, void *aux)
 	cv_init(&sc->sc_poll_cv, "ipmipoll");
 	cv_init(&sc->sc_mode_cv, "ipmimode");
 
+	/* Before the thread: a detach may clear it before the thread runs. */
+	sc->sc_thread_running = true;
+
+	/* The thread may be done with its part before kthread_create returns. */
+	config_pending_incr(self);
 	if (kthread_create(PRI_NONE, KTHREAD_MUSTJOIN, NULL, ipmi_thread, self,
 	    &sc->sc_kthread, "%s", device_xname(self)) != 0) {
 		aprint_error_dev(self, "unable to create thread, disabled\n");
-	} else
-		config_pending_incr(self);
+		sc->sc_kthread = NULL;
+		config_pending_decr(self);
+	}
 }
 
 static int
@@ -2177,13 +2184,20 @@ ipmi_detach(device_t self, int flags)
 	struct ipmi_sensor *i;
 	int rc;
 	struct ipmi_softc *sc = device_private(self);
+	int maj, mn;
 
+	/* Without its thread the device has set nothing up. */
+	if (sc->sc_kthread == NULL)
+		goto destroy;
+
+	/* The thread registers the watchdog before it is ready. */
+	rc = 0;
 	mutex_enter(&sc->sc_poll_mtx);
-	sc->sc_thread_running = false;
-	cv_signal(&sc->sc_poll_cv);
+	while (!sc->sc_thread_ready && rc == 0)
+		rc = cv_wait_sig(&sc->sc_mode_cv, &sc->sc_poll_mtx);
 	mutex_exit(&sc->sc_poll_mtx);
-	if (sc->sc_kthread)
-		(void)kthread_join(sc->sc_kthread);
+	if (rc)
+		return EINTR;
 
 	if ((rc = sysmon_wdog_unregister(&sc->sc_wdog)) != 0) {
 		if (rc == ERESTART)
@@ -2196,8 +2210,21 @@ ipmi_detach(device_t self, int flags)
 	sc->sc_wdog.smw_mode |= WDOG_MODE_DISARMED;
 	sc->sc_wdog.smw_period = WDOG_PERIOD_DEFAULT;
 
-	if ((rc = ipmi_watchdog_setmode(&sc->sc_wdog)) != 0)
+	if ((rc = ipmi_watchdog_setmode(&sc->sc_wdog)) != 0) {
+		(void)sysmon_wdog_register(&sc->sc_wdog);
 		return rc;
+	}
+
+	/* Close who has the node open, and wait for them to leave. */
+	maj = cdevsw_lookup_major(&ipmi_cdevsw);
+	mn = device_unit(self);
+	vdevgone(maj, mn, mn, VCHR);
+
+	mutex_enter(&sc->sc_poll_mtx);
+	sc->sc_thread_running = false;
+	cv_signal(&sc->sc_poll_cv);
+	mutex_exit(&sc->sc_poll_mtx);
+	(void)kthread_join(sc->sc_kthread);
 
 	ipmi_enabled = 0;
 
@@ -2219,6 +2246,7 @@ ipmi_detach(device_t self, int flags)
 
 	ipmi_unmap_regs(sc);
 
+destroy:
 	cv_destroy(&sc->sc_mode_cv);
 	cv_destroy(&sc->sc_poll_cv);
 	mutex_destroy(&sc->sc_poll_mtx);
@@ -2273,7 +2301,7 @@ ipmi_watchdog_setmode(struct sysmon_wdog *smwdog)
 	/* Wait until the device is initialized */
 	rc = 0;
 	mutex_enter(&sc->sc_poll_mtx);
-	while (sc->sc_thread_ready)
+	while (!sc->sc_thread_ready && rc == 0)
 		rc = cv_wait_sig(&sc->sc_mode_cv, &sc->sc_poll_mtx);
 	mutex_exit(&sc->sc_poll_mtx);
 	if (rc)
