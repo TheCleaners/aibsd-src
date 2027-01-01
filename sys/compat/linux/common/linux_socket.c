@@ -86,6 +86,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_socket.c,v 1.164 2026/10/17 14:59:45 alnsn Exp
 #include <compat/linux/common/linux_ioctl.h>
 #include <compat/linux/common/linux_sched.h>
 #include <compat/linux/common/linux_socket.h>
+#include <compat/linux/common/linux_netlink.h>
 #include <compat/linux/common/linux_fcntl.h>
 #if !defined(__aarch64__) && !defined(__alpha__) && !defined(__amd64__)
 #include <compat/linux/common/linux_socketcall.h>
@@ -151,7 +152,7 @@ static const int linux_to_bsd_domain_[LINUX_AF_MAX] = {
 	-1,		/* LINUX_AF_NETBEUI */
 	-1,		/* LINUX_AF_SECURITY */
 	pseudo_AF_KEY,
-	AF_ROUTE,	/* LINUX_AF_NETLINK */
+	AF_LINUX_NETLINK,
 	-1,		/* LINUX_AF_PACKET */
 	-1,		/* LINUX_AF_ASH */
 	-1,		/* LINUX_AF_ECONET */
@@ -179,7 +180,7 @@ static const int bsd_to_linux_domain_[AF_MAX] = {
 	-1,		/* AF_LAT */
 	-1,		/* AF_HYLINK */
 	LINUX_AF_APPLETALK,
-	LINUX_AF_NETLINK,
+	-1,		/* AF_OROUTE */
 	-1,		/* AF_LINK */
 	-1,		/* AF_XTP */
 	-1,		/* AF_COIP */
@@ -238,6 +239,9 @@ linux_to_bsd_domain(int ldom)
 static int
 bsd_to_linux_domain(int bdom)
 {
+	/* Outside the table: no domain of ours has this number. */
+	if (bdom == AF_LINUX_NETLINK)
+		return LINUX_AF_NETLINK;
 	if (bdom < 0 || bdom >= AF_MAX)
 		return (-1);
 
@@ -330,6 +334,15 @@ linux_sys_socket(struct lwp *l, const struct linux_sys_socket_args *uap, registe
 	struct sys___socket30_args bsa;
 	int error;
 
+	if (SCARG(uap, domain) == LINUX_AF_NETLINK) {
+		const int type = linux_to_bsd_type(SCARG(uap, type));
+
+		if (type == -1)
+			return EINVAL;
+		return linux_netlink_socket(l, type, SCARG(uap, protocol),
+		    retval);
+	}
+
 	memset(&bsa, 0, sizeof(bsa));
 	SCARG(&bsa, protocol) = SCARG(uap, protocol);
 	SCARG(&bsa, domain) = linux_to_bsd_domain(SCARG(uap, domain));
@@ -338,13 +351,6 @@ linux_sys_socket(struct lwp *l, const struct linux_sys_socket_args *uap, registe
 	SCARG(&bsa, type) = linux_to_bsd_type(SCARG(uap, type));
 	if (SCARG(&bsa, type) == -1)
 		return EINVAL;
-	/*
-	 * Apparently linux uses this to talk to ISDN sockets. If we fail
-	 * now programs seems to handle it, but if we don't we are going
-	 * to fail when we bind and programs don't handle this well.
-	 */
-	if (SCARG(&bsa, domain) == AF_ROUTE && SCARG(&bsa, type) == SOCK_RAW)
-		return ENOTSUP;
 	error = sys___socket30(l, &bsa, retval);
 
 #ifdef INET6
@@ -381,6 +387,9 @@ linux_sys_socketpair(struct lwp *l, const struct linux_sys_socketpair_args *uap,
 		syscallarg(int *) rsv;
 	} */
 	struct sys_socketpair_args bsa;
+
+	if (SCARG(uap, domain) == LINUX_AF_NETLINK)
+		return EOPNOTSUPP;
 
 	memset(&bsa, 0, sizeof(bsa));
 	SCARG(&bsa, domain) = linux_to_bsd_domain(SCARG(uap, domain));
@@ -1071,7 +1080,8 @@ linux_sys_recvfrom(struct lwp *l, const struct linux_sys_recvfrom_args *uap, reg
 	aiov.iov_len = SCARG(uap, len);
 	msg.msg_flags = bflags & MSG_USERFLAGS;
 
-	error = do_sys_recvmsg(l, SCARG(uap, s), &msg, &from, NULL, retval);
+	error = linux_netlink_recvmsg(l, SCARG(uap, s), &msg, &from, NULL,
+	    retval);
 	if (error)
 		return error;
 
@@ -1203,7 +1213,7 @@ linux_do_recvmsg(struct lwp *l, int s, struct linux_msghdr *lmsg, int flags,
 	if (!c32)
 		msg.msg_flags |= MSG_IOVUSRSPACE;
 
-	error = do_sys_recvmsg(l, s, &msg, &from,
+	error = linux_netlink_recvmsg(l, s, &msg, &from,
 	    msg.msg_control != NULL ? &control : NULL, retval);
 	if (error != 0)
 		return error;
@@ -1617,6 +1627,19 @@ linux_sys_setsockopt(struct lwp *l, const struct linux_sys_setsockopt_args *uap,
 	struct sys_setsockopt_args bsa;
 	int name;
 
+	if (SCARG(uap, level) == LINUX_SOL_NETLINK &&
+	    linux_netlink_fd_p(SCARG(uap, s)))
+		return linux_netlink_setsockopt(l, SCARG(uap, s),
+		    SCARG(uap, optname), SCARG(uap, optval),
+		    SCARG(uap, optlen));
+	if (SCARG(uap, level) == LINUX_SOL_SOCKET &&
+	    (SCARG(uap, optname) == LINUX_SO_SNDBUF ||
+	    SCARG(uap, optname) == LINUX_SO_RCVBUF) &&
+	    linux_netlink_fd_p(SCARG(uap, s)))
+		return linux_netlink_setbuf(l, SCARG(uap, s),
+		    linux_to_bsd_so_sockopt(SCARG(uap, optname)),
+		    SCARG(uap, optval), SCARG(uap, optlen));
+
 	memset(&bsa, 0, sizeof(bsa));
 	SCARG(&bsa, s) = SCARG(uap, s);
 	SCARG(&bsa, level) = linux_to_bsd_sopt_level(SCARG(uap, level));
@@ -1710,6 +1733,12 @@ linux_sys_getsockopt(struct lwp *l, const struct linux_sys_getsockopt_args *uap,
 	} */
 	struct sys_getsockopt_args bga;
 	int name, error;
+
+	if (SCARG(uap, level) == LINUX_SOL_NETLINK &&
+	    linux_netlink_fd_p(SCARG(uap, s)))
+		return linux_netlink_getsockopt(l, SCARG(uap, s),
+		    SCARG(uap, optname), SCARG(uap, optval),
+		    SCARG(uap, optlen));
 
 	memset(&bga, 0, sizeof(bga));
 	SCARG(&bga, s) = SCARG(uap, s);
@@ -2272,6 +2301,8 @@ linux_sys_connect(struct lwp *l, const struct linux_sys_connect_args *uap, regis
 		return error;
 
 	error = do_sys_connect(l, SCARG(uap, s), (struct sockaddr *)&sb);
+	if (error == EAFNOSUPPORT && linux_netlink_fd_p(SCARG(uap, s)))
+		error = EINVAL;
 
 	if (error == EISCONN) {
 		struct socket *so;
@@ -2333,7 +2364,10 @@ linux_sys_bind(struct lwp *l, const struct linux_sys_bind_args *uap, register_t 
 	if (error)
 		return (error);
 
-	return do_sys_bind(l, SCARG(uap, s), (struct sockaddr *)&sb);
+	error = do_sys_bind(l, SCARG(uap, s), (struct sockaddr *)&sb);
+	if (error == EAFNOSUPPORT && linux_netlink_fd_p(SCARG(uap, s)))
+		error = EINVAL;
+	return error;
 }
 
 int
@@ -2761,7 +2795,7 @@ linux_sys_recvmmsg(struct lwp *l, const struct linux_sys_recvmmsg_args *uap,
 			from = NULL;
 		}
 
-		error = do_sys_recvmsg_so(l, s, so, msg, &from,
+		error = linux_netlink_recvmsg_so(l, s, so, msg, &from,
 		    msg->msg_control != NULL ? &control : NULL, retval);
 		if (error) {
 			if (error == EAGAIN && dg > 0)

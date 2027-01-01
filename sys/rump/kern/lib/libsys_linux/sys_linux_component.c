@@ -7,6 +7,7 @@ __KERNEL_RCSID(0, "$NetBSD: sys_linux_component.c,v 1.7 2019/01/27 09:19:37 rin 
 #include <sys/proc.h>
 
 #include <compat/linux/common/linux_errno.h>
+#include <compat/linux/common/linux_netlink.h>
 
 #include <uvm/uvm_extern.h>
 
@@ -45,6 +46,7 @@ RUMP_COMPONENT(RUMP_COMPONENT_KERN)
 {
 	extern struct emul *emul_default;
 
+	linux_netlink_init();
 	emul_default = &emul_rump_sys_linux;
 }
 

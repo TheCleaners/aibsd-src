@@ -199,6 +199,67 @@ Newer version of Linux use
 for network information, such as NIS and DNS.
 You must create or get a valid copy of this file and put it in
 .Pa /emul/linux/etc .
+.Ss Network configuration
+Linux programs list interfaces, addresses, routes and neighbors through
+netlink sockets, and set nothing up for it:
+.Xr ifconfig 8 ,
+.Xr route 8
+and the rest of
+.Nx
+remain the way to configure the network.
+.Dv AF_NETLINK
+sockets speak the
+.Dv NETLINK_ROUTE
+protocol, which is what
+.Xr ip 8
+of iproute2 and the
+.Fn getifaddrs
+and
+.Fn if_nameindex
+functions of the Linux C libraries use.
+.Pp
+These requests are answered:
+.Bl -tag -width "RTM_GETNEIGH" -offset indent
+.It Dv RTM_GETLINK
+All interfaces, or one by index or name.
+.It Dv RTM_GETADDR
+IPv4 and IPv6 addresses.
+.It Dv RTM_GETROUTE
+The IPv4 and IPv6 routing tables, or the route to one destination.
+.It Dv RTM_GETNEIGH
+The ARP and neighbor discovery caches.
+.El
+.Pp
+Interfaces keep their
+.Nx
+names.
+Routes that
+.Nx
+rejects or discards appear as Linux's unreachable and blackhole routes,
+the addresses of the machine in the table
+.Dq local ,
+and everything else in the table
+.Dq main .
+.Pp
+Every request that would change something, and every request not listed,
+is answered with the netlink error
+.Er EOPNOTSUPP .
+Other netlink protocols cannot be opened, and there are no multicast
+groups: programs that want to be told of changes get an error when they
+subscribe.
+Which interfaces belong to a bridge or an aggregation, and the parent of
+a
+.Xr vlan 4
+interface, are not reported.
+.Pp
+The
+.Dv compat_linux
+module cannot be unloaded while a netlink socket is open, including one
+that was passed or left to a native program.
+.Sh SEE ALSO
+.Xr netstat 1 ,
+.Xr ifconfig 8 ,
+.Xr route 8
 .Sh CAVEATS
 .Nm
 is generally not enabled in

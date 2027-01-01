@@ -48,6 +48,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_mod.c,v 1.17 2024/10/01 16:41:29 riastradh Exp
 
 #include <compat/linux/common/linux_sysctl.h>
 #include <compat/linux/common/linux_exec.h>
+#include <compat/linux/common/linux_netlink.h>
 
 #if defined(EXEC_ELF32) && ELFSIZE == 32
 # define	MD1	",exec_elf32"
@@ -162,12 +163,27 @@ compat_linux_modcmd(modcmd_t cmd, void *arg)
 
 	switch (cmd) {
 	case MODULE_CMD_INIT:
-		return exec_add(linux_execsw, __arraycount(linux_execsw));
+		linux_netlink_init();
+		error = exec_add(linux_execsw, __arraycount(linux_execsw));
+		if (error)
+			(void)linux_netlink_fini();
+		return error;
 
 	case MODULE_CMD_FINI:
 		error = exec_remove(linux_execsw, __arraycount(linux_execsw));
 		if (error)
 			return error;
+		/*
+		 * No Linux program is left to make a netlink socket, but
+		 * one they made may be open in a native program.
+		 */
+		error = linux_netlink_fini();
+		if (error) {
+			if (linux_enabled)
+				(void)exec_add(linux_execsw,
+				    __arraycount(linux_execsw));
+			return error;
+		}
 		linux_sysctl_fini();
 		return 0;
 
