@@ -113,11 +113,10 @@ struct ipmi_softc {
 	char		sc_buf[IPMI_MAX_RX + 3];
 	bool		sc_buf_rsvd;
 
-	/* request busy */
-	int		sc_mode;
-#define IPMI_MODE_IDLE		0
-#define IPMI_MODE_COMMAND	1
-#define IPMI_MODE_ENVSYS	2
+	/* The answer to a command from /dev/ipmi, until it is asked for. */
+	uint8_t		sc_resp[IPMI_MAX_RX];
+	int		sc_resp_len;
+	uint8_t		sc_resp_ccode;
 	bool		sc_sent;
 
 	/* dummy */

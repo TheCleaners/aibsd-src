@@ -2129,18 +2129,12 @@ ipmi_thread(void *cookie)
 	sc->sc_thread_ready = true;
 	cv_broadcast(&sc->sc_mode_cv);
 	while (sc->sc_thread_running) {
-		while (sc->sc_mode == IPMI_MODE_COMMAND)
-			cv_wait(&sc->sc_mode_cv, &sc->sc_poll_mtx);
-		sc->sc_mode = IPMI_MODE_ENVSYS;
-
 		if (sc->sc_tickle_due) {
 			ipmi_dotickle(sc);
 			sc->sc_tickle_due = false;
 		}
 		ipmi_refresh_sensors(sc);
 
-		sc->sc_mode = IPMI_MODE_IDLE;
-		cv_broadcast(&sc->sc_mode_cv);
 		cv_timedwait(&sc->sc_poll_cv, &sc->sc_poll_mtx,
 		    SENSOR_REFRESH_RATE);
 	}
@@ -2405,12 +2399,10 @@ ipmi_close(dev_t dev, int flag, int fmt, lwp_t *l)
 	if ((sc = device_lookup_private(&ipmi_cd, unit)) == NULL)
 		return (ENXIO);
 
-	mutex_enter(&sc->sc_poll_mtx);
-	if (sc->sc_mode == IPMI_MODE_COMMAND) {
-		sc->sc_mode = IPMI_MODE_IDLE;
-		cv_broadcast(&sc->sc_mode_cv);
-	}
-	mutex_exit(&sc->sc_poll_mtx);
+	/* Nobody is going to ask for the answer. */
+	mutex_enter(&sc->sc_cmd_mtx);
+	sc->sc_sent = false;
+	mutex_exit(&sc->sc_cmd_mtx);
 	return 0;
 }
 
@@ -2428,21 +2420,6 @@ ipmi_ioctl(dev_t dev, u_long cmd, void *data, int flag, lwp_t *l)
 	if ((sc = device_lookup_private(&ipmi_cd, unit)) == NULL)
 		return (ENXIO);
 
-	switch (cmd) {
-	case IPMICTL_SEND_COMMAND:
-		mutex_enter(&sc->sc_poll_mtx);
-		while (sc->sc_mode == IPMI_MODE_ENVSYS) {
-			error = cv_wait_sig(&sc->sc_mode_cv, &sc->sc_poll_mtx);
-			if (error == EINTR) {
-				mutex_exit(&sc->sc_poll_mtx);
-				return error;
-			}
-		}
-		sc->sc_mode = IPMI_MODE_COMMAND;
-		mutex_exit(&sc->sc_poll_mtx);
-		break;
-	}
-
 	mutex_enter(&sc->sc_cmd_mtx);
 
 	switch (cmd) {
@@ -2456,9 +2433,8 @@ ipmi_ioctl(dev_t dev, u_long cmd, void *data, int flag, lwp_t *l)
 			break;
 		}
 
-		/* clear pending result */
-		if (sc->sc_sent)
-			(void)ipmi_recvcmd(sc, IPMI_MAX_RX, &len, buf);
+		/* An answer nobody has asked for is dropped. */
+		sc->sc_sent = false;
 
 		/* XXX */
 		error = copyin(req->addr, &addr, sizeof(addr));
@@ -2479,12 +2455,23 @@ ipmi_ioctl(dev_t dev, u_long cmd, void *data, int flag, lwp_t *l)
 			error = EIO;
 			break;
 		}
+		/*
+		 * The controller takes no other command, that of the
+		 * watchdog included, before its answer has been read.
+		 */
+		error = ipmi_recvcmd(sc, IPMI_MAX_RX, &sc->sc_resp_len,
+		    sc->sc_resp);
+		if (error < 0) {
+			error = EIO;
+			break;
+		}
+		sc->sc_resp_ccode = error;
+		error = 0;
 		sc->sc_sent = true;
 		break;
 	case IPMICTL_RECEIVE_MSG_TRUNC:
 	case IPMICTL_RECEIVE_MSG:
 		recv = data;
-		buf = malloc(IPMI_MAX_RX, M_DEVBUF, M_WAITOK);
 
 		if (recv->msg.data_len < 1) {
 			error = EINVAL;
@@ -2502,13 +2489,8 @@ ipmi_ioctl(dev_t dev, u_long cmd, void *data, int flag, lwp_t *l)
 			break;
 		}
 
-		len = 0;
-		error = ipmi_recvcmd(sc, IPMI_MAX_RX, &len, buf);
-		if (error < 0) {
-			error = EIO;
-			break;
-		}
-		ccode = (unsigned char)error;
+		len = sc->sc_resp_len;
+		ccode = sc->sc_resp_ccode;
 		sc->sc_sent = false;
 
 		if (len > recv->msg.data_len - 1) {
@@ -2531,7 +2513,7 @@ ipmi_ioctl(dev_t dev, u_long cmd, void *data, int flag, lwp_t *l)
 		if (error == 0)
 			error = copyout(&ccode, recv->msg.data, 1);
 		if (error == 0)
-			error = copyout(buf, recv->msg.data+1, len);
+			error = copyout(sc->sc_resp, recv->msg.data+1, len);
 		break;
 	case IPMICTL_SET_MY_ADDRESS_CMD:
 		sc->sc_address = *(int *)data;
@@ -2560,16 +2542,6 @@ ipmi_ioctl(dev_t dev, u_long cmd, void *data, int flag, lwp_t *l)
 		free(buf, M_DEVBUF);
 
 	mutex_exit(&sc->sc_cmd_mtx);
-
-	switch (cmd) {
-	case IPMICTL_RECEIVE_MSG:
-	case IPMICTL_RECEIVE_MSG_TRUNC:
-		mutex_enter(&sc->sc_poll_mtx);
-		sc->sc_mode = IPMI_MODE_IDLE;
-		cv_broadcast(&sc->sc_mode_cv);
-		mutex_exit(&sc->sc_poll_mtx);
-		break;
-	}
 
 	return error;
 }
