@@ -102,6 +102,7 @@ __KERNEL_RCSID(0, "$NetBSD: if.c,v 1.541 2026/09/22 16:29:11 joe Exp $");
 #endif
 
 #include <sys/param.h>
+#include <sys/atomic.h>
 #include <sys/mbuf.h>
 #include <sys/systm.h>
 #include <sys/callout.h>
@@ -656,7 +657,7 @@ if_getindex(ifnet_t *ifp)
 		if_index++;
 		goto skip;
 	}
-	while (if_byindex(ifp->if_index)) {
+	while (_if_byindex(ifp->if_index) != NULL) {
 		/*
 		 * If we hit USHRT_MAX, we skip back to 0 since
 		 * there are a number of places where the value
@@ -687,22 +688,29 @@ skip:
 	 * grow dynamically, it should grow too.
 	 */
 	if (ifindex2ifnet == NULL || ifp->if_index >= if_indexlim) {
-		size_t m, n, oldlim;
-		void *q;
+		struct ifnet **q, **old;
+		size_t newlim;
 
-		oldlim = if_indexlim;
-		while (ifp->if_index >= if_indexlim)
-			if_indexlim <<= 1;
+		for (newlim = if_indexlim; ifp->if_index >= newlim;)
+			newlim <<= 1;
 
 		/* grow ifindex2ifnet */
-		m = oldlim * sizeof(struct ifnet *);
-		n = if_indexlim * sizeof(struct ifnet *);
-		q = malloc(n, M_IFADDR, M_WAITOK | M_ZERO);
-		if (ifindex2ifnet != NULL) {
-			memcpy(q, ifindex2ifnet, m);
-			free(ifindex2ifnet, M_IFADDR);
+		q = malloc(newlim * sizeof(*q), M_IFADDR, M_WAITOK | M_ZERO);
+		old = ifindex2ifnet;
+		if (old != NULL)
+			memcpy(q, old, if_indexlim * sizeof(*q));
+
+		/*
+		 * The larger array before the larger limit, which a reader
+		 * must not apply to the old one; and the old one stays until
+		 * the readers have left it.
+		 */
+		atomic_store_release(&ifindex2ifnet, q);
+		atomic_store_release(&if_indexlim, newlim);
+		if (old != NULL) {
+			pserialize_perform(ifnet_psz);
+			free(old, M_IFADDR);
 		}
-		ifindex2ifnet = (struct ifnet **)q;
 	}
 	ifindex2ifnet[ifp->if_index] = ifp;
 }
@@ -2163,11 +2171,9 @@ ifa_ifwithnet(const struct sockaddr *addr)
 
 	if (af == AF_LINK) {
 		sdl = satocsdl(addr);
-		if (sdl->sdl_index && sdl->sdl_index < if_indexlim &&
-		    ifindex2ifnet[sdl->sdl_index] &&
-		    !if_is_deactivated(ifindex2ifnet[sdl->sdl_index])) {
-			return ifindex2ifnet[sdl->sdl_index]->if_dl;
-		}
+		if (sdl->sdl_index != 0 &&
+		    (ifp = if_byindex(sdl->sdl_index)) != NULL)
+			return ifp->if_dl;
 	}
 #ifdef NETATALK
 	if (af == AF_APPLETALK) {
@@ -3115,7 +3121,10 @@ ifnet_t *
 _if_byindex(u_int idx)
 {
 
-	return (__predict_true(idx < if_indexlim)) ? ifindex2ifnet[idx] : NULL;
+	/* The limit first: see if_getindex(). */
+	if (__predict_false(idx >= atomic_load_acquire(&if_indexlim)))
+		return NULL;
+	return atomic_load_consume(&ifindex2ifnet)[idx];
 }
 
 /*
