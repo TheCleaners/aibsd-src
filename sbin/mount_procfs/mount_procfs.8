@@ -330,6 +330,20 @@ In these files signals have their Linux numbers, times are in hundredths
 of a second, and
 .Pa /proc/vmstat
 counts the transfers of all disks.
+.Pp
+A process that has exited and has not yet been waited for keeps its
+directory on such a mount, as on Linux, with the
+.Pa stat ,
+.Pa statm ,
+.Pa status ,
+.Pa cmdline ,
+.Pa maps ,
+.Pa limits ,
+.Pa task
+and
+.Pa fd
+entries.
+Those that would show its memory or its open files are empty.
 .Sh SEE ALSO
 .Xr mount 2 ,
 .Xr sigaction 2 ,

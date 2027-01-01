@@ -368,8 +368,8 @@ procfs_open(void *v)
 	struct proc *p2;
 	int error;
 
-	if ((error =
-	     procfs_proc_lock(vp->v_mount, pfs->pfs_pid, &p2, ENOENT)) != 0)
+	if ((error = procfs_node_lock(vp->v_mount, pfs->pfs_pid,
+	    pfs->pfs_type, pfs->pfs_fd, &p2, ENOENT)) != 0)
 		return error;
 
 	l1 = curlwp;				/* tracer */
@@ -673,8 +673,8 @@ procfs_getattr(void *v)
 		break;
 
 	default:
-		error =
-		    procfs_proc_lock(vp->v_mount, pfs->pfs_pid, &procp, ENOENT);
+		error = procfs_node_lock(vp->v_mount, pfs->pfs_pid,
+		    pfs->pfs_type, pfs->pfs_fd, &procp, ENOENT);
 		if (error != 0)
 			return (error);
 		break;
@@ -1127,6 +1127,7 @@ procfs_lookup(void *v)
 	struct pfsnode *pfs;
 	struct proc *p = NULL;
 	struct lwp *plwp;
+	bool zombie;
 	int i, error;
 	pfstype type;
 
@@ -1186,7 +1187,8 @@ procfs_lookup(void *v)
 			type = PFSproc;
 		}
 
-		if (procfs_proc_lock(dvp->v_mount, pid, &p, ESRCH) != 0)
+		if (procfs_node_lock(dvp->v_mount, pid, PFSproc, -1, &p,
+		    ESRCH) != 0)
 			break;
 		error = procfs_allocvp(dvp->v_mount, vpp, vnpid, type, -1);
 		procfs_proc_unlock(p);
@@ -1199,23 +1201,26 @@ procfs_lookup(void *v)
 			return (error);
 		}
 
-		if (procfs_proc_lock(dvp->v_mount, pfs->pfs_pid, &p,
-				     ESRCH) != 0)
+		if (procfs_node_lock(dvp->v_mount, pfs->pfs_pid, PFSproc, -1,
+		    &p, ESRCH) != 0)
 			break;
 
+		zombie = p->p_stat == SZOMB;
 		mutex_enter(p->p_lock);
 		LIST_FOREACH(plwp, &p->p_lwps, l_sibling) {
 			if (plwp->l_stat != LSZOMB)
 				break;
 		}
-		/* Process is exiting if no-LWPS or all LWPs are LSZOMB */
-		if (plwp == NULL) {
+		if (zombie) {
+			plwp = LIST_FIRST(&p->p_lwps);
+		} else if (plwp == NULL) {
+			/* Exiting: no LWPs, or all of them are LSZOMB. */
 			mutex_exit(p->p_lock);
 			procfs_proc_unlock(p);
 			return ESRCH;
+		} else {
+			lwp_addref(plwp);
 		}
-
-		lwp_addref(plwp);
 		mutex_exit(p->p_lock);
 
 		for (pt = proc_targets, i = 0; i < nproc_targets; pt++, i++) {
@@ -1228,9 +1233,11 @@ procfs_lookup(void *v)
 			if (found)
 				break;
 		}
-		lwp_delref(plwp);
+		if (!zombie)
+			lwp_delref(plwp);
 
-		if (i == nproc_targets) {
+		if (i == nproc_targets ||
+		    (zombie && !procfs_zombie_has(pt->pt_pfstype, -1))) {
 			procfs_proc_unlock(p);
 			break;
 		}
@@ -1253,8 +1260,8 @@ procfs_lookup(void *v)
 		file_t *fp;
 		bool direct;
 
-		if ((error = procfs_proc_lock(dvp->v_mount, pfs->pfs_pid, &p,
-					      ENOENT)) != 0)
+		if ((error = procfs_node_lock(dvp->v_mount, pfs->pfs_pid,
+		    PFSfd, -1, &p, ENOENT)) != 0)
 			return error;
 
 		if (cnp->cn_flags & ISDOTDOT) {
@@ -1265,7 +1272,7 @@ procfs_lookup(void *v)
 		}
 		fd = atoi(pname, cnp->cn_namelen);
 
-		fp = fd_getfile2(p, fd);
+		fp = p->p_stat == SZOMB ? NULL : fd_getfile2(p, fd);
 		if (fp == NULL) {
 			procfs_proc_unlock(p);
 			return ENOENT;
@@ -1301,8 +1308,8 @@ procfs_lookup(void *v)
 	case PFStask: {
 		int xpid;
 
-		if ((error = procfs_proc_lock(dvp->v_mount, pfs->pfs_pid, &p,
-					      ENOENT)) != 0)
+		if ((error = procfs_node_lock(dvp->v_mount, pfs->pfs_pid,
+		    PFStask, -1, &p, ENOENT)) != 0)
 			return error;
 
 		if (cnp->cn_flags & ISDOTDOT) {
@@ -1520,7 +1527,8 @@ procfs_readdir(void *v)
 		if (i >= nproc_targets)
 			return 0;
 
-		if (procfs_proc_lock(vp->v_mount, pfs->pfs_pid, &p, ESRCH) != 0)
+		if (procfs_node_lock(vp->v_mount, pfs->pfs_pid, PFSproc, -1,
+		    &p, ESRCH) != 0)
 			break;
 
 		if (ap->a_ncookies) {
@@ -1532,6 +1540,9 @@ procfs_readdir(void *v)
 
 		for (pt = &proc_targets[i];
 		     uio->uio_resid >= UIO_MX && i < nproc_targets; pt++, i++) {
+			if (p->p_stat == SZOMB &&
+			    !procfs_zombie_has(pt->pt_pfstype, -1))
+				continue;
 			if (pt->pt_valid) {
 				/* XXXSMP LWP can disappear */
 				mutex_enter(p->p_lock);
@@ -1561,8 +1572,8 @@ procfs_readdir(void *v)
 		file_t *fp;
 		int lim;
 
-		if ((error = procfs_proc_lock(vp->v_mount, pfs->pfs_pid, &p,
-					      ESRCH)) != 0)
+		if ((error = procfs_node_lock(vp->v_mount, pfs->pfs_pid,
+		    PFSfd, -1, &p, ESRCH)) != 0)
 			return error;
 
 		/* XXX Should this be by file as well? */
@@ -1574,7 +1585,8 @@ procfs_readdir(void *v)
 			return ESRCH;
 		}
 
-		nfd = atomic_load_consume(&p->p_fd->fd_dt)->dt_nfiles;
+		nfd = p->p_stat == SZOMB ? 0 :
+		    atomic_load_consume(&p->p_fd->fd_dt)->dt_nfiles;
 
 		lim = uimin((int)p->p_rlimit[RLIMIT_NOFILE].rlim_cur, maxfiles);
 		if (i >= lim) {
@@ -1624,8 +1636,8 @@ procfs_readdir(void *v)
 	}
 	case PFStask: {
 
-		if ((error = procfs_proc_lock(vp->v_mount, pfs->pfs_pid, &p,
-					      ESRCH)) != 0)
+		if ((error = procfs_node_lock(vp->v_mount, pfs->pfs_pid,
+		    PFStask, -1, &p, ESRCH)) != 0)
 			return error;
 
 		nfd = 3;	/* ., .., pid */
@@ -1792,6 +1804,10 @@ procfs_readdir(void *v)
 		ctx.ncookies = nc;
 		proclist_foreach_call(&allproc,
 		    procfs_root_readdir_callback, &ctx);
+		/* Linux lists zombies and processes on their way there. */
+		if (ctx.error == 0 && procfs_use_linux_compat(vp->v_mount))
+			proclist_foreach_call(&zombproc,
+			    procfs_root_readdir_callback, &ctx);
 		cookies = ctx.cookies;
 		nc = ctx.ncookies;
 		error = ctx.error;

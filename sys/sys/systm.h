@@ -619,6 +619,9 @@ void	doexechooks(struct proc *);
 void	*exithook_establish(void (*)(struct proc *, void *), void *);
 void	exithook_disestablish(void *);
 void	doexithooks(struct proc *);
+void	*reaphook_establish(void (*)(struct proc *, void *), void *);
+void	reaphook_disestablish(void *);
+void	doreaphooks(struct proc *);
 
 /*
  * Fork hooks.  Subsystems may want to do special processing when a process

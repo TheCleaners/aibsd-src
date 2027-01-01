@@ -109,6 +109,7 @@ __KERNEL_RCSID(0, "$NetBSD: procfs_subr.c,v 1.120 2024/07/01 01:35:53 christos E
 #include <sys/time.h>
 #include <sys/kernel.h>
 #include <sys/proc.h>
+#include <sys/sdt.h>
 #include <sys/fstrans.h>
 #include <sys/vnode.h>
 #include <sys/stat.h>
@@ -147,13 +148,14 @@ procfs_rw(void *v)
 	struct lwp *l;
 	struct pfsnode *pfs = VTOPFS(vp);
 	struct proc *p;
+	bool zombie;
 	int error;
 
 	if (uio->uio_offset < 0)
 		return EINVAL;
 
-	if ((error =
-	     procfs_proc_lock(vp->v_mount, pfs->pfs_pid, &p, ESRCH)) != 0)
+	if ((error = procfs_node_lock(vp->v_mount, pfs->pfs_pid,
+	    pfs->pfs_type, pfs->pfs_fd, &p, ESRCH)) != 0)
 		return error;
 
 	curl = curlwp;
@@ -174,19 +176,23 @@ procfs_rw(void *v)
 	}
 #undef	M2K
 
+	/* A zombie has its last LWP until the reference is let go. */
+	zombie = p->p_stat == SZOMB;
 	mutex_enter(p->p_lock);
 	LIST_FOREACH(l, &p->p_lwps, l_sibling) {
 		if (l->l_stat != LSZOMB)
 			break;
 	}
-	/* Process is exiting if no-LWPS or all LWPs are LSZOMB */
-	if (l == NULL) {
+	if (zombie) {
+		l = LIST_FIRST(&p->p_lwps);
+	} else if (l == NULL) {
+		/* Exiting: no LWPs, or all of them are LSZOMB. */
 		mutex_exit(p->p_lock);
 		procfs_proc_unlock(p);
 		return ESRCH;
+	} else {
+		lwp_addref(l);
 	}
-
-	lwp_addref(l);
 	mutex_exit(p->p_lock);
 
 	switch (pfs->pfs_type) {
@@ -224,7 +230,8 @@ procfs_rw(void *v)
 		break;
 
 	case PFSmaps:
-		error = procfs_domap(curl, p, pfs, uio, 1);
+		/* A zombie's p_vmspace is the kernel's. */
+		error = zombie ? 0 : procfs_domap(curl, p, pfs, uio, 1);
 		break;
 
 	case PFSmem:
@@ -232,7 +239,13 @@ procfs_rw(void *v)
 		break;
 
 	case PFScmdline:
-		error = procfs_doprocargs(curl, p, pfs, uio, KERN_PROC_ARGV);
+		/* Linux has nothing here for one without memory. */
+		if (procfs_use_linux_compat(vp->v_mount) &&
+		    (zombie || (p->p_flag & PK_SYSTEM) != 0))
+			error = 0;
+		else
+			error = procfs_doprocargs(curl, p, pfs, uio,
+			    KERN_PROC_ARGV);
 		break;
 
 	case PFSenviron:
@@ -268,7 +281,7 @@ procfs_rw(void *v)
 		break;
 
 	case PFSfd:
-		error = procfs_dofd(curl, p, pfs, uio);
+		error = zombie ? EBADF : procfs_dofd(curl, p, pfs, uio);
 		break;
 
 	case PFSuptime:
@@ -337,7 +350,8 @@ procfs_rw(void *v)
 	/*
 	 * Release the references that we acquired earlier.
 	 */
-	lwp_delref(l);
+	if (!zombie)
+		lwp_delref(l);
 	procfs_proc_unlock(p);
 
 	return (error);
@@ -447,6 +461,99 @@ procfs_proc_lock(struct mount *mp, int pid, struct proc **bunghole,
 	mutex_exit(&proc_lock);
 
 	*bunghole = tp;
+	return error;
+}
+
+/*
+ * What Linux still shows of a process that has exited and has not been
+ * waited for: who it was and how it ended.  It has no memory, files or LWP
+ * to run any more, so only code that knows may be let at it.
+ */
+bool
+procfs_zombie_has(pfstype type, int fd)
+{
+
+	switch (type) {
+	case PFSroot:		/* its parent directory */
+	case PFSproc:
+	case PFStask:
+	case PFSstat:
+	case PFSstatm:
+	case PFSstatus:
+	case PFScmdline:
+	case PFSmaps:
+	case PFSlimits:
+		return true;
+	case PFSfd:
+		return fd == -1;	/* the directory, which is empty */
+	default:
+		return false;
+	}
+}
+
+/*
+ * Hold the process of a node of the given type, as procfs_proc_lock() does.
+ * On a Linux mount a zombie will do for the nodes that it still has, and a
+ * process that is exiting or in execve(2) is waited for a while: Linux
+ * processes do not come and go on the way out, or say that they are busy.
+ */
+int
+procfs_node_lock(struct mount *mp, int pid, pfstype type, int fd,
+    struct proc **pp, int notfound)
+{
+	struct proc *p;
+	bool exiting;
+	int error, tries;
+
+	if (!procfs_use_linux_compat(mp) || pid == 0)
+		return procfs_proc_lock(mp, pid, pp, notfound);
+
+	mutex_enter(&proc_lock);
+	for (tries = 0;; tries++) {
+		p = procfs_proc_find(mp, pid);
+		if (p == NULL) {
+			p = proc_find_raw(pid);
+			if (p == NULL || !P_ZOMBIE(p)) {
+				error = notfound;
+				break;
+			}
+		}
+		if (procfs_proc_held_by_us(p)) {
+			error = 0;
+			break;
+		}
+		exiting = p->p_stat == SDYING || p->p_stat == SDEAD;
+		if (!exiting && rw_tryenter(&p->p_reflock, RW_READER)) {
+			error = 0;
+			if (p->p_stat == SZOMB &&
+			    !procfs_zombie_has(type, fd)) {
+				rw_exit(&p->p_reflock);
+				error = notfound;
+			}
+			break;
+		}
+		if (p->p_stat == SZOMB) {	/* being reaped */
+			error = notfound;
+			break;
+		}
+		/*
+		 * Not for itself, which it would wait for in vain; not for
+		 * ever, as two in execve(2) may be looking at each other;
+		 * and not while the mount is being suspended, which an
+		 * exit hook does and which waits for this operation.
+		 */
+		if (p == curproc || tries >= hz ||
+		    fstrans_getstate(mp) != FSTRANS_NORMAL) {
+			error = exiting ? notfound : SET_ERROR(EBUSY);
+			break;
+		}
+		error = kpause("procbusy", true, 1, &proc_lock);
+		if (error != 0 && error != EWOULDBLOCK)
+			break;
+	}
+	mutex_exit(&proc_lock);
+
+	*pp = error == 0 ? p : NULL;
 	return error;
 }
 

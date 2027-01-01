@@ -34,8 +34,6 @@ zombie_body() {
 	h_ensure_emul_exists
 	mkdir proc
 	atf_check mount -t procfs -o linux procfs $(pwd)/proc
-	atf_expect_fail "the process file system does not have exited" \
-	    "processes"
 	atf_check -s exit:0 "$(atf_get_srcdir)/h_procfs_zombie"
 }
 
@@ -65,8 +63,37 @@ self_exec_cleanup() {
 	umount $(pwd)/proc
 }
 
+atf_test_case held cleanup
+held_head() {
+	atf_set "descr" "A descriptor kept over the reaping of its" \
+	    "process says that it is gone, and a forced unmount takes it"
+	atf_set "require.user" "root"
+}
+
+held_body() {
+	mkdir proc
+	atf_check mount -t procfs -o linux procfs $(pwd)/proc
+	cat >script <<'END'
+sleep 1 &
+exec 3<proc/$!/stat
+wait
+cat <&3 >/dev/null 2>err && exit 11
+grep -q "No such process" err || exit 12
+umount "$PWD/proc" 2>/dev/null && exit 13
+umount -f "$PWD/proc" || exit 14
+cat <&3 >/dev/null 2>&1 && exit 15
+exit 0
+END
+	atf_check -s exit:0 /bin/sh script
+}
+
+held_cleanup() {
+	umount -f $(pwd)/proc 2>/dev/null || true
+}
+
 atf_init_test_cases() {
 	atf_add_test_case zombie
+	atf_add_test_case held
 	atf_add_test_case procfs
 	atf_add_test_case self_exec
 }

@@ -123,10 +123,12 @@ VFS_PROTOS(procfs);
 #define PROCFS_HASHSIZE	256
 #define PROCFS_EXEC_HOOK ((void *)1)
 #define PROCFS_EXIT_HOOK ((void *)2)
+#define PROCFS_REAP_HOOK ((void *)3)
 
 static kauth_listener_t procfs_listener;
 static void *procfs_exechook;
 static void *procfs_exithook;
+static void *procfs_reaphook;
 LIST_HEAD(hashhead, pfsnode);
 static u_long procfs_hashmask;
 static struct hashhead *procfs_hashtab;
@@ -552,6 +554,52 @@ struct vfsops procfs_vfsops = {
 	.vfs_opv_descs = procfs_vnodeopv_descs
 };
 
+/*
+ * Cut a node that is still in use off from its process, which is being
+ * reaped: give it a process ID that no process has.  It reports "no such
+ * process" from now on, as on Linux, and a process that gets the ID later
+ * gets nodes of its own.
+ */
+static void
+procfs_retire(struct mount *mp, struct vnode *vp)
+{
+	static unsigned int retired;
+	struct pfsnode *pfs;
+	struct pfskey old_key, new_key;
+	int error;
+
+	fstrans_start(mp);
+	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
+	pfs = VTOPFS(vp);
+	if (pfs != NULL) {		/* not revoked meanwhile */
+		old_key = new_key = pfs->pfs_key;
+		do {
+			new_key.pk_pid = -1 -
+			    (pid_t)(atomic_inc_uint_nv(&retired) % INT_MAX);
+			error = vcache_rekey_enter(mp, vp,
+			    &old_key, sizeof(old_key),
+			    &new_key, sizeof(new_key));
+		} while (error == EEXIST);
+		KASSERT(error == 0);
+
+		mutex_enter(&procfs_hashlock);
+		LIST_REMOVE(pfs, pfs_hash);
+		pfs->pfs_key = new_key;
+		LIST_INSERT_HEAD(procfs_hashhead(new_key.pk_pid), pfs,
+		    pfs_hash);
+		mutex_exit(&procfs_hashlock);
+
+		vcache_rekey_exit(mp, vp, &old_key, sizeof(old_key),
+		    &pfs->pfs_key, sizeof(pfs->pfs_key));
+	}
+	VOP_UNLOCK(vp);
+	fstrans_done(mp);
+}
+
+/*
+ * exec, exit and reap hook: drop the nodes of the process, which would
+ * otherwise stand for what it has become or for whoever is next.
+ */
 static void
 procfs_exechook_cb(struct proc *p, void *arg)
 {
@@ -564,7 +612,6 @@ procfs_exechook_cb(struct proc *p, void *arg)
 
 	if (arg == PROCFS_EXEC_HOOK && !(p->p_flag & PK_SUGID))
 		return;
-
 	head = procfs_hashhead(p->p_pid);
 
 again:
@@ -572,23 +619,37 @@ again:
 	LIST_FOREACH(pfs, head, pfs_hash) {
 		if (pfs->pfs_pid != p->p_pid)
 			continue;
+		/*
+		 * A Linux mount keeps its nodes until the zombie is reaped:
+		 * a zombie still has some of them, and an exit that
+		 * suspended the mount would wait for those who wait in
+		 * procfs_node_lock() for the exit.
+		 */
+		if ((arg == PROCFS_EXIT_HOOK &&
+		    procfs_use_linux_compat(pfs->pfs_mount)) ||
+		    (arg == PROCFS_REAP_HOOK &&
+		    !procfs_use_linux_compat(pfs->pfs_mount)))
+			continue;
 		mp = pfs->pfs_mount;
 		key = pfs->pfs_key;
 		vfs_ref(mp);
 		mutex_exit(&procfs_hashlock);
 
 		error = vcache_get(mp, &key, sizeof(key), &vp);
+		if (error == 0 && !vrecycle(vp)) {
+			if (arg == PROCFS_REAP_HOOK) {
+				procfs_retire(mp, vp);
+				vrele(vp);
+			} else {
+				do {
+					error = vfs_suspend(mp, 0);
+				} while (error == EINTR || error == ERESTART);
+				vgone(vp);
+				if (error == 0)
+					vfs_resume(mp);
+			}
+		}
 		vfs_rele(mp);
-		if (error != 0)
-			goto again;
-		if (vrecycle(vp))
-			goto again;
-		do {
-			error = vfs_suspend(mp, 0);
-		} while (error == EINTR || error == ERESTART);
-		vgone(vp);
-		if (error == 0)
-			vfs_resume(mp);
 		goto again;
 	}
 	mutex_exit(&procfs_hashlock);
@@ -660,6 +721,8 @@ procfs_modcmd(modcmd_t cmd, void *arg)
 		    PROCFS_EXEC_HOOK);
 		procfs_exithook = exithook_establish(procfs_exechook_cb,
 		    PROCFS_EXIT_HOOK);
+		procfs_reaphook = reaphook_establish(procfs_exechook_cb,
+		    PROCFS_REAP_HOOK);
 
 		mutex_init(&procfs_hashlock, MUTEX_DEFAULT, IPL_NONE);
 		procfs_hashtab = hashinit(PROCFS_HASHSIZE, HASH_LIST, true,
@@ -673,6 +736,7 @@ procfs_modcmd(modcmd_t cmd, void *arg)
 		kauth_unlisten_scope(procfs_listener);
 		exechook_disestablish(procfs_exechook);
 		exithook_disestablish(procfs_exithook);
+		reaphook_disestablish(procfs_reaphook);
 		mutex_destroy(&procfs_hashlock);
 		hashdone(procfs_hashtab, HASH_LIST, procfs_hashmask);
 		break;

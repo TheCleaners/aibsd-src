@@ -134,6 +134,7 @@ links(void)
 	CHECK(n > 0 && ends(buf, buf + n, "/h_procfs"));
 }
 
+
 /* proc/self/fd/N, and what is below it */
 static const char *
 fdpath(int fd, const char *below)
@@ -621,19 +622,255 @@ others(void)
 	CHECK(value("Pid:") == child);
 
 	OK(syscall(LINUX_SYS_kill, child, 9));
+	CHECK(syscall(LINUX_SYS_wait4, child, P(&status), 0, 0) == child);
+}
+
 #ifdef ZOMBIE
-	for (n = 0;; n++) {
+struct linux_dirent64 {
+	unsigned long long ino, off;
+	unsigned short reclen;
+	unsigned char type;
+	char name[];
+};
+
+/* Whether the directory lists the name. */
+static bool
+lists(const char *dir, const char *name)
+{
+	const struct linux_dirent64 *d;
+	bool found = false;
+	int fd, n;
+
+	CHECK((fd = open(dir, LINUX_O_RDONLY | LINUX_O_DIRECTORY)) != -1);
+	while ((n = syscall(LINUX_SYS_getdents64, fd, P(buf),
+	    sizeof(buf))) > 0) {
+		for (int at = 0; at < n; at += d->reclen) {
+			d = (const void *)(buf + at);
+			found = found || strcmp(d->name, name) == 0;
+		}
+	}
+	CHECK(n == 0);
+	OK(close(fd));
+	return found;
+}
+
+/* Linux has these files for an exited process, with nothing in them. */
+static void
+empty(const char *name)
+{
+	int fd;
+
+	if ((fd = open(name, LINUX_O_RDONLY)) == -1) {
+		CHECK(errno == LINUX_EACCES);	/* Linux, but for root */
+		return;
+	}
+	CHECK(read(fd, buf, sizeof(buf)) == 0);
+	OK(close(fd));
+}
+
+/* Wait for the child to have exited, without waiting for it. */
+static void
+exited(int child, long long *f)
+{
+	static long long tick[2] = { 0, 10000000 };
+
+	for (int n = 0;; n++) {
 		CHECK(n < 500);
 		statfields(numbered("proc/", child, "/stat"), f, 64);
 		if (state == 'Z')
-			break;
+			return;
 		syscall(LINUX_SYS_nanosleep, P(tick), 0);
 	}
-	slurp(numbered("proc/", child, "/status"));
-	CHECK(*line("State:") == 'Z');
-#endif
-	CHECK(syscall(LINUX_SYS_wait4, child, P(&status), 0, 0) == child);
 }
+
+/*
+ * All that is left of an exited process is who it was and how it ended,
+ * until its parent waits for it.
+ */
+static void
+zombie(void)
+{
+	/* How the child ends, and the status that stat and wait4 give. */
+	static const struct { int signal, code, status; } end[] = {
+		{ 0, 7, 7 << 8 },
+		{ 9, 0, 9 },
+		{ 10 /* SIGUSR1, 30 here */, 0, 10 },
+	};
+	static char nr[24];
+	long long f[64], v[7];
+	int child, fd, status;
+
+	for (int i = 0; i < 3; i++) {
+		CHECK((child = syscall(LINUX_SYS_fork)) >= 0);
+		if (child == 0) {
+			const int self = syscall(LINUX_SYS_getpid);
+
+			if (end[i].signal != 0)
+				syscall(LINUX_SYS_kill, self, end[i].signal);
+			exit(end[i].code);
+		}
+		exited(child, f);
+		CHECK(f[1] == child && f[4] == syscall(LINUX_SYS_getpid));
+		CHECK(f[5] == syscall(LINUX_SYS_getpgid, 0));
+		CHECK(f[6] == syscall(LINUX_SYS_getsid, 0));
+		CHECK(f[20] == 1 && f[23] == 0 && f[24] == 0);
+		CHECK(f[52] == end[i].status);
+
+		const char *s = numbered("", child, "");
+		for (int j = 0; (nr[j] = s[j]) != '\0'; j++)
+			continue;
+		CHECK(lists("proc", nr));
+
+		slurp(numbered("proc/", child, "/status"));
+		CHECK(*line("State:") == 'Z');
+		CHECK(value("Pid:") == child);
+		CHECK(value("PPid:") == syscall(LINUX_SYS_getpid));
+		CHECK(value("Threads:") == 1);
+		CHECK(line("VmSize:") == NULL && line("VmRSS:") == NULL);
+
+		slurp(numbered("proc/", child, "/statm"));
+		CHECK(nums(buf, v, 7) == 7);
+		for (int j = 0; j < 7; j++)
+			CHECK(v[j] == 0);
+
+		empty(numbered("proc/", child, "/cmdline"));
+		empty(numbered("proc/", child, "/maps"));
+		slurp(numbered("proc/", child, "/limits"));
+		CHECK(line("Max open files") != NULL);
+		CHECK(lists(numbered("proc/", child, "/task"), nr));
+
+		/* No files and no directories are left. */
+		if ((fd = open(numbered("proc/", child, "/fd"),
+		    LINUX_O_RDONLY | LINUX_O_DIRECTORY)) != -1) {
+			OK(close(fd));
+			CHECK(!lists(numbered("proc/", child, "/fd"), "0"));
+		} else
+			CHECK(errno == LINUX_EACCES);
+		CHECK(open(numbered("proc/", child, "/fd/0"),
+		    LINUX_O_RDONLY) == -1);
+		CHECK(errno == LINUX_ENOENT || errno == LINUX_EACCES);
+		CHECK(syscall(LINUX_SYS_readlink,
+		    P(numbered("proc/", child, "/exe")), P(buf),
+		    sizeof(buf)) == -1);
+		CHECK(errno == LINUX_ENOENT || errno == LINUX_EACCES);
+
+		/* A file that is open goes with the process. */
+		CHECK((fd = open(numbered("proc/", child, "/stat"),
+		    LINUX_O_RDONLY)) != -1);
+		CHECK(syscall(LINUX_SYS_wait4, child, P(&status), 0, 0) ==
+		    child);
+		CHECK(status == end[i].status);
+		FAILS(LINUX_ESRCH, read(fd, buf, sizeof(buf)));
+		OK(close(fd));
+		FAILS(LINUX_ENOENT, open(numbered("proc/", child, "/stat"),
+		    LINUX_O_RDONLY));
+		CHECK(!lists("proc", nr));
+	}
+}
+
+/* Read what there is about a process that may go at any moment. */
+static void
+glance(const char *pid)
+{
+	/* not pointers: nothing relocates these programs */
+	static const char files[][10] = {
+		"/stat", "/status", "/statm", "/cmdline", "/maps", "/limits",
+	};
+	static char path[64];
+	int fd;
+
+	for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+		const char *s;
+		char *p = path;
+
+		for (s = "proc/"; *s != '\0'; s++)
+			*p++ = *s;
+		for (s = pid; *s != '\0'; s++)
+			*p++ = *s;
+		for (s = files[i]; *s != '\0'; s++)
+			*p++ = *s;
+		*p = '\0';
+		if ((fd = open(path, LINUX_O_RDONLY)) == -1)
+			continue;
+		while (read(fd, buf, 4096) > 0)
+			continue;
+		(void)close(fd);
+	}
+}
+
+/* Processes are waited for while another one reads about them. */
+static void
+reaping(void)
+{
+	static char ids[4096];
+	const struct linux_dirent64 *d;
+	int reader, child, fd, n, status;
+
+	CHECK((reader = syscall(LINUX_SYS_fork)) >= 0);
+	if (reader == 0) {
+		CHECK((fd = open("proc",
+		    LINUX_O_RDONLY | LINUX_O_DIRECTORY)) != -1);
+		for (;;) {
+			CHECK(lseek(fd, 0, 0) == 0);
+			while ((n = syscall(LINUX_SYS_getdents64, fd, P(ids),
+			    sizeof(ids))) > 0) {
+				for (int at = 0; at < n; at += d->reclen) {
+					d = (const void *)(ids + at);
+					if (d->name[0] >= '1' &&
+					    d->name[0] <= '9')
+						glance(d->name);
+				}
+			}
+		}
+	}
+	for (int i = 0; i < 3000; i++) {
+		CHECK((child = syscall(LINUX_SYS_fork)) >= 0);
+		if (child == 0)
+			exit(0);
+		/* Read it ourselves too, and let the reader catch some. */
+		if (i % 2 == 0)
+			glance(numbered("", child, ""));
+		CHECK(syscall(LINUX_SYS_wait4, child, P(&status), 0, 0) ==
+		    child);
+	}
+	OK(syscall(LINUX_SYS_kill, reader, 9));
+	CHECK(syscall(LINUX_SYS_wait4, reader, P(&status), 0, 0) == reader);
+	CHECK(status == 9);
+}
+
+/*
+ * An old descriptor never shows the process that got the ID later.  Where
+ * IDs go back to the start soon, fork until one comes round again.
+ */
+static void
+reuse(void)
+{
+	int child, pid, fd, status, highest = 0;
+	bool reused = false;
+
+	CHECK((child = syscall(LINUX_SYS_fork)) >= 0);
+	if (child == 0)
+		exit(0);
+	CHECK((fd = open(numbered("proc/", child, "/stat"),
+	    LINUX_O_RDONLY)) != -1);
+	CHECK(syscall(LINUX_SYS_wait4, child, P(&status), 0, 0) == child);
+	FAILS(LINUX_ESRCH, read(fd, buf, sizeof(buf)));
+	for (int i = 0; i < 40000 && !reused; i++) {
+		CHECK((pid = syscall(LINUX_SYS_fork)) >= 0);
+		if (pid == 0)
+			exit(0);
+		if (pid > highest)
+			highest = pid;
+		if (pid == child) {
+			FAILS(LINUX_ESRCH, read(fd, buf, sizeof(buf)));
+			reused = true;
+		}
+		CHECK(syscall(LINUX_SYS_wait4, pid, P(&status), 0, 0) == pid);
+	}
+	CHECK(reused || highest > 30000);
+	OK(close(fd));
+}
+#endif
 
 void __attribute__((__force_align_arg_pointer__))
 _start(void)
@@ -645,6 +882,9 @@ _start(void)
 
 #ifdef ZOMBIE
 	others();
+	zombie();
+	reuse();
+	reaping();
 #else
 	maps();
 	links();

@@ -239,6 +239,8 @@ procfs_proc_is_linux_compat(void)
 }
 
 int procfs_proc_lock(struct mount *, int, struct proc **, int);
+int procfs_node_lock(struct mount *, int, pfstype, int, struct proc **, int);
+bool procfs_zombie_has(pfstype, int);
 void procfs_proc_unlock(struct proc *);
 int procfs_allocvp(struct mount *, struct vnode **, pid_t, pfstype, int);
 int procfs_donote(struct lwp *, struct proc *, struct pfsnode *,

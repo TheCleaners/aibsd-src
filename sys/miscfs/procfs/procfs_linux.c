@@ -52,6 +52,7 @@ __KERNEL_RCSID(0, "$NetBSD: procfs_linux.c,v 1.91 2026/04/11 12:21:32 fox Exp $"
 #include <sys/kernel.h>
 #include <sys/proc.h>
 #include <sys/vnode.h>
+#include <sys/wait.h>
 #include <sys/exec.h>
 #include <sys/resource.h>
 #include <sys/resourcevar.h>
@@ -482,6 +483,20 @@ procfs_doloadavg(struct lwp *curl, struct proc *p,
  * Linux compatible /proc/<pid>/statm. Only active when the -o linux
  * mountflag is used.
  */
+/*
+ * The memory of a process to report, or NULL for a zombie, whose p_vmspace
+ * is the kernel's, and for one that is on its way out.
+ */
+static struct vmspace *
+procfs_linux_vm(struct proc *p)
+{
+	struct vmspace *vm;
+
+	if (p->p_stat == SZOMB || proc_vmspace_getref(p, &vm) != 0)
+		return NULL;
+	return vm;
+}
+
 int
 procfs_do_pid_statm(struct lwp *curl, struct lwp *l,
     struct pfsnode *pfs, struct uio *uio)
@@ -493,17 +508,17 @@ procfs_do_pid_statm(struct lwp *curl, struct lwp *l,
 	int	 	 len;
 	struct kinfo_proc2 ki;
 
-	if ((error = proc_vmspace_getref(p, &vm)) != 0)
-		return error;
+	vm = procfs_linux_vm(p);
 
 	mutex_enter(&proc_lock);
 	mutex_enter(p->p_lock);
 	memset(&ki, 0, sizeof(ki));
-	fill_kproc2(p, &ki, false, false);
+	fill_kproc2(p, &ki, vm == NULL, false);
 	mutex_exit(p->p_lock);
 	mutex_exit(&proc_lock);
 
-	uvmspace_free(vm);
+	if (vm != NULL)
+		uvmspace_free(vm);
 
 	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
 	/* All in pages.  Which resident pages are shared is not counted. */
@@ -529,6 +544,8 @@ static const char *
 procfs_linux_state(const struct proc *p, const struct lwp *l)
 {
 
+	if (p->p_stat == SZOMB)
+		return "Z (zombie)";
 	if (p->p_stat == SSTOP)
 		return "T (stopped)";
 	switch (l->l_stat) {
@@ -597,7 +614,8 @@ procfs_linux_dispositions(struct proc *p, uint64_t *ignored, uint64_t *caught)
 
 	sigemptyset(&ign);
 	sigemptyset(&cat);
-	for (sig = 1; sig < NSIG; sig++) {
+	/* A zombie's handlers are gone. */
+	for (sig = 1; p->p_stat != SZOMB && sig < NSIG; sig++) {
 		if (SIGACTION(p, sig).sa_handler == SIG_IGN)
 			sigaddset(&ign, sig);
 		else if (SIGACTION(p, sig).sa_handler != SIG_DFL)
@@ -625,21 +643,43 @@ procfs_do_pid_stat(struct lwp *curl, struct lwp *l,
 	struct kinfo_proc2 ki;
 	uint64_t ignored, caught, pending, blocked, started;
 	const char *state;
-	int error, nice, priority, rtprio;
+	int error, nice, priority, rtprio, code = 0;
 
-	if ((error = proc_vmspace_getref(p, &vm)) != 0)
-		return error;
+	vm = procfs_linux_vm(p);
 
 	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
 
-	get_proc_size_info(p, &vm->vm_map, &stext, &etext, &sstack);
+	if (vm != NULL)
+		get_proc_size_info(p, &vm->vm_map, &stext, &etext, &sstack);
 	getmicroboottime(&boot);
 
 	mutex_enter(&proc_lock);
 	mutex_enter(p->p_lock);
 
 	memset(&ki, 0, sizeof(ki));
-	fill_kproc2(p, &ki, false, false);
+	fill_kproc2(p, &ki, vm == NULL, false);
+	if (vm == NULL) {
+		/* fill_kproc2() leaves these out then. */
+		struct rusage ru = p->p_stats->p_ru;
+
+		ruadd(&ru, &l->l_ru);
+		ki.p_uutime_sec = ru.ru_utime.tv_sec;
+		ki.p_uutime_usec = ru.ru_utime.tv_usec;
+		ki.p_ustime_sec = ru.ru_stime.tv_sec;
+		ki.p_ustime_usec = ru.ru_stime.tv_usec;
+		ki.p_uru_minflt = ru.ru_minflt;
+		ki.p_uru_majflt = ru.ru_majflt;
+		ki.p_uru_nvcsw = ru.ru_nvcsw;
+		ki.p_uru_nivcsw = ru.ru_nivcsw;
+	}
+	if (p->p_stat == SZOMB) {
+		/* As wait4(2) will give it. */
+		if (p->p_xsig != 0)
+			code = procfs_linux_signal(p->p_xsig) |
+			    ((p->p_sflag & PS_COREDUMP) != 0 ? WCOREFLAG : 0);
+		else
+			code = W_EXITCODE(p->p_xexit, 0);
+	}
 
 	/* When it began, in ticks since the system did. */
 	timersub(&p->p_stats->p_start, &boot, &start);
@@ -715,12 +755,13 @@ procfs_do_pid_stat(struct lwp *curl, struct lwp *l,
 	    ki.p_cpuid,						/* 39 task_cpu */
 	    rtprio,						/* 40 rt_priority */
 	    l->l_class,						/* 41 policy */
-	    0);							/* 52 exit_code */
+	    (unsigned)code);					/* 52 exit_code */
 
 	mutex_exit(p->p_lock);
 	mutex_exit(&proc_lock);
 
-	uvmspace_free(vm);
+	if (vm != NULL)
+		uvmspace_free(vm);
 
 	error = uiomove_frombuf(bf, len, uio);
 	free(bf, M_TEMP);
@@ -743,8 +784,7 @@ procfs_do_pid_status_linux(struct lwp *l, struct uio *uio)
 	int error, len;
 	char *bf;
 
-	if ((error = proc_vmspace_getref(p, &vm)) != 0)
-		return error;
+	vm = procfs_linux_vm(p);
 
 	bf = malloc(LBFSZ, M_TEMP, M_WAITOK);
 
@@ -752,7 +792,7 @@ procfs_do_pid_status_linux(struct lwp *l, struct uio *uio)
 	mutex_enter(p->p_lock);
 
 	memset(&ki, 0, sizeof(ki));
-	fill_kproc2(p, &ki, false, false);
+	fill_kproc2(p, &ki, vm == NULL, false);
 	cr = p->p_cred;
 	state = procfs_linux_state(p, l);
 	procfs_linux_dispositions(p, &ignored, &caught);
@@ -763,7 +803,8 @@ procfs_do_pid_status_linux(struct lwp *l, struct uio *uio)
 } while (0)
 	len = 0;
 	ADD("Name:\t%s\n", p->p_comm);
-	ADD("Umask:\t%04o\n", (unsigned)p->p_cwdi->cwdi_cmask);
+	if (p->p_stat != SZOMB)
+		ADD("Umask:\t%04o\n", (unsigned)p->p_cwdi->cwdi_cmask);
 	ADD("State:\t%s\n", state);
 	ADD("Tgid:\t%d\n", p->p_pid);
 	ADD("Pid:\t%d\n", p->p_pid);
@@ -775,23 +816,25 @@ procfs_do_pid_status_linux(struct lwp *l, struct uio *uio)
 	ADD("Gid:\t%u\t%u\t%u\t%u\n", kauth_cred_getgid(cr),
 	    kauth_cred_getegid(cr), kauth_cred_getsvgid(cr),
 	    kauth_cred_getegid(cr));
-	ADD("FDSize:\t%u\n",
+	ADD("FDSize:\t%u\n", p->p_stat == SZOMB ? 0 :
 	    atomic_load_consume(&p->p_fd->fd_dt)->dt_nfiles);
 	ADD("Groups:\t");
 	ngroups = kauth_cred_ngroups(cr);
 	for (i = 0; i < ngroups; i++)
 		ADD("%u ", kauth_cred_group(cr, i));
 	ADD("\n");
-	ADD("VmSize:\t%8" PRIu64 " kB\n",
-	    (uint64_t)PGTOKB(ki.p_vm_msize));
-	ADD("VmRSS:\t%8" PRIu64 " kB\n",
-	    (uint64_t)PGTOKB(ki.p_vm_rssize));
-	ADD("VmData:\t%8" PRIu64 " kB\n",
-	    (uint64_t)PGTOKB(ki.p_vm_dsize));
-	ADD("VmStk:\t%8" PRIu64 " kB\n",
-	    (uint64_t)PGTOKB(ki.p_vm_ssize));
-	ADD("VmExe:\t%8" PRIu64 " kB\n",
-	    (uint64_t)PGTOKB(ki.p_vm_tsize));
+	if (vm != NULL) {
+		ADD("VmSize:\t%8" PRIu64 " kB\n",
+		    (uint64_t)PGTOKB(ki.p_vm_msize));
+		ADD("VmRSS:\t%8" PRIu64 " kB\n",
+		    (uint64_t)PGTOKB(ki.p_vm_rssize));
+		ADD("VmData:\t%8" PRIu64 " kB\n",
+		    (uint64_t)PGTOKB(ki.p_vm_dsize));
+		ADD("VmStk:\t%8" PRIu64 " kB\n",
+		    (uint64_t)PGTOKB(ki.p_vm_ssize));
+		ADD("VmExe:\t%8" PRIu64 " kB\n",
+		    (uint64_t)PGTOKB(ki.p_vm_tsize));
+	}
 	ADD("Threads:\t%d\n", p->p_nlwps);
 	ADD("SigPnd:\t%016" PRIx64 "\n",
 	    procfs_linux_sigset(&l->l_sigpend.sp_set));
@@ -810,7 +853,8 @@ procfs_do_pid_status_linux(struct lwp *l, struct uio *uio)
 	mutex_exit(p->p_lock);
 	mutex_exit(&proc_lock);
 
-	uvmspace_free(vm);
+	if (vm != NULL)
+		uvmspace_free(vm);
 
 	error = uiomove_frombuf(bf, MIN(len, LBFSZ - 1), uio);
 	free(bf, M_TEMP);

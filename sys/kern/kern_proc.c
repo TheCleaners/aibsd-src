@@ -129,6 +129,7 @@ __KERNEL_RCSID(0, "$NetBSD: kern_proc.c,v 1.289 2026/12/12 16:33:06 riastradh Ex
  *	  -> struct proc::p_stmutex
  *
  * Note: p_reflock functions a little more like a reference count.
+ * A reference may also be taken on a zombie, which proc_free() waits for.
  * General pattern:
  *
  *	// exit/exec -- making changes to a process's address space,

@@ -629,7 +629,8 @@ exit1(struct lwp *l, int exitcode, int signo)
 
 	/*
 	 * Signal the parent to collect us, and drop the proclist lock.
-	 * Drop debugger/procfs lock; no new references can be gained.
+	 * Drop debugger/procfs lock; a reference gained from here on is on
+	 * a zombie, and proc_free() waits for it.
 	 */
 	rw_exit(&p->p_reflock);
 	cv_broadcast(&p->p_pptr->p_waitcv);
@@ -1246,6 +1247,7 @@ proc_free(struct proc *p, struct wrusage *wru)
 	ksiginfo_t ksi;
 	kauth_cred_t cred1, cred2;
 	uid_t uid;
+	bool referenced;
 
 	KASSERT(mutex_owned(&proc_lock));
 	KASSERT(p->p_nlwps == 1);
@@ -1277,6 +1279,21 @@ proc_free(struct proc *p, struct wrusage *wru)
 		return;
 	}
 
+	/*
+	 * Take the zombie from other waiters, then wait for those who hold
+	 * a reference on it, who may look at everything that it still has.
+	 * The lock is kept until none can be had any more.
+	 */
+	LIST_REMOVE(p, p_list);	/* off zombproc */
+	parent->p_nstopchild--;
+	proc_remchild(parent, p);
+	referenced = !rw_tryenter(&p->p_reflock, RW_WRITER);
+	mutex_exit(&proc_lock);
+	if (referenced)
+		rw_enter(&p->p_reflock, RW_WRITER);
+	doreaphooks(p);
+	mutex_enter(&proc_lock);
+
 	sched_proc_exit(parent, p);
 
 	/*
@@ -1301,9 +1318,6 @@ proc_free(struct proc *p, struct wrusage *wru)
 	 * don't bother with any further locking past this point.
 	 */
 	p->p_stat = SIDL;		/* not even a zombie any more */
-	LIST_REMOVE(p, p_list);	/* off zombproc */
-	parent->p_nstopchild--;
-	proc_remchild(parent, p);
 
 	/*
 	 * Let pid be reallocated.
@@ -1361,6 +1375,7 @@ proc_free(struct proc *p, struct wrusage *wru)
 	mutex_destroy(&p->p_stmutex);
 	cv_destroy(&p->p_waitcv);
 	cv_destroy(&p->p_lwpcv);
+	rw_exit(&p->p_reflock);
 	rw_destroy(&p->p_reflock);
 
 	proc_free_mem(p);

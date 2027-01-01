@@ -413,6 +413,36 @@ doexithooks(struct proc *p)
 	hook_proc_run(&exithook_list, &exithook_lock, p);
 }
 
+/*
+ * Reap hooks: a zombie is about to be freed.  Whatever exit hooks left for
+ * it goes now.  The process ID is not yet free to be used again.
+ */
+static hook_list_t reaphook_list = LIST_HEAD_INITIALIZER(reaphook_list);
+
+void *
+reaphook_establish(void (*fn)(struct proc *, void *), void *arg)
+{
+
+	return hook_establish(&reaphook_list, &exithook_lock,
+	    __FPTRCAST(void (*)(void *), fn), arg);
+}
+
+void
+reaphook_disestablish(void *vhook)
+{
+
+	hook_disestablish(&reaphook_list, &exithook_lock, vhook);
+}
+
+/*
+ * Run reap hooks.
+ */
+void
+doreaphooks(struct proc *p)
+{
+	hook_proc_run(&reaphook_list, &exithook_lock, p);
+}
+
 static hook_list_t forkhook_list = LIST_HEAD_INITIALIZER(forkhook_list);
 
 void *
