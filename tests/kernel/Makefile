@@ -38,6 +38,7 @@ TESTS_C+=	t_ksem
 TESTS_C+=	t_lock
 TESTS_C+=	t_lockf
 TESTS_C+=	t_ofdlock
+TESTS_C+=	t_signal_nomem
 TESTS_C+=	t_lua
 TEST_METADATA.t_lua+=	is_exclusive=true	# loads the lua module
 TESTS_C+=	t_large_pages

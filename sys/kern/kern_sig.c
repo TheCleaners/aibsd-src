@@ -609,6 +609,43 @@ out:
 }
 
 /*
+ * sigrefusable:
+ *
+ *	Whether the sender may be told that there is no room for the
+ *	signal: only what sigqueue() queues, and not what cannot be held
+ *	back or what continues a process.
+ */
+static bool
+sigrefusable(const ksiginfo_t *ksi)
+{
+
+	return ksi->ksi_code == SI_QUEUE &&
+	    (sigprop[ksi->ksi_signo] & (SA_CANTMASK | SA_CONT)) == 0;
+}
+
+/*
+ * sigalloc:
+ *
+ *	The siginfo to post for ksi, for kpsignal2().  Without memory for
+ *	it, a signal that may be refused is, and any other goes without
+ *	one, in the caller's bare: a signal that is sent is not lost.
+ */
+static ksiginfo_t *
+sigalloc(struct proc *p, ksiginfo_t *ksi, ksiginfo_t *bare)
+{
+	ksiginfo_t *kp;
+
+	if ((kp = ksiginfo_alloc(p, ksi, PR_NOWAIT)) != NULL)
+		return kp;
+	if (sigrefusable(ksi))
+		return NULL;
+	KSI_INIT_EMPTY(bare);
+	bare->ksi_signo = ksi->ksi_signo;
+	bare->ksi_lid = ksi->ksi_lid;
+	return bare;
+}
+
+/*
  * sigput:
  *
  *	Mark the signal pending, and append its ksiginfo element to the list
@@ -651,8 +688,7 @@ sigput(sigpend_t *sp, struct proc *p, ksiginfo_t *ksi)
 		 * A standard signal keeps it: at most one of each is
 		 * queued (see above), so the list stays bounded.
 		 */
-		if (ksi->ksi_code == SI_QUEUE &&
-		    (sigprop[ksi->ksi_signo] & (SA_CANTMASK | SA_CONT)) == 0)
+		if (sigrefusable(ksi))
 			return SET_ERROR(EAGAIN);
 		if (ksi->ksi_signo >= SIGRTMIN)
 			goto pending;
@@ -1383,6 +1419,7 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 	int prop, signo = ksi->ksi_signo;
 	struct lwp *l = NULL;
 	ksiginfo_t *kp;
+	ksiginfo_t bare;
 	lwpid_t lid;
 	sig_t action;
 	bool toall;
@@ -1430,8 +1467,10 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 			 * If the process is being traced and the signal
 			 * is being caught, make sure to save any ksiginfo.
 			 */
-			if ((kp = ksiginfo_alloc(p, ksi, PR_NOWAIT)) == NULL)
+			if ((kp = sigalloc(p, ksi, &bare)) == NULL) {
+				error = SET_ERROR(EAGAIN);
 				goto discard;
+			}
 			if ((error = sigput(&p->p_sigpend, p, kp)) != 0)
 				goto out;
 		}
@@ -1501,8 +1540,10 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 	 * XXXSMP Should be allocated by the caller, we're holding locks
 	 * here.
 	 */
-	if (kp == NULL && (kp = ksiginfo_alloc(p, ksi, PR_NOWAIT)) == NULL)
+	if (kp == NULL && (kp = sigalloc(p, ksi, &bare)) == NULL) {
+		error = SET_ERROR(EAGAIN);
 		goto discard;
+	}
 
 	if (held) {
 		/* Pending, and no LWP has anything to do about it. */
