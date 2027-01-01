@@ -259,15 +259,22 @@ rt_ifindexes(size_t *countp, size_t *sizep)
 	return idx;
 }
 
-/* Call fn for an interface that is held and cannot be detached meanwhile. */
-static void
+/*
+ * Call fn for an interface that is held and cannot be detached meanwhile.
+ * Returns whether it did: not for one that is on its way out.
+ */
+static bool
 rt_with_if(struct ifnet *ifp, void (*fn)(struct ifnet *, void *), void *arg)
 {
 
+	bool ok;
+
 	IFNET_LOCK(ifp);
-	if (!if_is_deactivated(ifp))
+	ok = !if_is_deactivated(ifp);
+	if (ok)
 		(*fn)(ifp, arg);
 	IFNET_UNLOCK(ifp);
+	return ok;
 }
 
 /* ...for the interface of that index, or with 0 for every one. */
@@ -497,6 +504,7 @@ rt_getlink(struct nl_request *nr)
 	struct ifnet *ifp;
 	size_t len;
 	int error, bound;
+	bool found;
 
 	if (!rt_link_family(nr->nr_family))
 		return EOPNOTSUPP;
@@ -521,12 +529,15 @@ rt_getlink(struct nl_request *nr)
 	bound = curlwp_bind();
 	ifp = ifi->ifi_index > 0 ?
 	    if_get_byindex(ifi->ifi_index, &psref) : if_get(ifname, &psref);
+	found = false;
 	if (ifp != NULL) {
-		rt_with_if(ifp, rt_put_link, nr->nr_writer);
+		/* if_get() also takes a number for a name. */
+		if (ifi->ifi_index > 0 || strcmp(ifp->if_xname, ifname) == 0)
+			found = rt_with_if(ifp, rt_put_link, nr->nr_writer);
 		if_put(ifp, &psref);
 	}
 	curlwp_bindx(bound);
-	return ifp == NULL ? ENODEV : 0;
+	return found ? 0 : ENODEV;
 }
 
 /*
@@ -932,7 +943,6 @@ rt_put_route(struct nl_writer *w, const struct rt_route *r, uint32_t rtm_flags,
 
 struct rt_routedump {
 	struct nl_writer	*rd_writer;
-	int			rd_af;		/* ours */
 	/* Filters; 0 lets everything through. */
 	uint32_t		rd_table;
 	uint32_t		rd_oif;
@@ -940,35 +950,66 @@ struct rt_routedump {
 	uint8_t			rd_type;
 };
 
+struct rt_routecopy {
+	struct rt_route		*oc_route;
+	size_t			oc_size;
+	size_t			oc_count;
+	int			oc_af;
+};
+
 static int
-rt_dump_rtentry(struct rtentry *rt, void *arg)
+rt_copy_rtentry(struct rtentry *rt, void *arg)
 {
-	const struct rt_routedump *rd = arg;
+	struct rt_routecopy *oc = arg;
 	struct rt_route r;
 
-	if (!rt_route_get(rt, rd->rd_af, &r))
+	if (!rt_route_get(rt, oc->oc_af, &r))
 		return 0;
-	if ((rd->rd_table != 0 && rd->rd_table != r.r_table) ||
-	    (rd->rd_oif != 0 && rd->rd_oif != r.r_ifindex) ||
-	    (rd->rd_protocol != 0 && rd->rd_protocol != r.r_protocol) ||
-	    (rd->rd_type != 0 && rd->rd_type != r.r_type))
-		return 0;
-	/* Only a route to what is on the link has a source to prefer. */
-	rt_put_route(rd->rd_writer, &r, 0, !r.r_has_gw);
+	if (oc->oc_count < oc->oc_size)
+		oc->oc_route[oc->oc_count] = r;
+	oc->oc_count++;
 	return 0;
 }
 
 static void
-rt_walk_routes(struct rt_routedump *rd, int af)
+rt_walk_routes(const struct rt_routedump *rd, int af)
 {
+	struct rt_routecopy oc;
+	const struct rt_route *r;
+	size_t i, size;
 	int s;
 
-	rd->rd_af = af;
-	KERNEL_LOCK_UNLESS_NET_MPSAFE();
-	s = splsoftnet();
-	(void)rt_walktree(af, rt_dump_rtentry, rd);
-	splx(s);
-	KERNEL_UNLOCK_UNLESS_NET_MPSAFE();
+	/*
+	 * Writing a message may sleep, which the walk does not allow:
+	 * copy what is there first, and again if it did not all fit.
+	 */
+	for (size = 64;; size = oc.oc_count + 64) {
+		oc.oc_route = kmem_alloc(size * sizeof(*r), KM_SLEEP);
+		oc.oc_size = size;
+		oc.oc_count = 0;
+		oc.oc_af = af;
+		KERNEL_LOCK_UNLESS_NET_MPSAFE();
+		s = splsoftnet();
+		(void)rt_walktree(af, rt_copy_rtentry, &oc);
+		splx(s);
+		KERNEL_UNLOCK_UNLESS_NET_MPSAFE();
+		if (oc.oc_count <= size)
+			break;
+		kmem_free(oc.oc_route, size * sizeof(*r));
+	}
+
+	for (i = 0; i < oc.oc_count; i++) {
+		r = &oc.oc_route[i];
+		if ((rd->rd_table != 0 && rd->rd_table != r->r_table) ||
+		    (rd->rd_oif != 0 && rd->rd_oif != r->r_ifindex) ||
+		    (rd->rd_protocol != 0 &&
+		    rd->rd_protocol != r->r_protocol) ||
+		    (rd->rd_type != 0 && rd->rd_type != r->r_type))
+			continue;
+		/* Only a route to what is on the link has a source. */
+		rt_put_route(rd->rd_writer, r, 0, !r->r_has_gw);
+	}
+	kmem_free(oc.oc_route, size * sizeof(*r));
 }
 
 static int
@@ -1118,12 +1159,12 @@ rt_getroute(struct nl_request *nr)
 	 * the route's.
 	 */
 	if (error == 0 && af == AF_INET6) {
-		struct in6_addr laddr = in6addr_any, src;
+		struct in6_addr laddr = in6addr_any, src = in6addr_any;
 		struct route ro;
 
 		memset(&ro, 0, sizeof(ro));
 		if (in6_selectsrc(&dst.sin6, NULL, NULL, &ro, &laddr, NULL,
-		    NULL, &src) == 0) {
+		    NULL, &src) == 0 && !IN6_IS_ADDR_UNSPECIFIED(&src)) {
 			r.r_src = rt_in6(&src);
 			r.r_has_src = true;
 		}

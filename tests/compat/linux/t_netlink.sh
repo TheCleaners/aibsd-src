@@ -47,6 +47,43 @@ section strict "" "Strict header checks and dump filters"
 section filters "" "Filters of dumps"
 section overrun "" "Replies that do not fit are reported"
 
+section disconnect "" "connect() leaves the kernel the peer"
+section linger "" "close() with SO_LINGER returns"
+
+atf_test_case quota cleanup
+quota_head()
+{
+	atf_set "descr" "One user's unread replies do not stop another's"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "if_tap"
+}
+quota_body()
+{
+	h_ensure_emul_exists
+	! ifconfig tap94 >/dev/null 2>&1 || atf_skip "tap94 exists"
+	touch network
+	atf_check ifconfig tap94 create
+	atf_check ifconfig tap94 inet 10.94.255.1/24 up
+	i=0
+	while [ ${i} -lt 1000 ]; do
+		route add -host "10.95.$((i / 250)).$((i % 250 + 1))" \
+		    10.94.255.2 >/dev/null || atf_fail "route ${i}"
+		i=$((i + 1))
+	done
+	atf_check "$(netlink)" quota
+}
+quota_cleanup()
+{
+	[ -e network ] || return 0
+	i=0
+	while [ ${i} -lt 1000 ]; do
+		route delete -host "10.95.$((i / 250)).$((i % 250 + 1))" \
+		    >/dev/null 2>&1
+		i=$((i + 1))
+	done
+	ifconfig tap94 destroy
+}
+
 atf_test_case routeerr cleanup
 routeerr_head()
 {
@@ -631,7 +668,8 @@ unload_cleanup()
 atf_init_test_cases()
 {
 	for s in socket bind ack malformed trunc poll dump getlink getroute \
-	    strict filters overrun routeerr unsupported unpriv modify links addresses routes \
+	    strict filters overrun disconnect linger quota \
+	    routeerr unsupported unpriv modify links addresses routes \
 	    neighbors large churn unload; do
 		atf_add_test_case "${s}"
 	done

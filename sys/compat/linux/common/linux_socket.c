@@ -2262,9 +2262,21 @@ linux_undo_connect(int s, const struct osockaddr *name, int namelen,
 
 	if (namelen < (int)sizeof(family) ||
 	    copyin(name, &family, sizeof(family)) != 0 ||
-	    family != LINUX_AF_UNSPEC || fd_getsock(s, &so) != 0)
+	    fd_getsock(s, &so) != 0)
 		return false;
-	if (so->so_proto->pr_domain->dom_family != AF_LOCAL ||
+	if (linux_netlink_so_p(so)) {
+		/*
+		 * The kernel stays the peer.  Connecting to another family
+		 * must fail before it gets to disconnect anything.
+		 */
+		fd_putfile(s);
+		if (family == LINUX_AF_NETLINK)
+			return false;
+		*errorp = family == LINUX_AF_UNSPEC ? 0 : EINVAL;
+		return true;
+	}
+	if (family != LINUX_AF_UNSPEC ||
+	    so->so_proto->pr_domain->dom_family != AF_LOCAL ||
 	    so->so_type != SOCK_DGRAM) {
 		fd_putfile(s);
 		return false;

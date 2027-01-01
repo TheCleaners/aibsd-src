@@ -831,6 +831,11 @@ test_getlink(void)
 	req_attr(&r, IFLA_IFNAME_, "nosuch0", 8);
 	nl_send(s, &r);
 	CHECK(recv_error(s, &r, port, 0) == -L_ENODEV);
+	/* A number is not a name for an index. */
+	req_init(&r, RTM_GETLINK_, F_REQUEST, 7, &ifi, sizeof(ifi));
+	req_attr(&r, IFLA_IFNAME_, "1", 2);
+	nl_send(s, &r);
+	CHECK(recv_error(s, &r, port, 0) == -L_ENODEV);
 
 	/* Neither index nor name. */
 	req_init(&r, RTM_GETLINK_, F_REQUEST, 6, &ifi, sizeof(ifi));
@@ -1194,6 +1199,17 @@ test_large(unsigned index, long want)
 	}
 
 	/*
+	 * A datagram that cannot be copied out is lost, but the dump goes
+	 * on.
+	 */
+	nl_dump_request(s, RTM_GETADDR_, L_AF_INET, 4);
+	CHECK(l_recv(s, (void *)1, sizeof(big), 0) == -1 && errno == L_EFAULT);
+	CHECK(l_recv(s, big, sizeof(big), L_MSG_DONTWAIT) > 0);
+	while (l_recv(s, big, sizeof(big), L_MSG_DONTWAIT) > 0)
+		continue;
+	CHECK(errno == L_EAGAIN);
+
+	/*
 	 * While one dump is being read, another is turned away; the first
 	 * goes on to its end.
 	 */
@@ -1473,6 +1489,125 @@ test_routeerr(void)
 	CHECK(close(s) == 0);
 }
 
+/* connect() leaves the kernel the peer of a netlink socket. */
+static void
+test_disconnect(void)
+{
+	struct snl sa = { .family = L_AF_UNSPEC };
+	struct req r;
+	uint32_t port;
+	int s;
+
+	(void)syscall(LINUX_SYS_alarm, 30);
+	s = nl_open(&port);
+	CHECK(syscall(LINUX_SYS_connect, s, P(&sa), sizeof(sa)) == 0);
+	req_init(&r, T_NOOP, F_REQUEST | F_ACK, 1, NULL, 0);
+	CHECK(l_sendto(s, r.u.b, r.u.h.len, 0, NULL, 0) == (long)r.u.h.len);
+	CHECK(recv_error(s, &r, port, 0) == 0);
+
+	/* A refused one changes nothing. */
+	sa.family = L_AF_INET;
+	CHECK(syscall(LINUX_SYS_connect, s, P(&sa), sizeof(sa)) == -1 &&
+	    errno == L_EINVAL);
+	r.u.h.seq = 2;
+	CHECK(l_sendto(s, r.u.b, r.u.h.len, 0, NULL, 0) == (long)r.u.h.len);
+	CHECK(recv_error(s, &r, port, 0) == 0);
+	CHECK(have_nothing(s));
+	CHECK(close(s) == 0);
+}
+
+struct llinger {
+	int onoff, seconds;
+};
+
+static int
+linger_socket(int seconds)
+{
+	struct llinger lg = { 1, seconds };
+	int s;
+
+	s = nl_open(NULL);
+	CHECK(l_setsockopt(s, L_SOL_SOCKET, L_SO_LINGER, &lg,
+	    sizeof(lg)) == 0);
+	return s;
+}
+
+/* SO_LINGER has nothing to wait for on close(). */
+static void
+test_linger(void)
+{
+	long pid;
+	int status = -1;
+
+	/* Ends us should a close() never come back. */
+	(void)syscall(LINUX_SYS_alarm, 30);
+	CHECK(close(linger_socket(0)) == 0);
+	CHECK(close(linger_socket(3600)) == 0);
+
+	/* The same when it is an exit that closes. */
+	CHECK((pid = syscall(LINUX_SYS_fork)) >= 0);
+	if (pid == 0) {
+		(void)linger_socket(0);
+		(void)linger_socket(3600);
+		(void)syscall(LINUX_SYS_exit_group, 0);
+	}
+	CHECK(syscall(LINUX_SYS_wait4, pid, P(&status), 0, 0) == pid);
+	CHECK(status == 0);
+}
+
+/*
+ * What one user leaves unread does not stop another's requests.  Run as
+ * root, with enough routes for a dump not to fit one receive buffer.
+ */
+static void
+test_quota(void)
+{
+	const struct {
+		uint64_t cur, max;
+	} nofile = { 2048, 2048 };
+	int up[2], down[2], i, s, status = -1;
+	uint32_t port;
+	long pid, n;
+	char c;
+
+	(void)syscall(LINUX_SYS_alarm, 120);
+	CHECK(syscall(LINUX_SYS_setrlimit, L_RLIMIT_NOFILE, P(&nofile)) == 0);
+	CHECK(syscall(LINUX_SYS_pipe2, P(up), 0) == 0);
+	CHECK(syscall(LINUX_SYS_pipe2, P(down), 0) == 0);
+	CHECK((pid = syscall(LINUX_SYS_fork)) >= 0);
+	if (pid == 0) {
+		CHECK(close(down[1]) == 0);
+		CHECK(syscall(LINUX_SYS_setuid, 32767) == 0);
+		for (i = 0; i < 1500; i++) {
+			s = nl_open(NULL);
+			CHECK(l_setint(s, L_SOL_SOCKET, L_SO_RCVBUF, 1) == 0);
+			nl_dump_request(s, RTM_GETROUTE_, L_AF_INET, 1);
+			n = l_recv(s, big, sizeof(big),
+			    L_MSG_PEEK | L_MSG_DONTWAIT);
+			if (n < 0) {
+				CHECK(errno == L_ENOBUFS);
+				break;
+			}
+		}
+		/* The limit was reached. */
+		CHECK(i < 1500);
+		CHECK(syscall(LINUX_SYS_write, up[1], P("x"), 1) == 1);
+		(void)syscall(LINUX_SYS_read, down[0], P(&c), 1);
+		(void)syscall(LINUX_SYS_exit_group, 0);
+	}
+	CHECK(close(up[1]) == 0);
+	CHECK(syscall(LINUX_SYS_read, up[0], P(&c), 1) == 1);
+
+	s = nl_open(&port);
+	nl_dump_request(s, RTM_GETROUTE_, L_AF_INET, 2);
+	CHECK(nl_dump_read(s, 2, port, NULL, NULL) > 100);
+	CHECK(close(s) == 0);
+
+	CHECK(close(down[1]) == 0);
+	CHECK(syscall(LINUX_SYS_wait4, pid, P(&status), 0, 0) == pid);
+	CHECK(status == 0);
+}
+
 int
 nl_main(int argc, char **argv)
 {
@@ -1516,6 +1651,12 @@ nl_main(int argc, char **argv)
 		test_modify();
 	else if (strcmp(what, "unpriv") == 0)
 		test_unpriv();
+	else if (strcmp(what, "disconnect") == 0)
+		test_disconnect();
+	else if (strcmp(what, "linger") == 0)
+		test_linger();
+	else if (strcmp(what, "quota") == 0)
+		test_quota();
 	else if (strcmp(what, "unsupported") == 0)
 		test_unsupported();
 	else if (strcmp(what, "large") == 0 && argc == 4)

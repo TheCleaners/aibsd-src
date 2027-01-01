@@ -55,6 +55,8 @@
 #define	L_SOCK_CLOEXEC	02000000
 #define	L_SOL_SOCKET	1
 #define	L_SO_TYPE	3
+#define	L_SO_LINGER	13
+#define	L_RLIMIT_NOFILE	7
 #define	L_SO_SNDBUF	7
 #define	L_SO_RCVBUF	8
 #define	L_SO_PROTOCOL	38

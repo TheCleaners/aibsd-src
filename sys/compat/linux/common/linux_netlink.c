@@ -37,6 +37,7 @@
 #include <sys/protosw.h>
 #include <sys/queue.h>
 #include <sys/socket.h>
+#include <sys/signalvar.h>
 #include <sys/socketvar.h>
 #include <sys/stat.h>
 #include <sys/syscallargs.h>
@@ -45,8 +46,12 @@
 #include <compat/linux/common/linux_errno.h>
 #include <compat/linux/common/linux_netlink.h>
 
-/* What the replies not yet read may take, on all sockets together. */
+/*
+ * What the replies not yet read may take, on all sockets together and on
+ * those of one user.
+ */
 #define	NL_MAXPENDING	(64UL * 1024 * 1024)
+#define	NL_USERPENDING	(16UL * 1024 * 1024)
 
 /* The smallest buffers: a chunk of a dump and an error must fit. */
 #define	NL_MINSNDBUF	4608
@@ -60,8 +65,16 @@
 /* The request was answered by a dump: no acknowledgement follows. */
 #define	NL_NOACK	(-1)
 
+struct nl_user {
+	LIST_ENTRY(nl_user)	nu_entry;
+	uid_t			nu_uid;
+	u_int			nu_sockets;
+	volatile unsigned long	nu_pending;
+};
+
 struct nl_chunk {
 	SIMPLEQ_ENTRY(nl_chunk)	c_entry;
+	struct nl_user		*c_user;	/* who it counts against */
 	size_t			c_len;
 	uint8_t			c_data[LINUX_NL_CHUNK];
 };
@@ -70,6 +83,7 @@ SIMPLEQ_HEAD(nl_chunkq, nl_chunk);
 
 struct nl_writer {
 	struct nl_chunkq	w_chunks;
+	struct nl_user		*w_user;
 	uint32_t		w_seq;
 	uint32_t		w_port;
 	uint16_t		w_flags;
@@ -80,6 +94,7 @@ struct nl_writer {
 
 struct nl_pcb {
 	LIST_ENTRY(nl_pcb)	np_entry;	/* while it has a port */
+	struct nl_user		*np_user;	/* who opened it */
 	uint32_t		np_port;	/* 0: none yet */
 	const struct nl_family	*np_family;
 	bool			np_cap_ack;
@@ -89,7 +104,8 @@ struct nl_pcb {
 };
 
 static LIST_HEAD(, nl_pcb) nl_ports = LIST_HEAD_INITIALIZER(nl_ports);
-static kmutex_t nl_lock;			/* nl_ports */
+static LIST_HEAD(, nl_user) nl_users = LIST_HEAD_INITIALIZER(nl_users);
+static kmutex_t nl_lock;			/* nl_ports, nl_users */
 static volatile unsigned long nl_pending;
 
 static const struct nl_family * const nl_families[] = {
@@ -102,16 +118,65 @@ static void	nl_push(struct socket *);
  * Chunks.
  */
 
+static struct nl_user *
+nl_user_get(uid_t uid)
+{
+	struct nl_user *nu, *new;
+
+	new = kmem_zalloc(sizeof(*new), KM_SLEEP);
+	new->nu_uid = uid;
+
+	mutex_enter(&nl_lock);
+	LIST_FOREACH(nu, &nl_users, nu_entry) {
+		if (nu->nu_uid == uid)
+			break;
+	}
+	if (nu == NULL) {
+		nu = new;
+		new = NULL;
+		LIST_INSERT_HEAD(&nl_users, nu, nu_entry);
+	}
+	nu->nu_sockets++;
+	mutex_exit(&nl_lock);
+
+	if (new != NULL)
+		kmem_free(new, sizeof(*new));
+	return nu;
+}
+
+static void
+nl_user_put(struct nl_user *nu)
+{
+	bool last;
+
+	mutex_enter(&nl_lock);
+	last = --nu->nu_sockets == 0;
+	if (last)
+		LIST_REMOVE(nu, nu_entry);
+	mutex_exit(&nl_lock);
+
+	if (last) {
+		KASSERT(nu->nu_pending == 0);
+		kmem_free(nu, sizeof(*nu));
+	}
+}
+
 static struct nl_chunk *
-nl_chunk_alloc(void)
+nl_chunk_alloc(struct nl_user *nu)
 {
 	struct nl_chunk *c;
 
+	if (atomic_add_long_nv(&nu->nu_pending, sizeof(*c)) > NL_USERPENDING) {
+		atomic_add_long(&nu->nu_pending, -(long)sizeof(*c));
+		return NULL;
+	}
 	if (atomic_add_long_nv(&nl_pending, sizeof(*c)) > NL_MAXPENDING) {
 		atomic_add_long(&nl_pending, -(long)sizeof(*c));
+		atomic_add_long(&nu->nu_pending, -(long)sizeof(*c));
 		return NULL;
 	}
 	c = kmem_zalloc(sizeof(*c), KM_SLEEP);
+	c->c_user = nu;
 	return c;
 }
 
@@ -119,6 +184,7 @@ static void
 nl_chunk_free(struct nl_chunk *c)
 {
 
+	atomic_add_long(&c->c_user->nu_pending, -(long)sizeof(*c));
 	kmem_free(c, sizeof(*c));
 	atomic_add_long(&nl_pending, -(long)sizeof(*c));
 }
@@ -149,6 +215,7 @@ nl_writer_alloc(const struct nl_request *nr, const struct nl_pcb *np,
 	w->w_seq = nr->nr_hdr.nlmsg_seq;
 	w->w_port = np->np_port;
 	w->w_flags = flags;
+	w->w_user = np->np_user;
 	return w;
 }
 
@@ -191,7 +258,7 @@ linux_nl_msg_end(struct nl_writer *w)
 	c = SIMPLEQ_EMPTY(&w->w_chunks) ? NULL :
 	    SIMPLEQ_LAST(&w->w_chunks, nl_chunk, c_entry);
 	if (c == NULL || c->c_len + w->w_len > sizeof(c->c_data)) {
-		c = nl_chunk_alloc();
+		c = nl_chunk_alloc(w->w_user);
 		if (c == NULL) {
 			w->w_error = ENOBUFS;
 			return;
@@ -614,6 +681,15 @@ nl_input(struct socket *so, struct nl_pcb *np, const uint8_t *buf, size_t len,
 
 	for (off = 0; off < len && len - off >= LINUX_NL_HDRLEN;
 	    off += LINUX_NL_ALIGN((size_t)nr.nr_hdr.nlmsg_len)) {
+		/* One datagram may ask for thousands of dumps. */
+		if (off != 0) {
+			preempt_point();
+			if (sigispending(l, SIGKILL))
+				break;
+		}
+		/* Nobody is left to read the answers. */
+		if ((so->so_state & SS_CANTRCVMORE) != 0)
+			break;
 		memset(&nr, 0, sizeof(nr));
 		memcpy(&nr.nr_hdr, buf + off, sizeof(nr.nr_hdr));
 		if (nr.nr_hdr.nlmsg_len < LINUX_NL_HDRLEN ||
@@ -720,6 +796,9 @@ nl_attach(struct socket *so, int proto)
 			np->np_family = nl_families[i];
 	}
 
+	/* so_cred is not set yet. */
+	np->np_user = nl_user_get(kauth_cred_geteuid(curlwp->l_cred));
+
 	so->so_lock = mutex_obj_alloc(MUTEX_DEFAULT, IPL_NONE);
 	solock(so);
 
@@ -728,6 +807,7 @@ nl_attach(struct socket *so, int proto)
 	else
 		error = soreserve(so, NL_SNDSPACE, NL_RCVSPACE);
 	if (error != 0) {
+		nl_user_put(np->np_user);
 		kmem_free(np, sizeof(*np));
 		return error;
 	}
@@ -750,6 +830,7 @@ nl_detach(struct socket *so)
 		mutex_exit(&nl_lock);
 	}
 	nl_chunkq_drain(&np->np_dump);
+	nl_user_put(np->np_user);
 	so->so_pcb = NULL;
 	kmem_free(np, sizeof(*np));
 }
@@ -789,6 +870,8 @@ static int
 nl_connect(struct socket *so, struct sockaddr *nam, struct lwp *l)
 {
 
+	/* The kernel stays the peer, whatever is asked for. */
+	soisconnected(so);
 	return nl_check_peer(nam);
 }
 
@@ -803,6 +886,8 @@ static int
 nl_disconnect(struct socket *so)
 {
 
+	/* With SO_LINGER, soclose() waits for this. */
+	so->so_state &= ~SS_ISCONNECTED;
 	return 0;
 }
 
@@ -996,6 +1081,7 @@ linux_netlink_fini(void)
 			return EBUSY;
 	}
 	KASSERT(LIST_EMPTY(&nl_ports));
+	KASSERT(LIST_EMPTY(&nl_users));
 	KASSERT(nl_pending == 0);
 	mutex_destroy(&nl_lock);
 	return 0;
@@ -1244,14 +1330,30 @@ linux_netlink_recvmsg_so(struct lwp *l, int s, struct socket *so,
     struct msghdr *mp, struct mbuf **from, struct mbuf **control,
     register_t *retval)
 {
+	int error;
 
-	if ((mp->msg_flags & MSG_TRUNC) == 0 || !linux_netlink_so_p(so))
+	if (!linux_netlink_so_p(so))
 		return do_sys_recvmsg_so(l, s, so, mp, from, control, retval);
 
-	*from = NULL;
-	if (control != NULL)
-		*control = NULL;
-	return nl_recvtrunc(so, mp, from, retval);
+	if ((mp->msg_flags & MSG_TRUNC) == 0) {
+		error = do_sys_recvmsg_so(l, s, so, mp, from, control,
+		    retval);
+	} else {
+		*from = NULL;
+		if (control != NULL)
+			*control = NULL;
+		error = nl_recvtrunc(so, mp, from, retval);
+	}
+	/*
+	 * A datagram that could not be copied out is gone, and nothing
+	 * has said that there is room again: move the dump on.
+	 */
+	if (error != 0) {
+		solock(so);
+		nl_push(so);
+		sounlock(so);
+	}
+	return error;
 }
 
 /* The same for a descriptor. */
