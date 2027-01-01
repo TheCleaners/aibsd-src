@@ -611,7 +611,9 @@ out:
 /*
  * sigput:
  *
- *	Append a new ksiginfo element to the list of pending ksiginfo's.
+ *	Mark the signal pending, and append its ksiginfo element to the list
+ *	if there is room and it is not merged with one that is there.  Fails
+ *	only for what sigqueue() may be refused.
  */
 static int
 sigput(sigpend_t *sp, struct proc *p, ksiginfo_t *ksi)
@@ -621,13 +623,11 @@ sigput(sigpend_t *sp, struct proc *p, ksiginfo_t *ksi)
 	KASSERT(mutex_owned(p->p_lock));
 	KASSERT((ksi->ksi_flags & KSI_QUEUED) == 0);
 
-	sigaddset(&sp->sp_set, ksi->ksi_signo);
-
 	/*
 	 * If there is no siginfo, we are done.
 	 */
 	if (KSI_EMPTY_P(ksi))
-		return 0;
+		goto pending;
 
 	KASSERT((ksi->ksi_flags & KSI_FROMPOOL) != 0);
 
@@ -639,20 +639,27 @@ sigput(sigpend_t *sp, struct proc *p, ksiginfo_t *ksi)
 		if (kp->ksi_signo == ksi->ksi_signo) {
 			KSI_COPY(ksi, kp);
 			kp->ksi_flags |= KSI_QUEUED;
-			return 0;
+			goto pending;
 		}
 	}
 
 	if (count >= SIGQUEUE_MAX) {
-#ifdef DIAGNOSTIC
-		printf("%s(%d): Signal queue is full signal=%d\n",
-		    p->p_comm, p->p_pid, ksi->ksi_signo);
-#endif
-		return SET_ERROR(EAGAIN);
+		/*
+		 * The limit is on what sigqueue() queues, and only that
+		 * can be refused: the signal then does not become pending.
+		 * Other signals, and those that cannot be held back or
+		 * that continue a process, arrive without their siginfo.
+		 */
+		if (ksi->ksi_code == SI_QUEUE &&
+		    (sigprop[ksi->ksi_signo] & (SA_CANTMASK | SA_CONT)) == 0)
+			return SET_ERROR(EAGAIN);
+		goto pending;
 	}
 	ksi->ksi_flags |= KSI_QUEUED;
 	TAILQ_INSERT_TAIL(&sp->sp_info, ksi, ksi_list);
 
+pending:
+	sigaddset(&sp->sp_set, ksi->ksi_signo);
 	return 0;
 }
 
