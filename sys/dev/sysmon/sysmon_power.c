@@ -1056,6 +1056,7 @@ void
 sysmon_pswitch_event(struct sysmon_pswitch *smpsw, int event)
 {
 	struct power_event_dictionary *ped = NULL;
+	bool posted = false;
 
 	KASSERT(smpsw != NULL);
 
@@ -1076,25 +1077,34 @@ sysmon_pswitch_event(struct sysmon_pswitch *smpsw, int event)
 		}
 	}
 
-	/* The kernel's own choice of a power profile needs no daemon. */
-	if (smpsw->smpsw_type == PSWITCH_TYPE_ACADAPTER)
-		power_source_set(smpsw, event == PSWITCH_EVENT_PRESSED);
-
 	if (sysmon_power_daemon != NULL) {
 		/*
 		 * Create a new dictionary for the event.
 		 */
 		ped = kmem_zalloc(sizeof(*ped), KM_NOSLEEP);
-		if (!ped)
+		/* An adapter's state is still to be noted below. */
+		if (!ped && smpsw->smpsw_type != PSWITCH_TYPE_ACADAPTER)
 			return;
-		ped->dict = prop_dictionary_create();
-
-		if (sysmon_power_daemon_task(ped, smpsw, event) == 0)
-			return;
-		/* We failed */
-		prop_object_release(ped->dict);
-		kmem_free(ped, sizeof(*ped));
+		if (ped) {
+			ped->dict = prop_dictionary_create();
+			posted =
+			    sysmon_power_daemon_task(ped, smpsw, event) == 0;
+			if (!posted) {
+				prop_object_release(ped->dict);
+				kmem_free(ped, sizeof(*ped));
+			}
+		}
 	}
+
+	/*
+	 * The kernel's own choice of a power profile, which needs no daemon.
+	 * After the adapter's event: a change of profile is told by a worker,
+	 * and its event must follow the one that caused it.
+	 */
+	if (smpsw->smpsw_type == PSWITCH_TYPE_ACADAPTER)
+		power_source_set(smpsw, event == PSWITCH_EVENT_PRESSED);
+	if (posted)
+		return;
 
 	switch (smpsw->smpsw_type) {
 	case PSWITCH_TYPE_POWER:
