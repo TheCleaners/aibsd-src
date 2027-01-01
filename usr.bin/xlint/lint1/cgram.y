@@ -1,5 +1,5 @@
 %{
-/* $NetBSD: cgram.y,v 1.545 2026/12/19 11:01:59 rillig Exp $ */
+/* $NetBSD: cgram.y,v 1.549 2026/12/30 20:26:53 rillig Exp $ */
 
 /*
  * Copyright (c) 1996 Christopher G. Demetriou.  All Rights Reserved.
@@ -35,7 +35,7 @@
 
 #include <sys/cdefs.h>
 #if defined(__RCSID)
-__RCSID("$NetBSD: cgram.y,v 1.545 2026/12/19 11:01:59 rillig Exp $");
+__RCSID("$NetBSD: cgram.y,v 1.549 2026/12/30 20:26:53 rillig Exp $");
 #endif
 
 #include <limits.h>
@@ -163,7 +163,7 @@ unconst_tnode(const tnode_t *p)
 
 %}
 
-%expect 27
+%expect 0
 
 %union {
 	val_t	*y_val;
@@ -338,6 +338,10 @@ unconst_tnode(const tnode_t *p)
 %token			T_ATTRIBUTE
 
 %right	T_ALIGNAS T_ATTRIBUTE T_PACKED
+%right	T_LPAREN
+%right	T_LBRACK
+%right	T_ASM T_SYMBOLRENAME
+%right	T_TYPENAME
 %left	T_THEN
 %left	T_ELSE
 
@@ -409,6 +413,7 @@ unconst_tnode(const tnode_t *p)
 %type	<y_sym>		member_declaration_list_with_rbrace
 %type	<y_sym>		member_declaration_list
 %type	<y_sym>		member_declaration
+/* No type for member_declaration_before_declarators. */
 %type	<y_sym>		notype_member_declarator_list
 %type	<y_sym>		type_member_declarator_list
 %type	<y_sym>		notype_member_declarator
@@ -1081,7 +1086,7 @@ declmod:
 
 type_attribute_list_opt:
 	/* empty */ %prec T_ATTRIBUTE {
-		$$ = (type_attributes){ .used = false };
+		$$ = no_type_attributes();
 	}
 |	type_attribute_list %prec T_ATTRIBUTE
 ;
@@ -1095,7 +1100,7 @@ type_attribute_list:
 
 type_attribute:			/* See C11 6.7 declaration-specifiers */
 	gcc_attribute_specifier
-|	T_ALIGNAS T_LPAREN type_type_specifier T_RPAREN {		/* C11 6.7.5 */
+|	T_ALIGNAS T_LPAREN type_type_specifier T_RPAREN {	/* C11 6.7.5 */
 		dcs_add_alignas(alignment($3));
 		$$ = no_type_attributes();
 	}
@@ -1292,11 +1297,9 @@ member_declaration_list:
 /* K&R ???, C90 ???, C99 6.7.2.1, C11 6.7.2.1, C23 6.7.3.2 */
 /* Was named struct_declaration until C11. */
 member_declaration:
-	begin_type_qualifier_list end_type {
-		/* ^^ There is no check for the missing type-specifier. */
-		/* too late, i know, but getsym() compensates it */
-		set_sym_kind(SK_MEMBER);
-	} notype_member_declarator_list T_SEMI {
+	begin_type_qualifier_list end_type
+	    member_declaration_before_declarators
+	    notype_member_declarator_list T_SEMI {
 		set_sym_kind(SK_VCFT);
 		$$ = $4;
 	}
@@ -1330,6 +1333,14 @@ member_declaration:
 |	error T_SEMI {
 		set_sym_kind(SK_VCFT);
 		$$ = NULL;
+	}
+;
+
+member_declaration_before_declarators:
+	/* empty */ %prec T_ATTRIBUTE {
+		/* ^^ There is no check for the missing type-specifier. */
+		/* too late, i know, but getsym() compensates it */
+		set_sym_kind(SK_MEMBER);
 	}
 ;
 
@@ -1491,7 +1502,7 @@ atomic:				/* helper */
 /* C99 6.7.3, C23 6.7.4.1 */
 type_qualifier:
 	T_QUAL
-|	atomic {
+|	atomic %prec T_LPAREN {
 		$$ = (type_qualifiers){ .tq_atomic = true };
 	}
 ;
@@ -1812,7 +1823,7 @@ abstract_decl_param_list:	/* specific to lint */
 ;
 
 abstract_decl_lparen:		/* specific to lint */
-	T_LPAREN {
+	T_LPAREN %prec T_ATTRIBUTE {
 		block_level++;
 		begin_declaration_level(DLK_PROTO_PARAMS);
 	}
@@ -2071,7 +2082,7 @@ attribute_argument_clause:
 /* The rule 'balanced_token' is inlined into 'balanced_token_sequence'. */
 
 asm_or_symbolrename_opt:	/* GCC extensions */
-	/* empty */ {
+	/* empty */ %prec T_ATTRIBUTE {
 		$$ = NULL;
 	}
 |	T_ASM T_LPAREN T_STRING T_RPAREN gcc_attribute_specifier_list_opt
@@ -2597,7 +2608,7 @@ gcc_attribute:
 			$$.noreturn = true;
 	}
 |	T_NAME T_LPAREN T_RPAREN {
-		$$ = (type_attributes){ .used = false };
+		$$ = no_type_attributes();
 	}
 |	T_NAME T_LPAREN argument_expression_list T_RPAREN {
 		const char *name = $1->sb_name;

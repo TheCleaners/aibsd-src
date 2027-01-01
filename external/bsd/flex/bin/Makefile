@@ -1,5 +1,5 @@
 #	from: @(#)Makefile	5.4 (Berkeley) 6/24/90
-#	$NetBSD: Makefile,v 1.17 2023/06/03 09:09:03 lukem Exp $
+#	$NetBSD: Makefile,v 1.21 2026/12/31 21:41:42 thorpej Exp $
 #
 # By default, flex will be configured to generate 8-bit scanners only if the
 # -8 flag is given.  If you want it to always generate 8-bit scanners, add
@@ -32,7 +32,7 @@ regex.c \
 scan.l \
 scanflags.c \
 scanopt.c \
-skel.c \
+skeletons.c \
 sym.c \
 tables.c \
 tables_shared.c \
@@ -45,7 +45,10 @@ INCS	=FlexLexer.h
 INCSDIR=/usr/include/g++
 LDADD+=-lm
 .ifndef HOSTPROG
+OBJSUFFIX=o
 DPADD+=${LIBM}
+.else
+OBJSUFFIX=lo
 .endif
 
 MAN = flex.1
@@ -54,14 +57,31 @@ LINKS=	${BINDIR}/lex ${BINDIR}/flex \
 	${BINDIR}/lex ${BINDIR}/flex++
 MLINKS=	flex.1 lex.1 
 
-skel.c: flex.skl mkskel.sh flexint.h tables_shared.h
+.for i in c99 cpp go
+${i}-flex.h: ${i}-flex.skl mkskel.sh flexint.h tables_shared.h
+	${MKTARGET_CREATE}
 	${TOOL_SED} -e 's/4_/a4_/g; s/m4preproc_/m4_/g' \
-	    ${IDIST}/flex.skl | ${TOOL_M4} -I${IDIST} -P \
+	    ${IDIST}/${i}-flex.skl | ${TOOL_M4} -I${IDIST} -P \
 	    -DFLEX_MAJOR_VERSION=`echo ${VERSION} | cut -f 1 -d .` \
 	    -DFLEX_MINOR_VERSION=`echo ${VERSION} | cut -f 2 -d .` \
 	    -DFLEX_SUBMINOR_VERSION=`echo ${VERSION} | cut -f 3 -d .` | \
 	    ${TOOL_SED} -e 's/m4postproc_/m4_/g' | \
-	    ${HOST_SH} ${IDIST}/mkskel.sh ${IDIST} ${TOOL_M4} ${VERSION} > ${.TARGET}
+	    ${HOST_SH} ${IDIST}/mkskel.sh ${i} \
+		${IDIST} ${TOOL_M4} ${VERSION} > ${.TARGET}
+skeletons.${OBJSUFFIX}: ${i}-flex.h
+skeletons.d: ${i}-flex.h
+CLEANFILES+= ${i}-flex.h
+.endfor
+
+flexlexer-flex.h: FlexLexer.h
+	${MKTARGET_CREATE}
+	${TOOL_SED} \
+	    -e 's/[\\"]/\\&/g' \
+	    -e 's/.*/  "&",/' ${.ALLSRC} > ${.TARGET}
+skeletons.${OBJSUFFIX}: flexlexer-flex.h
+skeletons.d: flexlexer-flex.h
+CLEANFILES+= flelexer-flex.h
+
 
 .ifndef HOSTPROG
 scan.c: scan.l
@@ -71,15 +91,11 @@ scan.c: scan.l
 
 scan.o yylex.o: parse.h
 
-# Ugh. Generates too large offsets with -O2.
-.if defined(HAVE_GCC) && ${HAVE_GCC} >= 7 && ${ACTIVE_CC} == "gcc"
-. if ${MACHINE_CPU} == "m68k" && empty(CFLAGS:M-O0)
-COPTS.scan.c+=        -O1
-. endif
-.endif
-
 COPTS.filter.c+=	${CC_WNO_FORMAT_TRUNCATION}
 COPTS.misc.c+=		${CC_WNO_FORMAT_TRUNCATION}
 COPTS.parse.c+=		${CC_WNO_FORMAT_TRUNCATION}
+.if ${MACHINE_CPU} == "m68k"
+COPTS.scan.c+=		-mlong-jump-table-offsets
+.endif
 
 .include <bsd.prog.mk>

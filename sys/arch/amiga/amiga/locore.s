@@ -1,4 +1,4 @@
-/*	$NetBSD: locore.s,v 1.197 2026/12/24 00:31:46 thorpej Exp $	*/
+/*	$NetBSD: locore.s,v 1.200 2026/12/30 22:35:45 thorpej Exp $	*/
 
 /*
  * Copyright (c) 1988 University of Utah.
@@ -59,10 +59,14 @@
 #include <m68k/m68k/locore_data.s>
 
 	.text
+#ifndef __HAVE_NEW_PMAP_68K
 GLOBAL(kernel_text)
-L_base:
+#endif
 	.long	0x4ef80400+PAGE_SIZE	/* jmp jmp0.w */
 	.fill	PAGE_SIZE/4-1,4,0/*xdeadbeef*/
+#ifdef __HAVE_NEW_PMAP_68K
+GLOBAL(kernel_text)
+#endif
 
 #include <amiga/amiga/vectors.s>
 #include <amiga/amiga/custom.h>
@@ -349,13 +353,16 @@ BSS(esym,4)
  * happens till we had time to initialize ourselves..
  */
 
-#define	RELOC(var, ar)			\
-	lea	_C_LABEL(var),ar;	\
+/*
+ * Macro to relocate a symbol, used before MMU is enabled.
+ */
+#define	IMMEDIATE		#
+#define	_RELOC(var, ar)			\
+	movel	IMMEDIATE var,ar;	\
 	addl	%a5,ar
 
-#define	ASRELOC(var, ar)		\
-	lea	_ASM_LABEL(var),ar;	\
-	addl	%a5,ar
+#define	RELOC(var, ar)		_RELOC(_C_LABEL(var), ar)
+#define	ASRELOC(var, ar)	_RELOC(_ASM_LABEL(var), ar)
 
 	.text
 
@@ -367,9 +374,16 @@ BSS(esym,4)
 	.word	0
 	.word	0x0003			| loadbsd version required
 ASENTRY_NOPROFILE(start)
-	lea	%pc@(L_base),%a5	| initialize relocation register
-
 	movw	#PSL_HIGHIPL,%sr	| no interrupts
+
+	/*
+	 * Determine our relocation offset.  We need this to manually
+	 * translate the virtual addresses of global references to the
+	 * physical addresses we need to use before the MMU is enabled.
+	 */
+	lea	%pc@(_ASM_LABEL(start)),%a5 | %a5 = phys address of start
+	suba.l	#_ASM_LABEL(start),%a5      | %a5 -= virt address of start
+
 	ASRELOC(tmpstk,%a6)
 	INIT_KSP(%a6)			| give ourselves a temporary stack
 
@@ -523,43 +537,56 @@ Lstartnot040:
 Lcleanitt0:
 	movq	#0,%d0
 	.word	0x4e7b,0x0004		| movc %d0,%itt0
-	bra	LMMUenable_end
+	bra	Lmmuenabled
 
 LAmiga_enable_MMU:
 #endif /* DRACO */
 
-/* Copy just the code to enable the MMU into chip memory */
-	lea	LMMUenable_start,%a0
-	movl	#LMMUenable_start:l,%a1
-	lea	LMMUenable_end,%a2
-Lcopy_MMU_enabler:
+	/*
+	 * We need a place where VA==PA for the rising edge of the
+	 * MMU-enabled bit.  Chipmem fits the bill nicely -- we're
+	 * linked down at VA==0, chipmem starts at PA==0, and worst
+	 * case we end up coping the code on top of itself if we
+	 * were initially loaded into chipmem.
+	 */
+	ASRELOC(Lmmutramp_start,%a0)
+	movl	#Lmmutramp_start:l,%a1
+	ASRELOC(Lmmutramp_end,%a2)
+1:
 	movl	%a0@+,%a1@+
 	cmpl	%a0,%a2
-	jgt	Lcopy_MMU_enabler
+	jgt	1b
+	jmp	Lmmutramp_start:l	| forced not PC relative
 
-	jmp	LMMUenable_start:l
-
-LMMUenable_start:
-
-/* enable the MMU */
+	/*
+	 * BEGIN MMU TRAMPOLINE.  This section of code is not
+	 * executed in-place.  It's copied to chipmem and executed
+	 * there.  While the MMU is off, it just executes at the
+	 * near-0 address.  When the MMU is switched on, then the
+	 * mapping we've created for that same address will point
+	 * to the equivalent copy in fastmem.
+	 */
+Lmmutramp_start:
 #if defined(M68040) || defined(M68060)
 	RELOC(mmutype, %a0)
 	cmpl	#MMU_68040,%a0@
-	jne	Lenable030
+	bne	1f
 	.word	0xf518			| pflusha
 	movl	#MMU40_TCR_BITS,%d0	| enable MMU
 	.word	0x4e7b,0x0003		| movc	%d0,%tc
-	jmp	LMMUenable_end:l
+	jmp	Lmmuenabled:l
+1:
 #endif /* M68040 || M68060 */
-Lenable030:
 	pflusha
-	lea	Ltc,%a0
-	pmove	%a0@,%tc
-	jmp	LMMUenable_end:l
+	movl	#MMU51_TCR_BITS,%sp@-	| value to load TC with
+	pmove	%sp@,%tc		| load it
+	jmp	Lmmuenabled:l		| forced not be pc-relative
+Lmmutramp_end:
 
-Ltc:	.long	MMU51_TCR_BITS		| see pmap.h
-
-LMMUenable_end:
+/*
+ * Should be running mapped from this point on
+ */
+Lmmuenabled:
 	lea	_ASM_LABEL(tmpstk),%a0	| re-load the temporary stack
 	INIT_KSP(%a0)
 	jbsr	_C_LABEL(vec_init)	| initialize the vector table

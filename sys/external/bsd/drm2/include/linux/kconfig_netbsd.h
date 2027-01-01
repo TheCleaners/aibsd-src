@@ -118,6 +118,8 @@
 #define	CONFIG_ARM64				1
 #elif defined(__arm__)
 #define	CONFIG_ARM				1
+#elif defined(__powerpc__)
+#define	CONFIG_PPC				1
 #endif
 
 /*

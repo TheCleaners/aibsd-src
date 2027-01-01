@@ -1,4 +1,4 @@
-/*	$NetBSD: auth-pam.h,v 1.15 2026/10/07 17:32:42 christos Exp $	*/
+/*	$NetBSD: auth-pam.h,v 1.17 2026/12/28 17:05:21 christos Exp $	*/
 /*
  * Copyright (c) 2000 Damien Miller.  All rights reserved.
  *

@@ -1,4 +1,4 @@
-#	$NetBSD: 3RDPARTY,v 1.2293 2026/12/26 15:31:07 riastradh Exp $
+#	$NetBSD: 3RDPARTY,v 1.2340 2026/12/30 21:38:08 christos Exp $
 #
 # This file contains a list of the software that has been integrated into
 # NetBSD where we are not the primary maintainer.
@@ -114,11 +114,11 @@ Notes:
 
 Package:	bc
 Version:	1.06
-Current Vers:	1.08.1
+Current Vers:	1.08.2
 Maintainer:	Phil Nelson <phil@cs.wwu.edu>
 Archive Site:	ftp://ftp.gnu.org/gnu/bc/
 Home Page:	http://www.gnu.org/software/bc/
-Date:		2020-06-13
+Date:		2026-12-28
 Mailing List:	bug-bc@gnu.org
 Responsible:	phil, simonb
 License:	GPLv2, LGPGv2.1
@@ -128,11 +128,11 @@ bc includes dc, both of which are in the NetBSD tree.
 
 Package:	bind [named and utils]
 Version:	9.20.29/MPL
-Current Vers:	9.20.29/9.21.26/MPL
+Current Vers:	9.20.32/9.21.29/MPL
 Maintainer:	ISC
 Archive Site:	ftp://ftp.isc.org/isc/bind9/
 Home Page:	https://www.isc.org/software/bind/
-Date:		2026-09-17
+Date:		2026-12-28
 Mailing List:	https://lists.isc.org/mailman/listinfo/bind-announce
 Mailing List:	https://lists.isc.org/mailman/listinfo/bind-users
 Responsible:	christos
@@ -161,11 +161,11 @@ Notes:
 
 Package:	libuv
 Version:	1.51.0
-Current Vers:	1.51.0
+Current Vers:	1.53.0
 Maintainer:	libuv
 Archive Site:	https://dist.libuv.org/dist/
 Home Page:	https://libuv.org
-Date:		2026-01-28
+Date:		2026-12-28
 Mailing List:	https://groups.google.com/forum/#!forum/libuv
 Responsible:	christos
 License:	mit
@@ -174,11 +174,11 @@ Notes:
 
 Package:	unbound
 Version:	1.26.2
-Current Vers:	1.26.2
+Current Vers:	1.26.3
 Maintainer:	Nlnetlabs
 Archive Site:	https://www.unbound.net/downloads/unbound-latest.tar.gz
 Home Page:	https://www.unbound.net/
-Date:		2026-10-22
+Date:		2026-12-28
 Mailing List:	https://unbound.nlnetlabs.nl/mailman/listinfo/unbound-users
 Responsible:	christos
 License:	BSD-like
@@ -193,11 +193,11 @@ diff the new and previous config file and manually adjust
 
 Package:	nsd
 Version:	4.14.0
-Current Vers:	4.14.0
+Current Vers:	4.15.4
 Maintainer:	Nlnetlabs
 Archive Site:	https://www.nlnetlabs.nl/svn/nsd/
 Home Page:	https://www.nlnetlabs.nl/projects/nsd/
-Date:		2026-01-15
+Date:		2026-12-28
 Mailing List:	https://open.nlnetlabs.nl/mailman/listinfo/nsd-users/
 Responsible:	christos
 License:	BSD-like
@@ -375,12 +375,12 @@ Use the dhcp2netbsd script.
 
 Package:	dhcpcd
 Version:	10.5.2
-Current Vers:	10.5.2
+Current Vers:	10.5.3
 Maintainer:	roy
 Archive Site:	https://github.com/NetworkConfiguration/dhcpcd/releases
 Home Page:	https://roy.marples.name/projects/dhcpcd/
 Home Page:	https://github.com/NetworkConfiguration/dhcpcd
-Date:		2025-02-12
+Date:		2026-12-28
 License:	BSD (2-clause)
 Location:	external/bsd/dhcpcd/dist
 Notes:
@@ -420,11 +420,11 @@ Past vendor release tags:
 
 Package:	ekermit
 Version:	1.7
-Current Vers:	1.7
+Current Vers:	1.8
 Maintainer:	Kermit Project
 Archive Site:	ftp://ftp.kermitproject.org/kermit/ekermit/
 Home Page:	http://www.kermitproject.org/ek.html
-Date:		2020-06-13
+Date:		2026-12-28
 Mailing List:
 Responsible:	apb
 License:	BSD (3 clause)
@@ -461,12 +461,12 @@ Notes:
 use file2netbsd
 
 Package:	flex
-Version:	2.6.4
-Current Vers:	2.6.9
+Version:	2.7.28
+Current Vers:	2.7.28
 Maintainer:	Will Estes <wlestes@users.sourceforge.net>
 Archive Site:	https://github.com/westes/flex/releases
 Home Page:	https://github.com/westes/flex
-Date:		2026-11-12
+Date:		2026-12-30
 Mailing List:	http://lists.sourceforge.net/mailman/listinfo/flex-announce
 Responsible:
 License:	BSD-like
@@ -546,11 +546,11 @@ It is not part of the regular build.
 
 Package:	gdtoa
 Version:	2016-02-19
-Current Vers:	2018-06-18
+Current Vers:	2026-09-11
 Maintainer:	David M. Gay <dmg@acm.org>
 Archive Site:	http://www.netlib.org/fp/
 Home Page:	http://www.netlib.org/fp/
-Date:		2021-04-10
+Date:		2026-12-28
 Mailing List:	none
 Responsible:	kleink
 License:	BSD-like
@@ -563,11 +563,11 @@ Only double-precision addressed at this time.
 
 Package:	heimdal
 Version:	7.9.0
-Current Vers:	7.8.0
+Current Vers:	7.9.0
 Maintainer:	Heimdal <heimdal@h5l.org>
 Archive Site:	https://github.com/heimdal/heimdal/releases/
 Home Page:	http://www.h5l.org/
-Date:		2026-12-18
+Date:		2026-12-28
 Mailing List:	heimdal-discuss@sics.se
 Responsible:	joda, lha
 License:	BSD
@@ -698,11 +698,11 @@ Talk to mrg before importing any new version.
 
 Package:	libarchive
 Version:	3.8.7
-Current Vers:	3.8.9
+Current Vers:	3.8.12
 Maintainer:	kientzle@freebsd.org, joerg@NetBSD.org
 Archive Site:	https://github.com/libarchive/libarchive/releases
 Home Page: 	http://www.libarchive.org
-Date:		2026-09-27
+Date:		2026-12-28
 Responsible:	joerg
 License:	BSD (2-clause)
 Location:	external/bsd/libarchive/dist
@@ -712,11 +712,11 @@ run configure against the full distribution and adjust include/config_netbsd.h
 
 Package:	libdevmapper
 Version:	1.02.40
-Current Vers:	2.03.42
+Current Vers:	2.03.44
 Maintainer:	lvm-devel@redhat.com
 Archive Site:	ftp://sources.redhat.com/pub/lvm2/
 Home Page:	http://sources.redhat.com/lvm2/
-Date:		2026-09-27
+Date:		2026-12-29
 Responsible:	haad
 License:	LGPLv2.1
 Location:	external/gpl2/lvm2/dist/libdm
@@ -739,10 +739,10 @@ Notes:
 
 Package:	llvm
 Version:	10.0.0git (01f3a59fb3e2542fce74c768718f594d0debd0da)
-Current Vers.:	23.1.2
+Current Vers:	23.1.8
 Maintainer:	llvm-dev@lists.llvm.org
 Home Page:	https://llvm.org
-Date:		2026-09-27
+Date:		2026-12-28
 Responsible:	joerg
 License:	Apache2 with runtime exceptions
 Location:	external/apache2/llvm/dist
@@ -752,11 +752,11 @@ All changes should come via import from upstream SVN.
 
 Package:	lvm2tools
 Version:	2.02.56
-Current Vers:	2.03.42
+Current Vers:	2.03.44
 Maintainer:	lvm-devel@redhat.com
 Archive Site:	ftp://sources.redhat.com/pub/lvm2/
 Home Page:	http://sources.redhat.com/lvm2/
-Date:		2026-09-27
+Date:		2026-12-29
 Responsible:	haad
 License:	GPLv2
 Location:	external/gpl2/lvm2/dist
@@ -769,11 +769,11 @@ import. Talk to haad before importing new version.
 
 Package:	libpcap
 Version:	1.10.6
-Current Vers:	1.11.0
+Current Vers:	1.11.1
 Maintainer:	tcpdump-workers@tcpdump.org
 Archive Site:	http://www.tcpdump.org/release/
 Home Page:	http://www.tcpdump.org/
-Date:		2026-09-27
+Date:		2026-12-28
 Mailing List:	tcpdump-workers@tcpdump.org
 Responsible:	dyoung
 License:	BSD (3/4-clause)
@@ -832,7 +832,7 @@ have been applied.
 
 Package:	kyua
 Version:	0.15.2
-Current Vers:	0.15.2
+Current Vers:	0.16.1
 Maintainer:	The FreeBSD Foundation
 Archive site:	https://github.com/freebsd/kyua/releases
 Home page:	https://github.com/freebsd/kyua
@@ -848,11 +848,11 @@ its signal handler allocated memory.
 
 Package:	Lutok
 Version:	0.7.1
-Current Vers:	0.7.1
+Current Vers:	0.7.2
 Maintainer:	The FreeBSD Foundation
 Archive site:	https://github.com/freebsd/lutok/releases
 Home page:	https://github.com/freebsd/lutok
-Date:		2026-12-13
+Date:		2026-12-28
 Responsible:	-
 License:	BSD 3-clause
 Location:	external/bsd/lutok/dist
@@ -907,11 +907,11 @@ Notes:
 
 Package:	mesa-demos
 Version:	8.1.0
-Current Vers:	8.4.0
+Current Vers:	9.0.0
 Maintainer:	mesa-git@?
 Archive Site:	ftp://ftp.freedesktop.org/pub/mesa/demos/
 Home Page:	http://www.mesa3d.org/
-Date:		2020-06-13
+Date:		2026-12-29
 Mailing List:
 Responsible:	riastradh, mrg
 License:	ISC
@@ -936,11 +936,11 @@ Notes:
 
 Package:	MesaLib
 Version:	19.1.7
-Current Vers:	25.1.4
+Current Vers:	26.3.3
 Maintainer:	mesa-git@?
 Archive Site:	ftp://ftp.freedesktop.org/pub/mesa/
 Home Page:	http://www.mesa3d.org/
-Date:		2025-07-29
+Date:		2026-12-29
 Mailing List:
 Responsible:	riastradh, mrg
 License:	ISC
@@ -965,11 +965,11 @@ Delete the otherOS directory before importing.
 
 Package:	nawk
 Version:	2026-04-26
-Current Vers:	2026-04-26
+Current Vers:	2026-11-06
 Maintainer:	Brian Kernighan <bwk@princeton.edu>
 Archive Site:	https://github.com/onetrueawk/awk
 Home Page:	http://www.cs.princeton.edu/~bwk/btl.mirror/
-Date:		2026-05-03
+Date:		2026-12-28
 Mailing List:
 Responsible:	jdolecek
 License:	BSD-like
@@ -1023,11 +1023,11 @@ We have lots of local fixes.
 
 Package:	OpenLDAP
 Version:	2.6.10
-Current Vers:	2.7.1
+Current Vers:	2.7.2
 Maintainer:	OpenLDAP Foundation
 Archive Site:	http://www.openldap.org/
 Home Page:	http://www.openldap.org/
-Date:		2026-09-27
+Date:		2026-12-29
 Mailing List:
 Responsible:
 License:	BSD (3-clause)
@@ -1080,12 +1080,12 @@ Notes:
 Patch applied after OpenSSH import.
 
 Package:	OpenSSH
-Version:	10.6
-Current Vers:	10.6 / portable 10.6p2
+Version:	10.7
+Current Vers:	10.7 / portable 10.7p1
 Maintainer:	OpenSSH
 Archive Site:	http://www.openssh.com/ftp.html
 Home Page:	http://www.openssh.com/portable.html
-Date:		2026-11-05
+Date:		2026-12-28
 Mailing List:	openssh-unix-announce@mindrot.org
 Responsible:	thorpej, christos, elric
 License:	BSD. See src/crypto/external/bsd/openssh/dist/LICENSE
@@ -1224,11 +1224,11 @@ definition (files.pf).  userland code is imported into src/dist/pf, and
 reachover Makefiles are in src/usr.sbin/pf.
 
 Package:	pkg_install
-Version:	20250417
-Current Vers:	20250417
+Version:	20261226
+Current Vers:	20261226
 Maintainer:	The pkgsrc developers
 Home Page:	http://www.pkgsrc.org/
-Date:		2025-05-09
+Date:		2026-12-28
 Mailing List:	tech-pkg@NetBSD.org
 Responsible:	joerg
 License:	BSD
@@ -1255,12 +1255,12 @@ and more. Vern's ping is gone. We are too different from everyone else
 now to do a new import.
 
 Package:	Postfix
-Version:	3.11.2
+Version:	3.11.8
 Current Vers:	3.11.8
 Maintainer:	Wietse Venema <wietse@porcupine.org>
 Archive Site:
 Home Page:	https://www.postfix.org/
-Date: 		2026-11-23
+Date: 		2026-12-29
 Mailing List:	postfix-users@postfix.org
 Responsible:	christos
 License:	IBM Public License. See also src/external/ibm-public/postfix/dist.
@@ -1291,12 +1291,12 @@ TDB code as found in 2.4.x, x>1 is under the GPL.  Therefore, we're
 using the version found in 2.4.1.
 
 Package:	root.cache
-Version:	2026092401 (September 24, 2026)
-Current Vers:	2026092401 (September 24, 2026)
+Version:	2026122201 (December 22, 2026)
+Current Vers:	2026122201 (December 22, 2026)
 Maintainer:	InterNIC
 Archive Site:	ftp://ftp.internic.net/domain/named.root
 Home Page:	ftp://ftp.internic.net/domain/named.root
-Date:		2026-09-27
+Date:		2026-12-28
 Mailing List:
 Responsible:	thorpej
 License:	Public domain
@@ -1437,7 +1437,8 @@ Version:	1.4a12
 Current Vers:	1.4a12
 Maintainer:	traceroute@ee.lbl.gov
 Archive Site:	ftp://ftp.ee.lbl.gov/
-Home Page:	http://ftp.ee.lbl.gov/
+Home Page:	https://ee.lbl.gov/
+Date:		2026-12-28
 Mailing List:
 Responsible:
 License:	BSD (4-clause)
@@ -1584,10 +1585,11 @@ Notes:
 
 Package:	mpc
 Version:	1.3.1
-Current Vers:	1.3.1
+Current Vers:	1.4.1
 Maintainer:
-Archive Site:	http://www.multiprecision.org/mpc/download/
+Archive Site:	https://ftp.gnu.org/gnu/mpc/
 Home Page:	http://www.multiprecision.org/mpc/
+Date:		2026-12-29
 Mailing List:	http://www.multiprecision.org/index.php?prog=mpc&page=development
 Responsible:	mrg
 License:	LGPL3
@@ -1596,10 +1598,11 @@ Notes:
 
 Package:	mpfr
 Version:	4.2.1
-Current Vers:	4.2.1
+Current Vers:	4.2.2
 Maintainer:
 Archive Site:	http://www.mpfr.org/mpfr-current/
 Home Page:	http://www.mpfr.org/
+Date:		2026-12-29
 Mailing List:	http://websympa.loria.fr/wwsympa/arc/mpfr-announce
 Responsible:	mrg
 License:	LGPL3
@@ -1659,10 +1662,11 @@ Notes:
 
 Package:	TrouSerS
 Version:	0.3.14
-Current Vers:	0.3.14
+Current Vers:	0.3.15
 Maintainer:	http://trousers.sourceforge.net
-Archive Site:	http://trousers.sourceforge.net
+Archive Site:	https://sourceforge.net/projects/trousers/files/trousers/
 Home Page:	http://trousers.sourceforge.net
+Date:		2026-12-29
 Mailing List:	http://trousers.sourceforge.net
 Responsible:	christos
 License:	CPL
@@ -1672,10 +1676,11 @@ Notes:
 
 Package:	tpm-tools
 Version:	1.3.9.1
-Current Vers:	1.3.9.1
+Current Vers:	1.3.9.2
 Maintainer:	http://trousers.sourceforge.net
-Archive Site:	http://trousers.sourceforge.net
+Archive Site:	https://sourceforge.net/projects/trousers/files/tpm-tools/
 Home Page:	http://trousers.sourceforge.net
+Date:		2026-12-29
 Mailing List:	http://trousers.sourceforge.net
 Responsible:	christos
 License:	CPL
@@ -1746,11 +1751,11 @@ Location:	usr.bin/nc
 
 Package:	gnu-efi
 Version:	3.0.14
-Current Vers:	3.0.14
-Maintainer:	https://sourceforge.net/projects/gnu-efi/
-Archive Site:	https://sourceforge.net/projects/gnu-efi/
-Home Page:	https://sourceforge.net/projects/gnu-efi/
-Mailing List:	https://sourceforge.net/projects/gnu-efi/
+Current Vers:	4.0.4
+Maintainer:	https://github.com/ncroxon/gnu-efi
+Archive Site:	https://github.com/ncroxon/gnu-efi/releases
+Home Page:	https://github.com/ncroxon/gnu-efi
+Date:		2026-12-29
 Responsible:
 License:	BSD-like (3-clause)
 Location:	sys/external/bsd/gnu-efi
@@ -2255,11 +2260,11 @@ Notes:
 
 Package:	terminfo
 Version:	20231209
-Current Vers:	20231209
+Current Vers:	20261226
 Maintainer:	Thomas Dickey (ncurses)
 Archive Site:	ftp://ftp.invisible-island.net/ncurses/current
 Home Page:	https://invisible-island.net/ncurses/
-Date:		2024-01-27
+Date:		2026-12-28
 Mailing List:	bug-ncurses@gnu.org
 Responsible:
 License:	none
@@ -2282,11 +2287,11 @@ Notes:
 
 Package:	pam-u2f
 Version:	1.3.1
-Current Vers:	1.3.1
+Current Vers:	1.4.0
 Maintainer:	Yubico
-Archive Site:	https://github.com/Yubico/pam-u2f
+Archive Site:	https://developers.yubico.com/pam-u2f/Releases/
 Home Page:	https://developers.yubico.com/pam-u2f/
-Date:		2025-01-15
+Date:		2026-12-29
 Mailing List:
 Responsible:	christos
 License:	bsd
@@ -2295,11 +2300,11 @@ Notes:
 
 Package:	libfido2
 Version:	1.16.0
-Current Vers:	1.16.0
+Current Vers:	1.17.0
 Maintainer:	Yubico
-Archive Site:	https://github.com/Yubico/libfido2
+Archive Site:	https://developers.yubico.com/libfido2/Releases/
 Home Page:	https://developers.yubico.com/libfido2/
-Date:		2025-06-02
+Date:		2026-12-29
 Mailing List:
 Responsible:	christos
 License:	bsd
@@ -2308,11 +2313,11 @@ Notes:
 
 Package:	libsodium
 Version:	1.0.16
-Current Vers:	1.0.18
+Current Vers:	1.0.23
 Maintainer:	Frank Denis
 Archive Site:	https://github.com/jedisct1/libsodium
 Home Page:	https://libsodium.org/
-Date:		2020-08-20
+Date:		2026-12-29
 Mailing List:	sodium-subscribe@pureftpd.org
 Responsible:	riastradh
 License:	bsd
@@ -2351,11 +2356,11 @@ re-encoded subsets follow the convention used by the upstream.
 
 Package:	Spleen
 Version:	1.9.1
-Current Vers:	1.9.1
+Current Vers:	2.3.0
 Maintainer:	Frederic Cambus
-Archive Site:	https://github.com/fcambus/spleen
+Archive Site:	https://github.com/fcambus/spleen/releases
 Home Page:	https://github.com/fcambus/spleen
-Date:		2021-06-13
+Date:		2026-12-29
 Mailing List:
 Responsible:	fcambus
 License:	BSD (2-clause)
@@ -2364,11 +2369,11 @@ Notes:
 
 Package:	mozilla-certdata
 Version:	2026-10-20 (26d38a0c3fb81e7fb2acedbaf4c42dd21dce0517)
-Current Vers:	2026-10-20 (26d38a0c3fb81e7fb2acedbaf4c42dd21dce0517)
+Current Vers:	2026-12-16 (019b24a872d10bb0cb7b0a7fd38b1b76b31390fc)
 Maintainer:	Mozilla
 Archive Site:	https://hg.mozilla.org/projects/nss/log/tip/lib/ckfw/builtins/certdata.txt
 Home Page:	https://wiki.mozilla.org/CA
-Date:		2026-10-20
+Date:		2026-12-28
 Mailing List:
 License:	MPL
 Responsible:	riastradh, security-team
@@ -2381,11 +2386,11 @@ instructions.
 
 Package:	userspace-rcu
 Version:	0.15.0
-Current Vers:	0.15.0
+Current Vers:	0.15.7
 Maintainer:	lttng
 Archive Site:	git://git.liburcu.org/userspace-rcu.git
 Home Page:	https://liburcu.org/
-Date:		2025-01-15
+Date:		2026-12-28
 Mailing List:	lttng-dev@lists.lttng.org.
 License:	LGPL2
 Responsible:	christos
@@ -2396,11 +2401,11 @@ Notes:
 
 Package:	isl
 Version:	0.26
-Current Vers:	0.26
+Current Vers:	0.28.1
 Maintainer:	INRIA
 Archive Site:	https://libisl.sourceforge.io/
 Home Page:	https://libisl.sourceforge.io/
-Date:		2025-04-07
+Date:		2026-12-28
 Mailing List:	https://groups.google.com/g/isl-announce?pli=1
 License:	MIT
 Responsible:	mrg
