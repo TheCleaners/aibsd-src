@@ -154,6 +154,40 @@ fdpath(int fd, const char *below)
 	return path;
 }
 
+/*
+ * A program can run itself again.  The file "again" tells the new image
+ * that it is the second one.
+ */
+static void
+runs(const char *name)
+{
+	static const char *const none[] = { NULL };
+	int child, status;
+
+	CHECK((child = syscall(LINUX_SYS_fork)) >= 0);
+	if (child == 0) {
+		(void)syscall(LINUX_SYS_execve, P(name), P(none), P(none));
+		failed(__LINE__);
+	}
+	CHECK(syscall(LINUX_SYS_wait4, child, P(&status), 0, 0) == child);
+	CHECK(status == 23 << 8);
+}
+
+static void
+again(void)
+{
+	int fd, exe;
+
+	CHECK((fd = open("again", LINUX_O_CREAT | LINUX_O_RDWR, 0600)) != -1);
+	OK(close(fd));
+	runs("proc/self/exe");
+	/* As programs run a file that they have only a descriptor of. */
+	CHECK((exe = open("proc/self/exe", LINUX_O_RDONLY)) != -1);
+	runs(fdpath(exe, ""));
+	OK(close(exe));
+	OK(unlink("again"));
+}
+
 static bool
 is3(int fd, const char *s)
 {
@@ -604,12 +638,17 @@ others(void)
 void __attribute__((__force_align_arg_pointer__))
 _start(void)
 {
+	int fd;
+
+	if ((fd = open("again", LINUX_O_RDONLY)) != -1)
+		exit(23);
 
 #ifdef ZOMBIE
 	others();
 #else
 	maps();
 	links();
+	again();
 	fds();
 	cpustat();
 	meminfo();

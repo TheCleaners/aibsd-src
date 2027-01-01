@@ -415,6 +415,18 @@ procfs_proc_find(struct mount *mp, pid_t pid)
 					   : proc_find(pid);
 }
 
+/*
+ * execve(2) holds its own process for writing while it looks the new
+ * program up, which may be through /proc/self.  Nobody else can be
+ * changing the process then, and we must not wait for ourselves.
+ */
+static bool
+procfs_proc_held_by_us(struct proc *p)
+{
+
+	return rw_write_held(&p->p_reflock);
+}
+
 int
 procfs_proc_lock(struct mount *mp, int pid, struct proc **bunghole,
 		 int notfound)
@@ -428,7 +440,8 @@ procfs_proc_lock(struct mount *mp, int pid, struct proc **bunghole,
 		tp = &proc0;
 	else if ((tp = procfs_proc_find(mp, pid)) == NULL)
 		error = notfound;
-	if (tp != NULL && !rw_tryenter(&tp->p_reflock, RW_READER))
+	if (tp != NULL && !procfs_proc_held_by_us(tp) &&
+	    !rw_tryenter(&tp->p_reflock, RW_READER))
 		error = EBUSY;
 
 	mutex_exit(&proc_lock);
@@ -441,7 +454,8 @@ void
 procfs_proc_unlock(struct proc *p)
 {
 
-	rw_exit(&p->p_reflock);
+	if (!procfs_proc_held_by_us(p))
+		rw_exit(&p->p_reflock);
 }
 
 int

@@ -43,7 +43,30 @@ zombie_cleanup() {
 	umount $(pwd)/proc
 }
 
+atf_test_case self_exec cleanup
+self_exec_head() {
+	atf_set "descr" "A program can execute itself through /proc, on a" \
+	    "native mount as on a Linux one"
+	atf_set "require.user" "root"
+}
+
+self_exec_body() {
+	mkdir proc
+	atf_check mount -t procfs procfs $(pwd)/proc
+	for name in file exe; do
+		atf_check -o inline:"$name\n" /bin/sh -c \
+		    "exec $(pwd)/proc/curproc/$name -c 'echo $name'"
+	done
+	atf_check -o inline:"fd\n" /bin/sh -c \
+	    "exec 3</bin/sh; exec $(pwd)/proc/curproc/fd/3 -c 'echo fd'"
+}
+
+self_exec_cleanup() {
+	umount $(pwd)/proc
+}
+
 atf_init_test_cases() {
 	atf_add_test_case zombie
 	atf_add_test_case procfs
+	atf_add_test_case self_exec
 }

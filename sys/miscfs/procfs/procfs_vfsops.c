@@ -363,7 +363,8 @@ procfs_loadvnode(struct mount *mp, struct vnode *vp,
 				error = ENOENT;
 				goto bad;
 			}
-			KASSERT(rw_read_held(&p->p_reflock));
+			/* For writing, if execve(2) is looking itself up. */
+			KASSERT(rw_lock_held(&p->p_reflock));
 			if ((fp = fd_getfile2(p, pfs->pfs_fd)) == NULL) {
 				error = EBADF;
 				goto bad;
