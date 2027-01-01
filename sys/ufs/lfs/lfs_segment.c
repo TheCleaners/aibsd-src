@@ -251,6 +251,8 @@ lfs_vflush(struct vnode *vp)
 			/* Copied from lfs_writeseg */
 			if (bp->b_iodone != NULL) {
 				mutex_exit(&bufcache_lock);
+				/* Dropped on purpose: nothing is left over. */
+				bp->b_resid = 0;
 				biodone(bp);
 				mutex_enter(&bufcache_lock);
 			} else {
@@ -2212,6 +2214,7 @@ lfs_writeseg(struct lfs *fs, struct segment *sp)
 				if (bp->b_iodone != NULL) {
 					DLOG((DLOG_SEG, "lfs_writeseg: "
 					      "indir bp should not be B_CALL\n"));
+					bp->b_resid = 0;	/* copied */
 					biodone(bp);
 					bp = NULL;
 				} else {
@@ -2675,6 +2678,12 @@ lfs_cluster_aiodone(struct buf *bp)
 		}
 		mutex_exit(&bufcache_lock);
 
+		/*
+		 * The data went out with the cluster.  A count left over
+		 * from the setup would read as a short transfer.
+		 */
+		if (error == 0)
+			tbp->b_resid = 0;
 		biodone(tbp);
 
 		/*
