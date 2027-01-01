@@ -60,6 +60,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 #include <sys/callout.h>
 #include <sys/clockintr.h>
 #include <sys/cpu.h>
+#include <sys/heartbeat.h>
 #include <sys/intr.h>
 #include <sys/ipi.h>
 #include <sys/kernel.h>
@@ -786,6 +787,7 @@ clockintr_hardclock(struct clockrequest *cr, void *frame, void *arg)
 {
 	struct clockqueue *cq = cr->cr_queue;
 	uint64_t count, i, when;
+	bool behind;
 
 	if (__predict_false(cq->cq_flags & CQ_TICKLESS)) {
 		/* Woken from tickless idle by its own event. */
@@ -798,8 +800,20 @@ clockintr_hardclock(struct clockrequest *cr, void *frame, void *arg)
 	KASSERT(count > 0);
 	/* The tick count, up to the last expiration run for. */
 	hardclock_keep(when + (count - 1) * hardclock_period);
+
+	/*
+	 * More than a second behind: this CPU did not run for a while, as
+	 * when a virtual machine was paused.  The callouts are due every
+	 * tick that passed, but the heartbeat must not hold the catching up
+	 * against anybody.
+	 */
+	behind = count > (uint64_t)hz;
+	if (__predict_false(behind))
+		heartbeat_suspend();
 	for (i = 0; i < count; i++)
 		hardclock(frame);
+	if (__predict_false(behind))
+		heartbeat_resume();
 }
 
 static void

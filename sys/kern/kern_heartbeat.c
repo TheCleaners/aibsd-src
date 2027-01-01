@@ -130,6 +130,17 @@ unsigned heartbeat_max_period_ticks	__read_mostly;
 void *heartbeat_sih			__read_mostly;
 
 /*
+ * The uptime at the latest heartbeat of any CPU that saw a new second, and
+ * at the latest return from a time when no CPU had one.  Then the whole
+ * machine may have stood still, as a paused virtual machine does, and the
+ * CPUs get a few seconds to catch up before their age counts.  Only a few:
+ * all but the calling CPU may just have been idle without a tick.
+ */
+#define	HEARTBEAT_GRACE_SECS	2
+static unsigned heartbeat_seen;
+static unsigned heartbeat_since;
+
+/*
  * heartbeat_suspend()
  *
  *	Suspend heartbeat monitoring of the current CPU.
@@ -752,7 +763,8 @@ void
 heartbeat(void)
 {
 	unsigned period_ticks, period_secs;
-	unsigned count, uptime, cache, stamp, d;
+	unsigned count, uptime, cache, stamp, d, seen;
+	bool grace;
 	struct cpu_info *patient;
 
 	KASSERT(curcpu_stable());
@@ -818,8 +830,16 @@ heartbeat(void)
 	 * CPU to ensure soft interrupts at all priority levels have
 	 * made progress.
 	 */
+	seen = atomic_load_acquire(&heartbeat_seen);
+	if (__predict_false(uptime - seen > MAX(period_secs / 2, 2)) &&
+	    uptime - seen < UINT_MAX/2)
+		atomic_store_relaxed(&heartbeat_since, uptime);
+	atomic_store_release(&heartbeat_seen, uptime);
+	grace = uptime - atomic_load_relaxed(&heartbeat_since) <=
+	    HEARTBEAT_GRACE_SECS;
+
 	d = uptime - cache;
-	if (__predict_false(d > period_secs)) {
+	if (__predict_false(d > period_secs) && !grace) {
 		printf("%s: softints stuck for %u seconds\n",
 		    cpu_name(curcpu()), d);
 		heartbeat_show_cpus();
@@ -859,6 +879,7 @@ heartbeat(void)
 	d = uptime - atomic_load_relaxed(&patient->ci_heartbeat_uptime_cache);
 	if (__predict_false(d > period_secs) &&
 	    __predict_false(d < UINT_MAX/2) &&
+	    !grace &&
 	    atomic_load_relaxed(&patient->ci_heartbeat_suspend) == 0)
 		defibrillate(patient, d);
 }

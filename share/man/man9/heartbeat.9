@@ -24,7 +24,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd July 6, 2023
+.Dd January 1, 2027
 .Dt HEARTBEAT 9
 .Os
 .\"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
@@ -116,6 +116,17 @@ If that CPU has not acknowledged the
 within one second,
 .Fn heartbeat
 panics on the current CPU instead.
+.Pp
+If no CPU has seen a new second for half of
+.Li kern.heartbeat.max_period
+.Pq at least two seconds
+when one sees the next, the whole machine may have stood still, as a
+virtual machine that was paused does.
+.Nm
+then does not panic for the two seconds that follow, in which every CPU
+catches up.
+A CPU running the ticks it missed, more than a second's worth of them,
+is not checked meanwhile.
 .\"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 .Sh FUNCTIONS
 .Bl -tag -width Fn
