@@ -2819,12 +2819,7 @@ HSAKMT_STATUS hsakmt_fmm_init_process_apertures(HsaKFDContext *ctx,
 	 * value, enable userptr for all paged memory allocations
 	 */
 	pagedUserptr = getenv("HSA_USERPTR_FOR_PAGED_MEM");
-#ifdef __NetBSD__
-	/* The kernel has no userptr memory: take GTT unless told otherwise. */
-	svm.userptr_for_paged_mem = (pagedUserptr && strcmp(pagedUserptr, "0"));
-#else
 	svm.userptr_for_paged_mem = (!pagedUserptr || strcmp(pagedUserptr, "0"));
-#endif
 
 	if (hsakmt_use_model)
 		svm.userptr_for_paged_mem = false;

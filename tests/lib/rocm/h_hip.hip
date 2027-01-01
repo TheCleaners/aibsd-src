@@ -313,7 +313,7 @@ static bool t_many()
 	return same("many", c.data(), w.data(), n);
 }
 
-/* User memory cannot be pinned here: this has to fail with an error. */
+/* The GPU works on the program's own pages, pinned where they are. */
 static bool t_register()
 {
 	const size_t n = 1 << 20;
@@ -321,23 +321,22 @@ static bool t_register()
 	if (posix_memalign(&p, 4096, n) != 0)
 		return false;
 	hipError_t e = hipHostRegister(p, n, 0);
-	printf("  hipHostRegister: %s (%s)\n", hipGetErrorString(e),
-	    e == hipSuccess ? "pinning works" : "refused, as expected without userptr");
-	if (e == hipSuccess) {
-		int *d = nullptr;
-		CHECK(hipHostGetDevicePointer((void **)&d, p, 0));
-		std::vector<int> w(n / 4, 10);
-		for (size_t i = 0; i < n / 4; i++) ((int *)p)[i] = 5;
-		k_vadd<<<blocks(n / 4), 256>>>(d, d, d, n / 4);
-		CHECK(hipGetLastError());
-		CHECK(hipDeviceSynchronize());
-		bool ok = same("register", (int *)p, w.data(), n / 4);
-		CHECK(hipHostUnregister(p));
+	printf("  hipHostRegister: %s\n", hipGetErrorString(e));
+	if (e != hipSuccess) {
 		free(p);
-		return ok;
+		return false;
 	}
+	int *d = nullptr;
+	CHECK(hipHostGetDevicePointer((void **)&d, p, 0));
+	std::vector<int> w(n / 4, 10);
+	for (size_t i = 0; i < n / 4; i++) ((int *)p)[i] = 5;
+	k_vadd<<<blocks(n / 4), 256>>>(d, d, d, n / 4);
+	CHECK(hipGetLastError());
+	CHECK(hipDeviceSynchronize());
+	bool ok = same("register", (int *)p, w.data(), n / 4);
+	CHECK(hipHostUnregister(p));
 	free(p);
-	return true;
+	return ok;
 }
 
 static const struct { const char *name; bool (*fn)(); } tests[] = {
