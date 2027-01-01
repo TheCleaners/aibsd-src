@@ -291,6 +291,8 @@ def _rulearg(a, t):
         if d in t.built or d in t.kept:
             return '-I' + _rulepath('@B/' + d, t)
         return '-I${.OBJDIR}/%s %s' % (d, _kept_dirs('-I', d))
+    if a.startswith('-I@D/'):
+        return '-I${DESTDIR}/' + a[5:]
     m = re.match(r'(-[^@]*?)?(@[SB]/.*)$', a)
     if m:
         return (m[1] or '') + _rulepath(m[2], t)

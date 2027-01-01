@@ -104,6 +104,12 @@ def _cmake_script(run):
     return None
 
 
+def _is_copy(run):
+    """Whether the command RUN is cmake's copy of one file."""
+    return (len(run) == 5 and os.path.basename(run[0]) == 'cmake'
+            and run[1] == '-E' and run[2] in ('copy', 'copy_if_different'))
+
+
 def _made_at_import(builddir, rel):
     cmd = _ninja(builddir, '-t', 'commands', '-s', rel).strip()
     if not cmd or '\n' in cmd:
@@ -143,6 +149,19 @@ def _rule(builddir, srcroot, rel, tools):
         if cwd != builddir:
             words = ['cd', mark(cwd), '&&'] + words
         raise ImportGen(rel, ' '.join(words))
+    if tool is None and _is_copy(run):
+        src, dst = (os.path.normpath(os.path.join(cwd, p)) for p in run[3:])
+        if (dst == os.path.join(builddir, rel)
+                and src.startswith(builddir + '/')):
+            # Made under another name and copied (liboffload's headers):
+            # make it under its own.
+            r = _rule(builddir, srcroot, os.path.relpath(src, builddir), tools)
+            cwd = os.path.normpath(os.path.join(builddir, r.cwd))
+            r.args = [os.path.relpath(dst, cwd)
+                      if os.path.normpath(os.path.join(cwd, a)) == src else a
+                      for a in r.args]
+            r.outputs = [rel]
+            return r
     if tool is None:
         raise ReadError('%s: made by %s, not a program of the build'
                          % (rel, run[0]))
@@ -365,16 +384,20 @@ _BOOKKEEPING = re.compile(r'(^|/)(CMakeFiles/|cmake_install\.cmake$|meson-'
                           r'|\.d$')
 
 
-def _includes(paths, copies, kept, built, target, warn):
+def _includes(paths, copies, kept, built, target, warn, sysroot=None):
     """Include directories, build-tree ones replaced: -I@K/<dir> for its
     configured files, then the source directories its copies come
-    from.  -I@T/<dir>: another import's, from the top of the tree."""
+    from.  -I@T/<dir>: another import's, from the top of the tree;
+    -I@D/<dir>: one of SYSROOT's, the destdir's."""
     out = []
     b, s = copies.builddir, copies.srcroot
     top = tree_top(s)
     for p, system in paths:
         opt = '-isystem' if system else '-I'
         q = os.path.normpath(p)
+        if sysroot and q.startswith(sysroot + '/'):
+            out.append(opt + '@D/' + os.path.relpath(q, sysroot))
+            continue
         p = resolve(q, b)
         if p.startswith(s + '/') or p == s:
             out.append(opt + os.path.relpath(p, s))

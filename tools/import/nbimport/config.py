@@ -27,7 +27,9 @@
     args     = ["-D...", ...]     cmake arguments (no paths of the
                                   configuring machine; @TOP@ is the top
                                   of the project's own tree, for what
-                                  another import there holds)
+                                  another import there holds, and with a
+                                  toolchain @NETBSD_TRIPLE@ and
+                                  @NETBSD_SYSROOT@ are the target's)
     targets  = ["clang", ...]     what to build and read
     output   = "host"             where the generated files go, under
                                   the project; its Makefile.inc is
@@ -324,9 +326,11 @@ def _cmake_configs(conf, where):
                     raise ConfigError('%s: [cmake.%s]: bad %s %s'
                                       % (where, name, k, v))
             if c.get(k) and (not c.get('toolchain') or c.get('fragment')
-                             or c.get('merge') or c.get('monorepo')):
-                raise ConfigError('%s: [cmake.%s]: %s are for one NetBSD '
-                                  'target\'s Makefiles, without monorepo'
+                             or c.get('monorepo')
+                             or k == 'made' and c.get('merge')):
+                raise ConfigError('%s: [cmake.%s]: %s are for a NetBSD '
+                                  'target\'s Makefiles, without monorepo, '
+                                  'and made without merge'
                                   % (where, name, k))
         if bool(c.get('fragment')) != bool(c.get('prefix')):
             raise ConfigError('%s: [cmake.%s]: fragment and prefix go '

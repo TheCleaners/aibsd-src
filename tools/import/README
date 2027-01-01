@@ -246,9 +246,10 @@ gets a Makefile of its own, lib<name>-shared.  What vendor finds
 through the monorepo links is upstream source, never build output.
 
 A NetBSD target's configuration serves every port with merge = true:
-its arguments name the triple as @NETBSD_TRIPLE@, vendor cmake -c runs
-it once per port (the environment's NETBSD_ARCH), and each run is
-merged into the one output (nbimport/archmerge.py).  A Makefile keeps
+its arguments name the triple as @NETBSD_TRIPLE@ and the sysroot as
+@NETBSD_SYSROOT@, vendor cmake -c runs it once per port (the
+environment's NETBSD_ARCH), and each run is merged into the one output
+(nbimport/archmerge.py).  A Makefile keeps
 the lines the ports share once and the others under conditions on
 MACHINE_ARCH, one branch per different text; the file arches lists
 the ports merged.  A run projects the merged Makefiles back to each
@@ -371,6 +372,11 @@ tree has under other names, or in scripts it cannot run (GPU code made
 into C arrays), can be made by rules in the output's Makefile.inc
 instead: [cmake.NAME] made names those files of the build tree.
 [cmake.NAME] leave names installed files that are not wanted.
+The libraries [cmake.NAME] external names are the tree's (the output's
+Makefile.inc sets IMPORT_LIB.<name>), also where the build makes one of
+them itself, which is then not imported.  Headers and run paths a build
+finds in the sysroot are written as the destdir's and the installed
+system's.
 
 ROCm is imported this way: of X's sources ($X), rocm-llvm holds the
 libraries of GPU code and comgr, rocm-systems the runtimes.  Each is read
