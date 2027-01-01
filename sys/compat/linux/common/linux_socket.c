@@ -1571,6 +1571,40 @@ linux_getpeercred(int s, void *val, int *vallen)
  * are not (yet) converted, the ones currently implemented don't
  * need conversion, as they are the same on both systems.
  */
+/*
+ * Linux gives a socket as large a buffer as it allows and says nothing.
+ * Programs ask for far more than that, and take an error for a socket that
+ * does not work.
+ */
+static int
+linux_set_sockbuf(struct lwp *l, int fd, int name, const void *uval, int len)
+{
+	struct socket *so;
+	u_int val;
+	u_long max;
+	int error, ival;
+
+	if (len < (int)sizeof(val))
+		return EINVAL;
+	error = copyin(uval, &val, sizeof(val));
+	if (error)
+		return error;
+	/* A negative size is a very large one, as on Linux. */
+	max = sb_max_reservable();
+	if (val > max)
+		val = max;
+	if (val < MLEN)
+		val = MLEN;
+
+	error = fd_getsock(fd, &so);
+	if (error)
+		return error;
+	ival = val;
+	error = so_setsockopt(l, so, SOL_SOCKET, name, &ival, sizeof(ival));
+	fd_putfile(fd);
+	return error;
+}
+
 int
 linux_sys_setsockopt(struct lwp *l, const struct linux_sys_setsockopt_args *uap, register_t *retval)
 {
@@ -1599,6 +1633,15 @@ linux_sys_setsockopt(struct lwp *l, const struct linux_sys_setsockopt_args *uap,
 		SCARG(&bsa, level) = SOL_LOCAL;
 		SCARG(&bsa, name) = LOCAL_CREDS;
 		return sys_setsockopt(l, &bsa, retval);
+	}
+
+	if (SCARG(uap, level) == LINUX_SOL_SOCKET &&
+	    (SCARG(uap, optname) == LINUX_SO_SNDBUF ||
+	    SCARG(uap, optname) == LINUX_SO_RCVBUF)) {
+		return linux_set_sockbuf(l, SCARG(uap, s),
+		    SCARG(uap, optname) == LINUX_SO_SNDBUF ?
+		    SO_SNDBUF : SO_RCVBUF,
+		    SCARG(uap, optval), SCARG(uap, optlen));
 	}
 
 	/*

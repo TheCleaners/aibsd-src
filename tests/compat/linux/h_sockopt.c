@@ -33,6 +33,8 @@ __RCSID("$NetBSD$");
 #define	SOCK_STREAM	1
 #define	SOCK_DGRAM	2
 #define	SOL_SOCKET	1
+#define	SO_SNDBUF	7
+#define	SO_RCVBUF	8
 #define	SO_PRIORITY	12
 #define	SO_REUSEPORT	15
 #define	SO_PASSCRED	16
@@ -356,6 +358,39 @@ inet6(void)
 	OK(close(s));
 }
 
+/*
+ * Linux gives as large a buffer as it allows and says nothing: programs ask
+ * for far more than that and take an error for a broken socket.
+ */
+static void
+buffers(void)
+{
+	static const int opts[] = { SO_SNDBUF, SO_RCVBUF };
+	static const int sizes[] = { 4096, 32768, 1 << 20, 1 << 30, 0x7fffffff };
+
+	for (int t = 0; t < 2; t++) {
+		int s = socket(t == 0 ? AF_INET : AF_UNIX, SOCK_DGRAM);
+
+		CHECK(s != -1);
+		for (int o = 0; o < 2; o++) {
+			int was, got, last = 0;
+			int len = sizeof(was);
+
+			OK(getopt(s, SOL_SOCKET, opts[o], was, len));
+			CHECK(was > 0);
+			for (int i = 0; i < 5; i++) {
+				OK(setopt(s, SOL_SOCKET, opts[o], sizes[i]));
+				len = sizeof(got);
+				OK(getopt(s, SOL_SOCKET, opts[o], got, len));
+				CHECK(got >= last && got > 0);
+				CHECK(got >= sizes[i] || got >= 65536);
+				last = got;
+			}
+		}
+		OK(close(s));
+	}
+}
+
 void __attribute__((__force_align_arg_pointer__))
 _start(void)
 {
@@ -364,5 +399,6 @@ _start(void)
 	inet();
 	tcp();
 	inet6();
+	buffers();
 	exit(0);
 }

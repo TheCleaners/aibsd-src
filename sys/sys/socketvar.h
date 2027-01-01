@@ -291,6 +291,7 @@ void	sbrelease(struct sockbuf *, struct socket *);
 int	sbreserve(struct sockbuf *, u_long, struct socket *);
 int	sbwait(struct sockbuf *);
 int	sb_max_set(u_long);
+u_long	sb_max_reservable(void);
 void	soinit(void);
 void	soinit1(void);
 void	soinit2(void);

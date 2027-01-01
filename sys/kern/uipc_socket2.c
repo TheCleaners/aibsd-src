@@ -690,6 +690,14 @@ sb_max_set(u_long new_sbmax)
 	return (0);
 }
 
+/* The largest buffer that sbreserve() gives. */
+u_long
+sb_max_reservable(void)
+{
+
+	return sb_max_adj;
+}
+
 int
 soreserve(struct socket *so, u_long sndcc, u_long rcvcc)
 {
