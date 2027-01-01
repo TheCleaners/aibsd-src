@@ -146,6 +146,8 @@ sysmon_wdog_fini(void)
 		cv_destroy(&sysmon_wdog_cv);
 		mutex_destroy(&sysmon_wdog_mtx);
 		mutex_destroy(&sysmon_wdog_list_mtx);
+		/* A built-in module can be started again. */
+		memset(&once_wdog, 0, sizeof(once_wdog));
 	}
 
 	return error;
