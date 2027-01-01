@@ -5,12 +5,13 @@
 # that include it stop at the .error below, and steps 3 and 4 of the
 # LLVM 23 plan replace them and this file with generated ones.
 #
-# host/, runtimes/ and target/ are generated builds; their top
+# host/, runtimes/, openmp/ and target/ are generated builds; their top
 # directories only list the others, which read their own Makefile.inc
 # instead of this file.  alternatives/ installs base LLVM's links.
 .if ${.CURDIR:tA} == ${.PARSEDIR:tA}/host || \
     ${.CURDIR:tA} == ${.PARSEDIR:tA}/runtimes || \
     ${.CURDIR:tA} == ${.PARSEDIR:tA}/target || \
+    ${.CURDIR:tA} == ${.PARSEDIR:tA}/openmp || \
     ${.CURDIR:tA} == ${.PARSEDIR:tA}/alternatives
 .include <bsd.own.mk>
 .elif !defined(LLVM_TOPLEVEL_MK)

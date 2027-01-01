@@ -18,6 +18,7 @@ MAN+=	kernel_sanitizers.7
 MAN+=	mailaddr.7
 MAN+=	module.7
 MAN+=	nls.7
+MAN+=	openmp.7
 MAN+=	operator.7
 MAN+=	orders.7
 MAN+=	pkgsrc.7

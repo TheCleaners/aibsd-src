@@ -15,3 +15,7 @@ external/apache2/llvm/dist/llvm/docs/ResponseGuide.rst
 # Exceptions"); the notice above it is LLVM's usual one.
 external/apache2/llvm/dist/llvm/include/llvm/Transforms/Utils/TriggerCrashPass.h
 external/apache2/llvm/dist/llvm/lib/Transforms/Utils/TriggerCrashPass.cpp
+
+# No license notice of its own, as upstream has it: LLVM's (Apache-2.0
+# WITH LLVM-exception), like the rest of the directory.
+external/apache2/llvm/dist/openmp/runtime/src/kmp_invoke_microtask.cpp

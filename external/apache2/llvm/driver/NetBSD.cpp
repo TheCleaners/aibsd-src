@@ -7,11 +7,13 @@
 //===----------------------------------------------------------------------===//
 //
 // Built in place of dist/clang/lib/Driver/ToolChains/NetBSD.cpp, of which
-// it is a copy with two changes.  The linker job adds compiler-rt's builtins
+// it is a copy with three changes.  The linker job adds compiler-rt's builtins
 // after libc, where libgcc is not linked and they are installed: the
 // function that writes the whole command line has no hook to add it from.
 // CUDA and HIP get the include directories and wrapper headers of their
 // host compilations, and HIP programs its runtime library, as on Linux.
+// A program linked with an OpenMP runtime gets libpthread too, as with
+// GCC here: it must be the program's own dependency, before libc.
 // When a new LLVM is imported, merge upstream's changes to that file.
 //
 //===----------------------------------------------------------------------===//
@@ -324,7 +326,8 @@ void netbsd::Linker::ConstructJob(Compilation &C, const JobAction &JA,
                    options::OPT_r)) {
     // Use the static OpenMP runtime with -static-openmp
     bool StaticOpenMP = Args.hasArg(options::OPT_static_openmp) && !Static;
-    addOpenMPRuntime(C, CmdArgs, ToolChain, Args, StaticOpenMP);
+    bool NeedsPthread =
+        addOpenMPRuntime(C, CmdArgs, ToolChain, Args, StaticOpenMP);
 
     if (D.CCCIsCXX()) {
       if (ToolChain.ShouldLinkCXXStdlib(Args))
@@ -350,7 +353,7 @@ void netbsd::Linker::ConstructJob(Compilation &C, const JobAction &JA,
       linkSanitizerRuntimeDeps(ToolChain, Args, CmdArgs);
     if (NeedsXRayDeps)
       linkXRayRuntimeDeps(ToolChain, Args, CmdArgs);
-    if (Args.hasArg(options::OPT_pthread))
+    if (Args.hasArg(options::OPT_pthread) || NeedsPthread)
       CmdArgs.push_back("-lpthread");
     CmdArgs.push_back("-lc");
 

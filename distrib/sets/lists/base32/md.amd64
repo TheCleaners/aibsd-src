@@ -5,5 +5,8 @@
 ./usr/lib/i386/libi386.so.2			base-compat-shlib	compat,pic
 ./usr/lib/i386/libi386.so.2.0			base-compat-shlib	compat
 ./usr/lib/i386/libi386.so.2.0			base-compat-shlib	compat,pic
+./usr/lib/i386/libomp.so			base-compat-shlib	compat,llvm
+./usr/lib/i386/libomp.so.5			base-compat-shlib	compat,llvm
+./usr/lib/i386/libomp.so.5.0			base-compat-shlib	compat,llvm
 ./usr/lib/i386/openssl/engines/padlock.so	base-crypto-usr		compat,pic
 ./usr/libexec/ld.elf_so-i386			base-sys-shlib		compat,pic

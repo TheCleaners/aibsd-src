@@ -1,0 +1,132 @@
+.\"	$NetBSD$
+.\"
+.\" Copyright (c) 2027 The aiBSD contributors.
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd January 1, 2027
+.Dt OPENMP 7
+.Os
+.Sh NAME
+.Nm openmp
+.Nd parallel programming with compiler directives
+.Sh SYNOPSIS
+.Nm cc Fl fopenmp
+.Ar file ...
+.Pp
+.Nm clang Fl fopenmp
+.Ar file ...
+.Pp
+.In omp.h
+.Sh DESCRIPTION
+OpenMP is an interface for parallel programs in C, C++ and Fortran:
+directives
+.Pq Li #pragma omp
+and a library of functions declared in
+.In omp.h .
+The
+.Fl fopenmp
+option of the compiler, given both to compile and to link, turns the
+directives on and links the compiler's runtime library:
+.Bl -tag -width "libomp"
+.It libgomp
+GCC's runtime.
+.It libomp
+LLVM's runtime, for
+.Xr clang 1 ,
+installed with it
+.Pq Dv MKLLVM .
+It also takes most of libgomp's calls, so objects compiled by either
+compiler can be linked into one program with
+.Xr clang 1 .
+.El
+.Pp
+Each compiler has its own
+.In omp.h
+and finds it by itself.
+A program must not be linked with both libraries: each would run its
+own threads.
+.Pp
+The runtime uses the CPUs the program may run on, as
+.Xr sched_getaffinity 3
+reports them, so a program started with a restricted set of CPUs, for
+instance by
+.Xr schedctl 8 ,
+starts no more threads than that.
+.Sh ENVIRONMENT
+Both runtimes read the variables of the OpenMP specification, among
+them:
+.Bl -tag -width "OMP_DISPLAY_ENV"
+.It Ev OMP_NUM_THREADS
+The number of threads of a parallel region.
+.It Ev OMP_PROC_BIND
+Whether and how threads are bound to places:
+.Li false ,
+.Li true ,
+.Li close ,
+.Li spread
+or
+.Li primary .
+.It Ev OMP_PLACES
+The places:
+.Li threads ,
+.Li cores ,
+.Li sockets
+or a list of CPU numbers.
+.It Ev OMP_SCHEDULE
+The schedule of loops declared with
+.Li schedule(runtime) .
+.It Ev OMP_DISPLAY_ENV
+When
+.Li true ,
+the runtime prints its settings when it starts.
+.El
+.Pp
+libomp also reads variables of its own, whose names begin with
+.Ev KMP_ ,
+and loads the tools named in
+.Ev OMP_TOOL_LIBRARIES
+through the OMPT interface.
+One such tool,
+.Pa libarcher.so ,
+tells ThreadSanitizer about OpenMP's synchronization; libomp loads it by
+itself in programs built with
+.Fl fsanitize=thread .
+.Sh FILES
+.Bl -tag -width "/usr/lib/llvm-23/lib/clang/23/include/omp.h" -compact
+.It Pa /usr/lib/libgomp.so
+GCC's runtime library
+.It Pa /usr/lib/libomp.so
+LLVM's runtime library
+.It Pa /usr/lib/libarcher.so
+ThreadSanitizer's OpenMP support
+.It Pa /usr/lib/llvm-23/lib/clang/23/include/omp.h
+clang's header
+.El
+.Sh EXAMPLES
+.Bd -literal -offset indent
+#include <omp.h>
+#include <stdio.h>
+
+int
+main(void)
+{
+	long sum = 0;
+
+#pragma omp parallel for reduction(+:sum)
+	for (int i = 1; i <= 1000000; i++)
+		sum += i;
+	printf("%ld, up to %d threads\en", sum, omp_get_max_threads());
+	return 0;
+}
+.Ed
+.Pp
+.Dl $ clang -O2 -fopenmp -o sum sum.c
+.Dl $ OMP_NUM_THREADS=4 ./sum
+.Sh SEE ALSO
+.Xr cc 1 ,
+.Xr clang 1 ,
+.Xr pthread 3 ,
+.Xr sched_getaffinity 3 ,
+.Xr schedctl 8
+.Pp
+.Lk https://www.openmp.org/specifications/

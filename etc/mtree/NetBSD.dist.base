@@ -490,6 +490,8 @@
 ./usr/include/ufs/ufs
 ./usr/include/uvm
 ./usr/lib
+./usr/lib/cmake
+./usr/lib/cmake/openmp
 ./usr/lib/i18n
 ./usr/lib/llvm-23
 ./usr/lib/llvm-23/bin

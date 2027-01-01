@@ -3,5 +3,6 @@
 ./usr/lib/i386/libi386_g.a			comp-c-debuglib	debuglib,compat
 ./usr/libdata/debug/libexec/ld.elf_so-i386.debug	comp-sys-debug		debug,compat
 ./usr/libdata/debug/usr/lib/i386/libi386.so.2.0.debug	comp-sys-debug		debug,compat
+./usr/libdata/debug/usr/lib/i386/libomp.so.5.0.debug	comp-sys-debug		debug,compat,llvm
 ./usr/libdata/debug/usr/libexec/ld.elf_so-i386.debug	comp-sys-debug		debug,compat
 ./usr/libdata/debug/usr/tests/lib/libi386/t_user_ldt.debug	tests-atf-debug		debug,compat,atf
