@@ -712,15 +712,121 @@ memory(void)
 
 #define	NMIRRORS	16
 
+/*
+ * Other memory, held by processes of its own: the mirrors and the rest
+ * together may be more than one address space of 32 bits holds.  They
+ * are forked before there is anything to share with them.  Each takes
+ * its part when told, says so, and then reads it over and over until the
+ * pipe "stop" is closed.
+ */
+#define	HOLD		((size_t)256 << 20)
+#define	NHOLDERS	64
+
+struct holders {
+	int go[2], ready[2], stop[2];
+	int n;
+	pid_t pid[NHOLDERS];
+};
+
+static void __dead
+holder(const struct holders *h, size_t npages, size_t first)
+{
+	volatile uint64_t *q;
+	char c;
+
+	(void)close(h->go[1]);
+	(void)close(h->ready[0]);
+	(void)close(h->stop[1]);
+	if (read(h->go[0], &c, 1) != 1)
+		_exit(0);
+	q = mmap(NULL, npages * pgsz, PROT_READ | PROT_WRITE,
+	    MAP_PRIVATE | MAP_ANON, -1, 0);
+	if (q == MAP_FAILED)
+		_exit(1);
+	for (size_t i = 0; i < npages; i++)
+		q[i * WORDS] = PAT(first + i, 2);
+	if (write(h->ready[1], "", 1) != 1)
+		_exit(3);
+	for (size_t i = 0, k = 0;; i = (i + 7) % npages, k++) {
+		if (q[i * WORDS] != PAT(first + i, 2))
+			_exit(2);
+		if (k % 64 == 0 && read(h->stop[0], &c, 1) == 0)
+			_exit(0);
+	}
+}
+
+static void
+holders_fork(struct holders *h, size_t npages)
+{
+	const size_t each = HOLD / pgsz;
+
+	ATF_REQUIRE((npages + each - 1) / each <= NHOLDERS);
+	ATF_REQUIRE_EQ(pipe(h->go), 0);
+	ATF_REQUIRE_EQ(pipe(h->ready), 0);
+	ATF_REQUIRE_EQ(pipe(h->stop), 0);
+	ATF_REQUIRE_EQ(fcntl(h->stop[0], F_SETFL, O_NONBLOCK), 0);
+	h->n = 0;
+	for (size_t first = 0; first < npages; first += each) {
+		const pid_t pid = fork();
+
+		ATF_REQUIRE(pid != -1);
+		if (pid == 0)
+			holder(h, npages - first < each ?
+			    npages - first : each, first);
+		h->pid[h->n++] = pid;
+	}
+	(void)close(h->ready[1]);
+}
+
+/* All of them take their parts, and have them. */
+static void
+holders_take(const struct holders *h)
+{
+	char c[NHOLDERS] = { 0 };
+
+	ATF_REQUIRE_EQ(write(h->go[1], c, h->n), h->n);
+	for (int i = 0; i < h->n; i++)
+		ATF_REQUIRE_MSG(read(h->ready[0], c, 1) == 1,
+		    "a holder of other memory died");
+}
+
+static void
+holders_end(const struct holders *h)
+{
+	int status;
+
+	(void)close(h->stop[1]);
+	for (int i = 0; i < h->n; i++) {
+		ATF_REQUIRE_EQ(waitpid(h->pid[i], &status, 0), h->pid[i]);
+		ATF_CHECK_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		    "holder %d: wait status %#x", i, status);
+	}
+	(void)close(h->go[0]);
+	(void)close(h->go[1]);
+	(void)close(h->ready[0]);
+	(void)close(h->stop[0]);
+}
+
 MIR_TC(pressure, "Mirrors and other memory together are more than there is")
 {
 	const struct uvmexp_sysctl u = memory();
 	const int64_t swap = u.swpages - u.swpginuse;
-	const size_t each = u.npages / 2 / NMIRRORS, n = each * NMIRRORS;
-	const size_t m = u.free + u.inactive + u.filepages > u.npages ?
-	    u.npages : u.free + u.inactive + u.filepages;
+	/* Half of memory, but 1 GB of an address space of 32 bits. */
+	const size_t half = u.npages / 2;
+	const size_t most = sizeof(void *) > 4 ? half :
+	    ((size_t)1 << 30) / pgsz;
+	const size_t each = (half < most ? half : most) / NMIRRORS;
+	const size_t n = each * NMIRRORS;
+	/*
+	 * What can be had without paging out: free pages and those of
+	 * files, which include what is inactive of them.
+	 */
+	const size_t m = u.free + u.filepages > u.npages ?
+	    u.npages : u.free + u.filepages;
 	const size_t want = m + swap / 4 - n;	/* besides the mirrors */
-	volatile uint64_t *p, *q;
+	volatile uint64_t *p;
+	struct holders h;
+	const struct timespec rounds_time = { .tv_sec = 20 };
 	const long before = get("vm.pin.reclaims");
 	uint64_t rounds[NMIRRORS], calls = 0;
 	int id[NMIRRORS], idle = 0;
@@ -728,9 +834,12 @@ MIR_TC(pressure, "Mirrors and other memory together are more than there is")
 
 	if (swap * (int64_t)pgsz < (int64_t)256 << 20)
 		atf_tc_skip("needs 256 MB of free swap space");
+	if (m + swap / 4 <= n)
+		atf_tc_skip("too little of memory is free or in files");
 	printf("%zu MB mirrored, %zu MB besides, of %zu MB; %zu MB swap\n",
 	    n * pgsz >> 20, want * pgsz >> 20, m * pgsz >> 20,
 	    (size_t)swap * pgsz >> 20);
+	holders_fork(&h, want);
 	p = map(NULL, n, MAP_PRIVATE, -1);
 	fill(p, n, 1);
 	for (int i = 0; i < NMIRRORS; i++) {
@@ -741,9 +850,8 @@ MIR_TC(pressure, "Mirrors and other memory together are more than there is")
 	}
 	ATF_CHECK_EQ(get("vm.pin.reclaims"), before);
 
-	q = map(NULL, want, MAP_PRIVATE, -1);
 	t0 = now();
-	fill(q, want, 2);
+	holders_take(&h);
 	printf("the other memory took %.1f s, %ld calls back\n", now() - t0,
 	    get("vm.pin.reclaims") - before);
 	ATF_CHECK_MSG(get("vm.pin.reclaims") > before, "no pressure");
@@ -752,10 +860,7 @@ MIR_TC(pressure, "Mirrors and other memory together are more than there is")
 	/* Both go on. */
 	for (int i = 0; i < NMIRRORS; i++)
 		rounds[i] = info(id[i], 0).mr_value;
-	t0 = now();
-	for (size_t i = 0, k = 0; k % 64 != 0 || now() - t0 < 20;
-	    i = (i + 7) % want, k++)
-		ATF_REQUIRE_EQ(q[i * WORDS], PAT(i, 2));
+	(void)nanosleep(&rounds_time, NULL);
 	for (int i = 0; i < NMIRRORS; i++) {
 		const struct mir_req mr = info(id[i], 0);
 
@@ -771,7 +876,7 @@ MIR_TC(pressure, "Mirrors and other memory together are more than there is")
 	/* 20 s and some: with no pause it is a call for each tick. */
 	ATF_CHECK_MSG(calls < NMIRRORS * 60, "%" PRIu64 " calls", calls);
 
-	ATF_REQUIRE_EQ(munmap(__UNVOLATILE(q), want * pgsz), 0);
+	holders_end(&h);
 	for (int i = 0; i < NMIRRORS; i++) {
 		DEV_GETS(id[i], 0, each);
 		dev_close(id[i]);
