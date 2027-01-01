@@ -197,9 +197,6 @@ flash_detach(device_t device, int flags)
 
 	pmf_device_deregister(sc->sc_dev);
 
-	/* freeing flash_if is our responsibility */
-	kmem_free(sc->flash_if, sizeof(*sc->flash_if));
-
 	return 0;
 }
 
