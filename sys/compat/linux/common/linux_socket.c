@@ -1812,6 +1812,39 @@ linux_getifname(struct lwp *l, register_t *retval, void *data)
 	return copyout(&ifr, data, sizeof(ifr));
 }
 
+/*
+ * SIOCGIFINDEX, for both ABIs: they have the name and the index in the same
+ * places, and nothing else of the request is used.
+ */
+int
+linux_getifindex(void *data)
+{
+	char name[IFNAMSIZ];
+	struct ifnet *ifp;
+	struct psref psref;
+	int bound, error, ifindex = 0;
+
+	error = copyin(data, name, sizeof(name));
+	if (error)
+		return error;
+	name[sizeof(name) - 1] = '\0';
+
+	bound = curlwp_bind();
+	ifp = if_get(name, &psref);
+	/* if_get() also takes a number for an index; a name is meant. */
+	if (ifp == NULL || strcmp(ifp->if_xname, name) != 0)
+		error = ENODEV;
+	else
+		ifindex = ifp->if_index;
+	if (ifp != NULL)
+		if_put(ifp, &psref);
+	curlwp_bindx(bound);
+	if (error)
+		return error;
+
+	return copyout(&ifindex, (char *)data + sizeof(name), sizeof(ifindex));
+}
+
 int
 linux_getifconf(struct lwp *l, register_t *retval, void *data)
 {
@@ -2083,6 +2116,10 @@ linux_ioctl_socket(struct lwp *l, const struct linux_sys_ioctl_args *uap, regist
 	switch (com) {
 	case LINUX_SIOCGIFNAME:
 		error = linux_getifname(l, retval, SCARG(uap, data));
+		dosys = 0;
+		break;
+	case LINUX_SIOCGIFINDEX:
+		error = linux_getifindex(SCARG(uap, data));
 		dosys = 0;
 		break;
 	case LINUX_SIOCGIFCONF:

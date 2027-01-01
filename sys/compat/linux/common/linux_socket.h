@@ -308,6 +308,7 @@ int	linux_do_sendmsg(struct lwp *, int, const struct linux_msghdr *, int,
 	    bool, register_t *);
 int	linux_do_recvmsg(struct lwp *, int, struct linux_msghdr *, int, bool,
 	    register_t *);
+int	linux_getifindex(void *);
 #endif
 
 #endif /* !_LINUX_SOCKET_H */

@@ -754,6 +754,10 @@ linux32_ioctl_socket(struct lwp *l, const struct linux32_sys_ioctl_args *uap, re
 		error = linux32_getifname(l, retval, SCARG_P32(uap, data));
 		dosys = 0;
 		break;
+	case LINUX_SIOCGIFINDEX:
+		error = linux_getifindex(SCARG_P32(uap, data));
+		dosys = 0;
+		break;
 	case LINUX_SIOCGIFCONF:
 		error = linux32_getifconf(l, retval, SCARG_P32(uap, data));
 		dosys = 0;
