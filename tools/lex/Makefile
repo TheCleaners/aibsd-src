@@ -5,6 +5,9 @@ HOST_SRCDIR=	external/bsd/flex/bin
 
 .include "${.CURDIR}/../Makefile.host"
 HOST_CPPFLAGS+=	-DM4=\"${TOOL_M4}\"
+# The host build leaves flex's config.h out, and nbtool_config.h does not
+# look for these.
+HOST_CPPFLAGS+=	-DHAVE_NETINET_IN_H -DHAVE_STDBOOL_H
 
 .y.c .l.c .y.h:
 	@true
