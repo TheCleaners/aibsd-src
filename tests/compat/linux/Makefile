@@ -10,6 +10,7 @@ TESTS_SH+=	t_emulroot
 TESTS_SH+=	t_ioctl
 TESTS_SH+=	t_madvise
 TESTS_SH+=	t_mmap
+TESTS_SH+=	t_netlink
 TESTS_SH+=	t_openat2
 TESTS_SH+=	t_process
 TESTS_SH+=	t_procfs
@@ -28,6 +29,8 @@ TC_PROGS+=	h_ioctl
 TC_PROGS+=	h_ioctl_fail	# run by ../../modules/t_linux_ioctl
 TC_PROGS+=	h_madvise
 TC_PROGS+=	h_mmap
+TC_PROGS+=	h_netlink
+TC_PROGS+=	h_netlink_dump
 TC_PROGS+=	h_openat2
 TC_PROGS+=	h_process
 TC_PROGS+=	h_procfs
@@ -40,6 +43,8 @@ TC_PROGS+=	h_unixname
 
 .PATH: ${.CURDIR}/arch/${MACHINE_ARCH}
 
+# Without start files nothing would apply relocations.
+NOPIE=		# defined
 LDFLAGS+=	-nostartfiles -static
 CFLAGS+=	-I${.CURDIR}/../../../sys
 CFLAGS+=	-I${.CURDIR}

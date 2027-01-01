@@ -1332,6 +1332,8 @@
 ./usr/tests/compat/linux/h_ioctl_fail			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_madvise			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_mmap				tests-compat-tests	compattestfile,atf
+./usr/tests/compat/linux/h_netlink			tests-compat-tests	compattestfile,atf
+./usr/tests/compat/linux/h_netlink_dump			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_openat2			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_process			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_procfs			tests-compat-tests	compattestfile,atf
@@ -1348,6 +1350,7 @@
 ./usr/tests/compat/linux/t_ioctl			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_madvise			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_mmap				tests-compat-tests	compattestfile,atf
+./usr/tests/compat/linux/t_netlink			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_openat2			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_process			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/t_procfs			tests-compat-tests	compattestfile,atf
