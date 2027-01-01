@@ -42,6 +42,7 @@
 #include <sys/systm.h>
 #include <sys/proc.h>
 #include <sys/module.h>
+#include <sys/kauth.h>
 #include <sys/namei.h>
 #include <sys/fcntl.h>
 #include <sys/conf.h>
@@ -120,6 +121,7 @@ chfs_mount(struct mount *mp,
 	struct chfs_mount *chmp;
 	int err = 0;
 	int xflags;
+	accmode_t accessmode;
 
 	dbg("mount()\n");
 
@@ -145,25 +147,26 @@ chfs_mount(struct mount *mp,
 		return ENODEV;
 	}
 
-	if (args->fspec != NULL) {
-		err = pathbuf_copyin(args->fspec, &pb);
-		if (err) {
-			return err;
-		}
-		/* Look up the name and verify that it's sane. */
-		NDINIT(&nd, LOOKUP, FOLLOW, pb);
-		err = namei(&nd);
-		pathbuf_destroy(pb);
-		if (err)
-			return err;
-		devvp = nd.ni_vp;
+	if (args->fspec == NULL)
+		return EINVAL;
 
-		/* Be sure this is a valid block device */
-		if (devvp->v_type != VBLK)
-			err = ENOTBLK;
-		else if (bdevsw_lookup(devvp->v_rdev) == NULL)
-			err = ENXIO;
+	err = pathbuf_copyin(args->fspec, &pb);
+	if (err) {
+		return err;
 	}
+	/* Look up the name and verify that it's sane. */
+	NDINIT(&nd, LOOKUP, FOLLOW, pb);
+	err = namei(&nd);
+	pathbuf_destroy(pb);
+	if (err)
+		return err;
+	devvp = nd.ni_vp;
+
+	/* Be sure this is a valid block device */
+	if (devvp->v_type != VBLK)
+		err = ENOTBLK;
+	else if (bdevsw_lookup(devvp->v_rdev) == NULL)
+		err = ENXIO;
 
 	if (err) {
 		vrele(devvp);
@@ -175,7 +178,15 @@ chfs_mount(struct mount *mp,
 	else
 		xflags = FREAD|FWRITE;
 
-	err = VOP_OPEN(devvp, xflags, FSCRED);
+	accessmode = VREAD;
+	if ((mp->mnt_flag & MNT_RDONLY) == 0)
+		accessmode |= VWRITE;
+	vn_lock(devvp, LK_EXCLUSIVE | LK_RETRY);
+	err = kauth_authorize_system(l->l_cred, KAUTH_SYSTEM_MOUNT,
+	    KAUTH_REQ_SYSTEM_MOUNT_DEVICE, mp, devvp, KAUTH_ARG(accessmode));
+	if (err == 0)
+		err = VOP_OPEN(devvp, xflags, FSCRED);
+	VOP_UNLOCK(devvp);
 	if (err)
 		goto fail;
 
@@ -404,7 +415,12 @@ chfs_unmount(struct mount *mp, int mntflags)
 	chfs_gc_thread_stop(chmp);
 
 	/* Flush everyt buffer. */
-	(void)vflush(mp, NULLVP, flags);
+	int error = vflush(mp, NULLVP, flags);
+	if (error != 0) {
+		/* Files are in use: stay mounted. */
+		chfs_gc_thread_start(chmp);
+		return error;
+	}
 
 	if (chmp->chm_wbuf_len) {
 		mutex_enter(&chmp->chm_lock_mountfields);
