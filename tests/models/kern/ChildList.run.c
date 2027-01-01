@@ -21,8 +21,10 @@
  * last change, so that what several threads and processes do is a
  * sequence of whole calls: exit1() from before it gives its children
  * away until it is SZOMB, wait from the scan to the end of the lists'
- * part of proc_free().  wait gives the lock up only to sleep, and then
- * scans anew.  A sleeper changes nothing, so one of them, any thread of
+ * part of proc_free(), which then gives it up to wait for those who hold
+ * a reference on the zombie: that is on no list by then, and proc_find()
+ * does not find it, so nothing here can come back to it.  wait gives the
+ * lock up otherwise only to sleep, and then scans anew.  A sleeper changes nothing, so one of them, any thread of
  * any process with any arguments, stands for all that sleep at a time.
  * A vfork is a fork here: the two differ in what the parent does next.
  *
@@ -354,7 +356,10 @@ proc_stop(struct proc *p, int xsig)
 	cv_broadcast(p->p_pptr);
 }
 
-/* kpsignal2, SIGCONT or SIGKILL to a stopped process */
+/*
+ * kpsignal2, SIGCONT or SIGKILL to a stopped process.  sigput() refuses
+ * neither, so the path is never left half done.
+ */
 static void
 proc_cont(struct proc *p, int kill)
 {

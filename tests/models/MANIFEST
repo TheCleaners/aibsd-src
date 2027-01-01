@@ -551,8 +551,8 @@ kern/ChildList.run.c	sys/kern/kern_exit.c		proc_addchild		ca95c970851353c517cf91
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_remchild		ebb47dab7ee61c40a0282d0eedd69f128490c90ca802da5fed93426c1bcdab0d
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_reparent		22464031ebd01053118ac21b6ede832fe28d3cf1c5328b1e96ab11ce32447d73
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_changeparent		eee2733608ed020c2d39e2fe9d5fd53ef0a831c1748e1bba8766afb2101fb807
-kern/ChildList.run.c	sys/kern/kern_exit.c		exit1		c4d2e7fb9b26a57cb8b664cb8782e4d1789ed1ac8a81ff98405728e4b60fb47a
-kern/ChildList.run.c	sys/kern/kern_exit.c		proc_free		1f6c71cf8914d428ad03c7027227ab10c3d763de0e26b7635d00595ffb20f01a
+kern/ChildList.run.c	sys/kern/kern_exit.c		exit1		d549e44e61d9f2e63241156f127d12246b19a737ff8eb94733824cc73c4e93b2
+kern/ChildList.run.c	sys/kern/kern_exit.c		proc_free		c07a84e3d8770867a5b980b566d7f4079856a11996eed07d2e56fbfe5fa7ce64
 kern/ChildList.run.c	sys/kern/kern_exit.c		find_stopped_child		9c8def8e7c0d003a8b55169d892740edf08b2d1864996458a57c02a1dc24a6e3
 kern/ChildList.run.c	sys/kern/kern_exit.c		match_process		5a739e2b2a037b1ab9a6103588ca89941a780f14c68398636d9a9ab29a1df889
 kern/ChildList.run.c	sys/kern/kern_exit.c		debugged_child_exists		745ee9c0880d822b096a39be0567d1d274683b1c0232ef58a61f628f1f65ec9c
@@ -561,7 +561,7 @@ kern/ChildList.run.c	sys/kern/kern_fork.c		fork1		e158820007821aba1af55f60ebbc4c
 kern/ChildList.run.c	sys/kern/kern_exec.c		do_posix_spawn		8c3e422d2da5c4cb8514d335b7a95c27f14f29b5e669495afa2b51cf587def46
 kern/ChildList.run.c	sys/kern/kern_sig.c		proc_stop_done		f1799062326e21169efb5b49a879f1852dbae1ff5d8d2e51787e5a881a1672ed
 kern/ChildList.run.c	sys/kern/kern_sig.c		proc_unstop		a69c62145c6551377662374aa6a9849a709d3a5bbd9c758f9f3dec3b5f6f291d
-kern/ChildList.run.c	sys/kern/kern_sig.c		kpsignal2		14ee606d90ca6386693c2cca6d499d047494a1ee960539ccceb0512e657daa99
+kern/ChildList.run.c	sys/kern/kern_sig.c		kpsignal2		59e6ec639b9cd0aceec4c1d26654a1c6ffae2425a877619713d42f5c54e3f691
 kern/ChildList.run.c	sys/kern/sys_ptrace_common.c		ptrace_sendsig		da8a1724245bb59731b0c36861f69201937879e9d02a25160ab55a7da9a4828a
 kern/ChildList.run.c	sys/kern/sys_ptrace_common.c		do_ptrace		14440595c6b086c8e3e85226a6d1cdcf07aa8d30b042fecac3bdedb9b9dcadbf
 kern/ChildList.run.c	sys/kern/kern_lwp.c		lwp_unstop		f993c20ece0aebb7c530d538ba50f7dd32c4721bc6596362394fcd373a0fc7ca
