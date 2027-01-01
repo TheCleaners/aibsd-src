@@ -109,6 +109,18 @@ def _tokens(fragment):
             for t in shlex.split(fragment.replace('$$', '$'))]
 
 
+def _joined(toks):
+    """TOKS with a -D or -U that stands alone (-D NAME, as libomp writes
+    its definitions) joined to its argument."""
+    out = []
+    for t in toks:
+        if out and out[-1] in ('-D', '-U'):
+            out[-1] += t
+        else:
+            out.append(t)
+    return out
+
+
 def _rpath(t, builddir):
     """-Wl,-rpath,LIST without LIST's build-tree entries (CMake's build
     run path) and empty ones (which would search the current
@@ -136,7 +148,7 @@ def _sysroot_flag(t, root):
 def _group_flags(g, copies, kept, built, target, warn):
     toks = []
     for f in g.get('compileCommandFragments', []):
-        toks += _tokens(f['fragment'])
+        toks += _joined(_tokens(f['fragment']))
     root = g.get('sysroot', {}).get('path')
     toks = [f for t in _clean(toks, copies.builddir)
             for f in _sysroot_flag(t, root)]
