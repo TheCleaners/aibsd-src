@@ -25,7 +25,6 @@
 # POSSIBILITY OF SUCH DAMAGE.
 #
 
-module_loaded=no
 atf_test_case setjmp cleanup
 setjmp_head()
 {
@@ -45,14 +44,16 @@ setjmp_body()
 		atf_skip "${err##modstat:}"
 	fi
 
-	module_loaded="yes"
-	modload "$(atf_get_srcdir)/setjmp_tester/setjmp_tester.kmod"
+	atf_check -s exit:0 \
+	    modload "$(atf_get_srcdir)/setjmp_tester/setjmp_tester.kmod"
+	# The cleanup is a process of its own: tell it in a file.
+	touch module_loaded
 	atf_check -s exit:0 -o inline:'1\n' \
 	    sysctl -n -w kern.setjmp_tester.test=1
 }
 setjmp_cleanup()
 {
-	if [ "${module_loaded}" != "no" ]; then
+	if [ -f module_loaded ]; then
 		modunload setjmp_tester
 	fi
 }
