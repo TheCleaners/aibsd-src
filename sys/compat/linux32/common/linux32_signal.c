@@ -503,14 +503,18 @@ linux32_sys_rt_sigtimedwait(struct lwp *l,
 		syscallarg(const struct linux32_timespec *) timeout;
 	} */
 	struct sys_____sigtimedwait50_args ap;
+	int error;
 
 	memset(&ap, 0, sizeof(ap));
 	SCARG(&ap, set) = SCARG_P32(uap, set);
 	SCARG(&ap, info) = SCARG_P32(uap, info);
 	SCARG(&ap, timeout) = SCARG_P32(uap, timeout);
 
-	return sigtimedwait1(l, &ap,
+	error = sigtimedwait1(l, &ap,
 	    retval, fetchss, storeinfo, fetchts, fakestorets);
+	if (error == 0)
+		*retval = native_to_linux32_signo[*retval];
+	return error;
 }
 
 int

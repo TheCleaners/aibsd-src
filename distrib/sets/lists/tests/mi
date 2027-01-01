@@ -1335,6 +1335,8 @@
 ./usr/tests/compat/linux/h_openat2			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_process			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_procfs			tests-compat-tests	compattestfile,atf
+./usr/tests/compat/linux/h_sigmissing			tests-compat-tests	compattestfile,atf
+./usr/tests/compat/linux/h_sigrange			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_sockopt			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_termios			tests-compat-tests	compattestfile,atf
 ./usr/tests/compat/linux/h_unixname			tests-compat-tests	compattestfile,atf

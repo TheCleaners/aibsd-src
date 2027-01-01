@@ -400,7 +400,13 @@ linux_sys_rt_sigaction(struct lwp *l, const struct linux_sys_rt_sigaction_args *
 	 * now ignore it.
 	 */
 	if (sig == LINUX__NSIG) {
-		uprintf("%s: setting signal %d ignored\n", __func__, sig);
+		static bool said;
+
+		if (!said) {
+			said = true;
+			uprintf("compat_linux: signals 63 and 64 "
+			    "cannot be delivered\n");
+		}
 		sig--;	/* back to 63 which is ignored */
 	}
 	if (sig < 0 || sig >= LINUX__NSIG)
@@ -664,8 +670,14 @@ linux_sys_rt_sigtimedwait(struct lwp *l,
 		syscallarg(const struct linux_timespec *) timeout;
 	} */
 
-	return sigtimedwait1(l, (const struct sys_____sigtimedwait50_args *)uap,
+	int error;
+
+	error = sigtimedwait1(l,
+	    (const struct sys_____sigtimedwait50_args *)uap,
 	    retval, fetchss, storeinfo, fetchts, fakestorets);
+	if (error == 0)
+		*retval = native_to_linux_signo[*retval];
+	return error;
 }
 
 #if !defined(__aarch64__)

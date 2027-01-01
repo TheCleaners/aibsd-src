@@ -216,6 +216,17 @@ shadow root when the symbolic link itself was found by an absolute
 pathname inside the shadow root.
 This is not consistent.
 .Pp
+Linux has 64 signals and the system 63.
+The last two real time signals and
+.Dv SIGSTKFLT
+cannot be sent, and a handler set for one of them is never run.
+.Pp
+A process that has set no action for
+.Dv SIGIO
+or
+.Dv SIGPWR
+ignores it, where Linux would end the process.
+.Pp
 Linux executables cannot handle directory offset cookies > 32 bits.
 Should such an offset occur, you will see the message
 .Dq linux_getdents: dir offset too large for emulated program .
