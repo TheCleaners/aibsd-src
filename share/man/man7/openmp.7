@@ -52,6 +52,65 @@ reports them, so a program started with a restricted set of CPUs, for
 instance by
 .Xr schedctl 8 ,
 starts no more threads than that.
+.Ss Offloading
+With
+.Xr clang 1
+on amd64 and aarch64, the
+.Li target
+directives can run their code on a GPU.
+The program names the GPU's architecture when it is built:
+.Bd -literal -offset indent
+$ clang -O2 -fopenmp --offload-arch=gfx1036 -o prog prog.c
+$ clang -O2 -fopenmp --offload-arch=sm_75 -o prog prog.c
+.Ed
+.Pp
+Such a program uses
+.Pa libomptarget.so ,
+which loads what the GPU needs when the program starts:
+.Bl -tag -width "NVIDIA"
+.It AMD
+AMD's runtime and device libraries come with the system
+.Pq Dv MKROCM ,
+under
+.Pa /usr/X11R7 .
+.It NVIDIA
+NVIDIA's
+.Pa libcuda.so
+is not part of the system.
+Install it as described in
+.Xr glibc 7 .
+Building the program also needs NVIDIA's CUDA toolkit, which is not
+part of the system either:
+.Xr clang 1
+uses its
+.Pa include/cuda.h
+and
+.Pa nvvm/libdevice/libdevice.10.bc ,
+and runs its
+.Cm ptxas
+and
+.Cm nvlink .
+It looks for the toolkit where it finds
+.Cm ptxas
+on the
+.Ev PATH ,
+then in
+.Pa /usr/local/cuda ;
+.Fl Fl cuda-path
+names another place.
+NVIDIA makes these programs for Linux only, see
+.Xr compat_linux 8 .
+.El
+.Pp
+.Nm llvm-offload-device-info
+in
+.Pa /usr/lib/llvm-23/bin
+lists the devices the runtime finds.
+A target region runs on the host when no device can run it, unless
+.Ev OMP_TARGET_OFFLOAD
+is
+.Li mandatory ;
+then the program stops.
 .Sh ENVIRONMENT
 Both runtimes read the variables of the OpenMP specification, among
 them:
@@ -79,11 +138,22 @@ The schedule of loops declared with
 When
 .Li true ,
 the runtime prints its settings when it starts.
+.It Ev OMP_TARGET_OFFLOAD
+Whether target regions run on a device:
+.Li default ,
+.Li mandatory
+or
+.Li disabled .
 .El
 .Pp
 libomp also reads variables of its own, whose names begin with
 .Ev KMP_ ,
-and loads the tools named in
+and libomptarget some beginning with
+.Ev LIBOMPTARGET_ ,
+for instance
+.Ev LIBOMPTARGET_INFO ,
+which makes it report what it does.
+libomp loads the tools named in
 .Ev OMP_TOOL_LIBRARIES
 through the OMPT interface.
 One such tool,
@@ -99,6 +169,12 @@ GCC's runtime library
 LLVM's runtime library
 .It Pa /usr/lib/libarcher.so
 ThreadSanitizer's OpenMP support
+.It Pa /usr/lib/libomptarget.so
+LLVM's offloading runtime
+.It Pa /usr/lib/llvm-23/lib/amdgcn-amd-amdhsa
+The runtime of code on AMD GPUs
+.It Pa /usr/lib/llvm-23/lib/nvptx64-nvidia-cuda
+The runtime of code on NVIDIA GPUs
 .It Pa /usr/lib/llvm-23/lib/clang/23/include/omp.h
 clang's header
 .El
@@ -127,6 +203,8 @@ main(void)
 .Xr clang 1 ,
 .Xr pthread 3 ,
 .Xr sched_getaffinity 3 ,
+.Xr glibc 7 ,
+.Xr compat_linux 8 ,
 .Xr schedctl 8
 .Pp
 .Lk https://www.openmp.org/specifications/

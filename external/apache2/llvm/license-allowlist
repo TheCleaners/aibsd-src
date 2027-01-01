@@ -19,3 +19,4 @@ external/apache2/llvm/dist/llvm/lib/Transforms/Utils/TriggerCrashPass.cpp
 # No license notice of its own, as upstream has it: LLVM's (Apache-2.0
 # WITH LLVM-exception), like the rest of the directory.
 external/apache2/llvm/dist/openmp/runtime/src/kmp_invoke_microtask.cpp
+external/apache2/llvm/dist/openmp/device/include/generated_microtask_cases.gen

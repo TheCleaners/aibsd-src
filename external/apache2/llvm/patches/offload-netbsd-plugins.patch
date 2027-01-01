@@ -1,0 +1,11 @@
+--- a/offload/CMakeLists.txt
++++ b/offload/CMakeLists.txt
+@@ -172,7 +172,7 @@
+ list(REMOVE_DUPLICATES LIBOMPTARGET_PLUGINS_TO_BUILD)
+ 
+ if(NOT (CMAKE_SYSTEM_PROCESSOR MATCHES "(x86_64)|(ppc64le)|(aarch64)$"
+-        AND CMAKE_SYSTEM_NAME MATCHES "Linux"))
++        AND CMAKE_SYSTEM_NAME MATCHES "Linux|NetBSD"))
+   if("amdgpu" IN_LIST LIBOMPTARGET_PLUGINS_TO_BUILD)
+     message(STATUS "Not building AMDGPU plugin: only support AMDGPU in "
+                    "Linux x86_64, ppc64le, or aarch64 hosts")

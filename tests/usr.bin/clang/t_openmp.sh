@@ -3,7 +3,8 @@
 # Copyright (c) 2027 The aiBSD contributors.
 # SPDX-License-Identifier: BSD-2-Clause
 #
-# OpenMP on the CPU with clang and libomp.
+# OpenMP with clang: libomp on the CPU, and offloading with libomptarget to
+# the host, and built (not run) for an AMD GPU.
 
 # program NAME: compile NAME.c with -fopenmp
 program()
@@ -175,6 +176,64 @@ EOF
 	    env OMP_PLACES=threads OMP_PROC_BIND=close ./bind
 }
 
+write_target()
+{
+	cat > target.c <<EOF
+#include <omp.h>
+#include <stdio.h>
+
+int
+main(void)
+{
+	long sum = 0;
+	int host = 1;
+
+#pragma omp target teams distribute parallel for reduction(+:sum) map(from:host)
+	for (int i = 0; i < 1000; i++) {
+		if (i == 0)
+			host = omp_is_initial_device();
+		sum += i;
+	}
+	printf("%ld %s\n", sum, host ? "host" : "device");
+	return 0;
+}
+EOF
+}
+
+atf_test_case offload_host
+offload_host_head()
+{
+	atf_set descr "A target region runs on libomptarget's host device"
+	atf_set require.progs clang
+}
+offload_host_body()
+{
+	[ -e /usr/lib/libomptarget.so ] || atf_skip "no offloading runtime"
+	write_target
+	atf_check -e ignore clang -O2 -fopenmp \
+	    -fopenmp-targets=$(clang -dumpmachine) -o target target.c
+	atf_check -o match:'NEEDED.*libomptarget\.so' readelf -d target
+	atf_check -o inline:'499500 device\n' \
+	    env OMP_TARGET_OFFLOAD=mandatory ./target
+}
+
+atf_test_case offload_amdgpu_build
+offload_amdgpu_build_head()
+{
+	atf_set descr "A program with an AMD GPU image builds"
+	atf_set require.progs clang
+}
+offload_amdgpu_build_body()
+{
+	[ -e /usr/lib/libomptarget.so ] || atf_skip "no offloading runtime"
+	[ -d /usr/X11R7/amdgcn/bitcode ] || atf_skip "no ROCm device libraries"
+	write_target
+	atf_check -e ignore clang -O2 -fopenmp --offload-arch=gfx1036 \
+	    -o target target.c
+	atf_check -o match:'gfx1036' \
+	    /usr/lib/llvm-23/bin/llvm-objdump --offloading target
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case parallel
@@ -182,4 +241,6 @@ atf_init_test_cases()
 	atf_add_test_case procs
 	atf_add_test_case affinity
 	atf_add_test_case binding
+	atf_add_test_case offload_host
+	atf_add_test_case offload_amdgpu_build
 }

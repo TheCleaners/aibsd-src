@@ -13,7 +13,8 @@
 // CUDA and HIP get the include directories and wrapper headers of their
 // host compilations, and HIP programs its runtime library, as on Linux.
 // A program linked with an OpenMP runtime gets libpthread too, as with
-// GCC here: it must be the program's own dependency, before libc.
+// GCC here: it must be the program's own dependency, before libc; one with
+// OpenMP offloading gets libomptarget.
 // When a new LLVM is imported, merge upstream's changes to that file.
 //
 //===----------------------------------------------------------------------===//
@@ -327,7 +328,8 @@ void netbsd::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     // Use the static OpenMP runtime with -static-openmp
     bool StaticOpenMP = Args.hasArg(options::OPT_static_openmp) && !Static;
     bool NeedsPthread =
-        addOpenMPRuntime(C, CmdArgs, ToolChain, Args, StaticOpenMP);
+        addOpenMPRuntime(C, CmdArgs, ToolChain, Args, StaticOpenMP,
+                         JA.isHostOffloading(Action::OFK_OpenMP));
 
     if (D.CCCIsCXX()) {
       if (ToolChain.ShouldLinkCXXStdlib(Args))

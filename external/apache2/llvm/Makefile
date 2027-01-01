@@ -9,12 +9,21 @@
 # switches off elsewhere).  The tools build makes host/; MKLIBCXX
 # builds runtimes/.  openmp/ is built with MKLLVM (its Makefile
 # chooses); a compat build takes it from compat/compatsubdir.mk.
+# On the 64-bit ports, offload/ and ompdevice/ are its offloading runtime,
+# for the host and for the GPU; offload/ links libLLVM.so and libomp.so
+# from the DESTDIR, so it follows their installation.
 .if ${MKLLVMRT} != "no"
 .if defined(MLIBDIR)
 # A compat build: libLLVM.so alone (target's MLIBDIR branch).
 SUBDIR+=	target
 .else
 SUBDIR+=	target alternatives openmp
+.if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "aarch64"
+.if ${MKLLVM} != "no"
+SUBDIR+=	ompdevice
+.endif
+SUBDIR+=	.WAIT offload
+.endif
 .endif
 .endif
 

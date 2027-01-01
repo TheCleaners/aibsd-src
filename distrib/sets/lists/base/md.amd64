@@ -26,6 +26,12 @@
 ./usr/lib/glibc/libxcb-sync.so.1		base-sys-shlib		libglibc
 ./usr/lib/glibc/libxcb-xfixes.so.0		base-sys-shlib		libglibc
 ./usr/lib/glibc/libxcb.so.1			base-sys-shlib		libglibc
+./usr/lib/libLLVMOffload.so			base-sys-shlib		llvm
+./usr/lib/libLLVMOffload.so.23			base-sys-shlib		llvm
+./usr/lib/libLLVMOffload.so.23.1		base-sys-shlib		llvm
+./usr/lib/libomptarget.so			base-sys-shlib		llvm
+./usr/lib/libomptarget.so.23			base-sys-shlib		llvm
+./usr/lib/libomptarget.so.23.1			base-sys-shlib		llvm
 ./usr/lib/libtsan.so				base-sys-shlib		cxx,gcccmds,gcc
 ./usr/lib/libtsan.so.3				base-sys-shlib		cxx,gcccmds,gcc=16
 ./usr/lib/libtsan.so.3.0			base-sys-shlib		cxx,gcccmds,gcc=16

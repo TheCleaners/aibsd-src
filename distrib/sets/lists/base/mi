@@ -1270,6 +1270,7 @@
 ./usr/include/nfs				base-c-usr
 ./usr/include/ntfs				base-c-usr
 ./usr/include/objc				base-objc-usr
+./usr/include/offload				base-c-usr
 ./usr/include/openpgpsdk			base-obsolete		obsolete
 ./usr/include/openssl				base-c-usr
 ./usr/include/pcap				base-c-usr
@@ -1549,6 +1550,7 @@
 ./usr/lib/llvm-23/include/llvm/WindowsResource	base-sys-usr
 ./usr/lib/llvm-23/include/llvm/XRay		base-sys-usr
 ./usr/lib/llvm-23/lib			base-sys-usr	compatx11dir
+./usr/lib/llvm-23/lib/amdgcn-amd-amdhsa		base-sys-usr
 ./usr/lib/llvm-23/lib/clang		base-sys-usr
 ./usr/lib/llvm-23/lib/clang/23		base-sys-usr
 ./usr/lib/llvm-23/lib/clang/23/include	base-sys-usr
@@ -1575,6 +1577,7 @@
 ./usr/lib/llvm-23/lib/libear			base-sys-usr
 ./usr/lib/llvm-23/lib/libscanbuild		base-sys-usr
 ./usr/lib/llvm-23/lib/libscanbuild/resources	base-sys-usr
+./usr/lib/llvm-23/lib/nvptx64-nvidia-cuda	base-sys-usr
 ./usr/lib/llvm-23/libexec			base-sys-usr
 ./usr/lib/llvm-23/man				base-sys-usr
 ./usr/lib/llvm-23/man/man1			base-sys-usr
