@@ -1725,6 +1725,7 @@
 ./usr/tests/fs/tmpfs/t_times				tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs/t_trail_slash			tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs/t_truncate				tests-fs-tests		atf,rump
+./usr/tests/fs/tmpfs/t_union_create			tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs/t_vnd				tests-fs-tests		atf,rump
 ./usr/tests/fs/tmpfs/t_vnode_leak			tests-fs-tests		atf,rump
 ./usr/tests/fs/umapfs					tests-fs-tests		compattestfile,atf

@@ -1830,6 +1830,7 @@
 ./usr/libdata/debug/usr/tests/fs/tmpfs/h_tools.debug			tests-fs-debug		tmpfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/tmpfs/t_limit.debug		tests-fs-debug		tmpfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/tmpfs/t_renamerace.debug		tests-fs-debug		tmpfs,debug,atf,rump
+./usr/libdata/debug/usr/tests/fs/tmpfs/t_union_create.debug		tests-fs-debug		tmpfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/umapfs/t_basic.debug			tests-fs-debug		umapfs,debug,atf,rump
 ./usr/libdata/debug/usr/tests/fs/union/t_basic.debug			tests-obsolete		obsolete,compattestfile
 ./usr/libdata/debug/usr/tests/fs/union/t_pr.debug			tests-fs-debug		unionfs,debug,atf,rump

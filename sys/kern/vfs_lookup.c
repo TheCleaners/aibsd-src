@@ -1140,6 +1140,43 @@ lookup_lktype(struct vnode *searchdir, struct componentname *cnp)
 }
 
 /*
+ * Look for the name in the layers under a union mount, starting with
+ * *dvpp, the directory it is mounted on, which is referenced.  If a layer
+ * has the name, return it in *vpp and its directory, locked, in *dvpp.  If
+ * none has it, *vpp is NULL and the reference on *dvpp is gone.
+ */
+static int
+lookup_below(struct vnode **dvpp, const struct componentname *cnp,
+    struct vnode **vpp)
+{
+	struct componentname probe;
+	struct vnode *dvp = *dvpp, *next;
+	int error;
+
+	for (;;) {
+		vn_lock(dvp, LK_EXCLUSIVE | LK_RETRY);
+		probe = *cnp;
+		probe.cn_nameiop = LOOKUP;
+		probe.cn_flags &= ~NOEXECCHECK;
+		*vpp = NULL;
+		error = VOP_LOOKUP(dvp, vpp, &probe);
+		if (error == 0) {
+			*dvpp = dvp;
+			return 0;
+		}
+		if (error != ENOENT || (dvp->v_vflag & VV_ROOT) == 0 ||
+		    (dvp->v_mount->mnt_flag & MNT_UNION) == 0)
+			break;
+		next = dvp->v_mount->mnt_vnodecovered;
+		vref(next);
+		vput(dvp);
+		dvp = next;
+	}
+	vput(dvp);
+	return error == ENOENT ? 0 : error;
+}
+
+/*
  * Call VOP_LOOKUP for a single lookup; return a new search directory
  * (used when crossing mountpoints up or searching union mounts down) and
  * the found object, which for create operations may be NULL on success.
@@ -1162,6 +1199,7 @@ lookup_once(struct namei_state *state,
 	struct vnode *foundobj;		/* result */
 	struct lwp *l = curlwp;
 	bool searchdir_locked = false;
+	bool below_checked = false;
 	int error, lktype;
 
 	struct componentname *cnp = state->cnp;
@@ -1306,6 +1344,42 @@ unionlookup:
 			goto done;
 
 		/*
+		 * A union mount shows the names below it, and creating one
+		 * of them anew would hide what is there, a mounted file
+		 * system included.  So before a name is made, look below,
+		 * and give back what is found.  Rename is left alone: it
+		 * replaces.
+		 */
+		if (cnp->cn_nameiop == CREATE && !below_checked &&
+		    (searchdir->v_vflag & VV_ROOT) != 0 &&
+		    (searchdir->v_mount->mnt_flag & MNT_UNION) != 0) {
+			tmpvn = searchdir->v_mount->mnt_vnodecovered;
+			vref(tmpvn);
+			/* Never hold locks in two layers. */
+			VOP_UNLOCK(searchdir);
+			searchdir_locked = false;
+			error = lookup_below(&tmpvn, cnp, &foundobj);
+			if (error != 0)
+				goto done;
+			if (foundobj != NULL) {
+				vrele(searchdir);
+				searchdir = tmpvn;
+				searchdir_locked = true;
+				lktype = LK_EXCLUSIVE;
+				*newsearchdir_ret = searchdir;
+				/* not the O_SEARCH directory any more */
+				cnp->cn_flags &= ~NOEXECCHECK;
+				goto found;
+			}
+			/*
+			 * Not there either.  Look again above, as the
+			 * directory was unlocked.
+			 */
+			below_checked = true;
+			goto unionlookup;
+		}
+
+		/*
 		 * If this was not the last component, or there were trailing
 		 * slashes, and we are not going to create a directory,
 		 * then the name must exist.
@@ -1338,6 +1412,7 @@ unionlookup:
 	printf("found\n");
 #endif /* NAMEI_DIAGNOSTIC */
 
+found:
 	/*
 	 * Somebody may have moved searchdir out of the directory that we
 	 * aren't to leave, and then ".." is a way out.  So see where that

@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)mount.8	8.8 (Berkeley) 6/16/94
 .\"
-.Dd August 26, 2026
+.Dd January 1, 2027
 .Dt MOUNT 8
 .Os
 .Sh NAME
@@ -380,6 +380,18 @@ the upper instance is accessible.
 Creation of new files is done in the upper layer,
 except in the case of the fdesc file system (see
 .Xr mount_fdesc 8 ) .
+A name that exists in a lower layer is not new:
+.Xr mkdir 2
+and other calls that would create it fail with
+.Er EEXIST ,
+and
+.Xr open 2
+with
+.Dv O_CREAT
+opens the existing file.
+.Xr rename 2
+onto such a name puts it in the upper layer,
+which hides the one below.
 .Pp
 Note that the
 .Cm union
