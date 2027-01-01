@@ -235,6 +235,7 @@ layerfs_loadvnode(struct mount *mp, struct vnode *vp,
 
 	/*  Add a reference to the lower node. */
 	vref(lowervp);
+	vnode_wberror_layer(vp, lowervp);
 	*new_key = &xp->layer_lowervp;
 	return 0;
 }

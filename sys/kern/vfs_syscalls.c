@@ -305,6 +305,7 @@ open_setfp(struct lwp *l, file_t *fp, struct vnode *vp, int indx, int flags)
 	fp->f_type = DTYPE_VNODE;
 	fp->f_ops = &vnops;
 	fp->f_vnode = vp;
+	vn_wberror_open(fp, vp);
 
 	if (flags & (O_EXLOCK | O_SHLOCK)) {
 		struct flock lf;
@@ -4373,6 +4374,7 @@ sys_fsync(struct lwp *l, const struct sys_fsync_args *uap, register_t *retval)
 	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 	error = VOP_FSYNC(vp, fp->f_cred, FSYNC_WAIT, 0, 0);
 	VOP_UNLOCK(vp);
+	error = vn_wberror_check(fp, vp, error);
 	fd_putfile(SCARG(uap, fd));
 	return (error);
 }
@@ -4442,6 +4444,7 @@ sys_fsync_range(struct lwp *l, const struct sys_fsync_range_args *uap,
 	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 	error = VOP_FSYNC(vp, fp->f_cred, nflags, s, e);
 	VOP_UNLOCK(vp);
+	error = vn_wberror_check(fp, vp, error);
 out:
 	fd_putfile(SCARG(uap, fd));
 	return (error);
@@ -4469,6 +4472,7 @@ sys_fdatasync(struct lwp *l, const struct sys_fdatasync_args *uap,
 	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
 	error = VOP_FSYNC(vp, fp->f_cred, FSYNC_WAIT|FSYNC_DATAONLY, 0, 0);
 	VOP_UNLOCK(vp);
+	error = vn_wberror_check(fp, vp, error);
 	fd_putfile(SCARG(uap, fd));
 	return (error);
 }

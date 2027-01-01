@@ -1206,6 +1206,7 @@ fd_allocfile(file_t **resultfp, int *resultfd)
 
 	fp->f_advice = 0;
 	fp->f_offset = 0;
+	fp->f_wbseq = 0;
 	*resultfp = fp;
 
 	return 0;

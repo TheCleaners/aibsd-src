@@ -1090,6 +1090,7 @@ io_sync(struct aio_job *job)
 		}
 	}
 	VOP_UNLOCK(vp);
+	error = vn_wberror_check(fp, vp, error);
 
 	job->aiocbp._retval = (error == 0) ? 0 : -1;
 done:

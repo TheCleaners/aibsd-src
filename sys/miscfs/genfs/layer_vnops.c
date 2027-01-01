@@ -736,6 +736,7 @@ layer_reclaim(void *v)
 	mutex_enter(vp->v_interlock);
 	KASSERT(vp->v_interlock == lowervp->v_interlock);
 	lowervp->v_writecount -= vp->v_writecount;
+	vnode_wberror_unlayer(vp);
 	mutex_exit(vp->v_interlock);
 
 	/* After this assignment, this node will not be re-used. */

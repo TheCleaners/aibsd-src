@@ -347,7 +347,7 @@ uvm_aio_aiodone_pages(struct vm_page **pgs, int npages, bool write, int error)
 	int pageout_done;	/* number of PG_PAGEOUT pages processed */
 	int swslot __unused;	/* used for VMSWAP */
 	int i;
-	bool swap;
+	bool swap, retry;
 	UVMHIST_FUNC(__func__); UVMHIST_CALLED(ubchist);
 
 	swslot = 0;
@@ -371,6 +371,27 @@ uvm_aio_aiodone_pages(struct vm_page **pgs, int npages, bool write, int error)
 		panic("%s: swap", __func__);
 #endif /* defined(VMSWAP) */
 	}
+
+	/* Do the pages of a failed write stay dirty? */
+	retry = swap || error == ENOMEM;
+	if (write && error != 0 && error != ENOMEM && !swap &&
+	    UVM_OBJ_IS_VNODE(uobj)) {
+		/*
+		 * If the page daemon cannot write the pages either and
+		 * memory has run out, they have to go.  It asks for one
+		 * page of what may be written as a larger cluster.
+		 */
+		bool shortage = false;
+
+		for (i = 0; i < npages; i++) {
+			if ((pgs[i]->flags & PG_PAGEOUT) != 0) {
+				shortage = uvm_availmem(false) < uvmexp.freemin;
+				break;
+			}
+		}
+		retry = vnode_wberror((struct vnode *)uobj, error, shortage);
+	}
+
 	for (i = 0; i < npages; i++) {
 #if defined(VMSWAP)
 		bool anon_disposed = false; /* XXX gcc */
@@ -422,12 +443,15 @@ uvm_aio_aiodone_pages(struct vm_page **pgs, int npages, bool write, int error)
 				pg->flags |= PG_RELEASED;
 				continue;
 			}
-			if (swap || error == ENOMEM) {
+			if (retry) {
 				if (pg->flags & PG_PAGEOUT) {
 					pg->flags &= ~PG_PAGEOUT;
 					pageout_done++;
 				}
 				uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
+				/* Whoever wanted it freed gets the error. */
+				if (!swap)
+					pg->flags &= ~PG_RELEASED;
 				uvm_pagelock(pg);
 				uvm_pageactivate(pg);
 				uvm_pageunlock(pg);

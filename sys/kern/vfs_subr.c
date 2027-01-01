@@ -90,6 +90,7 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_subr.c,v 1.504 2026/08/06 22:28:23 riastradh Exp
 #include <sys/kernel.h>
 #include <sys/kmem.h>
 #include <sys/module.h>
+#include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/namei.h>
 #include <sys/sdt.h>
@@ -191,13 +192,8 @@ vntblinit(void)
 	vfs_vnode_sysinit();
 }
 
-/*
- * Flush out and invalidate all buffers associated with a vnode.
- * Called with the underlying vnode locked, which should prevent new dirty
- * buffers from being queued.
- */
-int
-vinvalbuf(struct vnode *vp, int flags, kauth_cred_t cred, struct lwp *l,
+static int
+vinvalbuf1(struct vnode *vp, int flags, kauth_cred_t cred, struct lwp *l,
     bool catch_p, int slptimeo)
 {
 	struct buf *bp, *nbp;
@@ -272,6 +268,40 @@ restart:
 	return 0;
 }
 
+/* Count vp in or out of the flushes after which its data are not kept. */
+static void
+vnode_wblast(struct vnode *vp, int delta)
+{
+
+	mutex_enter(vp->v_interlock);
+	VNODE_TO_VIMPL(vp)->vi_wblast += delta;
+	mutex_exit(vp->v_interlock);
+}
+
+/*
+ * Flush out and invalidate all buffers associated with a vnode.
+ * Called with the underlying vnode locked, which should prevent new dirty
+ * buffers from being queued.
+ */
+int
+vinvalbuf(struct vnode *vp, int flags, kauth_cred_t cred, struct lwp *l,
+    bool catch_p, int slptimeo)
+{
+	const bool save = (flags & V_SAVE) != 0;
+	int error;
+
+	/*
+	 * A page that cannot be written now is dropped: there is nobody to
+	 * keep it for.
+	 */
+	if (save)
+		vnode_wblast(vp, 1);
+	error = vinvalbuf1(vp, flags, cred, l, catch_p, slptimeo);
+	if (save)
+		vnode_wblast(vp, -1);
+	return error;
+}
+
 /*
  * Destroy any in core blocks past the truncation length.
  * Called with the underlying vnode locked, which should prevent new dirty
@@ -328,6 +358,140 @@ restart:
 }
 
 /*
+ * A write of cached pages of vp failed: record it for fsync(2).  Returns
+ * true if the pages have to stay dirty to be written again, which they do
+ * on a local file system unless the device is gone or takes no writes,
+ * vinvalbuf() is flushing them for the last time, or the memory is needed
+ * and cannot be had any other way (shortage).
+ */
+bool
+vnode_wberror(struct vnode *vp, int error, bool shortage)
+{
+	vnode_impl_t *vip = VNODE_TO_VIMPL(vp);
+	const bool local = (vp->v_mount->mnt_flag & MNT_LOCAL) != 0;
+	bool gone = shortage ||
+	    error == ENXIO || error == ENODEV || error == EROFS;
+
+	mutex_enter(vp->v_interlock);
+	if (vip->vi_wblast != 0)
+		gone = true;
+	vip->vi_wbseq++;
+	vip->vi_wberror = error;
+	vip->vi_wbseen = false;
+	if (local && gone)
+		vip->vi_wblost = error;
+	mutex_exit(vp->v_interlock);
+
+	return local && !gone;
+}
+
+u_int
+vnode_wbseq(struct vnode *vp)
+{
+	u_int seq;
+
+	mutex_enter(vp->v_interlock);
+	seq = VNODE_TO_VIMPL(vp)->vi_wbseq;
+	mutex_exit(vp->v_interlock);
+	return seq;
+}
+
+/* The error of a write of vp that failed after vi_wbseq was seq, or 0. */
+int
+vnode_wberror_since(struct vnode *vp, u_int seq)
+{
+	vnode_impl_t *vip = VNODE_TO_VIMPL(vp);
+	int error;
+
+	mutex_enter(vp->v_interlock);
+	error = vip->vi_wbseq != seq ? vip->vi_wberror : 0;
+	mutex_exit(vp->v_interlock);
+	return error;
+}
+
+/*
+ * vp is a layer over lowervp: the cached pages, and with them the failed
+ * writes, are those of the vnode at the bottom.
+ */
+void
+vnode_wberror_layer(struct vnode *vp, struct vnode *lowervp)
+{
+
+	VNODE_TO_VIMPL(vp)->vi_wbvp = lowervp;
+}
+
+static vnode_impl_t *
+vn_wberror_record(struct vnode *vp)
+{
+	vnode_impl_t *vip = VNODE_TO_VIMPL(vp);
+
+	/* Layers share the interlock with what is below them. */
+	KASSERT(mutex_owned(vp->v_interlock));
+
+	while (vip->vi_wbvp != NULL)
+		vip = VNODE_TO_VIMPL(vip->vi_wbvp);
+	return vip;
+}
+
+/*
+ * vp, a layer, is about to let go of the vnode below: it takes what that
+ * one knew with it.
+ */
+void
+vnode_wberror_unlayer(struct vnode *vp)
+{
+	vnode_impl_t *vip = VNODE_TO_VIMPL(vp);
+	vnode_impl_t *rec = vn_wberror_record(vp);
+
+	if (rec == vip)
+		return;
+	vip->vi_wbseq = rec->vi_wbseq;
+	vip->vi_wberror = rec->vi_wberror;
+	vip->vi_wblost = rec->vi_wblost;
+	vip->vi_wbseen = rec->vi_wbseen;
+	vip->vi_wbvp = NULL;
+}
+
+/*
+ * fp was just opened on vp: earlier failures that were reported to someone
+ * are not news to it.
+ */
+void
+vn_wberror_open(file_t *fp, struct vnode *vp)
+{
+	vnode_impl_t *vip;
+
+	mutex_enter(vp->v_interlock);
+	vip = vn_wberror_record(vp);
+	fp->f_wbseq = vip->vi_wbseen ? vip->vi_wbseq : vip->vi_wbseq - 1;
+	mutex_exit(vp->v_interlock);
+}
+
+/*
+ * What fsync(2) on fp returns, given the result of VOP_FSYNC(): also the
+ * failure of a write that was done by someone else.
+ */
+int
+vn_wberror_check(file_t *fp, struct vnode *vp, int error)
+{
+	vnode_impl_t *vip;
+
+	mutex_enter(vp->v_interlock);
+	vip = vn_wberror_record(vp);
+	if (fp->f_wbseq != vip->vi_wbseq) {
+		fp->f_wbseq = vip->vi_wbseq;
+		vip->vi_wbseen = true;
+		if (error == 0)
+			error = vip->vi_wberror;
+	}
+	if (error == 0)
+		error = vip->vi_wblost;
+	mutex_exit(vp->v_interlock);
+
+	return error;
+}
+
+/*
  * Flush all dirty buffers from a vnode.
  * Called with the underlying vnode locked, which should prevent new dirty
  * buffers from being queued.
@@ -336,7 +500,7 @@ int
 vflushbuf(struct vnode *vp, int flags)
 {
 	struct buf *bp, *nbp;
-	int error, pflags;
+	int error, pgerror, pflags;
 	bool dirty, sync;
 #ifdef DEBUG
 	bool warned = false;
@@ -347,7 +511,7 @@ vflushbuf(struct vnode *vp, int flags)
 	    (sync ? PGO_SYNCIO : 0) |
 	    ((flags & FSYNC_LAZY) ? PGO_LAZY : 0);
 	rw_enter(vp->v_uobj.vmobjlock, RW_WRITER);
-	(void) VOP_PUTPAGES(vp, 0, 0, pflags);
+	pgerror = VOP_PUTPAGES(vp, 0, 0, pflags);
 
 loop:
 	mutex_enter(&bufcache_lock);
@@ -400,7 +564,7 @@ loop:
 		goto loop;
 	}
 
-	return 0;
+	return pgerror;
 }
 
 /*

@@ -124,6 +124,18 @@ struct vnode_impl {
 	    __aligned(COHERENCY_UNIT);
 	krwlock_t	vi_nc_listlock;		/* -   lock on nn_list */
 	TAILQ_HEAD(,namecache) vi_nc_list;	/* l   namecaches (parent) */
+
+	/*
+	 * Writes of cached pages that failed.  vi_wbseq counts them, so that
+	 * every open file learns of them once; vi_wblost is the error of
+	 * data that will not be written again.
+	 */
+	u_int		vi_wbseq;		/* i   failures so far */
+	int		vi_wberror;		/* i   the last one's error */
+	int		vi_wblost;		/* i   error that stays */
+	bool		vi_wbseen;		/* i   the last was reported */
+	struct vnode	*vi_wbvp;		/* i   layer: who records */
+	u_int		vi_wblast;		/* i   flushes with no retry */
 };
 typedef struct vnode_impl vnode_impl_t;
 

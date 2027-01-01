@@ -118,6 +118,7 @@ fd_checkstd(void)
 		}
 		fp->f_type = DTYPE_VNODE;
 		fp->f_vnode = vp;
+		vn_wberror_open(fp, vp);
 		fp->f_flag = flags;
 		fp->f_ops = &vnops;
 		VOP_UNLOCK(vp);

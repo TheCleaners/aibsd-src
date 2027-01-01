@@ -892,7 +892,9 @@ genfs_do_putpages1(struct vnode *vp, off_t startoff, off_t endoff,
 	krwlock_t * const slock = uobj->vmobjlock;
 	off_t nextoff;
 	int i, error, npages, nback;
+	int wberror = 0;
 	int freeflag;
+	const u_int wbseq = vnode_wbseq(vp);
 	/*
 	 * This array is larger than it should so that it's size is constant.
 	 * The right size is MAXPAGES.
@@ -1003,6 +1005,7 @@ retry:
 	}
 
 	error = 0;
+	wberror = 0;
 	wasclean = uvm_obj_nowriteback_p(uobj);
 	nextoff = startoff;
 	if (endoff == 0 || flags & PGO_ALLPAGES) {
@@ -1098,15 +1101,9 @@ retry:
 				break;
 			}
 			/*
-			 * don't bother to wait on other's activities
-			 * unless we are asked to sync for integrity.
+			 * Wait for it: the page may hold data that the
+			 * caller wants written or freed.
 			 */
-			if (!async && (flags & PGO_RECLAIM) == 0) {
-				wasclean = false;
-				nextoff = pg->offset + PAGE_SIZE;
-				uvm_page_array_advance(&a);
-				continue;
-			}
 			nextoff = pg->offset; /* visit this page again */
 			uvm_pagewait(pg, slock, "genput");
 			/*
@@ -1322,7 +1319,16 @@ retry:
 			uvm_page_array_clear(&a);
 			rw_enter(slock, RW_WRITER);
 			if (error) {
-				break;
+				/*
+				 * Write what comes after a page that could
+				 * not be written, if the caller waits.
+				 */
+				if (async ||
+				    vnode_wberror_since(vp, wbseq) == 0)
+					break;
+				if (wberror == 0)
+					wberror = error;
+				error = 0;
 			}
 		}
 	}
@@ -1379,6 +1385,9 @@ retry:
 			WAPBL_END(trans_mp);
 		fstrans_done(trans_mp);
 	}
+
+	if (error == 0)
+		error = wberror;
 
 	return (error);
 }

@@ -269,6 +269,7 @@ check_shell:
 		fp->f_type = DTYPE_VNODE;
 		fp->f_ops = &vnops;
 		fp->f_vnode = epp->ep_vp;
+		vn_wberror_open(fp, epp->ep_vp);
 		fp->f_flag = FREAD;
 		fd_affix(curproc, fp, epp->ep_fd);
 	}

@@ -41,9 +41,16 @@ uvm_aio_aiodone_pages(struct vm_page **pgs, int npages, bool write, int error)
 {
 	struct uvm_object *uobj = pgs[0]->uobject;
 	struct vm_page *pg;
-	int i;
+	bool retry;
+	int i, pageout_done = 0;
 
 	rw_enter(uobj->vmobjlock, RW_WRITER);
+
+	/* As in uvm_pager.c: do the pages of a failed write stay dirty? */
+	retry = error == ENOMEM;
+	if (write && error != 0 && error != ENOMEM && UVM_OBJ_IS_VNODE(uobj))
+		retry = vnode_wberror((struct vnode *)uobj, error, false);
+
 	for (i = 0; i < npages; i++) {
 		pg = pgs[i];
 		KASSERT((pg->flags & PG_PAGEOUT) == 0 ||
@@ -58,7 +65,17 @@ uvm_aio_aiodone_pages(struct vm_page **pgs, int npages, bool write, int error)
 			uvm_pageunlock(pg);
 		}
 
+		if (write && error != 0 && retry) {
+			if (pg->flags & PG_PAGEOUT) {
+				pg->flags &= ~PG_PAGEOUT;
+				pageout_done++;
+			}
+			pg->flags &= ~PG_RELEASED;
+			uvm_pagemarkdirty(pg, UVM_PAGE_STATUS_DIRTY);
+		}
 	}
+	if (pageout_done != 0)
+		uvm_pageout_done(pageout_done);
 	uvm_page_unbusy(pgs, npages);
 	rw_exit(uobj->vmobjlock);
 }

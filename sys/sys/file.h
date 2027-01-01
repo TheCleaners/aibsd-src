@@ -159,6 +159,7 @@ struct file {
 	u_int		f_msgcount;	/* references from message queue */
 	u_int		f_unpcount;	/* deferred close: see uipc_usrreq.c */
 	SLIST_ENTRY(file) f_unplist;	/* deferred close: see uipc_usrreq.c */
+	u_int		f_wbseq;	/* vnode write errors already seen */
 };
 
 #define f_vnode		f_undata.fd_vp
