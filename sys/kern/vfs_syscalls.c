@@ -4709,6 +4709,13 @@ do_sys_renameat(struct lwp *l, int fromfd, const char *from, int tofd,
 		goto abort1;
 	}
 
+	if (tvp == NULL && (tdvp->v_vflag & VV_ROOT) != 0 &&
+	    (mp->mnt_flag & MNT_UNION) != 0) {
+		error = vfs_union_rename_check(fvp, tdvp, &tnd.ni_cnd);
+		if (error)
+			goto abort1;
+	}
+
 	/*
 	 * Take the vfs rename lock to avoid cross-directory screw cases.
 	 * Nothing is locked currently, so taking this lock is safe.

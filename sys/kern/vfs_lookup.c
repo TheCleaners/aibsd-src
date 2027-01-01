@@ -47,6 +47,8 @@ __KERNEL_RCSID(0, "$NetBSD: vfs_lookup.c,v 1.239 2025/09/14 14:24:13 andvar Exp 
 #include <sys/types.h>
 
 #include <sys/dirent.h>
+#include <sys/kmem.h>
+#include <sys/uio.h>
 #include <sys/errno.h>
 #include <sys/filedesc.h>
 #include <sys/fstrans.h>
@@ -489,6 +491,7 @@ struct namei_state {
 	unsigned attempt_retry:1;	/* true if error allows emul retry */
 	unsigned root_referenced:1;	/* true if ndp->ni_rootdir and
 					    ndp->ni_erootdir were referenced */
+	unsigned nfsd:1;		/* the lookup is the NFS server's */
 	struct vnode *topdir;		/* RBENEATH, RINROOT: the directory
 					    not to leave (referenced) */
 };
@@ -1176,6 +1179,89 @@ lookup_below(struct vnode **dvpp, const struct componentname *cnp,
 	return error == ENOENT ? 0 : error;
 }
 
+/* Is there nothing but "." and ".." in this directory, which is locked? */
+static int
+union_dir_empty(struct vnode *vp, bool *emptyp)
+{
+	const size_t size = PAGE_SIZE;
+	struct dirent *d;
+	struct iovec iov;
+	struct uio uio;
+	off_t off = 0;
+	size_t got, at;
+	char *buf;
+	int eof = 0, error;
+
+	buf = kmem_alloc(size, KM_SLEEP);
+	*emptyp = true;
+	do {
+		iov.iov_base = buf;
+		iov.iov_len = size;
+		uio.uio_iov = &iov;
+		uio.uio_iovcnt = 1;
+		uio.uio_offset = off;
+		uio.uio_resid = size;
+		uio.uio_rw = UIO_READ;
+		UIO_SETUP_SYSSPACE(&uio);
+		error = VOP_READDIR(vp, &uio, kauth_cred_get(), &eof, NULL,
+		    NULL);
+		if (error != 0)
+			break;
+		got = size - uio.uio_resid;
+		for (at = 0; at < got; at += d->d_reclen) {
+			d = (struct dirent *)(buf + at);
+			if (d->d_reclen == 0)
+				break;
+			if (d->d_fileno == 0 || d->d_type == DT_WHT ||
+			    strcmp(d->d_name, ".") == 0 ||
+			    strcmp(d->d_name, "..") == 0)
+				continue;
+			*emptyp = false;
+		}
+		off = uio.uio_offset;
+	} while (*emptyp && !eof && got != 0);
+	kmem_free(buf, size);
+	return error;
+}
+
+/*
+ * For rename(2), which replaces what it names: the top layer of the union
+ * mount whose root is tdvp does not have the target.  If a layer below
+ * does, it has to be something that fvp could replace in one directory.
+ * Neither vnode is locked.
+ */
+int
+vfs_union_rename_check(struct vnode *fvp, struct vnode *tdvp,
+    const struct componentname *cnp)
+{
+	struct vnode *dvp, *vp = NULL;
+	bool empty;
+	int error;
+
+	dvp = tdvp->v_mount->mnt_vnodecovered;
+	vref(dvp);
+	error = lookup_below(&dvp, cnp, &vp);
+	if (error != 0 || vp == NULL)
+		return error;
+	vput(dvp);
+
+	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
+	if (vp->v_type != VDIR) {
+		if (fvp->v_type == VDIR)
+			error = SET_ERROR(ENOTDIR);
+	} else if (fvp->v_type != VDIR) {
+		error = SET_ERROR(EISDIR);
+	} else if (vp->v_mountedhere != NULL) {
+		error = SET_ERROR(EBUSY);
+	} else {
+		error = union_dir_empty(vp, &empty);
+		if (error == 0 && !empty)
+			error = SET_ERROR(ENOTEMPTY);
+	}
+	vput(vp);
+	return error;
+}
+
 /*
  * Call VOP_LOOKUP for a single lookup; return a new search directory
  * (used when crossing mountpoints up or searching union mounts down) and
@@ -1200,6 +1286,7 @@ lookup_once(struct namei_state *state,
 	struct lwp *l = curlwp;
 	bool searchdir_locked = false;
 	bool below_checked = false;
+	bool union_create;
 	int error, lktype;
 
 	struct componentname *cnp = state->cnp;
@@ -1340,19 +1427,51 @@ unionlookup:
 			goto unionlookup;
 		}
 
-		if (error != EJUSTRETURN)
+		union_create = cnp->cn_nameiop == CREATE && !below_checked &&
+		    !state->nfsd && (searchdir->v_vflag & VV_ROOT) != 0 &&
+		    (searchdir->v_mount->mnt_flag & MNT_UNION) != 0;
+
+		/*
+		 * A directory that may not be written answers a creation
+		 * with that before it says whether it has the name.  Ask,
+		 * where the layers below may have it.
+		 */
+		if (union_create && (error == EACCES || error == EROFS)) {
+			struct componentname probe = *cnp;
+
+			probe.cn_nameiop = LOOKUP;
+			tmpvn = NULL;
+			switch (VOP_LOOKUP(searchdir, &tmpvn, &probe)) {
+			case 0:
+				vrele(tmpvn);
+				union_create = false;
+				break;
+			case ENOENT:
+				break;
+			default:
+				union_create = false;
+				break;
+			}
+		} else if (error != EJUSTRETURN) {
+			union_create = false;
+		}
+
+		if (error != EJUSTRETURN && !union_create)
 			goto done;
 
 		/*
 		 * A union mount shows the names below it, and creating one
 		 * of them anew would hide what is there, a mounted file
 		 * system included.  So before a name is made, look below,
-		 * and give back what is found.  Rename is left alone: it
-		 * replaces.
+		 * and give back what is found.  Rename is left to
+		 * vfs_union_rename_check(): it replaces.  The NFS server
+		 * is left out: what is below may not be exported.
 		 */
-		if (cnp->cn_nameiop == CREATE && !below_checked &&
-		    (searchdir->v_vflag & VV_ROOT) != 0 &&
-		    (searchdir->v_mount->mnt_flag & MNT_UNION) != 0) {
+		if (union_create) {
+			const int above = error;
+
+			if (above == EJUSTRETURN)
+				VOP_ABORTOP(searchdir, cnp);
 			tmpvn = searchdir->v_mount->mnt_vnodecovered;
 			vref(tmpvn);
 			/* Never hold locks in two layers. */
@@ -1361,6 +1480,21 @@ unionlookup:
 			error = lookup_below(&tmpvn, cnp, &foundobj);
 			if (error != 0)
 				goto done;
+			/*
+			 * Where the layer below cannot be written, the
+			 * union mount is what makes its files writable, as
+			 * on install media: open(2) with O_CREAT makes the
+			 * file above.
+			 */
+			if (foundobj != NULL && above == EJUSTRETURN &&
+			    (cnp->cn_flags & NONEXCLHACK) != 0 &&
+			    (foundobj->v_type == VREG ||
+			    foundobj->v_type == VLNK) &&
+			    (foundobj->v_mount->mnt_flag & MNT_RDONLY) != 0) {
+				vrele(foundobj);
+				foundobj = NULL;
+				vput(tmpvn);
+			}
 			if (foundobj != NULL) {
 				vrele(searchdir);
 				searchdir = tmpvn;
@@ -1371,9 +1505,13 @@ unionlookup:
 				cnp->cn_flags &= ~NOEXECCHECK;
 				goto found;
 			}
+			if (above != EJUSTRETURN) {
+				error = above;
+				goto done;
+			}
 			/*
-			 * Not there either.  Look again above, as the
-			 * directory was unlocked.
+			 * To be made above.  Look again, as the directory
+			 * was unlocked.
 			 */
 			below_checked = true;
 			goto unionlookup;
@@ -2316,27 +2454,26 @@ skiploop:
 }
 
 /*
- * Is there something other than a directory at this path below the real
- * root?  Looked at with the flags of the lookup that asks.
+ * Is there something at this path below the real root?  A symbolic link
+ * counts for itself.  So does an error other than the lack of the name:
+ * the lookup below the real root has to report it.
  */
 static bool
 namei_below_realroot(const struct componentname *cnp, const char *path)
 {
 	struct nameidata nd;
 	struct pathbuf *pb;
-	bool there = false;
+	int error;
 
 	pb = pathbuf_create(path);
 	if (pb == NULL)
 		return false;
-	NDINIT(&nd, LOOKUP,
-	    cnp->cn_flags & (FOLLOW | NOCHROOT | RESOLVEMASK), pb);
-	if (namei(&nd) == 0) {
-		there = nd.ni_vp->v_type != VDIR;
+	NDINIT(&nd, LOOKUP, cnp->cn_flags & (NOCHROOT | RESOLVEMASK), pb);
+	error = namei(&nd);
+	if (error == 0)
 		vrele(nd.ni_vp);
-	}
 	pathbuf_destroy(pb);
-	return there;
+	return error != ENOENT && error != ENOTDIR;
 }
 
 /*
@@ -2361,6 +2498,7 @@ namei_tryemulroot(struct namei_state *state,
 
 emul_retry:
 	state->attempt_retry = 0;
+	state->nfsd = isnfsd != 0;
 
 	error = namei_oneroot(state, neverfollow, inhibitmagic, isnfsd);
 	if (error) {
@@ -2394,6 +2532,7 @@ emul_retry:
 		 * Let go of the parent first, then look.
 		 */
 		KASSERT((cnp->cn_flags & LOCKPARENT) != 0);
+		VOP_ABORTOP(ndp->ni_dvp, cnp);
 		vput(ndp->ni_dvp);
 		ndp->ni_dvp = NULL;
 

@@ -754,6 +754,8 @@ uint8_t	vtype2dt(enum vtype);
 
 /* see vfssubr(9) */
 int	vfs_unixify_accmode(accmode_t *);
+int	vfs_union_rename_check(struct vnode *, struct vnode *,
+	    const struct componentname *);
 void	vfs_getnewfsid(struct mount *);
 void	vfs_timestamp(struct timespec *);
 #if defined(DDB) || defined(DEBUGPRINT)

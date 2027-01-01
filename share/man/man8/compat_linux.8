@@ -95,6 +95,7 @@ with
 and without
 .Dv O_EXCL
 opens the real file if only that one exists.
+A symbolic link there counts, and is then followed in the real tree.
 A file that exists in neither place is created in the shadow tree when its
 directory is there, so a directory such as
 .Pa /emul/linux/tmp
@@ -215,6 +216,12 @@ Absolute pathnames pointed to by symbolic links are only looked up in the
 shadow root when the symbolic link itself was found by an absolute
 pathname inside the shadow root.
 This is not consistent.
+.Pp
+Only looking a name up, and creating it with
+.Xr open 2 ,
+take the real tree as the fallback for the whole name.
+Renaming, linking or making a directory over a name that exists only
+in the real tree acts in the shadow tree, when the directory is there.
 .Pp
 Linux has 64 signals and the system 63.
 The last two real time signals and

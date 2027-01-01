@@ -25,6 +25,8 @@ __RCSID("$NetBSD$");
 
 #include <fs/tmpfs/tmpfs_args.h>
 
+#include <unistd.h>
+
 #include <rump/rump.h>
 #include <rump/rump_syscalls.h>
 
@@ -63,6 +65,16 @@ checktext(const char *path, const char *text)
 	buf[n] = '\0';
 	RL(rump_sys_close(fd));
 	ATF_CHECK_STREQ(buf, text);
+}
+
+static void
+writefile(const char *path, int flags, const char *text)
+{
+	int fd;
+
+	RL(fd = rump_sys_open(path, O_WRONLY | O_CREAT | flags, 0644));
+	RL(rump_sys_write(fd, text, strlen(text)));
+	RL(rump_sys_close(fd));
 }
 
 static int
@@ -179,12 +191,131 @@ ATF_TC_BODY(rename_hides, tc)
 	checktext("/d/file", "lower");
 }
 
+/* Nothing of the above changes for a caller that may not write there. */
+ATF_TC(unprivileged);
+ATF_TC_HEAD(unprivileged, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "the names below are seen by a caller "
+	    "that may not write to the directory above");
+}
+ATF_TC_BODY(unprivileged, tc)
+{
+	int fd;
+
+	setup();
+	RL(rump_sys_chmod("/d/file", 0666));
+	mounttmpfs("/d", MNT_UNION);
+
+	RZ(rump_pub_lwproc_rfork(RUMP_RFCFDG));
+	RL(rump_sys_seteuid(32767));
+
+	RL(fd = rump_sys_open("/d/file", O_WRONLY | O_CREAT | O_APPEND, 0644));
+	RL(rump_sys_write(fd, " more", 5));
+	RL(rump_sys_close(fd));
+	checktext("/d/file", "lower more");
+	EXPECT(EEXIST, rump_sys_mkdir("/d/sub", 0755));
+	EXPECT(EEXIST, rump_sys_symlink("x", "/d/file"));
+	EXPECT(EACCES, rump_sys_mkdir("/d/new", 0755));
+	EXPECT(EACCES, rump_sys_open("/d/new", O_WRONLY | O_CREAT, 0644));
+}
+
+ATF_TC(readonly_above);
+ATF_TC_HEAD(readonly_above, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "a read-only union mount still opens "
+	    "what can be written below it");
+}
+ATF_TC_BODY(readonly_above, tc)
+{
+	int fd;
+
+	setup();
+	mounttmpfs("/d", MNT_UNION | MNT_RDONLY);
+
+	RL(fd = rump_sys_open("/d/file", O_WRONLY | O_CREAT | O_APPEND, 0644));
+	RL(rump_sys_write(fd, " more", 5));
+	RL(rump_sys_close(fd));
+	checktext("/d/file", "lower more");
+	EXPECT(EEXIST, rump_sys_mkdir("/d/sub", 0755));
+	EXPECT(EROFS, rump_sys_mkdir("/d/new", 0755));
+}
+
+/*
+ * Over a layer that cannot be written, a union mount is what makes its
+ * files writable: a file is made above, as install media expect.  Calls
+ * that never write what exists still see it.
+ */
+ATF_TC(readonly_below);
+ATF_TC_HEAD(readonly_below, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "over a read-only layer a file that "
+	    "exists is made anew above");
+}
+ATF_TC_BODY(readonly_below, tc)
+{
+	struct tmpfs_args args;
+
+	setup();
+	mkfile("/d/log", "old");
+	memset(&args, 0, sizeof(args));
+	args.ta_version = TMPFS_ARGS_VERSION;
+	args.ta_root_mode = 0755;
+	RL(rump_sys_mount(MOUNT_TMPFS, "/d", MNT_UPDATE | MNT_RDONLY, &args,
+	    sizeof(args)));
+	mounttmpfs("/d", MNT_UNION);
+
+	EXPECT(EEXIST, rump_sys_mkdir("/d/sub", 0755));
+	EXPECT(EEXIST, rump_sys_open("/d/file", O_WRONLY | O_CREAT | O_EXCL,
+	    0644));
+	EXPECT(EISDIR, rump_sys_open("/d/sub", O_WRONLY | O_CREAT, 0644));
+	writefile("/d/file", O_TRUNC, "new");
+	writefile("/d/log", O_APPEND, "added");
+	checktext("/d/file", "new");
+	checktext("/d/log", "added");
+
+	RL(rump_sys_unmount("/d", 0));
+	checktext("/d/file", "lower");
+	checktext("/d/log", "old");
+}
+
+/* rename(2) replaces, but only what it could replace in one directory. */
+ATF_TC(rename_types);
+ATF_TC_HEAD(rename_types, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "rename does not put a file over a "
+	    "directory or a mount point below, nor a directory over a file");
+}
+ATF_TC_BODY(rename_types, tc)
+{
+	setup();
+	mounttmpfs("/d", MNT_UNION);
+
+	mkfile("/d/new", "upper");
+	RL(rump_sys_mkdir("/d/newdir", 0755));
+
+	EXPECT(EISDIR, rump_sys_rename("/d/new", "/d/sub"));
+	EXPECT(EISDIR, rump_sys_rename("/d/new", "/d/mnt"));
+	EXPECT(ENOTDIR, rump_sys_rename("/d/newdir", "/d/file"));
+	EXPECT(ENOTEMPTY, rump_sys_rename("/d/newdir", "/d/sub"));
+	EXPECT(EBUSY, rump_sys_rename("/d/newdir", "/d/mnt"));
+
+	ATF_CHECK(exists("/d/new"));
+	ATF_CHECK(exists("/d/newdir"));
+	ATF_CHECK(exists("/d/sub/inside"));
+	ATF_CHECK(exists("/d/mnt/inside"));
+	checktext("/d/file", "lower");
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, refused);
 	ATF_TP_ADD_TC(tp, two_unions);
 	ATF_TP_ADD_TC(tp, creat_opens_below);
 	ATF_TP_ADD_TC(tp, rename_hides);
+	ATF_TP_ADD_TC(tp, unprivileged);
+	ATF_TP_ADD_TC(tp, readonly_above);
+	ATF_TP_ADD_TC(tp, readonly_below);
+	ATF_TP_ADD_TC(tp, rename_types);
 
 	return atf_no_error();
 }

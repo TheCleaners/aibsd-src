@@ -18,6 +18,7 @@ __RCSID("$NetBSD$");
 #include "h_linux.h"
 
 #include <compat/linux/linux_syscall.h>
+#include <compat/linux/common/linux_errno.h>
 #include <compat/linux/common/linux_fcntl.h>
 
 #define	CHECK(x)	do {						\
@@ -63,5 +64,15 @@ _start(void)
 	CHECK(getcwd(dir, sizeof(dir)) != -1);
 	put(below(dir, "there"), "linux\n");
 	put(below(dir, "new"), "linux\n");
+
+	/* A directory is one, with O_CREAT too: no file appears. */
+	CHECK(open(below(dir, "dir"), LINUX_O_WRONLY | LINUX_O_CREAT, 0644) ==
+	    -1 && errno == LINUX_EISDIR);
+
+	/* A symbolic link below the real root leads where it says. */
+	put(below(dir, "dangling"), "linux\n");
+
+	CHECK(open(below(dir, "loop"), LINUX_O_WRONLY | LINUX_O_CREAT, 0644) ==
+	    -1 && errno == LINUX_ELOOP);
 	exit(0);
 }

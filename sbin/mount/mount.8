@@ -389,9 +389,18 @@ and
 with
 .Dv O_CREAT
 opens the existing file.
+Where the lower layer is mounted read-only, such an
+.Xr open 2
+makes a new, empty file in the upper layer instead,
+which from then on hides the one below,
+as install media rely on.
 .Xr rename 2
 onto such a name puts it in the upper layer,
 which hides the one below.
+It fails as it would if that name were in the upper layer,
+when the types of the two differ, or the one below is a directory
+that is not empty or has a file system mounted on it.
+The NFS server does not look below when it creates a name.
 .Pp
 Note that the
 .Cm union
