@@ -219,6 +219,7 @@ acpi_wdrt_attach(device_t parent, device_t self, void *opaque)
 	sc->sc_smw.smw_cookie = sc;
 	sc->sc_smw.smw_setmode = acpi_wdrt_setmode;
 	sc->sc_smw.smw_tickle = acpi_wdrt_tickle;
+	sc->sc_smw.smw_flags = SMW_THREAD_TICKLE;
 	sc->sc_smw.smw_period = sc->sc_max_period;
 
 	if (sysmon_wdog_register(&sc->sc_smw))

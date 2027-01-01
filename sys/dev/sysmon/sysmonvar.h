@@ -277,7 +277,16 @@ struct sysmon_wdog {
 	int smw_mode;			/* timer mode */
 	u_int smw_refcnt;		/* references */
 	pid_t smw_tickler;		/* last process to tickle */
+	u_int smw_flags;		/* SMW_*, set before registering */
 };
+
+/*
+ * smw_tickle is also called by the console's polling output, in any context
+ * and with any lock held.  A driver whose tickle sleeps, allocates or takes a
+ * lock that such a caller may hold sets this flag; its tickle then only ever
+ * runs in a thread.
+ */
+#define	SMW_THREAD_TICKLE	0x01
 
 int	sysmonopen_wdog(dev_t, int, int, struct lwp *);
 int	sysmonclose_wdog(dev_t, int, int, struct lwp *);

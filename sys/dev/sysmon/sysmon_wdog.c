@@ -55,6 +55,7 @@ __KERNEL_RCSID(0, "$NetBSD: sysmon_wdog.c,v 1.30 2021/12/31 11:05:41 riastradh E
 #include <sys/proc.h>
 #include <sys/module.h>
 #include <sys/once.h>
+#include <sys/workqueue.h>
 
 #include <dev/sysmon/sysmonvar.h>
 
@@ -68,6 +69,11 @@ static callout_t sysmon_wdog_callout;
 static void *sysmon_wdog_sdhook;
 static void *sysmon_wdog_cphook;
 
+/* Kernel tickles of SMW_THREAD_TICKLE watchdogs. */
+static struct workqueue *sysmon_wdog_wq;
+static struct work sysmon_wdog_work;
+static bool sysmon_wdog_work_queued;		/* sysmon_wdog_mtx */
+
 struct sysmon_wdog *sysmon_wdog_find(const char *);
 void	sysmon_wdog_release(struct sysmon_wdog *);
 int	sysmon_wdog_setmode(struct sysmon_wdog *, int, u_int);
@@ -75,6 +81,7 @@ void	sysmon_wdog_ktickle(void *);
 void	sysmon_wdog_critpoll(void *);
 void	sysmon_wdog_shutdown(void *);
 void	sysmon_wdog_ref(struct sysmon_wdog *);
+static void	sysmon_wdog_dowork(struct work *, void *);
 
 static struct sysmon_opvec sysmon_wdog_opvec = {
         sysmonopen_wdog, sysmonclose_wdog, sysmonioctl_wdog,
@@ -127,6 +134,12 @@ sysmon_wdog_fini(void)
 	error = sysmon_attach_minor(SYSMON_MINOR_WDOG, NULL);
 
 	if (error == 0) {
+		callout_halt(&sysmon_wdog_callout, NULL);
+		if (sysmon_wdog_wq != NULL) {
+			workqueue_wait(sysmon_wdog_wq, &sysmon_wdog_work);
+			workqueue_destroy(sysmon_wdog_wq);
+			sysmon_wdog_wq = NULL;
+		}
 		callout_destroy(&sysmon_wdog_callout);
 		critpollhook_disestablish(sysmon_wdog_cphook);
 		shutdownhook_disestablish(sysmon_wdog_sdhook);
@@ -327,6 +340,24 @@ sysmon_wdog_register(struct sysmon_wdog *smw)
 
 	(void)RUN_ONCE(&once_wdog, wdog_preinit);
 
+	if ((smw->smw_flags & SMW_THREAD_TICKLE) != 0 &&
+	    sysmon_wdog_wq == NULL) {
+		struct workqueue *wq;
+
+		error = workqueue_create(&wq, "wdogtick", sysmon_wdog_dowork,
+		    NULL, PRI_NONE, IPL_SOFTCLOCK, WQ_MPSAFE);
+		if (error != 0)
+			return error;
+		mutex_enter(&sysmon_wdog_list_mtx);
+		if (sysmon_wdog_wq == NULL) {
+			sysmon_wdog_wq = wq;
+			wq = NULL;
+		}
+		mutex_exit(&sysmon_wdog_list_mtx);
+		if (wq != NULL)
+			workqueue_destroy(wq);
+	}
+
 	mutex_enter(&sysmon_wdog_list_mtx);
 
 	LIST_FOREACH(lsmw, &sysmon_wdog_list, smw_list) {
@@ -381,7 +412,7 @@ sysmon_wdog_critpoll(void *arg)
 {
 	struct sysmon_wdog *smw = sysmon_armed_wdog;
 
-	if (smw == NULL)
+	if (smw == NULL || (smw->smw_flags & SMW_THREAD_TICKLE) != 0)
 		return;
 
 	if ((smw->smw_mode & WDOG_MODE_MASK) == WDOG_MODE_KTICKLE) {
@@ -505,6 +536,29 @@ sysmon_wdog_setmode(struct sysmon_wdog *smw, int mode, u_int period)
 }
 
 /*
+ * sysmon_wdog_dotickle:
+ *
+ *	Tickle the armed watchdog for the kernel and wait for the next time.
+ */
+static void
+sysmon_wdog_dotickle(struct sysmon_wdog *smw)
+{
+
+	KASSERT(mutex_owned(&sysmon_wdog_mtx));
+
+	if ((*smw->smw_tickle)(smw) != 0) {
+		printf("WARNING: KERNEL TICKLE OF WATCHDOG %s "
+		    "FAILED!\n", smw->smw_name);
+		/*
+		 * ...we will probably reboot soon.
+		 */
+	}
+	callout_reset(&sysmon_wdog_callout,
+	    WDOG_PERIOD_TO_TICKS(smw->smw_period) / 2,
+	    sysmon_wdog_ktickle, NULL);
+}
+
+/*
  * sysmon_wdog_ktickle:
  *
  *	Kernel watchdog tickle routine.
@@ -516,17 +570,29 @@ sysmon_wdog_ktickle(void *arg)
 
 	mutex_enter(&sysmon_wdog_mtx);
 	if ((smw = sysmon_armed_wdog) != NULL) {
-		if ((*smw->smw_tickle)(smw) != 0) {
-			printf("WARNING: KERNEL TICKLE OF WATCHDOG %s "
-			    "FAILED!\n", smw->smw_name);
-			/*
-			 * ...we will probably reboot soon.
-			 */
+		if ((smw->smw_flags & SMW_THREAD_TICKLE) == 0) {
+			sysmon_wdog_dotickle(smw);
+		} else if (!sysmon_wdog_work_queued) {
+			sysmon_wdog_work_queued = true;
+			workqueue_enqueue(sysmon_wdog_wq, &sysmon_wdog_work,
+			    NULL);
 		}
-		callout_reset(&sysmon_wdog_callout,
-		    WDOG_PERIOD_TO_TICKS(smw->smw_period) / 2,
-		    sysmon_wdog_ktickle, NULL);
 	}
+	mutex_exit(&sysmon_wdog_mtx);
+}
+
+/* The same in a thread, for a tickle that cannot run in the callout. */
+static void
+sysmon_wdog_dowork(struct work *wk, void *arg)
+{
+	struct sysmon_wdog *smw;
+
+	mutex_enter(&sysmon_wdog_mtx);
+	sysmon_wdog_work_queued = false;
+	smw = sysmon_armed_wdog;
+	if (smw != NULL && (smw->smw_flags & SMW_THREAD_TICKLE) != 0 &&
+	    (smw->smw_mode & WDOG_MODE_MASK) == WDOG_MODE_KTICKLE)
+		sysmon_wdog_dotickle(smw);
 	mutex_exit(&sysmon_wdog_mtx);
 }
 

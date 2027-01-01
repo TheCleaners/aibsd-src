@@ -185,6 +185,7 @@ w83795g_attach(device_t parent, device_t self, void *aux)
 	sc->sc_smw.smw_cookie = sc;
 	sc->sc_smw.smw_setmode = w83795g_wdog_setmode;
 	sc->sc_smw.smw_tickle = w83795g_wdog_tickle;
+	sc->sc_smw.smw_flags = SMW_THREAD_TICKLE;
 	sc->sc_smw.smw_period = 60;
 
 	iic_acquire_bus(sc->sc_tag, 0);

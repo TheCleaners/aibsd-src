@@ -435,6 +435,7 @@ lom_attach(device_t parent, device_t self, void *aux)
 	sc->sc_smw.smw_cookie = sc;
 	sc->sc_smw.smw_setmode = lom_wdog_setmode;
 	sc->sc_smw.smw_tickle = lom_wdog_tickle;
+	sc->sc_smw.smw_flags = SMW_THREAD_TICKLE;
 	sc->sc_smw.smw_period = sc->sc_wdog_period;
 	if (sysmon_wdog_register(&sc->sc_smw)) {
 		aprint_error_dev(self,

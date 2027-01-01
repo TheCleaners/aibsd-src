@@ -308,6 +308,7 @@ as3722_wdt_attach(struct as3722_softc *sc)
 	sc->sc_smw.smw_cookie = sc;
 	sc->sc_smw.smw_setmode = as3722_wdt_setmode;
 	sc->sc_smw.smw_tickle = as3722_wdt_tickle;
+	sc->sc_smw.smw_flags = SMW_THREAD_TICKLE;
 	sc->sc_smw.smw_period = AS3722_WATCHDOG_DEFAULT_PERIOD;
 
 	aprint_normal_dev(sc->sc_dev, "default watchdog period is %u seconds\n",
