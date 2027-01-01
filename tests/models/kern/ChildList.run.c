@@ -357,8 +357,9 @@ proc_stop(struct proc *p, int xsig)
 }
 
 /*
- * kpsignal2, SIGCONT or SIGKILL to a stopped process.  sigput() refuses
- * neither, so the path is never left half done.
+ * kpsignal2, SIGCONT or SIGKILL to a stopped process.  Neither a full
+ * queue nor a failed allocation refuses them (sigrefusable), so the path
+ * is never left half done.
  */
 static void
 proc_cont(struct proc *p, int kill)
