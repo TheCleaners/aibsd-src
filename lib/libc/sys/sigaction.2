@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)sigaction.2	8.2 (Berkeley) 4/3/94
 .\"
-.Dd December 18, 2024
+.Dd January 1, 2027
 .Dt SIGACTION 2
 .Os
 .Sh NAME
@@ -168,6 +168,14 @@ is set to
 .Dv SIG_IGN ,
 current and pending instances
 of the signal are ignored and discarded.
+.Pp
+A signal that is ignored, but blocked by every thread that it could go to,
+stays pending when it is generated.
+It is discarded when unblocked, unless
+.Xr sigwait 3
+or
+.Xr sigwaitinfo 2
+has taken it by then.
 .Pp
 Options may be specified by setting
 .Em sa_flags .

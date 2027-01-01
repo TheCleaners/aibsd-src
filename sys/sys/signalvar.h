@@ -175,6 +175,7 @@ int	sigismasked(struct lwp *, int);
 int	sigget(sigpend_t *, ksiginfo_t *, int, const sigset_t *);
 void	sigclear(sigpend_t *, const sigset_t *, ksiginfoq_t *);
 void	sigclearall(struct proc *, const sigset_t *, ksiginfoq_t *);
+void	sigdropignored(struct lwp *);
 
 int	kpsignal2(struct proc *, ksiginfo_t *);
 

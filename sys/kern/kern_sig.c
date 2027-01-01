@@ -1300,9 +1300,74 @@ sigunwait(struct proc *p, const ksiginfo_t *ksi)
  *     default action, the process is stopped without awakening it.
  *   o SIGCONT restarts stopped processes (or puts them back to sleep)
  *     regardless of the signal action (eg, blocked or ignored).
+ *   o An ignored signal that is blocked stays pending, so that sigwait()
+ *     can take it.  Nobody is woken for it.
  *
  * Other ignored signals are discarded immediately.
  */
+/*
+ * Is the signal held back by the LWP it is for, or, for a signal to the
+ * process, by all of its LWPs?
+ */
+static bool
+sigheld(struct proc *p, lwpid_t lid, int signo)
+{
+	struct lwp *l;
+
+	KASSERT(mutex_owned(p->p_lock));
+
+	if (lid != 0) {
+		l = lwp_find(p, lid);
+		return l != NULL && sigismember(&l->l_sigmask, signo);
+	}
+	LIST_FOREACH(l, &p->p_lwps, l_sibling) {
+		if (l->l_stat == LSZOMB || (l->l_flag & LW_SYSTEM) != 0)
+			continue;
+		if (!sigismember(&l->l_sigmask, signo))
+			return false;
+	}
+	return true;
+}
+
+/*
+ * The LWP l has stopped blocking some signals.  Ignored ones that stayed
+ * pending behind its mask are thereby delivered, which is to say dropped.
+ * Nothing else would: sigispending() does not look at ignored signals.
+ */
+void
+sigdropignored(struct lwp *l)
+{
+	struct proc *p = l->l_proc;
+	ksiginfoq_t kq;
+	sigset_t drop, pend;
+
+	KASSERT(mutex_owned(p->p_lock));
+
+	pend = l->l_sigpend.sp_set;
+	sigplusset(&p->p_sigpend.sp_set, &pend);
+	sigminusset(&l->l_sigmask, &pend);
+	drop = p->p_sigctx.ps_sigignore;
+	/* SIGCONT has continued the process: nothing is left to do. */
+	if (!sigismember(&p->p_sigctx.ps_sigcatch, SIGCONT))
+		sigaddset(&drop, SIGCONT);
+	__sigandset(&pend, &drop);
+	if (firstsig(&drop) == 0)
+		return;
+
+	/* A debugger is told of them; issignal() sees to that. */
+	if (ISSET(p->p_slflag, PSL_TRACED)) {
+		lwp_lock(l);
+		signotify(l);
+		lwp_unlock(l);
+		return;
+	}
+
+	ksiginfo_queue_init(&kq);
+	sigclear(&l->l_sigpend, &drop, &kq);
+	sigclear(&p->p_sigpend, &drop, &kq);
+	ksiginfo_queue_drain(&kq);
+}
+
 int
 kpsignal2(struct proc *p, ksiginfo_t *ksi)
 {
@@ -1313,6 +1378,7 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 	sig_t action;
 	bool toall;
 	bool traced;
+	bool held = false;	/* ignored, but blocked */
 	int error = 0;
 
 	KASSERT(!cpu_intr_p());
@@ -1365,12 +1431,15 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 		/*
 		 * If the signal is being ignored, then drop it.  Note: we
 		 * don't set SIGCONT in ps_sigignore, and if it is set to
-		 * SIG_IGN, action will be SIG_DFL here.
+		 * SIG_IGN, action will be SIG_DFL here.  A blocked one
+		 * is kept: sigwait() may ask for it.
 		 */
-		if (sigismember(&p->p_sigctx.ps_sigignore, signo))
-			goto discard;
-
-		else if (sigismember(&p->p_sigctx.ps_sigcatch, signo))
+		if (sigismember(&p->p_sigctx.ps_sigignore, signo)) {
+			if (!sigheld(p, lid, signo))
+				goto discard;
+			held = true;
+			action = SIG_IGN;
+		} else if (sigismember(&p->p_sigctx.ps_sigcatch, signo))
 			action = SIG_CATCH;
 		else {
 			action = SIG_DFL;
@@ -1380,9 +1449,14 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 			 * orphaned process group, discard the signal here if
 			 * the action is default; don't stop the process below
 			 * if sleeping, and don't clear any pending SIGCONT.
+			 * A blocked one stays: sigwait() may ask for it.
+			 * The flag has issignal() drop it if delivered.
 			 */
-			if (prop & SA_TTYSTOP && p->p_pgrp->pg_jobc == 0)
-				goto discard;
+			if (prop & SA_TTYSTOP && p->p_pgrp->pg_jobc == 0) {
+				if (!sigheld(p, lid, signo))
+					goto discard;
+				p->p_lflag |= PL_ORPHANPG;
+			}
 
 			if (prop & SA_KILL && p->p_nice > NZERO)
 				p->p_nice = NZERO;
@@ -1421,6 +1495,14 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 	if (kp == NULL && (kp = ksiginfo_alloc(p, ksi, PR_NOWAIT)) == NULL)
 		goto discard;
 
+	if (held) {
+		/* Pending, and no LWP has anything to do about it. */
+		l = lid != 0 ? lwp_find(p, lid) : NULL;
+		error = sigput(l != NULL ? &l->l_sigpend : &p->p_sigpend,
+		    p, kp);
+		goto out;
+	}
+
 	/*
 	 * LWP private signals are easy - just find the LWP and post
 	 * the signal to it.
@@ -1450,8 +1532,11 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 		 * asleep, we are finished; the process should not
 		 * be awakened.
 		 */
-		if ((prop & SA_CONT) != 0 && action == SIG_DFL)
+		if ((prop & SA_CONT) != 0 && action == SIG_DFL) {
+			if (sigheld(p, lid, signo))
+				error = sigput(&p->p_sigpend, p, kp);
 			goto out;
+		}
 	} else {
 		/*
 		 * Process is stopped or stopping.
@@ -1475,7 +1560,8 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 				goto deliver;
 			}
 			/*
-			 * Do not make signal pending if SIGCONT is default.
+			 * Do not make signal pending if SIGCONT is default,
+			 * unless blocked: sigwait() may ask for it.
 			 *
 			 * If the process catches SIGCONT, let it handle the
 			 * signal itself (if waiting on event - process runs,
@@ -1488,6 +1574,10 @@ kpsignal2(struct proc *p, ksiginfo_t *ksi)
 				cv_broadcast(&p->p_pptr->p_waitcv);
 				if (action == SIG_DFL) {
 					KASSERT(signo != SIGKILL);
+					if (sigheld(p, lid, signo) &&
+					    (error = sigput(&p->p_sigpend, p,
+					    kp)) != 0)
+						goto out;
 					goto deliver;
 				}
 			}

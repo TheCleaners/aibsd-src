@@ -629,6 +629,8 @@ sigprocmask1(struct lwp *l, int how, const sigset_t *nss, sigset_t *oss)
 	}
 	sigminusset(&sigcantmask, mask);
 	ktrsigmask(how, nss, oss, mask);
+	if (more)
+		sigdropignored(l);
 	if (more && sigispending(l, 0)) {
 		/*
 		 * Check for pending signals on return to user.
@@ -671,6 +673,7 @@ sigsuspendsetup(struct lwp *l, const sigset_t *ss)
 	l->l_sigoldmask = l->l_sigmask;
 	l->l_sigmask = *ss;
 	sigminusset(&sigcantmask, &l->l_sigmask);
+	sigdropignored(l);
 
 	/* Check for pending signals when sleeping. */
 	if (sigispending(l, 0)) {
@@ -698,6 +701,7 @@ sigsuspendteardown(struct lwp *l)
 		} else {
 			l->l_sigrestore = 0;
 			l->l_sigmask = l->l_sigoldmask;
+			sigdropignored(l);
 		}
 	}
 	mutex_exit(p->p_lock);
