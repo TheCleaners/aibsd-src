@@ -386,9 +386,12 @@ get_ifconfig_info(struct net_desc *devs)
 		if (eaddr == NULL || eaddr[0] == '\0') {
 			strlcpy(devs[i].name, devs[i].if_dev, STRSIZE);
 		} else {
+			/*
+			 * "buf" has the name too and, unlike if_dev, is
+			 * seen not to overlap what is written.
+			 */
 			snprintf(devs[i].name, STRSIZE, "%-16s  %s  %s",
-			    devs[i].if_dev, eaddr,
-			    get_interface_type(devs[i].if_dev));
+			    buf, eaddr, get_interface_type(devs[i].if_dev));
 		}
 		free(eaddr);
 		i++;
