@@ -648,7 +648,7 @@ sdstrategy(struct buf *bp)
 	if ((periph->periph_flags & PERIPH_MEDIA_LOADED) == 0 ||
 	    !device_is_active(dksc->sc_dev)) {
 		if (periph->periph_flags & PERIPH_OPEN)
-			bp->b_error = EIO;
+			bp->b_error = (bp->b_flags & B_READ) ? EIO : ENXIO;
 		else
 			bp->b_error = ENODEV;
 

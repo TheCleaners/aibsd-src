@@ -314,12 +314,15 @@ dead_strategy(void *v)
 		struct buf *a_bp;
 	} */ *ap = v;
 	struct buf *bp;
+	int error;
 
 	bp = ap->a_bp;
-	bp->b_error = EIO;
+	/* What was to be written has nowhere to go any more. */
+	error = (bp->b_flags & B_READ) ? EIO : ENXIO;
+	bp->b_error = error;
 	bp->b_resid = bp->b_bcount;
 	biodone(ap->a_bp);
-	return (EIO);
+	return (error);
 }
 
 /* ARGSUSED */
