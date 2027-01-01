@@ -71,6 +71,5 @@ CLEANFILES+=	${FILES}
 
 realall: ${FILES}
 
-.include <bsd.files.mk>
-.include <bsd.obj.mk>
-.include <bsd.clean.mk>
+# No program: for the files, and the targets of the walk over the tree.
+.include <bsd.prog.mk>
