@@ -26,6 +26,9 @@ INCS+=		c_compatibility/stdatomic.h \
 		c_compatibility/stdbit.h c_compatibility/stdckdint.h
 # Without these <cmath> before <math.h> leaves no ::isnan().
 INCS+=		c_compatibility/math.h c_compatibility/stdlib.h
+# The C headers of these three do not work, or not fully, in C++.
+INCS+=		c_compatibility/complex.h c_compatibility/fenv.h \
+		c_compatibility/tgmath.h
 INCSDIR=	/usr/include/g++
 
 .PATH: ${DIST}/libstdc++-v3

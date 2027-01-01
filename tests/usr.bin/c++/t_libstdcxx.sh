@@ -163,6 +163,31 @@ call_once_two_libs_body()
 	try gnu++17 t.cc -L. -Wl,-rpath,"$(pwd)" -lone -ltwo -pthread
 }
 
+newcase c_wrappers "<complex.h>, <fenv.h> and <tgmath.h> give the C++ names"
+c_wrappers_body()
+{
+	cat > t.cc <<-'END'
+	#include <complex.h>
+	#include <fenv.h>
+	#include <tgmath.h>
+	#include <stdio.h>
+	int
+	main()
+	{
+		std::complex<double> i(0, 1);
+		float two = 2.0f;
+
+		fesetround(FE_UPWARD);
+		int up = std::fegetround() == FE_UPWARD;
+		fesetround(FE_TONEAREST);
+		if (up && (i * i).real() == -1 &&
+		    sizeof(std::sqrt(two)) == sizeof(float))
+			puts("ok");
+	}
+	END
+	try gnu++17 t.cc
+}
+
 newcase from_chars "std::from_chars for floating point"
 from_chars_body()
 {
@@ -266,6 +291,7 @@ atf_init_test_cases()
 	atf_add_test_case stdatomic
 	atf_add_test_case stdbit
 	atf_add_test_case cmath_first
+	atf_add_test_case c_wrappers
 	atf_add_test_case call_once_two_libs
 	atf_add_test_case from_chars
 	atf_add_test_case stacktrace

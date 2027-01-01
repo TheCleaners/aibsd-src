@@ -3308,7 +3308,7 @@
 ./usr/include/g++/compare			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/compare.h			comp-obsolete		obsolete
 ./usr/include/g++/complex			comp-cxx-include	gcc,cxx,libstdcxx
-./usr/include/g++/complex.h			comp-obsolete		obsolete
+./usr/include/g++/complex.h			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/concepts			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/condition_variable		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/contracts			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
@@ -3740,7 +3740,7 @@
 ./usr/include/g++/ext/vstring_util.h		comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/faralloc.h			comp-obsolete		obsolete
 ./usr/include/g++/fdeque.h			comp-obsolete		obsolete
-./usr/include/g++/fenv.h			comp-obsolete		obsolete
+./usr/include/g++/fenv.h			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/filesystem			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/flat_map			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
 ./usr/include/g++/flat_set			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
@@ -4188,7 +4188,7 @@
 ./usr/include/g++/tempbuf.cc			comp-obsolete		obsolete
 ./usr/include/g++/tempbuf.h			comp-obsolete		obsolete
 ./usr/include/g++/text_encoding			comp-cxx-include	gcc,cxx,libstdcxx,gcc=16
-./usr/include/g++/tgmath.h			comp-obsolete		obsolete
+./usr/include/g++/tgmath.h			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/thread			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/tr1/array			comp-cxx-include	gcc,cxx,libstdcxx
 ./usr/include/g++/tr1/bessel_function.tcc	comp-cxx-include	gcc,cxx,libstdcxx
