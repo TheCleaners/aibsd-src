@@ -178,6 +178,13 @@ LIST_HEAD(inpcbhead, inpcb);
 #define	INP_RECVTTL		0x0800	/* receive incoming IP TTL */
 #define	INP_RECVPKTINFO		0x1000	/* receive IP dst if/addr */
 #define	INP_BINDANY		0x2000	/* allow bind to any address */
+/*
+ * Raw sockets: the IP header is passed in the byte order of the wire, both
+ * ways, and its total length is filled in on output, as Linux does it.
+ * Without it ip_len and ip_off are in host order, and ip_len of a packet
+ * received does not count the header.  No socket option: set by emulations.
+ */
+#define	INP_WIREHDR		0x10000000
 #define	INP_CONTROLOPTS		(INP_RECVOPTS|INP_RECVRETOPTS|INP_RECVDSTADDR|\
 				INP_RECVIF|INP_RECVTTL|INP_RECVPKTINFO)
 

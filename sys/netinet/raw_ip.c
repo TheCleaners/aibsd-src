@@ -146,6 +146,20 @@ rip_sbappendaddr(struct inpcb *last, struct ip *ip, const struct sockaddr *sa,
 	if (last->inp_flags & INP_CONTROLOPTS ||
 	    SOOPT_TIMESTAMP(last->inp_socket->so_options))
 		ip_savecontrol(last, &opts, ip, n);
+	if ((last->inp_flags & (INP_WIREHDR|INP_NOHEADER)) == INP_WIREHDR) {
+		const uint16_t len = htons(ip->ip_len + hlen);
+		const uint16_t off = htons(ip->ip_off);
+
+		/* The copies for the other sockets may share the header. */
+		if (m_makewritable(&n, 0, sizeof(*ip), M_DONTWAIT) != 0) {
+			soroverflow(last->inp_socket);
+			m_freem(n);
+			m_freem(opts);
+			return;
+		}
+		m_copyback(n, offsetof(struct ip, ip_len), sizeof(len), &len);
+		m_copyback(n, offsetof(struct ip, ip_off), sizeof(off), &off);
+	}
 	if (sbappendaddr(&last->inp_socket->so_rcv, sa, n, opts) == 0) {
 		soroverflow(last->inp_socket);
 		m_freem(n);
@@ -366,13 +380,23 @@ rip_output(struct mbuf *m, struct inpcb *inp, struct mbuf *control,
 			ip = mtod(m, struct ip *);
 		}
 
-		/* XXX userland passes ip_len and ip_off in host order */
-		if (m->m_pkthdr.len != ip->ip_len) {
-			error = EINVAL;
-			goto release;
+		if (inp->inp_flags & INP_WIREHDR) {
+			const int hlen = ip->ip_hl << 2;
+
+			if (hlen < sizeof(*ip) || hlen > m->m_pkthdr.len) {
+				error = EINVAL;
+				goto release;
+			}
+			ip->ip_len = htons(m->m_pkthdr.len);
+		} else {
+			/* XXX userland passes ip_len, ip_off in host order */
+			if (m->m_pkthdr.len != ip->ip_len) {
+				error = EINVAL;
+				goto release;
+			}
+			HTONS(ip->ip_len);
+			HTONS(ip->ip_off);
 		}
-		HTONS(ip->ip_len);
-		HTONS(ip->ip_off);
 
 		if (ip->ip_id != 0 || m->m_pkthdr.len < IP_MINFRAGSIZE)
 			flags |= IP_NOIPNEWID;
