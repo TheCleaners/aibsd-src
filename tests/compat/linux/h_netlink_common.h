@@ -132,6 +132,7 @@
 #define	RTA_GATEWAY_	5
 #define	RTA_PREFSRC_	7
 #define	RTA_METRICS_	8
+#define	RTA_CACHEINFO_	12
 #define	RTA_TABLE_	15
 #define	RTAX_MTU_	2
 

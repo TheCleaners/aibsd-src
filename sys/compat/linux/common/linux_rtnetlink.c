@@ -133,6 +133,7 @@
 #define	LINUX_RTA_GATEWAY		5
 #define	LINUX_RTA_PREFSRC		7
 #define	LINUX_RTA_METRICS		8
+#define	LINUX_RTA_CACHEINFO		12
 #define	LINUX_RTA_TABLE			15
 #define	LINUX_RTA_COUNT			31
 #define	LINUX_RTAX_MTU			2
@@ -851,6 +852,18 @@ rt_route_get(const struct rtentry *rt, int af, struct rt_route *r)
 	return true;
 }
 
+struct linux_rta_cacheinfo {
+	uint32_t	rta_clntref;
+	uint32_t	rta_lastuse;
+	int32_t		rta_expires;
+	uint32_t	rta_error;
+	uint32_t	rta_used;
+	uint32_t	rta_id;
+	uint32_t	rta_ts;
+	uint32_t	rta_tsage;
+};
+__CTASSERT(sizeof(struct linux_rta_cacheinfo) == 32);
+
 static void
 rt_put_route(struct nl_writer *w, const struct rt_route *r, uint32_t rtm_flags,
     bool src)
@@ -868,18 +881,25 @@ rt_put_route(struct nl_writer *w, const struct rt_route *r, uint32_t rtm_flags,
 	rtm->rtm_type = r->r_type;
 	rtm->rtm_flags = rtm_flags;
 
+	/* In Linux's order: some programs miss what comes last. */
 	linux_nl_attr_u32(w, LINUX_RTA_TABLE, r->r_table);
 	if (r->r_plen != 0)
 		linux_nl_attr(w, LINUX_RTA_DST, &r->r_dst, alen);
+	linux_nl_attr_u32(w, LINUX_RTA_OIF, r->r_ifindex);
 	if (r->r_has_gw)
 		linux_nl_attr(w, LINUX_RTA_GATEWAY, &r->r_gw, alen);
 	if (r->r_has_src && src)
 		linux_nl_attr(w, LINUX_RTA_PREFSRC, &r->r_src, alen);
-	linux_nl_attr_u32(w, LINUX_RTA_OIF, r->r_ifindex);
 	if (r->r_mtu != 0) {
 		nest = linux_nl_nest_begin(w, LINUX_RTA_METRICS);
 		linux_nl_attr_u32(w, LINUX_RTAX_MTU, r->r_mtu);
 		linux_nl_nest_end(w, nest);
+	}
+	/* The answer for one address ends with what a cache says of it. */
+	if ((rtm_flags & LINUX_RTM_F_CLONED) != 0) {
+		static const struct linux_rta_cacheinfo ci;
+
+		linux_nl_attr(w, LINUX_RTA_CACHEINFO, &ci, sizeof(ci));
 	}
 	linux_nl_msg_end(w);
 }

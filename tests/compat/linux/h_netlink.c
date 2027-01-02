@@ -910,6 +910,7 @@ static const unsigned char v6lo[16] = { [15] = 1 };
 static void
 test_getroute(void)
 {
+	const void *last;
 	struct req r;
 	struct rtm rtm;
 	const struct nlh *h;
@@ -947,6 +948,15 @@ test_getroute(void)
 		p = attr_find(h, sizeof(rtm), RTA_PREFSRC_, &len);
 		CHECK(p != NULL && len == alen);
 		CHECK(memcmp(p, i == 0 ? v4lo : v6lo, alen) == 0);
+		/*
+		 * Programs read short (nmap leaves off the last bytes):
+		 * what matters does not come last.
+		 */
+		last = attr_find(h, sizeof(rtm), RTA_CACHEINFO_, &len);
+		CHECK(last != NULL && len == 32);
+		CHECK((const char *)last > (const char *)p);
+		CHECK((const char *)last > (const char *)attr_find(h,
+		    sizeof(rtm), RTA_OIF_, NULL));
 		CHECK(have_nothing(s));
 	}
 
