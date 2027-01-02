@@ -2365,7 +2365,8 @@ pmap_alloc_pv(struct pmap *pmap, rb_tree_t *tree, vaddr_t va)
 		if ((pvb = SLIST_FIRST(&pmap->pm_pvb_free)) != NULL) {
 			SLIST_REMOVE_HEAD(&pmap->pm_pvb_free, pvb_free);
 		} else {
-			KASSERT(pmap == pmap_kernel() || !kpreempt_disabled());
+			/* the window is what disables preemption */
+			KASSERT(pmap == pmap_kernel() || curlwp->l_nopreempt == 0);
 			pvb = pool_cache_get(&pmap_pvb_cache, PR_NOWAIT);
 			if (__predict_false(pvb == NULL)) {
 				return NULL;
