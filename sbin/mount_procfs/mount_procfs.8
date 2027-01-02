@@ -318,6 +318,7 @@ mount option is used, the following files are also available:
 .It Pa /proc/meminfo
 .It Pa /proc/mounts
 .It Pa /proc/stat
+.It Pa /proc/sys/kernel
 .It Pa /proc/uptime
 .It Pa /proc/version
 .It Pa /proc/vmstat
@@ -330,6 +331,16 @@ In these files signals have their Linux numbers, times are in hundredths
 of a second, and
 .Pa /proc/vmstat
 counts the transfers of all disks.
+.Pp
+.Pa /proc/sys/kernel
+has the system's name, release, host and domain names and a few limits.
+In
+.Pa /proc/sys/kernel/random ,
+.Pa boot_id
+is a random identifier that stays the same until the system is restarted,
+and
+.Pa uuid
+is a new one at each reading.
 .Pp
 A process that has exited and has not yet been waited for keeps its
 directory on such a mount, as on Linux, with the

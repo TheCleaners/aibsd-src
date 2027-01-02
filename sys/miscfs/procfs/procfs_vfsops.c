@@ -453,6 +453,8 @@ procfs_loadvnode(struct mount *mp, struct vnode *vp,
 		break;
 
 	case PFSsys:	/* /proc/sys = dr-xr-xr-x */
+	case PFSsyskern:	/* /proc/sys/kernel and its files */
+	case PFSsysrandom:	/* /proc/sys/kernel/random and its files */
 	case PFSsysfs:	/* /proc/sys/fs = dr-xr-xr-x */
 	case PFSmqueue:	/* /proc/sys/fs/mqueue = dr-xr-xr-x */
 	case PFSsysvipc:/* /proc/sysvipc = dr-xr-xr-x */

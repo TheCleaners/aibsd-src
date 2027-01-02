@@ -46,6 +46,9 @@ __KERNEL_RCSID(0, "$NetBSD: procfs_linux.c,v 1.91 2026/04/11 12:21:32 fox Exp $"
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/atomic.h>
+#include <sys/cprng.h>
+#include <sys/lwp.h>
+#include <sys/once.h>
 #include <sys/clockintr.h>
 #include <sys/time.h>
 #include <sys/cpu.h>
@@ -92,6 +95,7 @@ __KERNEL_RCSID(0, "$NetBSD: procfs_linux.c,v 1.91 2026/04/11 12:21:32 fox Exp $"
 #include <compat/linux/common/linux_signal.h>
 #endif
 #include <compat/linux32/common/linux32_sysctl.h>
+#include <compat/linux/common/linux_prctl.h>
 
 #include <uvm/uvm.h>
 #include <uvm/uvm_extern.h>
@@ -1280,4 +1284,224 @@ procfs_domq_qmax(struct lwp *curl, struct proc *p,
     struct pfsnode *pfs, struct uio *uio)
 {
 	return print_uint(mq_open_max, uio);
+}
+
+/*
+ * The files of /proc/sys/kernel that programs ask for, and the random
+ * identifiers in /proc/sys/kernel/random.  The values are the system's own.
+ */
+
+#define	SYSFILE_SIZE	(MAXHOSTNAMELEN + 2)
+#define	UUID_TEXT_LEN	36
+
+/* The ostype or osrelease that the reading program sees with uname(2). */
+static int
+sysfile_emul(int which, char *bf, size_t len)
+{
+	const bool linux32 =
+	    strcmp(curlwp->l_proc->p_emul->e_name, "linux32") == 0;
+	const bool linuxemul =
+	    strncmp(curlwp->l_proc->p_emul->e_name, "linux", 5) == 0;
+	char value[MAXHOSTNAMELEN];
+	size_t buflen = sizeof(value);
+	int nm[4], error;
+
+	if (!linuxemul) {
+		snprintf(bf, len, "%s\n",
+		    which == EMUL_LINUX_KERN_OSTYPE ? ostype : osrelease);
+		return 0;
+	}
+	nm[0] = CTL_EMUL;
+	nm[1] = linux32 ? EMUL_LINUX32 : EMUL_LINUX;
+	nm[2] = linux32 ? EMUL_LINUX32_KERN : EMUL_LINUX_KERN;
+	nm[3] = which;
+	sysctl_lock(false);
+	error = sysctl_dispatch(nm, __arraycount(nm), value, &buflen,
+	    NULL, 0, NULL, NULL, NULL);
+	sysctl_unlock();
+	if (error == 0)
+		snprintf(bf, len, "%s\n", value);
+	return error;
+}
+
+static int
+sysfile_ostype(char *bf, size_t len)
+{
+
+	return sysfile_emul(EMUL_LINUX_KERN_OSTYPE, bf, len);
+}
+
+static int
+sysfile_osrelease(char *bf, size_t len)
+{
+
+	return sysfile_emul(EMUL_LINUX_KERN_OSRELEASE, bf, len);
+}
+
+static int
+sysfile_hostname(char *bf, size_t len)
+{
+
+	snprintf(bf, len, "%s\n", hostname);
+	return 0;
+}
+
+static int
+sysfile_domainname(char *bf, size_t len)
+{
+
+	snprintf(bf, len, "%s\n", domainname);
+	return 0;
+}
+
+static int
+sysfile_pid_max(char *bf, size_t len)
+{
+
+	snprintf(bf, len, "%d\n", PID_MAX + 1);
+	return 0;
+}
+
+static int
+sysfile_threads_max(char *bf, size_t len)
+{
+
+	snprintf(bf, len, "%d\n", maxlwp);
+	return 0;
+}
+
+static int
+sysfile_ngroups_max(char *bf, size_t len)
+{
+
+	snprintf(bf, len, "%d\n", NGROUPS_MAX);
+	return 0;
+}
+
+static int
+sysfile_cap_last_cap(char *bf, size_t len)
+{
+
+	snprintf(bf, len, "%d\n", LINUX_CAP_LAST_CAP);
+	return 0;
+}
+
+/* A random UUID: version 4 of RFC 9562. */
+static void
+sysfile_format_uuid(char *bf, size_t len, const uint8_t *id)
+{
+	uint8_t u[16];
+
+	memcpy(u, id, sizeof(u));
+	u[6] = (u[6] & 0x0f) | 0x40;
+	u[8] = (u[8] & 0x3f) | 0x80;
+	snprintf(bf, len, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-"
+	    "%02x%02x%02x%02x%02x%02x\n", u[0], u[1], u[2], u[3], u[4], u[5],
+	    u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]);
+}
+
+static int
+sysfile_uuid(char *bf, size_t len)
+{
+	uint8_t id[16];
+
+	cprng_strong(kern_cprng, id, sizeof(id), 0);
+	sysfile_format_uuid(bf, len, id);
+	return 0;
+}
+
+static uint8_t sysfile_boot_id_bytes[16];
+
+static int
+sysfile_boot_id_init(void)
+{
+
+	cprng_strong(kern_cprng, sysfile_boot_id_bytes,
+	    sizeof(sysfile_boot_id_bytes), 0);
+	return 0;
+}
+
+/* One for as long as the system runs. */
+static int
+sysfile_boot_id(char *bf, size_t len)
+{
+	static ONCE_DECL(once);
+
+	RUN_ONCE(&once, sysfile_boot_id_init);
+	sysfile_format_uuid(bf, len, sysfile_boot_id_bytes);
+	return 0;
+}
+
+/* What Linux says since its generator cannot run dry. */
+static int
+sysfile_pool_bits(char *bf, size_t len)
+{
+
+	snprintf(bf, len, "256\n");
+	return 0;
+}
+
+struct sysfile {
+	const char *name;
+	int (*fill)(char *, size_t);
+};
+
+static const struct sysfile sysfiles_kernel[] = {
+	{ "cap_last_cap",	sysfile_cap_last_cap },
+	{ "domainname",		sysfile_domainname },
+	{ "hostname",		sysfile_hostname },
+	{ "ngroups_max",	sysfile_ngroups_max },
+	{ "osrelease",		sysfile_osrelease },
+	{ "ostype",		sysfile_ostype },
+	{ "pid_max",		sysfile_pid_max },
+	{ "threads-max",	sysfile_threads_max },
+};
+
+static const struct sysfile sysfiles_random[] = {
+	{ "boot_id",		sysfile_boot_id },
+	{ "entropy_avail",	sysfile_pool_bits },
+	{ "poolsize",		sysfile_pool_bits },
+	{ "uuid",		sysfile_uuid },
+};
+
+static const struct sysfile *
+sysfile_lookup(pfstype type, int n)
+{
+
+	if (type == PFSsyskern && n >= 0 &&
+	    n < (int)__arraycount(sysfiles_kernel))
+		return &sysfiles_kernel[n];
+	if (type == PFSsysrandom && n >= 0 &&
+	    n < (int)__arraycount(sysfiles_random))
+		return &sysfiles_random[n];
+	return NULL;
+}
+
+const char *
+procfs_sysfile_name(pfstype type, int n)
+{
+	const struct sysfile *sf = sysfile_lookup(type, n);
+
+	return sf == NULL ? NULL : sf->name;
+}
+
+int
+procfs_dosysfile(struct lwp *curl, struct proc *p, struct pfsnode *pfs,
+    struct uio *uio)
+{
+	const struct sysfile *sf;
+	char bf[SYSFILE_SIZE];
+	int error;
+
+	CTASSERT(SYSFILE_SIZE > UUID_TEXT_LEN + 1);
+
+	if (uio->uio_rw != UIO_READ)
+		return EPERM;
+	sf = sysfile_lookup(pfs->pfs_type, pfs->pfs_fd);
+	if (sf == NULL)
+		return EISDIR;
+	error = (*sf->fill)(bf, sizeof(bf));
+	if (error != 0)
+		return error;
+	return uiomove_frombuf(bf, strlen(bf), uio);
 }

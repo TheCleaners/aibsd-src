@@ -120,6 +120,8 @@ typedef enum {
 	PFSstatus,	/* process status */
 	PFSsys,		/* sys subdirectory (if -o linux) */
 	PFSsysfs,	/* sys/fs subdirectory (if -o linux) */
+	PFSsyskern,	/* sys/kernel and its files (if -o linux) */
+	PFSsysrandom,	/* sys/kernel/random and its files (if -o linux) */
 	PFSsysvipc,	/* sysvipc subdirectory (if -o linux) */
 	PFSsysvipc_msg,	/* sysvipc msg info (if -o linux) */
 	PFSsysvipc_sem,	/* sysvipc sem info (if -o linux) */
@@ -297,6 +299,10 @@ int procfs_domq_msg_max(struct lwp *, struct proc *, struct pfsnode *,
 int procfs_domq_siz_def(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);
 int procfs_domq_siz_max(struct lwp *, struct proc *, struct pfsnode *,
+    struct uio *);
+/* The files of sys/kernel and of sys/kernel/random, by number. */
+const char *procfs_sysfile_name(pfstype, int);
+int procfs_dosysfile(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);
 int procfs_domq_qmax(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);

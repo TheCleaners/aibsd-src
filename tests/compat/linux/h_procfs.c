@@ -590,6 +590,34 @@ vmstat(void)
 	CHECK(nfree * 4 > memfree / 2 && nfree * 4 < memfree * 2);
 }
 
+struct linux_dirent64 {
+	unsigned long long ino, off;
+	unsigned short reclen;
+	unsigned char type;
+	char name[];
+};
+
+/* Whether the directory lists the name. */
+static bool
+lists(const char *dir, const char *name)
+{
+	const struct linux_dirent64 *d;
+	bool found = false;
+	int fd, n;
+
+	CHECK((fd = open(dir, LINUX_O_RDONLY | LINUX_O_DIRECTORY)) != -1);
+	while ((n = syscall(LINUX_SYS_getdents64, fd, P(buf),
+	    sizeof(buf))) > 0) {
+		for (int at = 0; at < n; at += d->reclen) {
+			d = (const void *)(buf + at);
+			found = found || strcmp(d->name, name) == 0;
+		}
+	}
+	CHECK(n == 0);
+	OK(close(fd));
+	return found;
+}
+
 /* A child that sleeps, and (h_procfs_zombie) then one that has exited. */
 static void
 others(void)
@@ -626,34 +654,6 @@ others(void)
 }
 
 #ifdef ZOMBIE
-struct linux_dirent64 {
-	unsigned long long ino, off;
-	unsigned short reclen;
-	unsigned char type;
-	char name[];
-};
-
-/* Whether the directory lists the name. */
-static bool
-lists(const char *dir, const char *name)
-{
-	const struct linux_dirent64 *d;
-	bool found = false;
-	int fd, n;
-
-	CHECK((fd = open(dir, LINUX_O_RDONLY | LINUX_O_DIRECTORY)) != -1);
-	while ((n = syscall(LINUX_SYS_getdents64, fd, P(buf),
-	    sizeof(buf))) > 0) {
-		for (int at = 0; at < n; at += d->reclen) {
-			d = (const void *)(buf + at);
-			found = found || strcmp(d->name, name) == 0;
-		}
-	}
-	CHECK(n == 0);
-	OK(close(fd));
-	return found;
-}
-
 /* Linux has these files for an exited process, with nothing in them. */
 static void
 empty(const char *name)
@@ -872,6 +872,118 @@ reuse(void)
 }
 #endif
 
+/* Reads it a byte at a time, as a shell's read does. */
+static void
+byte_by_byte(const char *name, int len)
+{
+	int fd, got = 0;
+
+	CHECK((fd = open(name, LINUX_O_RDONLY)) != -1);
+	while (got < len && read(fd, buf + got, 1) == 1)
+		got++;
+	buf[got] = '\0';
+	CHECK(got == len);
+	OK(close(fd));
+}
+
+/* A random UUID (version 4) and a newline. */
+static void
+uuid(const char *s)
+{
+
+	for (int i = 0; i < 36; i++) {
+		if (i == 8 || i == 13 || i == 18 || i == 23)
+			CHECK(s[i] == '-');
+		else
+			CHECK((s[i] >= '0' && s[i] <= '9') ||
+			    (s[i] >= 'a' && s[i] <= 'f'));
+	}
+	CHECK(s[14] == '4');
+	CHECK(s[19] == '8' || s[19] == '9' || s[19] == 'a' || s[19] == 'b');
+	CHECK(s[36] == '\n' && s[37] == '\0');
+}
+
+static unsigned long
+number(const char *name)
+{
+	unsigned long v = 0;
+	const char *s = buf;
+
+	slurp(name);
+	CHECK(*s >= '0' && *s <= '9');
+	while (*s >= '0' && *s <= '9')
+		v = v * 10 + *s++ - '0';
+	CHECK(strcmp(s, "\n") == 0);
+	return v;
+}
+
+/* The file holds the string and a newline. */
+static void
+holds(const char *name, const char *want)
+{
+	size_t n = strlen(want);
+
+	CHECK(slurp(name) == (int)n + 1);
+	CHECK(__builtin_memcmp(buf, want, n) == 0 && buf[n] == '\n');
+}
+
+/* What is asked of /proc/sys/kernel, by systemd's shell setup and others. */
+static void
+sysfiles(void)
+{
+	static struct {
+		char sysname[65], nodename[65], release[65], version[65],
+		    machine[65], domainname[65];
+	} u;
+	static char id[64];
+	unsigned long v;
+
+	OK(syscall(LINUX_SYS_uname, P(&u)));
+
+	CHECK(lists("proc/sys", "kernel"));
+	CHECK(lists("proc/sys/kernel", "random"));
+	CHECK(lists("proc/sys/kernel", "osrelease"));
+	CHECK(lists("proc/sys/kernel/random", "uuid"));
+	CHECK(lists("proc/sys/kernel/random", "boot_id"));
+	CHECK(lists("proc/sys/kernel/random", ".."));
+	FAILS(LINUX_ENOENT, open("proc/sys/kernel/nothing", LINUX_O_RDONLY));
+	FAILS(LINUX_ENOENT, open("proc/sys/kernel/random/nothing",
+	    LINUX_O_RDONLY));
+
+	holds("proc/sys/kernel/ostype", u.sysname);
+	holds("proc/sys/kernel/osrelease", u.release);
+	holds("proc/sys/kernel/hostname", u.nodename);
+	holds("proc/sys/kernel/domainname", u.domainname);
+	CHECK(number("proc/sys/kernel/pid_max") >
+	    (unsigned long)syscall(LINUX_SYS_getpid));
+	CHECK(number("proc/sys/kernel/threads-max") > 100);
+	CHECK(number("proc/sys/kernel/ngroups_max") >= 16);
+
+	/* The last capability is the last that prctl(2) knows. */
+	v = number("proc/sys/kernel/cap_last_cap");
+	CHECK(syscall(LINUX_SYS___prctl, 23, v, 0, 0, 0) >= 0);
+	FAILS(LINUX_EINVAL, syscall(LINUX_SYS___prctl, 23, v + 1, 0, 0, 0));
+
+	/* One id for this boot, a new one at each reading. */
+	CHECK(slurp("proc/sys/kernel/random/boot_id") == 37);
+	uuid(buf);
+	__builtin_memcpy(id, buf, 38);
+	slurp("proc/sys/kernel/random/boot_id");
+	CHECK(__builtin_memcmp(id, buf, 38) == 0);
+	CHECK(slurp("proc/sys/kernel/random/uuid") == 37);
+	uuid(buf);
+	CHECK(__builtin_memcmp(id, buf, 38) != 0);
+	__builtin_memcpy(id, buf, 38);
+	slurp("proc/sys/kernel/random/uuid");
+	uuid(buf);
+	CHECK(__builtin_memcmp(id, buf, 38) != 0);
+	byte_by_byte("proc/sys/kernel/random/uuid", 37);
+	uuid(buf);
+
+	CHECK(number("proc/sys/kernel/random/entropy_avail") == 256);
+	CHECK(number("proc/sys/kernel/random/poolsize") == 256);
+}
+
 void __attribute__((__force_align_arg_pointer__))
 _start(void)
 {
@@ -896,6 +1008,7 @@ _start(void)
 	vmstat();
 	self();
 	others();
+	sysfiles();
 #endif
 	exit(0);
 }

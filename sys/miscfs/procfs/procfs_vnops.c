@@ -220,7 +220,8 @@ static const struct proc_target proc_sys_targets[] = {
         /*        name              type            validp */
 	{ DT_DIR, N("."),	PFSsys,		procfs_validfile_linux },
 	{ DT_DIR, N(".."),	PFSroot,	NULL },
-	{ DT_REG, N("fs"),	PFSsysfs,	procfs_validfile_linux },
+	{ DT_DIR, N("fs"),	PFSsysfs,	procfs_validfile_linux },
+	{ DT_DIR, N("kernel"),	PFSsyskern,	procfs_validfile_linux },
 #undef N
 };
 static const int nproc_sys_targets =
@@ -809,7 +810,21 @@ procfs_getattr(void *v)
 		vap->va_uid = vap->va_gid = 0;
 		break;
 
-	case PFSsys:	/* proc/sys only contains "fs" */
+	case PFSsys:	/* proc/sys contains "fs" and "kernel" */
+		vap->va_nlink = 4;
+		vap->va_uid = vap->va_gid = 0;
+		break;
+
+	case PFSsyskern:	/* "random", or one of the files */
+		vap->va_nlink = pfs->pfs_fd == -1 ? 3 : 1;
+		vap->va_uid = vap->va_gid = 0;
+		break;
+
+	case PFSsysrandom:
+		vap->va_nlink = pfs->pfs_fd == -1 ? 2 : 1;
+		vap->va_uid = vap->va_gid = 0;
+		break;
+
 	case PFSsysfs:	/* proc/sys/fs only contains "mqueue" */
 		vap->va_nlink = 3;
 		vap->va_uid = vap->va_gid = 0;
@@ -937,6 +952,8 @@ procfs_getattr(void *v)
 	case PFSversion:
 	case PFSsys:
 	case PFSsysfs:
+	case PFSsyskern:
+	case PFSsysrandom:
 	case PFSmqueue:
 	case PFSmq_msg_def:
 	case PFSmq_msg_max:
@@ -1329,6 +1346,31 @@ procfs_lookup(void *v)
 		procfs_proc_unlock(p);
 		return error;
 	}
+	case PFSsyskern:
+	case PFSsysrandom: {
+		const char *name;
+		int n;
+
+		if (pfs->pfs_fd != -1)
+			return ENOTDIR;
+		if (cnp->cn_flags & ISDOTDOT)
+			return procfs_allocvp(dvp->v_mount, vpp, 0,
+			    pfs->pfs_type == PFSsyskern ? PFSsys : PFSsyskern,
+			    -1);
+		if (pfs->pfs_type == PFSsyskern &&
+		    CNEQ(cnp, "random", 6))
+			return procfs_allocvp(dvp->v_mount, vpp, 0,
+			    PFSsysrandom, -1);
+		for (n = 0; (name = procfs_sysfile_name(pfs->pfs_type, n)) !=
+		    NULL; n++) {
+			if (cnp->cn_namelen == strlen(name) &&
+			    memcmp(name, pname, cnp->cn_namelen) == 0)
+				return procfs_allocvp(dvp->v_mount, vpp, 0,
+				    pfs->pfs_type, n);
+		}
+		return ENOENT;
+	}
+
 	case PFSsys:
 	case PFSsysfs:
 	case PFSmqueue:
@@ -1683,6 +1725,60 @@ procfs_readdir(void *v)
 	/*
 	 * misc subdirectories
 	 */
+	case PFSsyskern:
+	case PFSsysrandom: {
+		const pfstype type = pfs->pfs_type;
+		/* ".", "..", and in sys/kernel "random", come first. */
+		const int nfixed = type == PFSsyskern ? 3 : 2;
+		int nentries = nfixed;
+
+		if (pfs->pfs_fd != -1) {
+			error = ENOTDIR;
+			break;
+		}
+		while (procfs_sysfile_name(type, nentries - nfixed) != NULL)
+			nentries++;
+		if (ap->a_ncookies) {
+			ncookies = imax(0, imin(ncookies, nentries - i));
+			cookies = malloc(ncookies * sizeof(off_t),
+			    M_TEMP, M_WAITOK);
+			*ap->a_cookies = cookies;
+		}
+
+		for (; uio->uio_resid >= UIO_MX && i < nentries; i++) {
+			const char *name;
+
+			d.d_type = DT_DIR;
+			if (i == 0) {
+				name = ".";
+				d.d_fileno = PROCFS_FILENO(0, type, -1);
+			} else if (i == 1) {
+				name = "..";
+				d.d_fileno = PROCFS_FILENO(0,
+				    type == PFSsyskern ? PFSsys : PFSsyskern,
+				    -1);
+			} else if (i < nfixed) {
+				name = "random";
+				d.d_fileno = PROCFS_FILENO(0, PFSsysrandom,
+				    -1);
+			} else {
+				name = procfs_sysfile_name(type, i - nfixed);
+				d.d_fileno = PROCFS_FILENO(0, type,
+				    i - nfixed);
+				d.d_type = DT_REG;
+			}
+			d.d_namlen = strlen(name);
+			memcpy(d.d_name, name, d.d_namlen + 1);
+			if ((error = uiomove(&d, UIO_MX, uio)) != 0)
+				break;
+			if (cookies)
+				*cookies++ = i + 1;
+			nc++;
+		}
+		ncookies = nc;
+		break;
+	}
+
 	case PFSsys:
 	case PFSsysfs:
 	case PFSmqueue:

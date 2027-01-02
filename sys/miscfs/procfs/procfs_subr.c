@@ -316,6 +316,11 @@ procfs_rw(void *v)
 		error = procfs_dosysvipc_shm(curl, p, pfs, uio);
 		break;
 
+	case PFSsyskern:
+	case PFSsysrandom:
+		error = procfs_dosysfile(curl, p, pfs, uio);
+		break;
+
 	case PFSmq_msg_def:
 		error = procfs_domq_msg_def(curl, p, pfs, uio);
 		break;
