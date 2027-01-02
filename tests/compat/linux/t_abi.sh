@@ -18,6 +18,7 @@ section()
 {
 	local name="$1" descr="$2" bits
 
+	SECTIONS="${SECTIONS} ${name}"
 	for bits in "" 32; do
 		atf_test_case "${name}${bits}"
 		eval "${name}${bits}_head() {
@@ -65,8 +66,7 @@ atf_init_test_cases()
 {
 	local s
 
-	for s in siginfo timers wait msgflags accept4 soerror socktimeo \
-	    sockbuf multicast keepalive ifflags statfs termios badflags rlimit epoll; do
+	for s in ${SECTIONS}; do
 		atf_add_test_case "${s}"
 		atf_add_test_case "${s}32"
 	done
