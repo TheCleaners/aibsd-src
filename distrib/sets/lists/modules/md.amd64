@@ -234,6 +234,8 @@
 ./@MODULEDIR@/sljit/sljit.kmod			modules-base-kernel	kmod,sljit
 ./@MODULEDIR@/syscallemu			modules-base-kernel	kmod
 ./@MODULEDIR@/syscallemu/syscallemu.kmod	modules-base-kernel	kmod
+./@MODULEDIR@/sysfs_pci			modules-base-kernel	kmod
+./@MODULEDIR@/sysfs_pci/sysfs_pci.kmod	modules-base-kernel	kmod
 ./@MODULEDIR@/tco				modules-base-kernel	kmod
 ./@MODULEDIR@/tco/tco.kmod			modules-base-kernel	kmod
 ./@MODULEDIR@/thinkpad				modules-base-kernel	kmod

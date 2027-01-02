@@ -278,6 +278,7 @@ SUBDIR+=	nvmm
 #SUBDIR+=	hifn
 SUBDIR+=	if_iavf
 SUBDIR+=	if_ixl
+SUBDIR+=	sysfs_pci
 SUBDIR+=	ubsec
 .endif
 

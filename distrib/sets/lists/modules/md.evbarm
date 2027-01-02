@@ -6,5 +6,7 @@
 ./@MODULEDIR@/if_iavf/if_iavf.kmod		modules-base-kernel	kmod
 ./@MODULEDIR@/if_ixl				modules-base-kernel	kmod
 ./@MODULEDIR@/if_ixl/if_ixl.kmod		modules-base-kernel	kmod
+./@MODULEDIR@/sysfs_pci			modules-base-kernel	kmod
+./@MODULEDIR@/sysfs_pci/sysfs_pci.kmod	modules-base-kernel	kmod
 ./@MODULEDIR@/ubsec				modules-base-kernel	kmod
 ./@MODULEDIR@/ubsec/ubsec.kmod			modules-base-kernel	kmod

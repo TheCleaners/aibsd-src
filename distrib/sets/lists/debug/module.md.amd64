@@ -222,6 +222,8 @@
 ./usr/libdata/debug/@MODULEDIR@/sljit/sljit.kmod.debug			modules-base-kernel	kmod,sljit,debug
 ./usr/libdata/debug/@MODULEDIR@/syscallemu			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/syscallemu/syscallemu.kmod.debug	modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/sysfs_pci			modules-base-kernel	kmod,debug
+./usr/libdata/debug/@MODULEDIR@/sysfs_pci/sysfs_pci.kmod.debug	modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/tco				modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/tco/tco.kmod.debug			modules-base-kernel	kmod,debug
 ./usr/libdata/debug/@MODULEDIR@/thinkpad				modules-base-kernel	kmod,debug
