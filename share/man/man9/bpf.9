@@ -24,7 +24,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 11, 2026
+.Dd January 1, 2027
 .Dt BPF 9
 .Os
 .Sh NAME
@@ -39,6 +39,20 @@
 .Fa "int (*fn)(struct ifnet *, struct mbuf *, void *)" "void *arg"
 .Fa "u_int maxlen"
 .Fc
+.Ft struct bpf_client *
+.Fn bpf_client_create "bpf_client_fn_t fn" "void *arg"
+.Ft void
+.Fn bpf_client_destroy "struct bpf_client *bc"
+.Ft int
+.Fn bpf_client_bind "struct bpf_client *bc" "struct ifnet *ifp"
+.Ft void
+.Fn bpf_client_unbind "struct bpf_client *bc"
+.Ft int
+.Fo bpf_client_output
+.Fa "struct bpf_client *bc" "struct ifnet *ifp" "struct mbuf *m" "sa_family_t af"
+.Fc
+.Ft int
+.Fn bpf_if_dlt "struct ifnet *ifp" "u_int *dltp"
 .Sh DESCRIPTION
 .Nm
 is called via an operations vector described by the following struct:
@@ -124,6 +138,78 @@ It may be called before
 is present in the kernel, as
 .Fn bpf_attach2
 may.
+.Ss Listeners within the kernel
+Kernel code that shows packets to programs in another way than
+.Xr bpf 4
+does listens at the same taps.
+.Fn bpf_client_create
+makes a listener that hands each packet to
+.Fa fn
+with
+.Fa arg ;
+it returns
+.Dv NULL
+if
+.Nm
+is absent.
+.Fn bpf_client_bind
+makes it listen at the interface
+.Fa ifp ,
+or, if
+.Fa ifp
+is
+.Dv NULL ,
+at every interface, those attached later too.
+It returns
+.Er ENXIO
+for an interface without a tap.
+Only the tap of an interface's own link type is listened to, not those
+attached beside it with
+.Fn bpf_attach2 .
+.Fn bpf_client_unbind
+stops the listening, and
+.Fn bpf_client_destroy
+frees the listener.
+Both wait for calls of
+.Fa fn
+in progress.
+.Pp
+.Fa fn
+is given a
+.Vt struct bpf_tap
+that names the interface, the link type, the direction, the packet as
+tapped
+.Pq Fa bt_m ,
+the mbuf with its packet header if there is one
+.Pq Fa bt_pkt ,
+its length, and in
+.Fa bt_own
+whether this listener sent it.
+It runs in a
+.Xr pserialize 9
+read section, in thread or soft interrupt context: it must not sleep or
+take an adaptive lock, and it must copy what it keeps.
+.Pp
+.Fn bpf_client_output
+sends a frame on an interface, as a write to a
+.Xr bpf 4
+descriptor does, and frees
+.Fa m .
+For Ethernet
+.Fa m
+begins with the link header; for the
+.Dv DLT_NULL
+and
+.Dv DLT_RAW
+link types it is the network packet of the family
+.Fa af .
+A loopback interface carries only what a protocol takes; a packet of
+family
+.Dv AF_UNSPEC
+is shown to those who listen there and goes no further.
+.Fn bpf_if_dlt
+stores the link type of the interface's own tap in
+.Fa dltp .
 .Sh CODE REFERENCES
 The
 .Nm

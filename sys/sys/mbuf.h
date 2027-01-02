@@ -822,6 +822,7 @@ int	m_tag_copy_chain(struct mbuf *, struct mbuf *);
 #define PACKET_TAG_80211_XMIT_PARAMS	33 /* 802.11 raw tx parameters */
 #define PACKET_TAG_80211_RECV_PARAMS	34 /* 802.11 rx statistics */
 #define PACKET_TAG_80211_TOA_PARAMS	35 /* 802.11 time of arrival */
+#define PACKET_TAG_BPF_CLIENT		36 /* sent by an in-kernel bpf listener */
 
 /*
  * Return the number of bytes in the mbuf chain, m.

@@ -64,7 +64,7 @@ typedef	u_int bpf_u_int32;
 #define BPF_WORDALIGN(x) (((x)+(BPF_ALIGNMENT-1))&~(BPF_ALIGNMENT-1))
 #define BPF_WORDALIGN32(x) (((x)+(BPF_ALIGNMENT32-1))&~(BPF_ALIGNMENT32-1))
 
-#define BPF_MAXINSNS 512
+#define BPF_MAXINSNS 4096
 #define BPF_DFLTBUFSIZE (1024*1024)	/* default static upper limit */
 #define BPF_MAXBUFSIZE (1024*1024*16)	/* hard limit on sysctl'able value */
 #define BPF_MINBUFSIZE 32
@@ -434,6 +434,7 @@ struct bpf_ctx {
 #endif
 
 #ifdef _KERNEL
+#include <sys/atomic.h>
 #include <net/bpfjit.h>
 #include <net/if.h>
 
@@ -445,6 +446,32 @@ struct bpf_if;
  * interface's output function.
  */
 typedef int (*bpf_write_fn_t)(struct ifnet *, struct mbuf *, void *);
+
+/*
+ * A listener within the kernel (bpf_client_create).  It is handed every
+ * packet at the tap of one interface, or of all of them, whole and
+ * unfiltered, with the link header of the interface's own link type.
+ */
+struct bpf_client;
+
+struct bpf_tap {
+	struct ifnet		*bt_ifp;
+	u_int			 bt_dlt;	/* DLT_* of the packet */
+	u_int			 bt_direction;	/* BPF_D_IN or BPF_D_OUT */
+	const struct mbuf	*bt_m;		/* link header and packet */
+	const struct mbuf	*bt_pkt;	/* for m_flags and m_pkthdr,
+						 * or NULL */
+	u_int			 bt_len;	/* bytes in bt_m */
+	bool			 bt_own;	/* the listener sent it */
+};
+
+/*
+ * Called where the packet is tapped, in a pserialize read section and
+ * possibly with locks of the network stack held: it must not sleep, nor
+ * take an adaptive lock that is held across anything that does, nor a
+ * socket lock.
+ */
+typedef void (*bpf_client_fn_t)(void *, const struct bpf_tap *);
 
 struct bpf_ops {
 	void (*bpf_attach)(struct ifnet *, u_int, u_int, struct bpf_if **);
@@ -468,6 +495,14 @@ struct bpf_ops {
 
 	int (*bpf_set_write)(struct ifnet *, u_int, bpf_write_fn_t, void *,
 	    u_int);
+
+	struct bpf_client *(*bpf_client_create)(bpf_client_fn_t, void *);
+	void (*bpf_client_destroy)(struct bpf_client *);
+	int (*bpf_client_bind)(struct bpf_client *, struct ifnet *);
+	void (*bpf_client_unbind)(struct bpf_client *);
+	int (*bpf_client_output)(struct bpf_client *, struct ifnet *,
+	    struct mbuf *, sa_family_t);
+	int (*bpf_if_dlt)(struct ifnet *, u_int *);
 };
 
 extern struct bpf_ops *bpf_ops;
@@ -484,14 +519,20 @@ bpf_attach2(struct ifnet *_ifp, u_int _dlt, u_int _hdrlen, struct bpf_if **_dp)
 	bpf_ops->bpf_attach(_ifp, _dlt, _hdrlen, _dp);
 }
 
+/*
+ * The tap pointer of an interface comes and goes with the listeners:
+ * read it once.
+ */
 static __inline void
 bpf_mtap(struct ifnet *_ifp, struct mbuf *_m, u_int _direction)
 {
-	if (_ifp->if_bpf) {
+	struct bpf_if *_bp = atomic_load_consume(&_ifp->if_bpf);
+
+	if (_bp) {
 		if (_ifp->if_bpf_mtap) {
-			_ifp->if_bpf_mtap(_ifp->if_bpf, _m, _direction);
+			_ifp->if_bpf_mtap(_bp, _m, _direction);
 		} else {
-			bpf_ops->bpf_mtap(_ifp->if_bpf, _m, _direction);
+			bpf_ops->bpf_mtap(_bp, _m, _direction);
 		}
 	}
 }
@@ -514,8 +555,10 @@ static __inline void
 bpf_mtap_af(struct ifnet *_ifp, uint32_t _af, struct mbuf *_m,
     u_int _direction)
 {
-	if (_ifp->if_bpf)
-		bpf_ops->bpf_mtap_af(_ifp->if_bpf, _af, _m, _direction);
+	struct bpf_if *_bp = atomic_load_consume(&_ifp->if_bpf);
+
+	if (_bp)
+		bpf_ops->bpf_mtap_af(_bp, _af, _m, _direction);
 }
 
 static __inline void
@@ -549,8 +592,10 @@ bpf_mtap_sl_in(struct ifnet *_ifp, u_char *_hdr, struct mbuf **_m)
 static __inline void
 bpf_mtap_sl_out(struct ifnet *_ifp, u_char *_hdr, struct mbuf *_m)
 {
-	if (_ifp->if_bpf)
-		bpf_ops->bpf_mtap_sl_out(_ifp->if_bpf, _hdr, _m);
+	struct bpf_if *_bp = atomic_load_consume(&_ifp->if_bpf);
+
+	if (_bp)
+		bpf_ops->bpf_mtap_sl_out(_bp, _hdr, _m);
 }
 
 static __inline void
@@ -595,6 +640,61 @@ bpf_set_write(struct ifnet *_ifp, u_int _dlt, bpf_write_fn_t _fn, void *_arg,
     u_int _maxlen)
 {
 	return bpf_ops->bpf_set_write(_ifp, _dlt, _fn, _arg, _maxlen);
+}
+
+/*
+ * An in-kernel listener, for whom may capture: the caller checks the
+ * privilege.  NULL without bpf.
+ */
+static __inline struct bpf_client *
+bpf_client_create(bpf_client_fn_t _fn, void *_arg)
+{
+	return bpf_ops->bpf_client_create(_fn, _arg);
+}
+
+static __inline void
+bpf_client_destroy(struct bpf_client *_bc)
+{
+	bpf_ops->bpf_client_destroy(_bc);
+}
+
+/*
+ * Listen on _ifp, or on every interface, those that come later too, if
+ * _ifp is NULL; in place of what was listened on before.  The caller
+ * holds a reference to _ifp and unbinds no later than when the interface
+ * is detached (PFIL_IFNET_DETACH).
+ */
+static __inline int
+bpf_client_bind(struct bpf_client *_bc, struct ifnet *_ifp)
+{
+	return bpf_ops->bpf_client_bind(_bc, _ifp);
+}
+
+/* On return the listener's function is not running and will not be called. */
+static __inline void
+bpf_client_unbind(struct bpf_client *_bc)
+{
+	bpf_ops->bpf_client_unbind(_bc);
+}
+
+/*
+ * Send a packet out of _ifp, as write(2) to a bpf descriptor does.  The
+ * packet begins with its link header if the link type is DLT_EN10MB, and
+ * with the network packet, of family _af, if it has none.  Always frees
+ * the mbuf.  _bc, if not NULL, is told apart by its own tap (bt_own).
+ */
+static __inline int
+bpf_client_output(struct bpf_client *_bc, struct ifnet *_ifp, struct mbuf *_m,
+    sa_family_t _af)
+{
+	return bpf_ops->bpf_client_output(_bc, _ifp, _m, _af);
+}
+
+/* The link type of the packets at the tap of _ifp. */
+static __inline int
+bpf_if_dlt(struct ifnet *_ifp, u_int *_dlt)
+{
+	return bpf_ops->bpf_if_dlt(_ifp, _dlt);
 }
 
 void	bpf_setops(void);

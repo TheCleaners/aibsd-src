@@ -54,6 +54,11 @@ static void bpf_stub_detach(struct ifnet *);
 static int bpf_stub_set_write(struct ifnet *, u_int, bpf_write_fn_t, void *,
     u_int);
 
+static struct bpf_client *bpf_stub_client_create(bpf_client_fn_t, void *);
+static int bpf_stub_client_bind(struct bpf_client *, struct ifnet *);
+static int bpf_stub_client_output(struct bpf_client *, struct ifnet *,
+    struct mbuf *, sa_family_t);
+static int bpf_stub_if_dlt(struct ifnet *, u_int *);
 static void bpf_stub_null(void);
 static void bpf_stub_warn(void);
 
@@ -76,6 +81,14 @@ struct bpf_ops bpf_ops_stub = {
 	.bpf_mtap_softint =		(void *)bpf_stub_warn,
 
 	.bpf_set_write =	bpf_stub_set_write,
+
+	/* There is no listening before the bpf module is there. */
+	.bpf_client_create =	bpf_stub_client_create,
+	.bpf_client_destroy =	(void *)bpf_stub_null,
+	.bpf_client_bind =	bpf_stub_client_bind,
+	.bpf_client_unbind =	(void *)bpf_stub_null,
+	.bpf_client_output =	bpf_stub_client_output,
+	.bpf_if_dlt =		bpf_stub_if_dlt,
 };
 struct bpf_ops *bpf_ops;
 
@@ -188,6 +201,36 @@ bpf_stub_set_write(struct ifnet *ifp, u_int dlt, bpf_write_fn_t fn, void *arg,
 	}
 	mutex_exit(&handovermtx);
 	return error;
+}
+
+static struct bpf_client *
+bpf_stub_client_create(bpf_client_fn_t fn, void *arg)
+{
+
+	return NULL;
+}
+
+static int
+bpf_stub_client_bind(struct bpf_client *bc, struct ifnet *ifp)
+{
+
+	return EOPNOTSUPP;
+}
+
+static int
+bpf_stub_client_output(struct bpf_client *bc, struct ifnet *ifp,
+    struct mbuf *m, sa_family_t af)
+{
+
+	m_freem(m);
+	return EOPNOTSUPP;
+}
+
+static int
+bpf_stub_if_dlt(struct ifnet *ifp, u_int *dltp)
+{
+
+	return EOPNOTSUPP;
 }
 
 static void

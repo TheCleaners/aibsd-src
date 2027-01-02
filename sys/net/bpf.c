@@ -130,6 +130,7 @@ static struct percpu	*bpf_gstats_percpu; /* struct bpf_stat */
  * - bpf_mtx (adaptive mutex) protects:
  *   - Gobal lists: bpf_iflist and bpf_dlist
  *   - struct bpf_if
+ *   - in-kernel listeners (bpf_clist, iterated with psz)
  *   - bpf_close
  *   - bpf_psz (pserialize)
  * - struct bpf_d has two mutexes:
@@ -174,6 +175,24 @@ bpf_if_release(struct bpf_if *bp, struct psref *psref)
  */
 static struct pslist_head bpf_iflist;
 static struct pslist_head bpf_dlist;
+
+/* Listeners within the kernel. */
+struct bpf_client {
+	struct pslist_entry	bc_entry;
+	bpf_client_fn_t		bc_fn;
+	void			*bc_arg;
+	struct ifnet		*bc_ifp;	/* NULL: every interface */
+	uint64_t		bc_serial;	/* marks what it sends */
+	bool			bc_bound;	/* on bpf_clist */
+};
+static struct pslist_head bpf_clist;
+static uint64_t bpf_client_serial;
+
+/* What a listener's own packets carry until they are tapped. */
+struct bpf_sent {
+	uint64_t	bs_serial;
+	u_int		bs_ifindex;
+};
 
 /* Macros for bpf_d on bpf_dlist */
 #define BPF_DLIST_WRITER_INSERT_HEAD(__d)				\
@@ -231,7 +250,8 @@ static int	bpf_allocbufs(struct bpf_d *);
 static u_int	bpf_xfilter(struct bpf_filter **, void *, u_int, u_int);
 static void	bpf_deliver(struct bpf_if *,
 		    void *(*cpfn)(void *, const void *, size_t),
-		    void *, u_int, u_int, const u_int);
+		    void *, u_int, u_int, const u_int, const struct mbuf *);
+static void	bpf_if_arm(struct bpf_if *);
 static void	bpf_freed(struct bpf_d *);
 static void	bpf_free_filter(struct bpf_filter *);
 static void	bpf_ifname(struct ifnet *, struct ifreq *);
@@ -467,7 +487,7 @@ bpf_attachd(struct bpf_d *d, struct bpf_if *bp)
 	d->bd_bif = bp;
 	BPFIF_DLIST_WRITER_INSERT_HEAD(bp, d);
 
-	*bp->bif_driverp = bp;
+	bpf_if_arm(bp);
 
 	SLIST_FOREACH(t, &bp->bif_trackers, bet_entries) {
 		t->bet_notify(bp, bp->bif_ifp, bp->bif_dlt,
@@ -517,12 +537,8 @@ bpf_detachd(struct bpf_d *d)
 
 	pserialize_perform(bpf_psz);
 
-	if (BPFIF_DLIST_WRITER_EMPTY(bp)) {
-		/*
-		 * Let the driver know that there are no more listeners.
-		 */
-		*d->bd_bif->bif_driverp = NULL;
-	}
+	/* Let the driver know if there are no more listeners. */
+	bpf_if_arm(bp);
 
 	d->bd_bif = NULL;
 
@@ -542,6 +558,7 @@ bpf_init(void)
 
 	PSLIST_INIT(&bpf_iflist);
 	PSLIST_INIT(&bpf_dlist);
+	PSLIST_INIT(&bpf_clist);
 
 	bpf_gstats_percpu = percpu_alloc(sizeof(struct bpf_stat));
 
@@ -1708,9 +1725,59 @@ bpf_xfilter(struct bpf_filter **filter, void *pkt, u_int pktlen, u_int buflen)
  * pktlen    length of the packet
  * direction BPF_D_IN or BPF_D_OUT
  */
+/*
+ * Only the tap of an interface's own link type has in-kernel listeners:
+ * the others show the same packets in another form.
+ */
+static inline bool
+bpf_if_primary(const struct bpf_if *bp)
+{
+
+	return bp->bif_driverp == &bp->bif_ifp->if_bpf;
+}
+
+static void
+bpf_deliver_clients(struct bpf_if *bp, const struct mbuf *m, u_int pktlen,
+    const u_int direction)
+{
+	struct bpf_client *bc;
+	struct bpf_sent sent = { 0, 0 };
+	struct bpf_tap bt;
+	struct m_tag *mtag;
+	const struct mbuf *pkt;
+
+	/* Some taps put a made-up link header in front of the packet. */
+	if ((m->m_flags & M_PKTHDR) != 0)
+		pkt = m;
+	else if (m->m_next != NULL && (m->m_next->m_flags & M_PKTHDR) != 0)
+		pkt = m->m_next;
+	else
+		pkt = NULL;
+
+	if (direction == BPF_D_OUT && pkt != NULL &&
+	    (mtag = m_tag_find(pkt, PACKET_TAG_BPF_CLIENT)) != NULL)
+		memcpy(&sent, mtag + 1, sizeof(sent));
+
+	bt.bt_ifp = bp->bif_ifp;
+	bt.bt_dlt = bp->bif_dlt;
+	bt.bt_direction = direction;
+	bt.bt_m = m;
+	bt.bt_pkt = pkt;
+	bt.bt_len = pktlen;
+
+	PSLIST_READER_FOREACH(bc, &bpf_clist, struct bpf_client, bc_entry) {
+		if (bc->bc_ifp != NULL && bc->bc_ifp != bp->bif_ifp)
+			continue;
+		bt.bt_own = sent.bs_serial == bc->bc_serial &&
+		    sent.bs_ifindex == bp->bif_ifp->if_index;
+		(*bc->bc_fn)(bc->bc_arg, &bt);
+	}
+}
+
 static inline void
 bpf_deliver(struct bpf_if *bp, void *(*cpfn)(void *, const void *, size_t),
-    void *pkt, u_int pktlen, u_int buflen, const u_int direction)
+    void *pkt, u_int pktlen, u_int buflen, const u_int direction,
+    const struct mbuf *m)
 {
 	bool gottime = false;
 	struct timespec ts;
@@ -1749,6 +1816,8 @@ bpf_deliver(struct bpf_if *bp, void *(*cpfn)(void *, const void *, size_t),
 		/* Assume catchpacket doesn't sleep */
 		catchpacket(d, pkt, pktlen, slen, cpfn, &ts);
 	}
+	if (bpf_if_primary(bp))
+		bpf_deliver_clients(bp, m, pktlen, direction);
 	pserialize_read_exit(s);
 }
 
@@ -1782,7 +1851,7 @@ _bpf_mtap2(struct bpf_if *bp, void *data, u_int dlen, struct mbuf *m,
 	mb.m_data = data;
 	mb.m_len = dlen;
 
-	bpf_deliver(bp, bpf_mcpy, &mb, pktlen, 0, direction);
+	bpf_deliver(bp, bpf_mcpy, &mb, pktlen, 0, direction, &mb);
 }
 
 /*
@@ -1819,7 +1888,7 @@ _bpf_mtap(struct bpf_if *bp, struct mbuf *m, u_int direction)
 		buflen = 0;
 	}
 
-	bpf_deliver(bp, cpfn, marg, pktlen, buflen, direction);
+	bpf_deliver(bp, cpfn, marg, pktlen, buflen, direction, m);
 }
 
 /*
@@ -1964,13 +2033,17 @@ bpf_mtap_si(void *arg)
 static void
 _bpf_mtap_softint(struct ifnet *ifp, struct mbuf *m)
 {
-	struct bpf_if *bp = ifp->if_bpf;
+	struct bpf_if *bp = atomic_load_consume(&ifp->if_bpf);
 	struct mbuf *dup;
 
 	KASSERT(cpu_intr_p());
 
+	if (bp == NULL)
+		return;
 	/* To avoid extra invocations of the softint */
-	if (BPFIF_DLIST_READER_EMPTY(bp))
+	if (BPFIF_DLIST_READER_EMPTY(bp) &&
+	    PSLIST_READER_FIRST(&bpf_clist, struct bpf_client,
+	    bc_entry) == NULL)
 		return;
 	KASSERT(bp->bif_si != NULL);
 
@@ -2204,9 +2277,8 @@ _bpfattach(struct ifnet *ifp, u_int dlt, u_int hdrlen, struct bpf_if **driverp)
 
 	BPF_IFLIST_WRITER_INSERT_HEAD(bp);
 
-	*bp->bif_driverp = NULL;
-
 	bp->bif_hdrlen = hdrlen;
+	bpf_if_arm(bp);
 	mutex_exit(&bpf_mtx);
 #if 0
 	printf("bpf: %s attached with dlt %x\n", ifp->if_xname, dlt);
@@ -2267,6 +2339,8 @@ again:
 	BPF_IFLIST_WRITER_FOREACH(bp) {
 		if (bp->bif_ifp == ifp) {
 			BPF_IFLIST_WRITER_REMOVE(bp);
+			/* In-kernel listeners keep it armed until here. */
+			*bp->bif_driverp = NULL;
 
 			pserialize_perform(bpf_psz);
 			psref_target_destroy(&bp->bif_psref, bpf_psref_class);
@@ -2704,6 +2778,271 @@ _bpf_deregister_track_event(struct bpf_if **driverp,
 	return ret;
 }
 
+/* Point the driver at the tap if anything listens there. */
+static void
+bpf_if_arm(struct bpf_if *bp)
+{
+	struct bpf_client *bc;
+	bool armed = !BPFIF_DLIST_WRITER_EMPTY(bp);
+
+	KASSERT(mutex_owned(&bpf_mtx));
+
+	if (!armed && bpf_if_primary(bp)) {
+		PSLIST_WRITER_FOREACH(bc, &bpf_clist, struct bpf_client,
+		    bc_entry) {
+			if (bc->bc_ifp == NULL || bc->bc_ifp == bp->bif_ifp) {
+				armed = true;
+				break;
+			}
+		}
+	}
+	atomic_store_release(bp->bif_driverp, armed ? bp : NULL);
+}
+
+static void
+bpf_arm_all(void)
+{
+	struct bpf_if *bp;
+
+	KASSERT(mutex_owned(&bpf_mtx));
+
+	BPF_IFLIST_WRITER_FOREACH(bp) {
+		bpf_if_arm(bp);
+	}
+}
+
+static struct bpf_client *
+_bpf_client_create(bpf_client_fn_t fn, void *arg)
+{
+	struct bpf_client *bc;
+
+	bc = kmem_zalloc(sizeof(*bc), KM_SLEEP);
+	PSLIST_ENTRY_INIT(bc, bc_entry);
+	bc->bc_fn = fn;
+	bc->bc_arg = arg;
+	mutex_enter(&bpf_mtx);
+	bc->bc_serial = ++bpf_client_serial;
+	mutex_exit(&bpf_mtx);
+	return bc;
+}
+
+static void
+bpf_client_unlink(struct bpf_client *bc)
+{
+
+	KASSERT(mutex_owned(&bpf_mtx));
+
+	if (!bc->bc_bound)
+		return;
+	PSLIST_WRITER_REMOVE(bc, bc_entry);
+	pserialize_perform(bpf_psz);
+	PSLIST_ENTRY_DESTROY(bc, bc_entry);
+	PSLIST_ENTRY_INIT(bc, bc_entry);
+	bc->bc_bound = false;
+}
+
+static int
+_bpf_client_bind(struct bpf_client *bc, struct ifnet *ifp)
+{
+	struct bpf_if *bp;
+
+	mutex_enter(&bpf_mtx);
+	if (ifp != NULL) {
+		BPF_IFLIST_WRITER_FOREACH(bp) {
+			if (bp->bif_ifp == ifp && bpf_if_primary(bp))
+				break;
+		}
+		if (bp == NULL) {
+			mutex_exit(&bpf_mtx);
+			return ENXIO;
+		}
+	}
+	bpf_client_unlink(bc);
+	bc->bc_ifp = ifp;
+	PSLIST_WRITER_INSERT_HEAD(&bpf_clist, bc, bc_entry);
+	bc->bc_bound = true;
+	bpf_arm_all();
+	mutex_exit(&bpf_mtx);
+	return 0;
+}
+
+static void
+_bpf_client_unbind(struct bpf_client *bc)
+{
+
+	mutex_enter(&bpf_mtx);
+	bpf_client_unlink(bc);
+	bpf_arm_all();
+	mutex_exit(&bpf_mtx);
+}
+
+static void
+_bpf_client_destroy(struct bpf_client *bc)
+{
+
+	_bpf_client_unbind(bc);
+	PSLIST_ENTRY_DESTROY(bc, bc_entry);
+	kmem_free(bc, sizeof(*bc));
+}
+
+/* The tap of ifp's own link type, held; or NULL. */
+static struct bpf_if *
+bpf_if_acquire_primary(struct ifnet *ifp, struct psref *psref)
+{
+	struct bpf_if *bp;
+	int s;
+
+	s = pserialize_read_enter();
+	BPF_IFLIST_READER_FOREACH(bp) {
+		if (bp->bif_ifp == ifp && bpf_if_primary(bp)) {
+			bpf_if_acquire(bp, psref);
+			break;
+		}
+	}
+	pserialize_read_exit(s);
+	return bp;
+}
+
+static int
+_bpf_if_dlt(struct ifnet *ifp, u_int *dltp)
+{
+	struct bpf_if *bp;
+	struct psref psref;
+	int bound;
+
+	bound = curlwp_bind();
+	bp = bpf_if_acquire_primary(ifp, &psref);
+	if (bp != NULL) {
+		*dltp = bp->bif_dlt;
+		bpf_if_release(bp, &psref);
+	}
+	curlwp_bindx(bound);
+	return bp == NULL ? ENXIO : 0;
+}
+
+static int
+bpf_client_mark(const struct bpf_client *bc, const struct ifnet *ifp,
+    struct mbuf *m)
+{
+	const struct bpf_sent sent = {
+		.bs_serial = bc->bc_serial,
+		.bs_ifindex = ifp->if_index,
+	};
+	struct m_tag *mtag;
+
+	mtag = m_tag_get(PACKET_TAG_BPF_CLIENT, sizeof(sent), M_NOWAIT);
+	if (mtag == NULL)
+		return ENOBUFS;
+	memcpy(mtag + 1, &sent, sizeof(sent));
+	m_tag_prepend(m, mtag);
+	return 0;
+}
+
+static int
+bpf_client_send(struct bpf_client *bc, struct bpf_if *bp, struct ifnet *ifp,
+    struct mbuf *m, sa_family_t af)
+{
+	struct sockaddr_storage ss;
+	struct sockaddr *dst = (struct sockaddr *)&ss;
+	bpf_write_fn_t wfn;
+	uint64_t maxlen;
+	size_t hlen = 0;
+	uint16_t etype;
+	int error;
+
+	KASSERT((m->m_flags & M_PKTHDR) != 0);
+
+	if (if_is_deactivated(ifp)) {
+		error = ENXIO;
+		goto bad;
+	}
+	if (bc != NULL && (error = bpf_client_mark(bc, ifp, m)) != 0)
+		goto bad;
+	m_reset_rcvif(m);
+	m_claimm(m, ifp->if_mowner);
+
+	maxlen = ifp->if_mtu;
+	wfn = atomic_load_acquire(&bp->bif_write);
+	if (wfn != NULL) {
+		if (bp->bif_write_maxlen != 0)
+			maxlen = bp->bif_write_maxlen;
+		if (m->m_pkthdr.len > maxlen) {
+			error = EMSGSIZE;
+			goto bad;
+		}
+		/* The function frees the mbuf. */
+		return (*wfn)(ifp, m, bp->bif_write_arg);
+	}
+
+	/*
+	 * Loopback takes what a protocol takes.  Anything else goes no
+	 * further than those who listen there.
+	 */
+	if (bp->bif_dlt == DLT_NULL && af == AF_UNSPEC &&
+	    (ifp->if_flags & IFF_LOOPBACK) != 0) {
+		_bpf_mtap_af(bp, AF_UNSPEC, m, BPF_D_OUT);
+		m_freem(m);
+		return 0;
+	}
+
+	memset(&ss, 0, sizeof(ss));
+	switch (bp->bif_dlt) {
+	case DLT_EN10MB:
+		hlen = sizeof(struct ether_header);
+		if (m->m_pkthdr.len < hlen) {
+			error = EINVAL;
+			goto bad;
+		}
+		dst->sa_family = pseudo_AF_HDRCMPLT;
+		m_copydata(m, 0, hlen, dst->sa_data);
+		/* A frame that carries its own VLAN tag may be longer. */
+		m_copydata(m, offsetof(struct ether_header, ether_type),
+		    sizeof(etype), &etype);
+		if (etype == htons(ETHERTYPE_VLAN))
+			maxlen += ETHER_VLAN_ENCAP_LEN;
+		break;
+	case DLT_NULL:
+	case DLT_RAW:
+		dst->sa_family = af;
+		break;
+	default:
+		error = EOPNOTSUPP;
+		goto bad;
+	}
+	dst->sa_len = sizeof(ss);
+	if (m->m_pkthdr.len - hlen > maxlen) {
+		error = EMSGSIZE;
+		goto bad;
+	}
+	m_adj(m, hlen);
+
+	return if_output_lock(ifp, ifp, m, dst, NULL);
+bad:
+	m_freem(m);
+	return error;
+}
+
+static int
+_bpf_client_output(struct bpf_client *bc, struct ifnet *ifp, struct mbuf *m,
+    sa_family_t af)
+{
+	struct bpf_if *bp;
+	struct psref psref;
+	int bound, error;
+
+	bound = curlwp_bind();
+	bp = bpf_if_acquire_primary(ifp, &psref);
+	if (bp == NULL) {
+		m_freem(m);
+		error = ENXIO;
+	} else {
+		error = bpf_client_send(bc, bp, ifp, m, af);
+		bpf_if_release(bp, &psref);
+	}
+	curlwp_bindx(bound);
+	return error;
+}
+
 struct bpf_ops bpf_ops_kernel = {
 	.bpf_attach =		_bpfattach,
 	.bpf_detach =		_bpfdetach,
@@ -2720,6 +3059,13 @@ struct bpf_ops bpf_ops_kernel = {
 
 	.bpf_mtap_softint =		_bpf_mtap_softint,
 	.bpf_mtap_softint_init =	_bpf_mtap_softint_init,
+
+	.bpf_client_create =	_bpf_client_create,
+	.bpf_client_destroy =	_bpf_client_destroy,
+	.bpf_client_bind =	_bpf_client_bind,
+	.bpf_client_unbind =	_bpf_client_unbind,
+	.bpf_client_output =	_bpf_client_output,
+	.bpf_if_dlt =		_bpf_if_dlt,
 };
 
 MODULE(MODULE_CLASS_DRIVER, bpf, "bpf_filter");
