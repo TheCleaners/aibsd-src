@@ -830,7 +830,24 @@ linux_sys___prctl(struct lwp *l, const struct linux_sys___prctl_args *uap,
 		SCARG(&slg, len) = MAXCOMLEN;
 		return sys__lwp_getname(l, &slg, retval);
 	}
-	case LINUX_PR_GET_PDEATHSIG:
+	case LINUX_PR_SET_PDEATHSIG: {
+		const uintptr_t sig = (uintptr_t)SCARG(uap, args[0]);
+		struct proc *p = l->l_proc;
+
+		if (sig >= LINUX__NSIG ||
+		    (sig != 0 && linux_to_native_signo[sig] == 0))
+			return EINVAL;
+		mutex_enter(p->p_lock);
+		p->p_pdeathsig = linux_to_native_signo[sig];
+		mutex_exit(p->p_lock);
+		return 0;
+	}
+	case LINUX_PR_GET_PDEATHSIG: {
+		const int sig =
+		    native_to_linux_signo[l->l_proc->p_pdeathsig];
+
+		return copyout(&sig, SCARG(uap, args[0]), sizeof(sig));
+	}
 	case LINUX_PR_GET_CHILD_SUBREAPER: {
 		const int zero = 0;
 

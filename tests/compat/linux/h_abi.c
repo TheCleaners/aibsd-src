@@ -190,10 +190,14 @@ long spawn(void (*)(void), void *);
 #define	NR_fchownat		SYS(260, 298)
 #define	NR_fchmodat2		452
 #define	NR_statx		SYS(332, 383)
+#define	NR_prctl		SYS(157, 172)
 #define	NR_setresuid		SYS(117, 208)	/* i386: setresuid32 */
+#define	NR_execve		SYS(59, 11)
+#define	NR_ptrace		SYS(101, 26)
 
 #define	EPERM		1
 #define	EAGAIN		11
+#define	EFAULT		14
 #define	ENODEV		19
 #define	EINVAL		22
 #define	EINPROGRESS	115
@@ -1538,6 +1542,215 @@ sec_ctty(void)
 	inchild(ctty_open);
 }
 
+/* The signal a process asks for when its parent is gone. */
+
+#define	PR_SET_PDEATHSIG	1
+#define	PR_GET_PDEATHSIG	2
+
+static const char *self;
+
+static int
+pdeathsig(void)
+{
+	int sig = -1;
+
+	EQ(call(NR_prctl, PR_GET_PDEATHSIG, &sig), 0);
+	return sig;
+}
+
+static void
+exec_self(const char *path, const char *section)
+{
+	const char *av[3] = { path, section, 0 };
+	const char *ev[1] = { 0 };
+
+	call(NR_execve, path, av, ev);
+	CHECK(!"execve");
+}
+
+static void
+sec_pdeathsig_kept(void)
+{
+
+	EQ(pdeathsig(), SIGUSR1);
+}
+
+static void
+sec_pdeathsig_cleared(void)
+{
+
+	EQ(pdeathsig(), 0);
+}
+
+static void
+pdeathsig_none(void)
+{
+
+	EQ(pdeathsig(), 0);
+}
+
+/* For a child, which starts with none. */
+static void
+pdeathsig_want(void)
+{
+
+	EQ(call(NR_prctl, PR_SET_PDEATHSIG, SIGUSR1), 0);
+	EQ(pdeathsig(), SIGUSR1);
+}
+
+static void
+pdeathsig_exec(void)
+{
+
+	pdeathsig_want();
+	exec_self(self, "pdeathsig-kept");
+}
+
+static void
+pdeathsig_setid(void)
+{
+
+	pdeathsig_want();
+	exec_self("./h_abi.setid", "pdeathsig-cleared");
+}
+
+static void
+pdeathsig_setuid(void)
+{
+
+	pdeathsig_want();
+
+	/* Nothing changes: the signal stays. */
+	EQ(call(NR_setresuid, -1, -1, -1), 0);
+	EQ(pdeathsig(), SIGUSR1);
+	EQ(call(NR_setresuid, 29999, 29999, 29999), 0);
+	EQ(pdeathsig(), 0);
+}
+
+static void
+pdeathsig_delivery(void)
+{
+	struct ksiginfo si;
+	int result[2], ready[2];
+	long mid, child;
+	char c = 0;
+
+	EQ(call(NR_pipe2, result, 0), 0);
+	mid = call(NR_fork);
+	if (mid == 0) {
+		EQ(call(NR_pipe2, ready, 0), 0);
+		child = call(NR_fork);
+		if (child == 0) {
+			const long parent = call(NR_getppid);
+
+			call(NR_alarm, 20);
+			block(BIT(SIGUSR1));
+			EQ(call(NR_prctl, PR_SET_PDEATHSIG, SIGUSR1), 0);
+			EQ(call(NR_write, ready[1], "r", 1), 1);
+			EQ(sigwait_now(BIT(SIGUSR1), &si, 5), SIGUSR1);
+			EQ(si.code, SI_USER);
+			EQ(si.u.rt.pid, parent);
+			CHECK(call(NR_getppid) != parent);
+			c = failed ? 'n' : 'y';
+			call(NR_write, result[1], &c, 1);
+			quit(failed);
+		}
+		EQ(call(NR_read, ready[0], &c, 1), 1);
+		quit(failed);
+	}
+	CHECK(mid > 0);
+	call(NR_close, result[1]);
+	EQ(call(NR_wait4, mid, 0, 0, 0), mid);
+	EQ(call(NR_read, result[0], &c, 1), 1);
+	EQ(c, 'y');
+	call(NR_close, result[0]);
+}
+
+/* The same while somebody else traces the child. */
+static void
+pdeathsig_traced(void)
+{
+	struct ksiginfo si;
+	int result[2], ready[2], go[2];
+	long mid, child = -1;
+	int status = -1;
+	char c = 0;
+
+	EQ(call(NR_pipe2, result, 0), 0);
+	EQ(call(NR_pipe2, ready, 0), 0);
+	EQ(call(NR_pipe2, go, 0), 0);
+	mid = call(NR_fork);
+	if (mid == 0) {
+		child = call(NR_fork);
+		if (child == 0) {
+			int me;
+
+			call(NR_alarm, 20);
+			block(BIT(SIGUSR1));
+			pdeathsig_want();
+			me = call(NR_getpid);
+			EQ(call(NR_write, ready[1], &me, sizeof(me)),
+			    sizeof(me));
+			EQ(sigwait_now(BIT(SIGUSR1), &si, 5), SIGUSR1);
+			c = failed ? 'n' : 'y';
+			call(NR_write, result[1], &c, 1);
+			quit(failed);
+		}
+		EQ(call(NR_read, go[0], &c, 1), 1);
+		quit(failed);
+	}
+	CHECK(mid > 0);
+	{
+		int pid = 0;
+
+		EQ(call(NR_read, ready[0], &pid, sizeof(pid)), sizeof(pid));
+		child = pid;
+	}
+	EQ(call(NR_ptrace, 16 /* PTRACE_ATTACH */, child, 0, 0), 0);
+	EQ(call(NR_wait4, child, &status, 0, 0), child);
+	EQ(status, 0x137f /* stopped by SIGSTOP */);
+	EQ(call(NR_ptrace, 7 /* PTRACE_CONT */, child, 0, 0), 0);
+	EQ(call(NR_write, go[1], "g", 1), 1);
+	EQ(call(NR_wait4, mid, 0, 0, 0), mid);
+	call(NR_close, result[1]);
+	EQ(call(NR_read, result[0], &c, 1), 1);
+	EQ(c, 'y');
+	EQ(call(NR_wait4, child, &status, 0, 0), child);
+	call(NR_close, result[0]);
+	call(NR_close, ready[0]);
+	call(NR_close, ready[1]);
+	call(NR_close, go[0]);
+	call(NR_close, go[1]);
+}
+
+static void
+sec_pdeathsig(void)
+{
+
+	EQ(pdeathsig(), 0);
+	EQ(call(NR_prctl, PR_SET_PDEATHSIG, 65), -EINVAL);
+	EQ(call(NR_prctl, PR_SET_PDEATHSIG, -1), -EINVAL);
+	EQ(call(NR_prctl, PR_SET_PDEATHSIG, SIGUSR1), 0);
+	EQ(pdeathsig(), SIGUSR1);
+	EQ(call(NR_prctl, PR_GET_PDEATHSIG, 1), -EFAULT);
+
+	/* A child does not inherit it, a new program keeps it. */
+	inchild(pdeathsig_none);
+	inchild(pdeathsig_exec);
+
+	/* It goes with a change of the effective user. */
+	if (call(NR_getuid) == 0) {
+		inchild(pdeathsig_setuid);
+		inchild(pdeathsig_setid);
+		inchild(pdeathsig_traced);
+	}
+
+	EQ(call(NR_prctl, PR_SET_PDEATHSIG, 0), 0);
+	EQ(pdeathsig(), 0);
+
+	pdeathsig_delivery();
+}
+
 /* kill(-1) is success although nobody may be signalled. */
 
 static void
@@ -1562,6 +1775,9 @@ static const struct {
 	const char *name;
 	void (*run)(void);
 } sections[] = {
+	{ "pdeathsig", sec_pdeathsig },
+	{ "pdeathsig-kept", sec_pdeathsig_kept },
+	{ "pdeathsig-cleared", sec_pdeathsig_cleared },
 	{ "killall", sec_killall },
 	{ "siginfo", sec_siginfo },
 	{ "timers", sec_timers },
@@ -1593,6 +1809,7 @@ cmain(int argc, char **argv)
 {
 	unsigned int i;
 
+	self = argv[0];
 	call(NR_alarm, 20);
 	for (i = 0; argc > 1 && i < sizeof(sections) / sizeof(sections[0]);
 	    i++) {

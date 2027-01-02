@@ -36,6 +36,12 @@ run_section()
 
 	h_ensure_emul_exists
 	[ -z "$2" ] || ensure_emul32_exists
+	if [ "$1" = pdeathsig ] && [ "$(id -u)" = 0 ]; then
+		atf_check cp "${prog}" h_abi.setid
+		atf_check chown nobody h_abi.setid
+		atf_check chmod 4755 h_abi.setid
+		atf_check chmod 755 .
+	fi
 	"${prog}" "$1"
 	status=$?
 	[ ${status} -ne 2 ] || atf_skip "not implemented"
@@ -63,6 +69,7 @@ section tee "Copying from one pipe to another"
 section emptypath "The *at calls with an empty path"
 section devnum "Numbers of the standard devices"
 section ctty "Which open gives a session its controlling terminal"
+section pdeathsig "The signal sent when the parent is gone"
 section killall "kill(-1) when nobody may be signalled"
 
 atf_init_test_cases()

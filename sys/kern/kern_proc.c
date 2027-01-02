@@ -1940,6 +1940,16 @@ proc_crmod_leave(kauth_cred_t scred, kauth_cred_t fcred, bool sugid)
 		 * tracing etc.
 		 */
 		p->p_flag |= PK_SUGID;
+
+		/*
+		 * The signal it wanted for the death of its parent goes
+		 * with its effective user or group.  Without credentials
+		 * to compare, that is about to happen.
+		 */
+		if (scred == NULL || fcred == NULL ||
+		    kauth_cred_geteuid(scred) != kauth_cred_geteuid(fcred) ||
+		    kauth_cred_getegid(scred) != kauth_cred_getegid(fcred))
+			p->p_pdeathsig = 0;
 	}
 
 	mutex_exit(p->p_lock);

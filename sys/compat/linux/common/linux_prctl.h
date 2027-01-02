@@ -35,6 +35,7 @@
 #define _LINUX_PRCTL_H
 
 /* arch independent prctl(2) */
+#define LINUX_PR_SET_PDEATHSIG	1
 #define LINUX_PR_GET_PDEATHSIG	2
 #define LINUX_PR_GET_DUMPABLE	3
 #define LINUX_PR_SET_DUMPABLE	4

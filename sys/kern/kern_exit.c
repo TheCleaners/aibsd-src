@@ -134,6 +134,33 @@ SDT_PROBE_DEFINE1(proc, kernel, , exit, "int");
 /*
  * Fill in the appropriate signal information, and signal the parent.
  */
+/*
+ * Send a child the signal it asked for, for the day its parent is gone.
+ */
+static void
+exit_pdeathsig(struct proc *child, const struct proc *parent)
+{
+	ksiginfo_t ksi;
+	int sig;
+
+	KASSERT(mutex_owned(&proc_lock));
+
+	if (child->p_stat == SZOMB || child->p_stat == SDEAD)
+		return;
+	mutex_enter(child->p_lock);
+	sig = child->p_pdeathsig;
+	mutex_exit(child->p_lock);
+	if (__predict_true(sig == 0))
+		return;
+
+	KSI_INIT(&ksi);
+	ksi.ksi_signo = sig;
+	ksi.ksi_code = SI_USER;
+	ksi.ksi_pid = parent->p_pid;
+	ksi.ksi_uid = kauth_cred_getuid(parent->p_cred);
+	kpsignal(child, &ksi, NULL);
+}
+
 /* XXX noclone works around a gcc 4.5 bug on arm */
 static void __noclone
 exit_psignal(struct proc *p, struct proc *pp, ksiginfo_t *ksi)
@@ -466,8 +493,11 @@ exit1(struct lwp *l, int exitcode, int signo)
 	if (__predict_false(p->p_slflag & PSL_CHTRACED)) {
 		struct proc *q;
 		PROCLIST_FOREACH(q, &allproc) {
-			if (q->p_opptr == p)
+			if (q->p_opptr == p) {
 				q->p_opptr = NULL;
+				/* Its parent, though not for now. */
+				exit_pdeathsig(q, p);
+			}
 		}
 		PROCLIST_FOREACH(q, &zombproc) {
 			if (q->p_opptr == p)
@@ -515,8 +545,10 @@ exit1(struct lwp *l, int exitcode, int signo)
 			} else
 				proc_reparent(child, initproc);
 			killproc(child, "orphaned traced process");
-		} else
+		} else {
 			proc_reparent(child, initproc);
+			exit_pdeathsig(child, p);
+		}
 	}
 
 	/*
