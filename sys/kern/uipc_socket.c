@@ -2494,6 +2494,8 @@ soo_kqfilter(struct file *fp, struct knote *kn)
 	struct sockbuf *sb;
 
 	so = ((file_t *)kn->kn_obj)->f_socket;
+	if (so->so_proto->pr_usrreqs->pr_kqfilter != NULL)
+		return (*so->so_proto->pr_usrreqs->pr_kqfilter)(so, kn);
 	solock(so);
 	switch (kn->kn_filter) {
 	case EVFILT_READ:

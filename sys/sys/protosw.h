@@ -62,6 +62,7 @@
 
 #include <sys/stdbool.h>		/* pr_fasttimo, pr_slowtimo */
 
+struct knote;
 struct mbuf;
 struct ifnet;
 struct sockaddr;
@@ -72,6 +73,7 @@ struct domain;
 struct proc;
 struct lwp;
 struct pr_usrreqs;
+struct uvm_object;
 
 struct protosw {
 	int 	pr_type;		/* socket type used for */
@@ -275,6 +277,17 @@ struct pr_usrreqs {
 	    struct mbuf *, struct lwp *);
 	int	(*pr_sendoob)(struct socket *, struct mbuf *, struct mbuf *);
 	int	(*pr_purgeif)(struct socket *, struct ifnet *);
+
+	/*
+	 * Optional.  pr_mmap gives mmap(2) of the socket memory to map, as
+	 * fo_mmap does; without it the socket cannot be mapped.  pr_poll
+	 * and pr_kqfilter answer for a protocol whose readiness is not
+	 * that of the socket buffers; they take solock themselves.
+	 */
+	int	(*pr_mmap)(struct socket *, off_t *, size_t, int, int *,
+	    int *, struct uvm_object **, int *);
+	int	(*pr_poll)(struct socket *, int);
+	int	(*pr_kqfilter)(struct socket *, struct knote *);
 };
 
 /*

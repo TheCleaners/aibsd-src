@@ -84,6 +84,8 @@ __KERNEL_RCSID(0, "$NetBSD: sys_socket.c,v 1.84 2024/12/06 18:44:00 riastradh Ex
 
 static int soo_fpathconf(struct file *, int, register_t *);
 static int soo_posix_fadvise(struct file *, off_t, off_t, int);
+static int soo_mmap(file_t *, off_t *, size_t, int, int *, int *,
+    struct uvm_object **, int *);
 
 const struct fileops socketops = {
 	.fo_name = "socket",
@@ -95,6 +97,7 @@ const struct fileops socketops = {
 	.fo_stat = soo_stat,
 	.fo_close = soo_close,
 	.fo_kqfilter = soo_kqfilter,
+	.fo_mmap = soo_mmap,
 	.fo_restart = soo_restart,
 	.fo_fpathconf = soo_fpathconf,
 	.fo_posix_fadvise = soo_posix_fadvise,
@@ -231,8 +234,23 @@ soo_ioctl(file_t *fp, u_long cmd, void *data)
 int
 soo_poll(file_t *fp, int events)
 {
+	struct socket *so = fp->f_socket;
 
-	return sopoll(fp->f_socket, events);
+	if (so->so_proto->pr_usrreqs->pr_poll != NULL)
+		return (*so->so_proto->pr_usrreqs->pr_poll)(so, events);
+	return sopoll(so, events);
+}
+
+static int
+soo_mmap(file_t *fp, off_t *offp, size_t size, int prot, int *flagsp,
+    int *advicep, struct uvm_object **uobjp, int *maxprotp)
+{
+	struct socket *so = fp->f_socket;
+
+	if (so->so_proto->pr_usrreqs->pr_mmap == NULL)
+		return ENODEV;
+	return (*so->so_proto->pr_usrreqs->pr_mmap)(so, offp, size, prot,
+	    flagsp, advicep, uobjp, maxprotp);
 }
 
 int
