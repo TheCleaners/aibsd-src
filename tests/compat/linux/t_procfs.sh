@@ -91,7 +91,62 @@ held_cleanup() {
 	umount -f $(pwd)/proc 2>/dev/null || true
 }
 
+atf_test_case oom_score_adj cleanup
+oom_score_adj_head() {
+	atf_set "descr" "The value a process gives the out-of-memory killer" \
+	    "of Linux is kept, inherited and guarded as Linux does"
+	atf_set "require.user" "root"
+}
+
+oom_score_adj_body() {
+	mkdir proc
+	atf_check mount -t procfs -o linux procfs $(pwd)/proc
+	cat >script <<'END'
+f=proc/$$/oom_score_adj
+[ "$(cat $f)" = 0 ] || exit 10
+echo 500 >$f || exit 11
+[ "$(cat $f)" = 500 ] || exit 12
+# a child has its parent's value, as its own
+/bin/sh -c '[ "$(cat proc/$$/oom_score_adj)" = 500 ] &&
+    echo 100 >proc/$$/oom_score_adj' || exit 13
+[ "$(cat $f)" = 500 ] || exit 14
+for bad in 1001 -1001 x "" 1x "1 2" 99999999999999999999; do
+	echo "$bad" >$f 2>/dev/null && exit 15
+done
+[ "$(cat $f)" = 500 ] || exit 16
+printf 7 >$f || exit 17
+[ "$(cat $f)" = 7 ] || exit 18
+echo -300 >$f || exit 19
+[ "$(cat $f)" = -300 ] || exit 20
+END
+	atf_check -s exit:0 /bin/sh script
+
+	# Without privilege it goes up, and down to where root left it.
+	cat >unpriv <<'END'
+f=proc/$$/oom_score_adj
+echo -100 >$f || exit 10	# set by root: the floor
+exec su -m nobody -c '
+	f=proc/$$/oom_score_adj
+	echo 200 >$f || exit 11
+	echo -100 >$f || exit 12
+	echo -101 >$f 2>/dev/null && exit 13
+	[ "$(cat $f)" = -100 ] || exit 14
+	[ "$(cat proc/1/oom_score_adj)" = 0 ] || exit 15
+	echo 1 2>/dev/null >proc/1/oom_score_adj && exit 16
+	exit 0
+'
+END
+	chmod 755 .
+	chmod 644 unpriv
+	atf_check -s exit:0 /bin/sh unpriv
+}
+
+oom_score_adj_cleanup() {
+	umount -f $(pwd)/proc 2>/dev/null || true
+}
+
 atf_init_test_cases() {
+	atf_add_test_case oom_score_adj
 	atf_add_test_case zombie
 	atf_add_test_case held
 	atf_add_test_case procfs

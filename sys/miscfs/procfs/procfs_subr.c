@@ -217,6 +217,10 @@ procfs_rw(void *v)
 		error = procfs_do_pid_stat(curl, l, pfs, uio);
 		break;
 
+	case PFSoomadj:
+		error = procfs_dooomadj(curl, p, pfs, uio);
+		break;
+
 	case PFSlimit:
 		error = procfs_dolimit(curl, p, pfs, uio);
 		break;

@@ -1505,3 +1505,67 @@ procfs_dosysfile(struct lwp *curl, struct proc *p, struct pfsnode *pfs,
 		return error;
 	return uiomove_frombuf(bf, strlen(bf), uio);
 }
+
+/*
+ * oom_score_adj, -1000 to 1000, as proc(5) describes it: kept for each
+ * process and inherited.  Anyone who may write may raise it, and lower it
+ * again to where it was last set with privilege.  Nothing here chooses a
+ * process to kill by it.
+ */
+int
+procfs_dooomadj(struct lwp *curl, struct proc *p, struct pfsnode *pfs,
+    struct uio *uio)
+{
+	char buf[16], *cp;
+	size_t len;
+	int error, val;
+	bool negative, privileged;
+
+	if (uio->uio_rw == UIO_READ) {
+		mutex_enter(p->p_lock);
+		val = p->p_oomadj;
+		mutex_exit(p->p_lock);
+		len = snprintf(buf, sizeof(buf), "%d\n", val);
+		return uiomove_frombuf(buf, len, uio);
+	}
+
+	/* One write has the whole number. */
+	len = uio->uio_resid;
+	if (len == 0 || len >= sizeof(buf))
+		return EINVAL;
+	if ((error = uiomove(buf, len, uio)) != 0)
+		return error;
+	if (buf[len - 1] == '\n')
+		len--;
+	buf[len] = '\0';
+
+	cp = buf;
+	negative = *cp == '-';
+	if (*cp == '-' || *cp == '+')
+		cp++;
+	if (*cp == '\0')
+		return EINVAL;
+	for (val = 0; *cp != '\0'; cp++) {
+		if (*cp < '0' || *cp > '9')
+			return EINVAL;
+		val = val * 10 + (*cp - '0');
+		if (val > 1000)
+			return EINVAL;
+	}
+	if (negative)
+		val = -val;
+
+	privileged = kauth_authorize_generic(curl->l_cred,
+	    KAUTH_GENERIC_ISSUSER, NULL) == 0;
+
+	mutex_enter(p->p_lock);
+	if (val < p->p_oomadj_min && !privileged) {
+		error = EACCES;
+	} else {
+		p->p_oomadj = val;
+		if (privileged)
+			p->p_oomadj_min = val;
+	}
+	mutex_exit(p->p_lock);
+	return error;
+}

@@ -418,6 +418,11 @@ procfs_loadvnode(struct mount *mp, struct vnode *vp,
 		vp->v_type = VREG;
 		break;
 
+	case PFSoomadj:	/* /proc/N/oom_score_adj = -rw-r--r-- */
+		pfs->pfs_mode = S_IRUSR|S_IWUSR|S_IRGRP|S_IROTH;
+		vp->v_type = VREG;
+		break;
+
 	case PFSnote:	/* /proc/N/note = --w------ */
 	case PFSnotepg:	/* /proc/N/notepg = --w------ */
 		pfs->pfs_mode = S_IWUSR;

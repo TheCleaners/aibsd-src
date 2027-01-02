@@ -111,6 +111,7 @@ typedef enum {
 	PFSmq_qmax,	/* sys/fs/mqueue/queues_max (if -o linux) */
 	PFSnote,	/* process notifier */
 	PFSnotepg,	/* process group notifier */
+	PFSoomadj,	/* oom_score_adj (if -o linux) */
 	PFSproc,	/* a process-specific sub-directory */
 	PFSregs,	/* the process's register set */
 	PFSroot,	/* the filesystem root */
@@ -291,6 +292,8 @@ int procfs_doauxv(struct lwp *, struct proc *, struct pfsnode *,
 int procfs_dolimit(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);
 int procfs_dolimits(struct lwp *, struct proc *, struct pfsnode *,
+    struct uio *);
+int procfs_dooomadj(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);
 int procfs_domq_msg_def(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);

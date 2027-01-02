@@ -178,6 +178,7 @@ static const struct proc_target {
 	{ DT_REG, N("mem"),	PFSmem,		NULL },
 	{ DT_REG, N("note"),	PFSnote,	NULL },
 	{ DT_REG, N("notepg"),	PFSnotepg,	NULL },
+	{ DT_REG, N("oom_score_adj"), PFSoomadj, procfs_validfile_linux },
 	{ DT_REG, N("regs"),	PFSregs,	procfs_validregs },
 	{ DT_REG, N("stat"),	PFSstat,	procfs_validfile_linux },
 	{ DT_REG, N("statm"),	PFSstatm,	procfs_validfile_linux },
@@ -764,6 +765,7 @@ procfs_getattr(void *v)
 	case PFSstat:
 	case PFSnote:
 	case PFSnotepg:
+	case PFSoomadj:
 	case PFScmdline:
 	case PFSenviron:
 	case PFSemul:
@@ -938,6 +940,7 @@ procfs_getattr(void *v)
 	case PFSstat:
 	case PFSnote:
 	case PFSnotepg:
+	case PFSoomadj:
 	case PFScmdline:
 	case PFSenviron:
 	case PFSmeminfo:

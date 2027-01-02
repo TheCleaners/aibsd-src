@@ -361,6 +361,8 @@ struct proc {
 	vaddr_t		p_psstrp;	/* :: address of process's ps_strings */
 	vaddr_t		p_stackbase;	/* :: ASLR randomized stack base */
 	u_int		p_pax;		/* :: PAX flags */
+	short		p_oomadj;	/* p: Linux's oom_score_adj */
+	short		p_oomadj_min;	/* p: how low it may go unasked */
 	int		p_xexit;	/* p: exit code */
 /*
  * End area that is copied on creation
