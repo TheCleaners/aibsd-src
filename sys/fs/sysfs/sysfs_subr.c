@@ -516,6 +516,41 @@ again:
 }
 
 /*
+ * Remove all that is in dir but what keep() wants to stay, each entry as
+ * sysfs_node_remove does.  For an owner of a directory that others add
+ * to.  keep() is called with sysfs_lock held.  Entries added while this
+ * runs may stay: whoever adds them must be done.
+ */
+void
+sysfs_node_prune(struct sysfs_node *dir,
+    bool (*keep)(void *, struct sysfs_node *), void *cookie)
+{
+	struct sysfs_node *sn;
+
+	KASSERT(dir->sn_type == VDIR);
+	for (;;) {
+		mutex_enter(&sysfs_lock);
+		if (dir->sn_dead) {
+			mutex_exit(&sysfs_lock);
+			/* Removed with all in it: wait for that.  */
+			sysfs_node_remove(dir);
+			return;
+		}
+		TAILQ_FOREACH(sn, &dir->sn_children, sn_entry) {
+			if (!(*keep)(cookie, sn))
+				break;
+		}
+		if (sn != NULL)
+			sn->sn_refs++;
+		mutex_exit(&sysfs_lock);
+		if (sn == NULL)
+			return;
+		sysfs_node_remove(sn);
+		sysfs_node_rele(sn);
+	}
+}
+
+/*
  * The text of a link: from its directory up to the closest one it has
  * in common with its target, and down.  ENOENT if either was removed.
  */

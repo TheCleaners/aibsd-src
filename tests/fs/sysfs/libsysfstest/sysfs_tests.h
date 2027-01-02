@@ -34,6 +34,7 @@
 	X(sysfs_test_files, "text, bytes, modes, and that nothing is written") \
 	X(sysfs_test_tree, "names, links and listings")			      \
 	X(sysfs_test_removed, "open files of removed nodes")		      \
+	X(sysfs_test_prune, "removing all that somebody else added")	      \
 	X(sysfs_test_race, "no function runs once its node is removed")	      \
 	X(sysfs_test_race_broken, "the race test catches a removal that does " \
 	    "not wait")

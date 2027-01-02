@@ -487,6 +487,73 @@ sysfs_test_tree(void)
 	return NULL;
 }
 
+/* Keep what the array, ended by NULL, has.  */
+static bool
+test_keep(void *cookie, struct sysfs_node *sn)
+{
+	struct sysfs_node **keep;
+
+	for (keep = cookie; *keep != NULL; keep++) {
+		if (*keep == sn)
+			return true;
+	}
+	return false;
+}
+
+const char *
+sysfs_test_prune(void)
+{
+	struct sysfs_node *devices, *dir, *mine, *theirs, *sub;
+	struct sysfs_node *keep[3];
+	struct vnode *vp;
+	char buf[16], names[64];
+	size_t len;
+
+	CHECK_ERROR(test_mount(), 0);
+	devices = sysfs_node_lookup(sysfs_node_root(), "devices");
+	CHECK_ERROR(sysfs_node_dir(devices, "test", &dir), 0);
+	CHECK_ERROR(sysfs_node_file(dir, "mine", 0444, PAGE_SIZE,
+	    &test_text_ops, test_hello, NULL, &mine), 0);
+	CHECK_ERROR(sysfs_node_dir(dir, "kept", &sub), 0);
+	CHECK_ERROR(sysfs_node_file(sub, "below", 0444, PAGE_SIZE,
+	    &test_text_ops, test_hello, NULL, NULL), 0);
+	keep[0] = mine;
+	keep[1] = sub;
+	keep[2] = NULL;
+
+	CHECK_ERROR(sysfs_node_file(dir, "added", 0444, PAGE_SIZE,
+	    &test_text_ops, test_hello, NULL, NULL), 0);
+	CHECK_ERROR(sysfs_node_dir(dir, "class", &theirs), 0);
+	CHECK_ERROR(sysfs_node_file(theirs, "deep", 0444, PAGE_SIZE,
+	    &test_text_ops, test_hello, NULL, NULL), 0);
+	CHECK_ERROR(sysfs_node_link(dir, "to", mine, NULL), 0);
+	CHECK_ERROR(test_open("/sys/devices/test/class/deep", FREAD, &vp),
+	    0);
+
+	sysfs_node_prune(dir, test_keep, keep);
+
+	CHECK_ERROR(test_list("/sys/devices/test", names, sizeof(names),
+	    4096), 0);
+	CHECK(strcmp(names, "mine kept ") == 0);
+	CHECK(test_reads("/sys/devices/test/kept/below", "hello\n"));
+	CHECK_ERROR(test_pread(vp, buf, sizeof(buf), 0, &len), ENODEV);
+	test_close(vp);
+
+	/* Twice, and on an empty directory, is no harm.  */
+	sysfs_node_prune(dir, test_keep, keep);
+	sysfs_node_prune(sub, test_keep, keep);
+	CHECK(!test_reads("/sys/devices/test/kept/below", "hello\n"));
+
+	sysfs_node_rele(theirs);
+	sysfs_node_rele(sub);
+	sysfs_node_rele(mine);
+	sysfs_node_remove(dir);
+	sysfs_node_rele(dir);
+	sysfs_node_rele(devices);
+	CHECK_ERROR(test_unmount(), 0);
+	return NULL;
+}
+
 const char *
 sysfs_test_removed(void)
 {

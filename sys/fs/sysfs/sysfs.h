@@ -104,6 +104,9 @@ struct sysfs_node *
 void	sysfs_node_hold(struct sysfs_node *);
 void	sysfs_node_rele(struct sysfs_node *);
 void	sysfs_node_remove(struct sysfs_node *);
+/* Remove a directory's entries but those the function wants to stay.  */
+void	sysfs_node_prune(struct sysfs_node *,
+	    bool (*)(void *, struct sysfs_node *), void *);
 
 /*
  * For the file system itself.
