@@ -495,6 +495,117 @@ pci_ea_find(pci_chipset_tag_t pc, pcitag_t tag, int ea_cap_ptr,
 	reg & PCI_MAPREG_TYPE_MASK : \
 	reg & (PCI_MAPREG_TYPE_MASK|PCI_MAPREG_MEM_TYPE_MASK))
 
+/* What the Enhanced Allocation entry says of a BAR; false if none does.  */
+static bool
+pci_ea_bar(pci_chipset_tag_t pc, pcitag_t tag, int reg, struct pci_bar *bar)
+{
+	struct pci_ea_entry entry;
+	unsigned i;
+	int cap;
+
+	if (!pci_get_capability(pc, tag, PCI_CAP_EA, &cap, NULL) ||
+	    pci_ea_lookup(pc, tag, cap, reg, &entry) != 0)
+		return false;
+
+	/* The primary properties, or the secondary ones if unknown.  */
+	for (i = 0; i < __arraycount(entry.props); i++) {
+		switch (entry.props[i]) {
+		case PCI_EA_PROP_MEM_PREF:
+			bar->pb_type = PCI_MAPREG_MEM_PREFETCHABLE_MASK;
+			break;
+		case PCI_EA_PROP_MEM_NONPREF:
+			bar->pb_type = 0;
+			break;
+		case PCI_EA_PROP_IO:
+			bar->pb_type = PCI_MAPREG_TYPE_IO;
+			break;
+		default:
+			continue;
+		}
+		if (bar->pb_type != PCI_MAPREG_TYPE_IO && entry.base_is_64)
+			bar->pb_type |= PCI_MAPREG_MEM_TYPE_64BIT;
+		bar->pb_addr = entry.base;
+		bar->pb_size = entry.maxoffset + 4;
+		return true;
+	}
+	return false;
+}
+
+/*
+ * The BAR at reg, of whatever kind, or the expansion ROM's register: where
+ * it is, how large, and what the register says it is.  For the record of
+ * a device's resources; a driver asks pci_mapreg_info() for the BAR it
+ * knows.  high says that there is a register after it for the upper half
+ * of a 64-bit BAR.  Leaves bar zero if there is none, and returns how
+ * many registers the BAR takes.
+ *
+ * Turns the decoding off for a moment, so only for a device that no
+ * driver uses yet.
+ */
+int
+pci_bar_record(pci_chipset_tag_t pc, pcitag_t tag, int reg, bool rom,
+    bool high, struct pci_bar *bar)
+{
+	pcireg_t csr, address, mask, address1 = 0, mask1 = 0;
+	bool is64;
+	int s;
+
+	memset(bar, 0, sizeof(*bar));
+
+	s = splhigh();
+	address = pci_conf_read(pc, tag, reg);
+	is64 = !rom && high &&
+	    PCI_MAPREG_TYPE(address) == PCI_MAPREG_TYPE_MEM &&
+	    PCI_MAPREG_MEM_TYPE(address) == PCI_MAPREG_MEM_TYPE_64BIT;
+	/* The status half is written as zeros: its bits clear on ones.  */
+	csr = pci_conf_read(pc, tag, PCI_COMMAND_STATUS_REG) & 0xffff;
+	pci_conf_write(pc, tag, PCI_COMMAND_STATUS_REG,
+	    csr & ~(PCI_COMMAND_IO_ENABLE | PCI_COMMAND_MEM_ENABLE));
+	/* The ROM's decoder stays off.  */
+	pci_conf_write(pc, tag, reg,
+	    rom ? ~(pcireg_t)PCI_MAPREG_ROM_ENABLE : 0xffffffff);
+	mask = pci_conf_read(pc, tag, reg);
+	pci_conf_write(pc, tag, reg, address);
+	if (is64) {
+		address1 = pci_conf_read(pc, tag, reg + 4);
+		pci_conf_write(pc, tag, reg + 4, 0xffffffff);
+		mask1 = pci_conf_read(pc, tag, reg + 4);
+		pci_conf_write(pc, tag, reg + 4, address1);
+	}
+	pci_conf_write(pc, tag, PCI_COMMAND_STATUS_REG, csr);
+	splx(s);
+
+	/* A device with Enhanced Allocation says where it is there.  */
+	if (pci_ea_bar(pc, tag, rom ? PCI_MAPREG_ROM : reg, bar))
+		return is64 ? 2 : 1;
+
+	if (rom) {
+		bar->pb_size = PCI_MAPREG_ROM_ADDR(mask) &
+		    -PCI_MAPREG_ROM_ADDR(mask);
+		if (bar->pb_size != 0)
+			bar->pb_addr = PCI_MAPREG_ROM_ADDR(address);
+	} else if (PCI_MAPREG_TYPE(address) == PCI_MAPREG_TYPE_IO) {
+		bar->pb_size = PCI_MAPREG_IO_SIZE(mask);
+		if (bar->pb_size != 0) {
+			bar->pb_addr = PCI_MAPREG_IO_ADDR(address);
+			bar->pb_type = address & ~PCI_MAPREG_IO_ADDR_MASK;
+		}
+	} else {
+		if (is64) {
+			bar->pb_size = PCI_MAPREG_MEM64_SIZE(
+			    (uint64_t)mask1 << 32 | mask);
+		} else {
+			bar->pb_size = PCI_MAPREG_MEM_SIZE(mask);
+		}
+		if (bar->pb_size != 0) {
+			bar->pb_addr = (uint64_t)address1 << 32 |
+			    PCI_MAPREG_MEM_ADDR(address);
+			bar->pb_type = address & ~PCI_MAPREG_MEM_ADDR_MASK;
+		}
+	}
+	return is64 ? 2 : 1;
+}
+
 pcireg_t
 pci_mapreg_type(pci_chipset_tag_t pc, pcitag_t tag, int reg)
 {

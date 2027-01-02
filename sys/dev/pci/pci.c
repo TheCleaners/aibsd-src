@@ -46,7 +46,11 @@ __KERNEL_RCSID(0, "$NetBSD: pci.c,v 1.168 2024/06/23 00:53:34 riastradh Exp $");
 #include <sys/malloc.h>
 #include <sys/systm.h>
 #include <sys/device.h>
+#include <sys/kmem.h>
 #include <sys/module.h>
+#include <sys/mutex.h>
+#include <sys/once.h>
+#include <sys/queue.h>
 
 #include <dev/pci/pcireg.h>
 #include <dev/pci/pcivar.h>
@@ -60,6 +64,15 @@ __KERNEL_RCSID(0, "$NetBSD: pci.c,v 1.168 2024/06/23 00:53:34 riastradh Exp $");
 #include "locators.h"
 
 static void pci_child_register(device_t);
+
+/*
+ * The buses, in the order they attached, which has those of bridges
+ * after those the bridges are on, and what is on them: for pci_watch().
+ */
+static kmutex_t pci_tree_lock;
+static TAILQ_HEAD(, pci_softc) pci_buses =
+    TAILQ_HEAD_INITIALIZER(pci_buses);
+static const struct pci_watcher *pci_watcher;
 
 #ifdef PCI_CONFIG_DUMP
 int pci_config_dump = 1;
@@ -98,6 +111,180 @@ int	pciprint(void *, const char *);
  *
  * We use the generic config_defer() facility to achieve this.
  */
+
+static int
+pci_tree_init(void)
+{
+
+	mutex_init(&pci_tree_lock, MUTEX_DEFAULT, IPL_NONE);
+	return 0;
+}
+
+static void
+pci_tree_enter(void)
+{
+	static ONCE_DECL(once);
+
+	RUN_ONCE(&once, pci_tree_init);
+	mutex_enter(&pci_tree_lock);
+}
+
+static void
+pci_tree_exit(void)
+{
+
+	mutex_exit(&pci_tree_lock);
+}
+
+/* With pci_tree_lock held.  */
+static void
+pci_tell_present(struct pci_softc *sc, int device, int function)
+{
+
+	if (pci_watcher != NULL &&
+	    sc->PCI_SC_DEVICESC(device, function).c_func != NULL)
+		(*pci_watcher->pw_present)(sc, device, function);
+}
+
+/*
+ * A function without a driver turned out not to be there.
+ */
+static void
+pci_forget(struct pci_softc *sc, int device, int function)
+{
+	struct pci_child *c = &sc->PCI_SC_DEVICESC(device, function);
+	struct pci_func *pf;
+
+	if (c->c_func == NULL)
+		return;
+	pci_tree_enter();
+	pf = c->c_dev == NULL ? c->c_func : NULL;
+	if (pf != NULL) {
+		if (pci_watcher != NULL)
+			(*pci_watcher->pw_absent)(sc, device, function);
+		c->c_func = NULL;
+	}
+	pci_tree_exit();
+	if (pf != NULL)
+		kmem_free(pf, sizeof(*pf));
+}
+
+/*
+ * Note a function and its BARs, those of I/O and the ROM's too.  As
+ * pci_collect_ranges(), only for a device that no driver uses yet.
+ */
+static void
+pci_record(struct pci_softc *sc, int device, int function, pcitag_t tag,
+    pcireg_t id, pcireg_t bhlcr)
+{
+	pci_chipset_tag_t pc = sc->sc_pc;
+	struct pci_child *c = &sc->PCI_SC_DEVICESC(device, function);
+	struct pci_func *pf, *old;
+	int i, nbars, rom;
+
+	switch (PCI_HDRTYPE_TYPE(bhlcr)) {
+	case PCI_HDRTYPE_DEVICE:
+		nbars = 6;
+		rom = PCI_MAPREG_ROM;
+		break;
+	case PCI_HDRTYPE_PPB:
+		nbars = 2;
+		rom = PCI_BRIDGE_EXPROMADDR_REG;
+		break;
+	default:
+		nbars = 1;
+		rom = 0;
+		break;
+	}
+
+	pf = kmem_zalloc(sizeof(*pf), KM_SLEEP);
+	pf->pf_id = id;
+	for (i = 0; i < nbars;) {
+		i += pci_bar_record(pc, tag, PCI_BAR(i), false, i + 1 < nbars,
+		    &pf->pf_bar[i]);
+	}
+	if (rom != 0) {
+		(void)pci_bar_record(pc, tag, rom, true, false,
+		    &pf->pf_bar[PCI_BAR_ROM]);
+	}
+
+	pci_tree_enter();
+	old = c->c_func;
+	c->c_func = pf;
+	pci_tell_present(sc, device, function);
+	pci_tree_exit();
+	if (old != NULL)
+		kmem_free(old, sizeof(*old));
+}
+
+int
+pci_watch(const struct pci_watcher *pw)
+{
+	struct pci_softc *sc;
+	int device, function;
+
+	pci_tree_enter();
+	if (pci_watcher != NULL) {
+		pci_tree_exit();
+		return EBUSY;
+	}
+	pci_watcher = pw;
+	TAILQ_FOREACH(sc, &pci_buses, sc_tree) {
+		for (device = 0; device < 32; device++) {
+			for (function = 0; function < 8; function++)
+				pci_tell_present(sc, device, function);
+		}
+	}
+	pci_tree_exit();
+	return 0;
+}
+
+void
+pci_unwatch(const struct pci_watcher *pw)
+{
+
+	pci_tree_enter();
+	KASSERT(pci_watcher == pw);
+	pci_watcher = NULL;
+	pci_tree_exit();
+}
+
+/* Find the bridge the bus is behind, and list the bus.  */
+static void
+pci_tree_add(struct pci_softc *sc, device_t parent)
+{
+	device_t up = device_parent(parent);
+
+	sc->sc_upstream = NULL;
+	if (up != NULL && device_is_a(up, "pci")) {
+		sc->sc_upstream = device_private(up);
+		sc->sc_updev = device_locator(parent, PCICF_DEV);
+		sc->sc_upfunc = device_locator(parent, PCICF_FUNCTION);
+	}
+	pci_tree_enter();
+	TAILQ_INSERT_TAIL(&pci_buses, sc, sc_tree);
+	pci_tree_exit();
+}
+
+static void
+pci_tree_remove(struct pci_softc *sc)
+{
+	struct pci_func *pf;
+	int i;
+
+	pci_tree_enter();
+	if (pci_watcher != NULL)
+		(*pci_watcher->pw_bus_detached)(sc);
+	TAILQ_REMOVE(&pci_buses, sc, sc_tree);
+	pci_tree_exit();
+
+	for (i = 0; i < __arraycount(sc->sc_devices); i++) {
+		pf = sc->sc_devices[i].c_func;
+		sc->sc_devices[i].c_func = NULL;
+		if (pf != NULL)
+			kmem_free(pf, sizeof(*pf));
+	}
+}
 
 int
 pcirescan(device_t self, const char *ifattr, const int *locators)
@@ -145,6 +332,8 @@ pciattach(device_t parent, device_t self, void *aux)
 	};
 
 	sc->sc_dev = self;
+	/* pcidetach() takes it off the list, also after a failure below. */
+	pci_tree_add(sc, parent);
 
 	pci_attach_hook(parent, self, pba);
 
@@ -218,6 +407,7 @@ pcidetach(device_t self, int flags)
 
 	if ((rc = config_detach_children(self, flags)) != 0)
 		return rc;
+	pci_tree_remove(device_private(self));
 	pmf_device_deregister(self);
 	return 0;
 }
@@ -386,15 +576,16 @@ pci_probe_device1(struct pci_softc *sc, pcitag_t tag,
 	id = pci_conf_read(pc, tag, PCI_ID_REG);
 
 	/* Invalid vendor ID value? */
-	if (PCI_VENDOR(id) == PCI_VENDOR_INVALID)
+	/* XXX 0 is not invalid, but we've done this ~forever. */
+	bhlcr = 0;
+	if (PCI_VENDOR(id) != PCI_VENDOR_INVALID && PCI_VENDOR(id) != 0)
+		bhlcr = pci_conf_read(pc, tag, PCI_BHLC_REG);
+	if (PCI_VENDOR(id) == PCI_VENDOR_INVALID || PCI_VENDOR(id) == 0 ||
+	    PCI_HDRTYPE_TYPE(bhlcr) > 2) {
+		if (match == NULL)
+			pci_forget(sc, device, function);
 		return 0;
-	/* XXX Not invalid, but we've done this ~forever. */
-	if (PCI_VENDOR(id) == 0)
-		return 0;
-
-	bhlcr = pci_conf_read(pc, tag, PCI_BHLC_REG);
-	if (PCI_HDRTYPE_TYPE(bhlcr) > 2)
-		return 0;
+	}
 
 	/* csr = pci_conf_read(pc, tag, PCI_COMMAND_STATUS_REG); */
 	pciclass = pci_conf_read(pc, tag, PCI_CLASS_REG);
@@ -405,8 +596,10 @@ pci_probe_device1(struct pci_softc *sc, pcitag_t tag,
 	 * what their drivers, on other CPUs, write to a register then is
 	 * lost.  Their ranges are known already.
 	 */
-	if (match == NULL)
+	if (match == NULL) {
 		pci_collect_ranges(sc, tag, id, bhlcr);
+		pci_record(sc, device, function, tag, id, bhlcr);
+	}
 
 	pa.pa_iot = sc->sc_iot;
 	pa.pa_memt = sc->sc_memt;
@@ -508,10 +701,16 @@ pci_probe_device1(struct pci_softc *sc, pcitag_t tag,
 		else
 			c->c_psok = false;
 
-		c->c_dev = config_found(sc->sc_dev, &pa, pciprint,
+		device_t child = config_found(sc->sc_dev, &pa, pciprint,
 		    CFARGS(.submatch = config_stdsubmatch,
 			   .locators = locs,
 			   .devhandle = devhandle));
+
+		pci_tree_enter();
+		c->c_dev = child;
+		if (child != NULL)
+			pci_tell_present(sc, device, function);
+		pci_tree_exit();
 
 		ret = (c->c_dev != NULL);
 	}
@@ -538,7 +737,10 @@ pcidevdetached(device_t self, device_t child)
 	if (c->c_psok)
 		pci_set_powerstate(sc->sc_pc, tag, c->c_powerstate);
 	pci_conf_restore(sc->sc_pc, tag, &c->c_conf);
+	pci_tree_enter();
 	c->c_dev = NULL;
+	pci_tell_present(sc, d, f);
+	pci_tree_exit();
 }
 
 CFATTACH_DECL3_NEW(pci, sizeof(struct pci_softc),
@@ -759,6 +961,24 @@ pci_enumerate_bus(struct pci_softc *sc, const int *locators,
 
 #ifndef PCI_MACHDEP_ENUMERATE_BUS1
 /*
+ * A scan finds no functions of the device from first on: forget those of
+ * them it asked about.
+ */
+static void
+pci_forget_from(struct pci_softc *sc, const int *locators, int device,
+    int first)
+{
+	int function;
+
+	for (function = first; function < 8; function++) {
+		if (locators[PCICF_FUNCTION] != PCICF_FUNCTION_DEFAULT &&
+		    locators[PCICF_FUNCTION] != function)
+			continue;
+		pci_forget(sc, device, function);
+	}
+}
+
+/*
  * Generic PCI bus enumeration routine.  Used unless machine-dependent
  * code needs to provide something else.
  */
@@ -822,15 +1042,17 @@ pci_enumerate_bus1(struct pci_softc *sc, const int *locators,
 		id = pci_conf_read(pc, tag, PCI_ID_REG);
 
 		/* Invalid vendor ID value? */
-		if (PCI_VENDOR(id) == PCI_VENDOR_INVALID)
+		/* XXX 0 is not invalid, but we've done this ~forever. */
+		bhlcr = 0;
+		if (PCI_VENDOR(id) != PCI_VENDOR_INVALID &&
+		    PCI_VENDOR(id) != 0)
+			bhlcr = pci_conf_read(pc, tag, PCI_BHLC_REG);
+		if (PCI_VENDOR(id) == PCI_VENDOR_INVALID ||
+		    PCI_VENDOR(id) == 0 || PCI_HDRTYPE_TYPE(bhlcr) > 2) {
+			if (match == NULL)
+				pci_forget_from(sc, locators, device, 0);
 			continue;
-		/* XXX Not invalid, but we've done this ~forever. */
-		if (PCI_VENDOR(id) == 0)
-			continue;
-
-		bhlcr = pci_conf_read(pc, tag, PCI_BHLC_REG);
-		if (PCI_HDRTYPE_TYPE(bhlcr) > 2)
-			continue;
+		}
 
 		qd = pci_lookup_quirkdata(PCI_VENDOR(id), PCI_PRODUCT(id));
 
@@ -844,6 +1066,8 @@ pci_enumerate_bus1(struct pci_softc *sc, const int *locators,
 			nfunctions = 8; /* Scan all if ARI is enabled */
 		else
 			nfunctions = PCI_HDRTYPE_MULTIFN(bhlcr) ? 8 : 1;
+		if (match == NULL)
+			pci_forget_from(sc, locators, device, nfunctions);
 
 #ifdef __PCI_DEV_FUNCORDER
 		char funcs[8];

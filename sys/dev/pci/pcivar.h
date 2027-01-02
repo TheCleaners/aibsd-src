@@ -261,12 +261,32 @@ struct pci_range {
 	int			r_flags;
 };
 
+/* A BAR as autoconfiguration found it.  */
+struct pci_bar {
+	uint64_t		pb_addr;
+	uint64_t		pb_size;	/* 0: there is none */
+	pcireg_t		pb_type;	/* the register's low bits */
+};
+
+#define	PCI_NBARS	7	/* by index: BAR 0 to 5, then the ROM */
+#define	PCI_BAR_ROM	6
+
+/*
+ * A function autoconfiguration found, with or without a driver.  The
+ * upper half of a 64-bit BAR has no entry of its own.
+ */
+struct pci_func {
+	pcireg_t		pf_id;
+	struct pci_bar		pf_bar[PCI_NBARS];
+};
+
 struct pci_child {
 	device_t		c_dev;
 	bool			c_psok;
 	pcireg_t		c_powerstate;
 	struct pci_conf_state	c_conf;
 	struct pci_range	c_range[8];
+	struct pci_func		*c_func;	/* pci_tree_lock */
 };
 
 struct pci_softc {
@@ -283,7 +303,31 @@ struct pci_softc {
 	/* accounting of child devices */
 	struct pci_child sc_devices[32*8];
 #define PCI_SC_DEVICESC(d, f) sc_devices[(d) * 8 + (f)]
+	/* The bus in the tree of buses: see pci_watch().  */
+	TAILQ_ENTRY(pci_softc) sc_tree;
+	struct pci_softc *sc_upstream;	/* the bridge's bus, or NULL */
+	int sc_updev, sc_upfunc;	/* and the bridge's place on it */
 };
+
+/*
+ * One watcher, as the provider of /sys, is told of the functions on the
+ * buses as they come, as their drivers do and as they go.  The calls come
+ * one at a time, from a context that may sleep; those for a bus follow
+ * those for the bridge it is behind.  The softc's c_dev and c_func may be
+ * read during a call.
+ */
+struct pci_watcher {
+	/* The function is there, or its driver came or went.  */
+	void	(*pw_present)(struct pci_softc *, int, int);
+	/* It is gone.  */
+	void	(*pw_absent)(struct pci_softc *, int, int);
+	/* The bus and all on it are going: let go of the softc.  */
+	void	(*pw_bus_detached)(struct pci_softc *);
+};
+
+/* Tells of what is there already, and from then on.  EBUSY if taken.  */
+int	pci_watch(const struct pci_watcher *);
+void	pci_unwatch(const struct pci_watcher *);
 
 extern struct cfdriver pci_cd;
 
@@ -296,6 +340,8 @@ int pcibusprint(void *, const char *);
  * e.g. make_tag, conf_read, conf_write are declared by pci_machdep.h.)
  */
 int	pci_mapreg_probe(pci_chipset_tag_t, pcitag_t, int, pcireg_t *);
+int	pci_bar_record(pci_chipset_tag_t, pcitag_t, int, bool, bool,
+	    struct pci_bar *);
 pcireg_t pci_mapreg_type(pci_chipset_tag_t, pcitag_t, int);
 int	pci_mapreg_info(pci_chipset_tag_t, pcitag_t, int, pcireg_t,
 	    bus_addr_t *, bus_size_t *, int *);
