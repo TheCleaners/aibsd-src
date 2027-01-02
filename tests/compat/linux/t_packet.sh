@@ -110,6 +110,14 @@ body_tap()
 	atf_check "$(prog $2)" "$1" "${TAP}" "$(pwd)/peer90"
 }
 
+body_rawip()
+{
+	make_tap "${TAP}"
+	atf_check ifconfig "${TAP}" inet 192.0.2.1/24
+	atf_check -o ignore arp -s 192.0.2.2 02:00:00:00:00:02
+	atf_check "$(prog $2)" "$1" "${TAP}" "$(pwd)/peer90"
+}
+
 body_down()
 {
 	make_tap "${TAP}"
@@ -200,6 +208,7 @@ section socket root plain "Creating packet sockets"
 section unpriv unprivileged plain "Packet sockets need privilege"
 section bind root tap "Binding by interface index, and names"
 section loopback root plain "Both directions on the loopback interface"
+section rawip root rawip "Raw IP sockets with headers of the program"
 section capture root tap "Both directions on an interface"
 section protocol root tap "Delivery by protocol"
 section filter root tap "Filters and the snapshot length"

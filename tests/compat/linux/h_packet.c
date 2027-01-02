@@ -123,6 +123,9 @@ long sys6(long, long, long, long, long, long, long);
 #define	ENETDOWN	100
 
 #define	AF_INET		2
+#define	IPPROTO_RAW	255
+#define	IP_HDRINCL	3
+#define	IPPROTO_IP	0
 #define	AF_PACKET	17
 #define	SOCK_STREAM	1
 #define	SOCK_DGRAM	2
@@ -972,6 +975,149 @@ sec_bind(void)
 	/* What libpcap asks of an interface before it captures. */
 	EQ(ifioctl(SIOCGIFMTU, ifname, &ifr), 0);
 	EQ(ifr.u.ifindex, 1500);
+}
+
+/* The one's complement sum of a correct IP header. */
+static u32
+ipsum(const u8 *p)
+{
+	u32 sum = 0;
+	int i;
+
+	for (i = 0; i < 20; i += 2)
+		sum += (u32)p[i] << 8 | p[i + 1];
+	while (sum >> 16)
+		sum = (sum & 0xffff) + (sum >> 16);
+	return sum;
+}
+
+/* A packet of protocol 253, as it is on the wire. */
+static void
+check_raw(const u8 *p, long n, u8 ttl)
+{
+
+	EQ(n, 25);
+	EQ(p[0], 0x45);
+	EQ(p[2] << 8 | p[3], 25);		/* total length */
+	EQ(p[4] << 8 | p[5], 0x1234);
+	EQ(p[6] << 8 | p[7], 0x4000);		/* don't fragment */
+	EQ(p[8], ttl);
+	EQ(p[9], 253);
+	/* A loopback interface need not compute the checksum. */
+	CHECK(ipsum(p) == 0xffff || (p[10] | p[11]) == 0);
+	EQ(p[12] << 24 | p[13] << 16 | p[14] << 8 | p[15], 0x7f000001);
+	EQ(memcmp(p + 20, "probe", 5), 0);
+}
+
+static long
+next_raw(int s, u8 ttl)
+{
+	long n;
+	int i;
+
+	for (i = 0; i < 20; i++) {
+		if (pollfor(s, POLLIN, 500, 0) <= 0)
+			return -1;
+		n = SOCK(S_RECVFROM, s, rxbuf, sizeof(rxbuf), MSG_DONTWAIT);
+		if (n >= 20 && rxbuf[8] == ttl && rxbuf[9] == 253)
+			return n;
+	}
+	return -1;
+}
+
+/*
+ * Programs like nmap write the IP header themselves, in the byte order of
+ * the wire, and leave the total length and the checksum to the kernel.
+ * What is received on a raw socket is in the order of the wire too.
+ */
+static void
+sec_rawip(void)
+{
+	static const u8 hdr[25] = {
+		0x45, 0, 0, 0, 0x12, 0x34, 0x40, 0, 33, 253, 0, 0,
+		0, 0, 0, 0, 127, 0, 0, 1,
+		'p', 'r', 'o', 'b', 'e'
+	};
+	struct sin to;
+	struct sll a;
+	u8 pkt[25];
+	long n;
+	int s, any, cap, lo, one = 1, i;
+
+	memset(&to, 0, sizeof(to));
+	to.family = AF_INET;
+	to.addr = 0x0100007f;
+	lo = ifindex_of(loopback_name());
+	s = SOCK(S_SOCKET, AF_INET, SOCK_RAW, 253);
+	MUST(s >= 0);
+	EQ(setint(s, IPPROTO_IP, IP_HDRINCL, one), 0);
+	cap = bound(SOCK_DGRAM, lo, ETH_P_IP);
+
+	/* A total length of zero is filled in, and so is the source. */
+	memcpy(pkt, hdr, sizeof(pkt));
+	EQ(SOCK(S_SENDTO, s, pkt, 25, 0, &to, sizeof(to)), 25);
+	for (i = 0, n = -1; i < 20 && n < 0; i++) {
+		if (pollfor(cap, POLLIN, 500, 0) <= 0)
+			break;
+		n = recvll(cap, rxbuf, sizeof(rxbuf), MSG_DONTWAIT, &a);
+		if (n < 20 || rxbuf[9] != 253)
+			n = -1;
+	}
+	check_raw(rxbuf, n, 33);
+	check_raw(rxbuf, next_raw(s, 33), 33);
+
+	/* The right length, given. */
+	pkt[3] = 25;
+	pkt[8] = 34;
+	EQ(SOCK(S_SENDTO, s, pkt, 25, 0, &to, sizeof(to)), 25);
+	check_raw(rxbuf, next_raw(s, 34), 34);
+
+	/* IPPROTO_RAW implies IP_HDRINCL. */
+	any = SOCK(S_SOCKET, AF_INET, SOCK_RAW | SOCK_CLOEXEC, IPPROTO_RAW);
+	MUST(any >= 0);
+	pkt[8] = 35;
+	EQ(SOCK(S_SENDTO, any, pkt, 25, 0, &to, sizeof(to)), 25);
+	check_raw(rxbuf, next_raw(s, 35), 35);
+
+	/* A header longer than the packet is not one. */
+	pkt[0] = 0x4f;
+	EQ(SOCK(S_SENDTO, s, pkt, 25, 0, &to, sizeof(to)), -EINVAL);
+	call(NR_close, cap);
+
+	/*
+	 * Through an interface with the address 192.0.2.1 and a known
+	 * neighbour 192.0.2.2 the checksum is filled in.  The address can
+	 * take some seconds to become usable.
+	 */
+	if (peername[0] != '\0')
+		peer_open(peername);
+	cap = bound(SOCK_DGRAM, ifindex_of(ifname), ETH_P_ALL);
+	memcpy(pkt, hdr, sizeof(pkt));
+	memset(pkt + 16, 0, 4);
+	pkt[16] = 192;
+	pkt[18] = 2;
+	pkt[19] = 2;
+	to.addr = 0x020200c0;
+	for (i = 0, n = -1; i < 100 && n < 0; i++) {
+		SOCK(S_SENDTO, s, pkt, 25, 0, &to, sizeof(to));
+		/* A tap shows a frame only once its device reads it. */
+		while (peerfd >= 0 && pollfor(peerfd, POLLIN, 10, 0) > 0)
+			call(NR_read, peerfd, peerbuf, sizeof(peerbuf));
+		while (n < 0 && pollfor(cap, POLLIN, 200, 0) > 0) {
+			n = recvll(cap, rxbuf, sizeof(rxbuf), MSG_DONTWAIT,
+			    &a);
+			if (n < 20 || rxbuf[9] != 253)
+				n = -1;
+		}
+	}
+	CHECK(n >= 25);
+	EQ(rxbuf[2] << 8 | rxbuf[3], 25);
+	EQ(ipsum(rxbuf), 0xffff);
+	EQ(memcmp(rxbuf + 12, "\300\0\2\1", 4), 0);
+
+	call(NR_close, any);
+	call(NR_close, cap);
+	call(NR_close, s);
 }
 
 static void
@@ -2642,6 +2788,7 @@ static const struct {
 	{ "unpriv", sec_unpriv },
 	{ "bind", sec_bind },
 	{ "loopback", sec_loopback },
+	{ "rawip", sec_rawip },
 	{ "capture", sec_capture },
 	{ "protocol", sec_protocol },
 	{ "filter", sec_filter },

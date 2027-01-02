@@ -61,6 +61,10 @@ __KERNEL_RCSID(0, "$NetBSD: linux_socket.c,v 1.164 2026/10/17 14:59:45 alnsn Exp
 #include <net/if_types.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <netinet/in_systm.h>
+#include <netinet/ip.h>
+#include <netinet/ip_var.h>
+#include <netinet/in_pcb.h>
 #include <sys/mount.h>
 #include <sys/proc.h>
 #include <sys/vnode.h>
@@ -327,6 +331,26 @@ bsd_to_linux_msg_flags(int bflag)
 	return (lflag);
 }
 
+/*
+ * Linux programs write and read the IP header of a raw socket as it is on
+ * the wire.  IPPROTO_RAW is there to send whole packets with.
+ */
+static void
+linux_raw_wirehdr(int fd, int proto)
+{
+	struct socket *so;
+
+	if (fd_getsock(fd, &so) != 0)
+		return;
+	if (so->so_proto->pr_usrreqs == &rip_usrreqs) {
+		solock(so);
+		sotoinpcb(so)->inp_flags |= INP_WIREHDR |
+		    (proto == IPPROTO_RAW ? INP_HDRINCL : 0);
+		sounlock(so);
+	}
+	fd_putfile(fd);
+}
+
 int
 linux_sys_socket(struct lwp *l, const struct linux_sys_socket_args *uap, register_t *retval)
 {
@@ -365,6 +389,8 @@ linux_sys_socket(struct lwp *l, const struct linux_sys_socket_args *uap, registe
 	if (SCARG(&bsa, type) == -1)
 		return EINVAL;
 	error = sys___socket30(l, &bsa, retval);
+	if (!error && SCARG(&bsa, domain) == PF_INET)
+		linux_raw_wirehdr(*retval, SCARG(uap, protocol));
 
 #ifdef INET6
 	/*
