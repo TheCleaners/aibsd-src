@@ -409,7 +409,13 @@ linux_sys_rt_sigaction(struct lwp *l, const struct linux_sys_rt_sigaction_args *
 	if (sig == LINUX__NSIG) {
 		static bool said;
 
-		if (!said) {
+		/*
+		 * Worth saying only to a program that wants to catch one:
+		 * shells ask what every signal does.
+		 */
+		if (!said && SCARG(uap, nsa) != NULL &&
+		    nbsa.sa_handler != SIG_DFL &&
+		    nbsa.sa_handler != SIG_IGN) {
 			said = true;
 			uprintf("compat_linux: signals 63 and 64 "
 			    "cannot be delivered\n");
