@@ -225,6 +225,83 @@ static const struct device_type test_type = {
 	.uevent = test_uevent,
 };
 
+/*
+ * A bus whose devices have a directory already, as PCI's do (the
+ * provider's): what Linux adds goes into it and out again, and what was
+ * there stays.
+ */
+static struct sysfs_node *claim_dir, *claim_keep[2];
+static unsigned claim_claims, claim_releases;
+
+static bool
+claim_keeps(void *cookie, struct sysfs_node *sn)
+{
+
+	return sn == claim_keep[0];
+}
+
+static struct sysfs_node *
+claim_claim(struct device *dev)
+{
+
+	claim_claims++;
+	if (claim_dir != NULL)
+		sysfs_node_hold(claim_dir);
+	return claim_dir;
+}
+
+static void
+claim_release(struct device *dev, struct sysfs_node *sn)
+{
+
+	claim_releases++;
+	sysfs_node_prune(sn, claim_keeps, NULL);
+}
+
+static const struct bus_type claim_bus = {
+	.name = "claimbus",
+	.nb_sysfs_claim = claim_claim,
+	.nb_sysfs_release = claim_release,
+};
+
+static int
+claim_text(void *arg0, void *arg1, char *buf, size_t *lenp)
+{
+
+	*lenp = strlcpy(buf, "mine\n", PAGE_SIZE);
+	return 0;
+}
+static const struct sysfs_file_ops claim_text_ops = {
+	.sfo_show = claim_text,
+};
+
+/* The directory the bus has, with one file of its own.  */
+static bool
+claim_setup(void)
+{
+	struct sysfs_node *devices;
+	int error;
+
+	devices = sysfs_node_lookup(sysfs_node_root(), "devices");
+	error = sysfs_node_dir(devices, "claimed", &claim_dir);
+	sysfs_node_rele(devices);
+	if (error)
+		return false;
+	return sysfs_node_file(claim_dir, "mine", 0444, PAGE_SIZE,
+	    &claim_text_ops, NULL, NULL, &claim_keep[0]) == 0;
+}
+
+static void
+claim_done(void)
+{
+
+	sysfs_node_rele(claim_keep[0]);
+	claim_keep[0] = NULL;
+	sysfs_node_remove(claim_dir);
+	sysfs_node_rele(claim_dir);
+	claim_dir = NULL;
+}
+
 static int released;
 
 static void
@@ -376,6 +453,65 @@ static const struct kobj_type thing_type = {
 	.sysfs_ops = &thing_ops,
 	.default_groups = thing_groups,
 };
+
+const char *
+drm_linux_test_sysfs_claim(void)
+{
+	struct device *dev, *child;
+
+	drm_linux_test_setup();
+	released = 0;
+	claim_claims = claim_releases = 0;
+	CHECK(claim_setup());
+
+	dev = test_device(NULL, "card0");
+	dev->bus = &claim_bus;
+	dev->groups = test_groups;
+	CHECK(device_add(dev) == 0);
+	CHECK(claim_claims == 1 && claim_releases == 0);
+	CHECK(reads("devices/claimed/who", "card0\n"));
+	CHECK(reads("devices/claimed/named/who", "card0\n"));
+	CHECK(reads("devices/claimed/mine", "mine\n"));
+	/* The directory is the bus's: none of its own, and no links.  */
+	CHECK(!there("devices/claimed/uevent"));
+	CHECK(!there("bus/claimbus/devices/card0"));
+	CHECK(!there("devices/claimbus"));
+
+	/* Below it, as below any parent.  */
+	child = test_device(dev, "child");
+	child->class = &test_class;
+	CHECK(device_add(child) == 0);
+	CHECK(there("devices/claimed/testclass/child/uevent"));
+	CHECK(reads("class/testclass/child/device/mine", "mine\n"));
+	CHECK(device_create_file(dev, &dev_attr_who) == -EEXIST);
+
+	/* Even what is left behind goes, and only that.  */
+	CHECK(sysfs_create_link(&dev->kobj, &child->kobj, "left") == 0);
+	device_unregister(child);
+	device_unregister(dev);
+	CHECK(claim_releases == 1);
+	CHECK(released == 2);
+	CHECK(!there("devices/claimed/who"));
+	CHECK(!there("devices/claimed/named"));
+	CHECK(!there("devices/claimed/testclass"));
+	CHECK(!there("devices/claimed/left"));
+	CHECK(reads("devices/claimed/mine", "mine\n"));
+
+	/* The bus has none: nothing is shown, and that is no error.  */
+	sysfs_node_rele(claim_keep[0]);
+	claim_keep[0] = NULL;
+	sysfs_node_remove(claim_dir);
+	sysfs_node_rele(claim_dir);
+	claim_dir = NULL;
+	dev = test_device(NULL, "card1");
+	dev->bus = &claim_bus;
+	dev->groups = test_groups;
+	CHECK(device_add(dev) == 0);
+	CHECK(!there("devices/claimed"));
+	device_unregister(dev);
+	CHECK(released == 3);
+	return NULL;
+}
 
 const char *
 drm_linux_test_sysfs_kobject(void)
@@ -555,10 +691,11 @@ static const struct attribute_group *busy_groups[] = { &busy_group, NULL };
 static void
 race_reader(void *cookie)
 {
+	const char *path = cookie;
 	char buf[256];
 
 	while (!race_stop) {
-		if (get("class/testclass/racer/busy", buf) < 0)
+		if (get(path, buf) < 0)
 			kpause("raceread", false, 1, NULL);
 	}
 	atomic_dec_uint(&race_running);
@@ -566,7 +703,7 @@ race_reader(void *cookie)
 }
 
 static const char *
-race(void)
+race(bool claimed)
 {
 	struct device *dev;
 	unsigned i, n, met = 0;
@@ -575,13 +712,19 @@ race(void)
 	for (i = 0; i < RACE_READERS; i++) {
 		atomic_inc_uint(&race_running);
 		CHECK(kthread_create(PRI_NONE, KTHREAD_MPSAFE, NULL,
-			race_reader, NULL, NULL, "race%u", i) == 0);
+			race_reader, __UNCONST(claimed ?
+			    "devices/claimed/busy" :
+			    "class/testclass/racer/busy"), NULL, "race%u",
+			i) == 0);
 	}
 	for (i = 0; i < RACE_ROUNDS; i++) {
 		struct race_data *rd = &race_data[i];
 
 		dev = test_device(NULL, "racer");
-		dev->class = &test_class;
+		if (claimed)
+			dev->bus = &claim_bus;
+		else
+			dev->class = &test_class;
 		dev_set_drvdata(dev, rd);
 		if (i % 3 == 0)
 			dev->groups = busy_groups;
@@ -620,11 +763,25 @@ race(void)
 const char *
 drm_linux_test_sysfs_race(void)
 {
-	const char *msg = race();
+	const char *msg = race(false);
 
 	if (msg != NULL)
 		return msg;
 	return race_stale == 0 ? NULL : "a driver's data used after removal";
+}
+
+const char *
+drm_linux_test_sysfs_race_claimed(void)
+{
+	const char *msg;
+
+	if (!claim_setup())
+		return "no directory to claim";
+	msg = race(true);
+	claim_done();
+	if (msg != NULL)
+		return msg;
+	return race_stale == 0 ? NULL : "a driver's data used after release";
 }
 
 const char *
@@ -633,7 +790,7 @@ drm_linux_test_sysfs_race_broken(void)
 	const char *msg;
 
 	sysfs_test_nodrain = true;
-	if ((msg = race()) != NULL)
+	if ((msg = race(false)) != NULL)
 		return msg;
 	return race_stale != 0 ? NULL : "a broken removal was not noticed";
 }

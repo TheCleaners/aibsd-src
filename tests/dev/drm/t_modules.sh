@@ -182,10 +182,191 @@ sysfs_cleanup()
 	modloaded vkms && modunload vkms || :
 }
 
+#
+# A PCI device's directory in sysfs is there without a DRM driver.  One
+# that loads adds what is its own, and takes just that away again.
+#
+
+# Is there a function of that vendor and device on a PCI bus?
+pci_present()
+{
+	local d
+
+	for d in /dev/pci[0-9]*; do
+		pcictl ${d#/dev/} list -n 2>/dev/null
+	done | grep -qi "^[0-9:]*: 0x$2$1 "
+}
+
+# The first function of that vendor and device that is not the console.
+pci_dir()
+{
+	local d
+
+	for d in sys/bus/pci/devices/*; do
+		[ "$(cat $d/vendor 2>/dev/null)" = "0x$1" ] || continue
+		[ "$(cat $d/device)" = "0x$2" ] || continue
+		[ "$(cat $d/boot_vga 2>/dev/null)" != 1 ] || continue
+		echo $d
+		return 0
+	done
+	return 1
+}
+
+# What no driver changes, and the names that are there without one.
+pci_standard()
+{
+	local f
+
+	for f in vendor device subsystem_vendor subsystem_device revision \
+	    class irq resource modalias numa_node local_cpulist; do
+		echo "$f: $(cat $1/$f)"
+	done
+	ls $1 | grep -v '^driver$'
+}
+
+pci_count()
+{
+	ls sys/bus/pci/devices | wc -l | tr -d ' '
+}
+
+# pci_driver module vendor device: load and unload it over the function.
+pci_driver()
+{
+	local d dir i m n stack
+
+	m=/stand/$(sysctl -n hw.machine)/$(sysctl -n kern.osrelease)/modules
+	modloaded $1 && atf_skip "$1 is built in or already loaded"
+	[ -f $m/$1/$1.kmod ] || atf_skip "$1 is not installed"
+	stack=
+	for i in drmkms_pci drmkms_ttm drmkms drmkms_linux; do
+		modloaded $i || stack="$stack $i"
+	done
+	echo "$stack" >stack
+	mkdir sys
+	atf_check mount_sysfs sysfs "$PWD/sys"
+	pci_present $2 $3 || atf_skip "no PCI function $2:$3"
+	d=$(pci_dir $2 $3) || atf_fail "$2:$3 is not in sysfs"
+	dir=$(cd $d && pwd -P)
+	n=$(pci_count)
+	[ $n -gt 1 ] || atf_fail "only $n PCI functions in sysfs"
+	pci_standard $d >before
+
+	atf_check -e ignore modload $1
+	pci_standard $d >loaded
+	# Nothing standard has changed, and nothing has gone.
+	sort before >before.sorted
+	sort loaded >loaded.sorted
+	atf_check -o empty comm -23 before.sorted loaded.sorted
+	atf_check_equal "$dir" "$(cd $d && pwd -P)"
+	echo $1 >driver
+	pci_driver_loaded $d
+
+	atf_check -e ignore modunload $1
+	pci_standard $d >after
+	atf_check -o empty diff before after
+
+	for i in 1 2 3; do
+		while [ ! -e stop ]; do
+			cat $d/vendor $d/resource $d/uevent $d/drm/*/uevent \
+			    $d/driver/*/vendor 2>/dev/null || :
+		done >seen.$i &
+	done
+	i=0
+	while [ $i -lt 20 ]; do
+		modload $1 >/dev/null 2>&1 && sleep 0.1 && modunload $1 || break
+		i=$((i + 1))
+	done
+	touch stop
+	wait
+	[ $i -eq 20 ] || atf_fail "$1 did not load and unload"
+	for i in 1 2 3; do
+		grep -q "^0x$2\$" seen.$i || atf_fail "reader $i never saw $d"
+	done
+	pci_standard $d >after
+	atf_check -o empty diff before after
+
+	# Unloading the layer the drivers stand on takes nothing either.
+	for i in $stack; do
+		modloaded $i && atf_check modunload $i
+	done
+	atf_check_equal $n "$(pci_count)"
+	pci_standard $d >after
+	atf_check -o empty diff before after
+	atf_check umount sys
+}
+
+pci_driver_cleanup()
+{
+	local i
+
+	touch stop
+	umount sys 2>/dev/null || :
+	[ -f driver ] && modloaded $(cat driver) && modunload $(cat driver)
+	for i in $(cat stack 2>/dev/null); do
+		modloaded $i && modunload $i 2>/dev/null
+	done
+	return 0
+}
+
+atf_test_case pci_bochs cleanup
+pci_bochs_head()
+{
+	atf_set "descr" "bochs's DRM driver adds its card and its name to" \
+	    "its device in sysfs, and takes them away (needs a second" \
+	    "display: -device bochs-display)"
+	atf_set "require.user" "root"
+	atf_set "timeout" "300"
+}
+pci_bochs_body()
+{
+	pci_driver_loaded()
+	{
+		[ -d $1/drm ] && [ -n "$(ls $1/drm)" ] ||
+		    atf_fail "no card below $1"
+		atf_check -o inline:'bochs-drm\n' \
+		    sh -c "basename \"\$(readlink $1/driver)\""
+		atf_check -o match:'^DRIVER=bochs-drm$' cat $1/uevent
+		atf_check -o match:'^0x1234$' cat $1/driver/*/vendor
+	}
+	pci_driver bochsdrm 1234 1111
+	[ ! -e sys/bus/pci/drivers/bochs-drm ] ||
+	    [ -z "$(ls sys/bus/pci/drivers/bochs-drm 2>/dev/null)" ] ||
+	    atf_fail "a device is still bound to bochs-drm"
+}
+pci_bochs_cleanup()
+{
+	pci_driver_cleanup
+}
+
+atf_test_case pci_virtio cleanup
+pci_virtio_head()
+{
+	atf_set "descr" "virtio-gpu's DRM driver leaves its device in sysfs" \
+	    "as it was (needs -device virtio-gpu-pci)"
+	atf_set "require.user" "root"
+	atf_set "timeout" "300"
+}
+pci_virtio_body()
+{
+	pci_driver_loaded()
+	{
+		[ -n "$(ls -d sys/class/drm/card* 2>/dev/null)" ] ||
+		    atf_fail "virtio-gpu has no card"
+		atf_check -o match:'^0x1af4$' cat $1/driver/*/vendor
+	}
+	pci_driver virtiogpu 1af4 1050
+}
+pci_virtio_cleanup()
+{
+	pci_driver_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case amdgpu
 	atf_add_test_case nouveau
 	atf_add_test_case radeon
 	atf_add_test_case sysfs
+	atf_add_test_case pci_bochs
+	atf_add_test_case pci_virtio
 }

@@ -66,7 +66,8 @@ __KERNEL_RCSID(0, "$NetBSD: linux_module.c,v 1.14 2022/09/01 01:54:38 riastradh 
 #include <linux/workqueue.h>
 #include <linux/xarray.h>
 
-MODULE(MODULE_CLASS_MISC, drmkms_linux, "i2cexec,sysfs,sysmon_envsys");
+MODULE(MODULE_CLASS_MISC, drmkms_linux,
+    "i2cexec,sysfs,sysfs_pci,sysmon_envsys");
 
 static int
 linux_init(void)

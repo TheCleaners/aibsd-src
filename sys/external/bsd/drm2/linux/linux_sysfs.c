@@ -72,6 +72,7 @@ __KERNEL_RCSID(0, "$NetBSD$");
 struct linux_sysfs_shared {
 	SLIST_ENTRY(linux_sysfs_shared)	lss_entry;
 	struct sysfs_node		*lss_node;	/* referenced */
+	bool				lss_ours;	/* made here */
 };
 static SLIST_HEAD(, linux_sysfs_shared) linux_sysfs_shareds =
     SLIST_HEAD_INITIALIZER(linux_sysfs_shareds);
@@ -91,7 +92,9 @@ linux_sysfs_fini(void)
 
 	while ((lss = SLIST_FIRST(&linux_sysfs_shareds)) != NULL) {
 		SLIST_REMOVE_HEAD(&linux_sysfs_shareds, lss_entry);
-		sysfs_node_remove(lss->lss_node);
+		/* Others' directories, as PCI's, stay with what is in.  */
+		if (lss->lss_ours)
+			sysfs_node_remove(lss->lss_node);
 		sysfs_node_rele(lss->lss_node);
 		kmem_free(lss, sizeof(*lss));
 	}
@@ -109,6 +112,7 @@ linux_sysfs_shared_dir(const char *a, const char *b, const char *c)
 	struct linux_sysfs_shared *lss;
 	struct sysfs_node *dir, *sub;
 	unsigned i;
+	bool ours;
 	int error;
 
 	if ((dir = sysfs_node_lookup(sysfs_node_root(), a)) == NULL)
@@ -116,7 +120,15 @@ linux_sysfs_shared_dir(const char *a, const char *b, const char *c)
 	sysfs_node_rele(dir);
 	mutex_enter(&linux_sysfs_shared_lock);
 	for (i = 0; i < __arraycount(names) && names[i] != NULL; i++) {
-		error = sysfs_node_subdir(dir, names[i], &sub);
+		error = sysfs_node_dir(dir, names[i], &sub);
+		ours = error == 0;
+		if (error == EEXIST) {
+			sub = sysfs_node_lookup(dir, names[i]);
+			if (sub == NULL)
+				error = ENOENT;
+			else
+				error = 0;
+		}
 		if (error) {
 			printf("sysfs: %s/%s: error %d\n", a, names[i], error);
 			dir = NULL;
@@ -131,6 +143,7 @@ linux_sysfs_shared_dir(const char *a, const char *b, const char *c)
 		} else {
 			lss = kmem_alloc(sizeof(*lss), KM_SLEEP);
 			lss->lss_node = sub;
+			lss->lss_ours = ours;
 			SLIST_INSERT_HEAD(&linux_sysfs_shareds, lss,
 			    lss_entry);
 		}
@@ -743,6 +756,21 @@ linux_sysfs_device_add(struct device *dev, const char *root,
 	char *mangled, *p, num[32];
 	int error;
 
+	/* The bus may have the device's directory already.  */
+	if (dev->bus != NULL && dev->bus->nb_sysfs_claim != NULL) {
+		if ((dev->kobj.sd = (*dev->bus->nb_sysfs_claim)(dev)) == NULL)
+			return 0;
+		error = 0;
+		if (dev->type != NULL)
+			error = sysfs_create_groups(&dev->kobj,
+			    dev->type->groups);
+		if (error == 0)
+			error = sysfs_create_groups(&dev->kobj, dev->groups);
+		if (error)
+			linux_sysfs_device_del(dev);
+		return error;
+	}
+
 	/* A name can have a '/', which sysfs shows as '!'.  */
 	mangled = kstrdup(name != NULL ? name : dev->kobj.name, GFP_KERNEL);
 	if (mangled == NULL)
@@ -802,6 +830,12 @@ linux_sysfs_device_del(struct device *dev)
 
 	if ((sn = dev->kobj.sd) == NULL)
 		return;
+	if (dev->bus != NULL && dev->bus->nb_sysfs_release != NULL) {
+		(*dev->bus->nb_sysfs_release)(dev, sn);
+		dev->kobj.sd = NULL;
+		sysfs_node_rele(sn);
+		return;
+	}
 	linux_sysfs_driver_unbind(dev);
 	linux_sysfs_device_where(dev, &kind, &subsys, &number);
 	linux_sysfs_remove_link_to(kind, sn->sn_name, sn);

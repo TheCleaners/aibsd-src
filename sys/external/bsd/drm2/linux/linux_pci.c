@@ -2112,7 +2112,7 @@ linux_pci_attach_real(device_t self)
 	int ret, nlocks;
 
 	pdev->driver = drv;
-	(void)linux_sysfs_driver_bind(&pdev->dev, drv->name);
+	linux_pci_sysfs_bind(pdev, drv->name);
 	if (linux_pci_fail_next_probe) {
 		linux_pci_fail_next_probe = 0;
 		ret = -ENXIO;	/* test hook: as if probe had failed */
@@ -2133,7 +2133,7 @@ linux_pci_attach_real(device_t self)
 	}
 	if (ret) {
 		pdev->driver = NULL;
-		linux_sysfs_driver_unbind(&pdev->dev);
+		linux_pci_sysfs_unbind(pdev);
 		aprint_error_dev(self, "%s: probe failed: %d\n", drv->name,
 		    -ret);
 		linux_pci_give_back(self, drv, pdev);

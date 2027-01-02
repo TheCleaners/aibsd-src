@@ -85,6 +85,7 @@ struct iommu_group;
 struct fwnode_handle;
 
 struct kobj_uevent_env;
+struct sysfs_node;
 
 struct device_type {
 	const char			*name;
@@ -106,6 +107,15 @@ struct bus_type {
 	void	(*remove)(struct device *);
 	void	(*shutdown)(struct device *);
 	const struct dev_pm_ops		*pm;
+
+	/*
+	 * NetBSD: a bus whose devices have their directory in sysfs
+	 * already.  Claiming gives it, referenced, or NULL; what Linux
+	 * adds of the device goes in there until the release, which
+	 * removes just that.
+	 */
+	struct sysfs_node *(*nb_sysfs_claim)(struct device *);
+	void	(*nb_sysfs_release)(struct device *, struct sysfs_node *);
 };
 
 struct device_driver {

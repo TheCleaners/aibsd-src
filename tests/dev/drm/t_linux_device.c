@@ -80,9 +80,13 @@ TC(device_sysfs, "sysfs_streq, sysfs_emit and sysfs_emit_at")
 TC(sysfs_device, "a device's place, links, files, modes and uevent in "
     "sysfs, and that they go with it")
 TC(sysfs_kobject, "a driver's own kobjects and sets in sysfs")
+TC(sysfs_claim, "a device whose bus has its directory already adds to it, "
+    "and removes what it added and no more")
 TC(sysfs_hwmon, "sensors in sysfs, from attributes and from chip info")
 TC(sysfs_race, "no show function runs once its device, group or managed "
     "group is removed")
+TC(sysfs_race_claimed, "no show function runs once a claimed directory "
+    "is released")
 TC(sysfs_race_broken, "the race test catches a removal that does not wait")
 
 TC(pci_bridge, "Linux PCI drivers: id matching as Linux does, "
@@ -101,8 +105,10 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, device_sysfs);
 	ATF_TP_ADD_TC(tp, sysfs_device);
 	ATF_TP_ADD_TC(tp, sysfs_kobject);
+	ATF_TP_ADD_TC(tp, sysfs_claim);
 	ATF_TP_ADD_TC(tp, sysfs_hwmon);
 	ATF_TP_ADD_TC(tp, sysfs_race);
+	ATF_TP_ADD_TC(tp, sysfs_race_claimed);
 	ATF_TP_ADD_TC(tp, sysfs_race_broken);
 	ATF_TP_ADD_TC(tp, pci_bridge);
 	ATF_TP_ADD_TC(tp, platform_bus);

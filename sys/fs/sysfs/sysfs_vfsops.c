@@ -83,6 +83,12 @@ sysfs_mount(struct mount *mp, const char *path, void *data, size_t *data_len)
 	if (mp->mnt_flag & MNT_UPDATE)
 		return EOPNOTSUPP;
 
+	/*
+	 * Programs look for the PCI devices here: where there is a PCI
+	 * bus, its module shows them.  Elsewhere there is none to load.
+	 */
+	(void)module_autoload("sysfs_pci", MODULE_CLASS_DRIVER);
+
 	mp->mnt_flag |= MNT_LOCAL | MNT_RDONLY;
 	mp->mnt_stat.f_namemax = MAXNAMLEN;
 	mp->mnt_iflag |= IMNT_MPSAFE | IMNT_SHRLOOKUP | IMNT_SHROPEN;

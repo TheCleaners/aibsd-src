@@ -24,6 +24,7 @@ file	dev/pci/pci_quirks.c		pci
 file	dev/pci/pci_resource.c		pci & pci_resource
 file	dev/pci/pci_subr.c		pci
 file	dev/pci/pci_stub.c		pci
+file	dev/pci/pci_sysfs.c		pci & sysfs
 file	dev/pci/pci_usrreq.c		pci
 file	dev/pci/pciconf.c		pci & pci_netbsd_configure
 
