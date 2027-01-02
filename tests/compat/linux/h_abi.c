@@ -1435,6 +1435,98 @@ sec_devnum(void)
 	call(NR_unlinkat, AT_CWD, "dn_zero", 0);
 }
 
+/*
+ * Which open(2) of a terminal gives a session its controlling terminal:
+ * never that of a pseudoterminal's master side.
+ */
+static int
+ptypair(char *name, int slaveflags, int *slave)
+{
+	int master, n = -1, unlock = 0;
+	unsigned int i;
+
+	master = call(NR_openat, AT_CWD, "/dev/ptmx", 2);
+	CHECK(master >= 0);
+	EQ(call(NR_ioctl, master, 0x40045431 /* TIOCSPTLCK */, &unlock), 0);
+	EQ(call(NR_ioctl, master, 0x80045430 /* TIOCGPTN */, &n), 0);
+	CHECK(n >= 0 && n < 100);
+
+	for (i = 0; i < 12; i++)
+		name[i] = "/dev/pts/\0\0"[i];
+	i = 9;
+	if (n >= 10)
+		name[i++] = '0' + n / 10;
+	name[i] = '0' + n % 10;
+	*slave = call(NR_openat, AT_CWD, name, slaveflags);
+	return master;
+}
+
+static void
+inchild(void (*fn)(void))
+{
+	long pid = call(NR_fork);
+	int status = -1;
+
+	if (pid == 0) {
+		fn();
+		quit(failed);
+	}
+	CHECK(pid > 0);
+	EQ(call(NR_wait4, pid, &status, 0, 0), pid);
+	EQ(status, 0);
+}
+
+static int ctty_slave;
+
+static void
+ctty_claim(void)
+{
+
+	CHECK(call(NR_setsid) > 0);
+	EQ(call(NR_openat, AT_CWD, "/dev/tty", 2), -6 /* ENXIO */);
+	EQ(call(NR_ioctl, ctty_slave, 0x540e /* TIOCSCTTY */, 0), 0);
+	CHECK(call(NR_openat, AT_CWD, "/dev/tty", 2) >= 0);
+}
+
+/* As a terminal multiplexer does it: forkpty(3) from a session leader. */
+static void
+ctty_server(void)
+{
+	char name[12];
+	int master;
+
+	CHECK(call(NR_setsid) > 0);
+	master = ptypair(name, 2 | 0400 /* O_NOCTTY */, &ctty_slave);
+	CHECK(ctty_slave >= 0);
+	EQ(call(NR_openat, AT_CWD, "/dev/tty", 2), -6);
+	inchild(ctty_claim);
+	call(NR_close, ctty_slave);
+	call(NR_close, master);
+}
+
+/* The slave side without O_NOCTTY does become the session's terminal. */
+static void
+ctty_open(void)
+{
+	char name[12];
+	int master, slave;
+
+	CHECK(call(NR_setsid) > 0);
+	master = ptypair(name, 2, &slave);
+	CHECK(slave >= 0);
+	CHECK(call(NR_openat, AT_CWD, "/dev/tty", 2) >= 0);
+	/* Closing the master would hang up our own terminal. */
+	(void)master;
+}
+
+static void
+sec_ctty(void)
+{
+
+	inchild(ctty_server);
+	inchild(ctty_open);
+}
+
 static const struct {
 	const char *name;
 	void (*run)(void);
@@ -1459,6 +1551,7 @@ static const struct {
 	{ "tee", sec_tee },
 	{ "emptypath", sec_emptypath },
 	{ "devnum", sec_devnum },
+	{ "ctty", sec_ctty },
 };
 
 void cmain(int, char **) __asm__("cmain") __attribute__((used, noreturn));

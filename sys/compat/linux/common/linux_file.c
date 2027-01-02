@@ -62,6 +62,8 @@ __KERNEL_RCSID(0, "$NetBSD: linux_file.c,v 1.137 2026/09/20 13:43:51 riastradh E
 #include <sys/syscallargs.h>
 #include <sys/vfs_syscalls.h>
 
+#include <miscfs/specfs/specdev.h>
+
 #include <compat/linux/common/linux_types.h>
 #include <compat/linux/common/linux_signal.h>
 #include <compat/linux/common/linux_fcntl.h>
@@ -202,6 +204,23 @@ linux_sys_creat(struct lwp *l, const struct linux_sys_creat_args *uap,
 }
 #endif
 
+/*
+ * The master side of a pseudoterminal is never a controlling terminal on
+ * Linux.  Here it would take the terminal from the process that the slave
+ * side is meant for, and that one's TIOCSCTTY would fail.
+ */
+static bool
+linux_is_pty_master(struct vnode *vp)
+{
+	const char *driver;
+
+	if (vp->v_type != VCHR)
+		return false;
+	driver = cdevsw_getname(major(vp->v_rdev));
+	return driver != NULL &&
+	    (strcmp(driver, "ptc") == 0 || strcmp(driver, "ptm") == 0);
+}
+
 static void
 linux_open_ctty(struct lwp *l, int flags, int fd)
 {
@@ -220,7 +239,8 @@ linux_open_ctty(struct lwp *l, int flags, int fd)
 
 		/* ignore any error, just give it a try */
 		if (fp != NULL) {
-			if (fp->f_type == DTYPE_VNODE) {
+			if (fp->f_type == DTYPE_VNODE &&
+			    !linux_is_pty_master(fp->f_vnode)) {
 				(fp->f_ops->fo_ioctl) (fp, TIOCSCTTY, NULL);
 			}
 			fd_putfile(fd);
