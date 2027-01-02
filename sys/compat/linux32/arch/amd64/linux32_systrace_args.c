@@ -1070,6 +1070,17 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 3;
 		break;
 	}
+	/* linux32_sys___prctl */
+	case 172: {
+		const struct linux32_sys___prctl_args *p = params;
+		iarg[0] = SCARG(p, code); /* int */
+		iarg[1] = SCARG(p, a1); /* netbsd32_u_long */
+		iarg[2] = SCARG(p, a2); /* netbsd32_u_long */
+		iarg[3] = SCARG(p, a3); /* netbsd32_u_long */
+		iarg[4] = SCARG(p, a4); /* netbsd32_u_long */
+		*n_args = 5;
+		break;
+	}
 	/* linux32_sys_rt_sigreturn */
 	case 173: {
 		const struct linux32_sys_rt_sigreturn_args *p = params;
@@ -3703,6 +3714,28 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* linux32_sys___prctl */
+	case 172:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "netbsd32_u_long";
+			break;
+		case 2:
+			p = "netbsd32_u_long";
+			break;
+		case 3:
+			p = "netbsd32_u_long";
+			break;
+		case 4:
+			p = "netbsd32_u_long";
+			break;
+		default:
+			break;
+		};
+		break;
 	/* linux32_sys_rt_sigreturn */
 	case 173:
 		switch(ndx) {
@@ -6044,6 +6077,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* linux32_sys_getresgid16 */
 	case 171:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* linux32_sys___prctl */
+	case 172:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;

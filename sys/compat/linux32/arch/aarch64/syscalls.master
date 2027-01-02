@@ -322,7 +322,9 @@
 		    linux32_gid16_t egid, linux32_gid16_t sgid); }
 171	STD	{ int|linux32_sys||getresgid16(linux32_gid16p_t rgid, \
 		    linux32_gid16p_t egid, linux32_gid16p_t sgid); }
-172	UNIMPL	prctl
+172	STD	{ int|linux32_sys||__prctl(int code, netbsd32_u_long a1, \
+		    netbsd32_u_long a2, netbsd32_u_long a3, \
+		    netbsd32_u_long a4); }
 173	STD	{ int|linux32_sys||rt_sigreturn(linux32_ucontextp_t ucp); }
 174	STD	{ int|linux32_sys||rt_sigaction(int signum, \
 		    linux32_sigactionp_t nsa, \

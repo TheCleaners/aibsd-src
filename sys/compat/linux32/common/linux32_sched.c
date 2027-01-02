@@ -239,6 +239,29 @@ linux32_sys_sched_getaffinity(struct lwp *l, const struct linux32_sys_sched_geta
 }
 
 int
+linux32_sys___prctl(struct lwp *l, const struct linux32_sys___prctl_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(int) code;
+		syscallarg(netbsd32_u_long) a1, a2, a3, a4;
+	} */
+	struct linux_sys___prctl_args ua;
+
+	/*
+	 * Each argument is a number or a pointer to bytes or an int,
+	 * which the two kinds of program lay out alike.
+	 */
+	memset(&ua, 0, sizeof(ua));
+	NETBSD32TO64_UAP(code);
+	SCARG(&ua, args[0]) = (void *)(uintptr_t)SCARG(uap, a1);
+	SCARG(&ua, args[1]) = (void *)(uintptr_t)SCARG(uap, a2);
+	SCARG(&ua, args[2]) = (void *)(uintptr_t)SCARG(uap, a3);
+	SCARG(&ua, args[3]) = (void *)(uintptr_t)SCARG(uap, a4);
+	return linux_sys___prctl(l, &ua, retval);
+}
+
+int
 linux32_sys_sched_setaffinity(struct lwp *l, const struct linux32_sys_sched_setaffinity_args *uap, register_t *retval)
 {
 	/* {

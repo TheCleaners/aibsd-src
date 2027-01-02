@@ -564,6 +564,15 @@ struct linux32_sys_getresgid16_args {
 };
 check_syscall_args(linux32_sys_getresgid16)
 
+struct linux32_sys___prctl_args {
+	syscallarg(int) code;
+	syscallarg(netbsd32_u_long) a1;
+	syscallarg(netbsd32_u_long) a2;
+	syscallarg(netbsd32_u_long) a3;
+	syscallarg(netbsd32_u_long) a4;
+};
+check_syscall_args(linux32_sys___prctl)
+
 struct linux32_sys_rt_sigreturn_args {
 	syscallarg(linux32_ucontextp_t) ucp;
 };
@@ -1422,6 +1431,8 @@ int	netbsd32_poll(struct lwp *, const struct netbsd32_poll_args *, register_t *)
 int	linux32_sys_setresgid16(struct lwp *, const struct linux32_sys_setresgid16_args *, register_t *);
 
 int	linux32_sys_getresgid16(struct lwp *, const struct linux32_sys_getresgid16_args *, register_t *);
+
+int	linux32_sys___prctl(struct lwp *, const struct linux32_sys___prctl_args *, register_t *);
 
 int	linux32_sys_rt_sigreturn(struct lwp *, const struct linux32_sys_rt_sigreturn_args *, register_t *);
 

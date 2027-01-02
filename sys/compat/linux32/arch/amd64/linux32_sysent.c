@@ -680,8 +680,9 @@ struct sysent linux32_sysent[] = {
 		.sy_call = (sy_call_t *)linux32_sys_getresgid16
 	},		/* 171 = getresgid16 */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 172 = filler */
+		ns(struct linux32_sys___prctl_args),
+		.sy_call = (sy_call_t *)linux32_sys___prctl
+	},		/* 172 = __prctl */
 	{
 		ns(struct linux32_sys_rt_sigreturn_args),
 		.sy_call = (sy_call_t *)linux32_sys_rt_sigreturn

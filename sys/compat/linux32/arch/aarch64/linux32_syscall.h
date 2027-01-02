@@ -422,6 +422,9 @@
 /* syscall: "getresgid16" ret: "int" args: "linux32_gid16p_t" "linux32_gid16p_t" "linux32_gid16p_t" */
 #define	LINUX32_SYS_getresgid16	171
 
+/* syscall: "__prctl" ret: "int" args: "int" "netbsd32_u_long" "netbsd32_u_long" "netbsd32_u_long" "netbsd32_u_long" */
+#define	LINUX32_SYS___prctl	172
+
 /* syscall: "rt_sigreturn" ret: "int" args: "linux32_ucontextp_t" */
 #define	LINUX32_SYS_rt_sigreturn	173
 

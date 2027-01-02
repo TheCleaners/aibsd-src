@@ -209,7 +209,7 @@ const char *const linux32_syscallnames[] = {
 	/* 169 */	"#169 (unimplemented nfsservctl)",
 	/* 170 */	"setresgid16",
 	/* 171 */	"getresgid16",
-	/* 172 */	"#172 (unimplemented prctl)",
+	/* 172 */	"__prctl",
 	/* 173 */	"rt_sigreturn",
 	/* 174 */	"rt_sigaction",
 	/* 175 */	"rt_sigprocmask",
@@ -728,7 +728,7 @@ const char *const altlinux32_syscallnames[] = {
 	/* 169 */	NULL, /* unimplemented nfsservctl */
 	/* 170 */	NULL, /* setresgid16 */
 	/* 171 */	NULL, /* getresgid16 */
-	/* 172 */	NULL, /* unimplemented prctl */
+	/* 172 */	NULL, /* __prctl */
 	/* 173 */	NULL, /* rt_sigreturn */
 	/* 174 */	NULL, /* rt_sigaction */
 	/* 175 */	NULL, /* rt_sigprocmask */
