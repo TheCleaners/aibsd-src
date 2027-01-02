@@ -63,6 +63,7 @@ section tee "Copying from one pipe to another"
 section emptypath "The *at calls with an empty path"
 section devnum "Numbers of the standard devices"
 section ctty "Which open gives a session its controlling terminal"
+section killall "kill(-1) when nobody may be signalled"
 
 atf_init_test_cases()
 {

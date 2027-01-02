@@ -190,6 +190,7 @@ long spawn(void (*)(void), void *);
 #define	NR_fchownat		SYS(260, 298)
 #define	NR_fchmodat2		452
 #define	NR_statx		SYS(332, 383)
+#define	NR_setresuid		SYS(117, 208)	/* i386: setresuid32 */
 
 #define	EPERM		1
 #define	EAGAIN		11
@@ -1537,10 +1538,31 @@ sec_ctty(void)
 	inchild(ctty_open);
 }
 
+/* kill(-1) is success although nobody may be signalled. */
+
+static void
+killall_refused(void)
+{
+
+	EQ(call(NR_setresuid, 29999, 29999, 29999), 0);
+	EQ(call(NR_kill, 1, 0), -EPERM);
+	EQ(call(NR_kill, -1, 0), 0);
+}
+
+static void
+sec_killall(void)
+{
+
+	EQ(call(NR_kill, -1, 0), 0);
+	if (call(NR_getuid) == 0)
+		inchild(killall_refused);
+}
+
 static const struct {
 	const char *name;
 	void (*run)(void);
 } sections[] = {
+	{ "killall", sec_killall },
 	{ "siginfo", sec_siginfo },
 	{ "timers", sec_timers },
 	{ "sigevent", sec_sigevent },

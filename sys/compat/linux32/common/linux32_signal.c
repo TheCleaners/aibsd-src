@@ -425,7 +425,7 @@ linux32_sys_kill(struct lwp *l, const struct linux32_sys_kill_args *uap, registe
 	if (sig < 0 || sig >= LINUX32__NSIG)
 		return (EINVAL);
 	SCARG(&ka, signum) = linux32_to_native_signo[sig];
-	return sys_kill(l, &ka, retval);
+	return linux_kill_result(SCARG(uap, pid), sys_kill(l, &ka, retval));
 }
 
 int

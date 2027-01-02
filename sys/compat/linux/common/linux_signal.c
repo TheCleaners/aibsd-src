@@ -752,7 +752,7 @@ linux_sys_kill(struct lwp *l, const struct linux_sys_kill_args *uap, register_t 
 	if (sig < 0 || sig >= LINUX__NSIG)
 		return EINVAL;
 	SCARG(&ka, signum) = linux_to_native_signo[sig];
-	return sys_kill(l, &ka, retval);
+	return linux_kill_result(SCARG(uap, pid), sys_kill(l, &ka, retval));
 }
 
 #ifdef LINUX_SS_ONSTACK

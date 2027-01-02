@@ -58,8 +58,21 @@ typedef struct {
 } linux_sized_sigset_t;
 
 #ifdef _KERNEL
+#include <sys/errno.h>
+
 extern const int native_to_linux_signo[];
 extern const int linux_to_native_signo[];
+
+/*
+ * Linux's kill(-1) succeeds although nobody lets itself be signalled, as
+ * long as there is someone.
+ */
+static __inline int
+linux_kill_result(pid_t pid, int error)
+{
+
+	return pid == -1 && error == EPERM ? 0 : error;
+}
 __BEGIN_DECLS
 #if !defined(__aarch64__)
 int linux_sigprocmask1(struct lwp *, int, const linux_old_sigset_t *,
