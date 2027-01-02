@@ -64,6 +64,8 @@
 __BEGIN_DECLS
 void linux_sendsig(const ksiginfo_t *, const sigset_t *);
 dev_t linux_fakedev(dev_t, int);
+struct stat;
+dev_t linux_rdev(const struct stat *);
 __END_DECLS
 #endif /* !_KERNEL */
 

@@ -61,6 +61,7 @@ section rlimit "Resource limits that the system does not have"
 section epoll "Event bits of epoll"
 section tee "Copying from one pipe to another"
 section emptypath "The *at calls with an empty path"
+section devnum "Numbers of the standard devices"
 
 atf_init_test_cases()
 {

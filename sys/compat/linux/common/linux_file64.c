@@ -91,7 +91,7 @@ bsd_to_linux_stat64(struct stat *bsp, struct linux_stat64 *lsp)
 		lsp->lst_nlink = (linux_nlink_t)bsp->st_nlink;
 	lsp->lst_uid     = bsp->st_uid;
 	lsp->lst_gid     = bsp->st_gid;
-	lsp->lst_rdev    = linux_fakedev(bsp->st_rdev, 1);
+	lsp->lst_rdev    = linux_rdev(bsp);
 	lsp->lst_size    = bsp->st_size;
 	lsp->lst_blksize = bsp->st_blksize;
 	lsp->lst_blocks  = bsp->st_blocks;
@@ -175,7 +175,7 @@ bsd_to_linux_statx(struct stat *st, struct linux_statx *stx,
 	stx->stx_dev_major = LINUX_DEV_MAJOR(dev);
 	stx->stx_dev_minor = LINUX_DEV_MINOR(dev);
 	if (S_ISCHR(st->st_mode) || S_ISBLK(st->st_mode)) {
-		dev = linux_fakedev(st->st_rdev, 1);
+		dev = linux_rdev(st);
 		stx->stx_rdev_major = LINUX_DEV_MAJOR(dev);
 		stx->stx_rdev_minor = LINUX_DEV_MINOR(dev);
 	}

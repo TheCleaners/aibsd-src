@@ -181,6 +181,9 @@ long spawn(void (*)(void), void *);
 #define	NR_epoll_ctl		SYS(233, 255)
 #define	NR_epoll_wait		SYS(232, 256)
 #define	NR_tee			SYS(276, 315)
+#define	NR_mknodat		SYS(259, 297)
+#define	NR_setsid		SYS(112, 66)
+#define	NR_newfstatat		SYS(262, 300)	/* i386: fstatat64 */
 #define	NR_openat		SYS(257, 295)
 #define	NR_symlinkat		SYS(266, 304)
 #define	NR_fchownat		SYS(260, 298)
@@ -1368,6 +1371,70 @@ sec_emptypath(void)
 	call(NR_unlinkat, AT_CWD, "ep_sym", 0);
 }
 
+/*
+ * The devices that Linux numbers by decree, and that programs check:
+ * daemon(3) of the GNU C library refuses a /dev/null that is not 1,3.
+ */
+static void
+devnum(const char *path, unsigned int major, unsigned int minor)
+{
+	/* struct stat, or struct stat64 for i386 */
+	static unsigned long long st[32];
+	unsigned long long want = major << 8 | minor;
+
+	memset(st, 0, sizeof(st));
+	EQ(call(NR_newfstatat, AT_CWD, path, st, 0), 0);
+	EQ(st[SYS(5, 4)], want);
+
+	memset(&stx, 0, sizeof(stx));
+	EQ(call(NR_statx, AT_CWD, path, 0, 0x7ff, &stx), 0);
+	EQ((unsigned int)stx.rest[0], major);
+	EQ((unsigned int)(stx.rest[0] >> 32), minor);
+}
+
+static void
+sec_devnum(void)
+{
+	long fd, error;
+	char buf[4];
+
+	devnum("/dev/null", 1, 3);
+	devnum("/dev/zero", 1, 5);
+	devnum("/dev/full", 1, 7);
+	devnum("/dev/random", 1, 8);
+	devnum("/dev/urandom", 1, 9);
+	devnum("/dev/tty", 5, 0);
+	devnum("/dev/console", 5, 1);
+	devnum("/dev/ptmx", 5, 2);
+
+	/* mknod(2) takes the same numbers.  Only root may. */
+	call(NR_unlinkat, AT_CWD, "dn_null", 0);
+	call(NR_unlinkat, AT_CWD, "dn_zero", 0);
+	error = call(NR_mknodat, AT_CWD, "dn_null", 0020600, 1 << 8 | 3);
+	if (error == -1 /* EPERM */)
+		return;
+	EQ(error, 0);
+	EQ(call(NR_mknodat, AT_CWD, "dn_zero", 0020600, 1 << 8 | 5), 0);
+	devnum("dn_null", 1, 3);
+	devnum("dn_zero", 1, 5);
+
+	fd = call(NR_openat, AT_CWD, "dn_null", 2);
+	CHECK(fd >= 0);
+	EQ(call(NR_write, fd, "full", 4), 4);
+	EQ(call(NR_read, fd, buf, 4), 0);
+	call(NR_close, fd);
+
+	fd = call(NR_openat, AT_CWD, "dn_zero", 0);
+	CHECK(fd >= 0);
+	memset(buf, 'x', sizeof(buf));
+	EQ(call(NR_read, fd, buf, 4), 4);
+	CHECK(buf[0] == 0 && buf[3] == 0);
+	call(NR_close, fd);
+
+	call(NR_unlinkat, AT_CWD, "dn_null", 0);
+	call(NR_unlinkat, AT_CWD, "dn_zero", 0);
+}
+
 static const struct {
 	const char *name;
 	void (*run)(void);
@@ -1391,6 +1458,7 @@ static const struct {
 	{ "epoll", sec_epoll },
 	{ "tee", sec_tee },
 	{ "emptypath", sec_emptypath },
+	{ "devnum", sec_devnum },
 };
 
 void cmain(int, char **) __asm__("cmain") __attribute__((used, noreturn));

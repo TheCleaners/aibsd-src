@@ -94,7 +94,7 @@ bsd_to_linux32_stat(struct stat *st, struct linux32_stat *st32)
 		st32->lst_nlink = st->st_nlink;
 	st32->lst_uid = st->st_uid;
 	st32->lst_gid = st->st_gid;
-	st32->lst_rdev = linux_fakedev(st->st_rdev, 0);
+	st32->lst_rdev = linux_rdev(st);
 	st32->lst_size = st->st_size;
 	st32->lst_blksize = st->st_blksize;
 	st32->lst_blocks = st->st_blocks;
@@ -121,7 +121,7 @@ bsd_to_linux32_stat64(struct stat *st, struct linux32_stat64 *st32)
 		st32->lst_nlink = st->st_nlink;
 	st32->lst_uid = st->st_uid;
 	st32->lst_gid = st->st_gid;
-	st32->lst_rdev = linux_fakedev(st->st_rdev, 0);
+	st32->lst_rdev = linux_rdev(st);
 	st32->lst_size = st->st_size;
 	st32->lst_blksize = st->st_blksize;
 	st32->lst_blocks = st->st_blocks;

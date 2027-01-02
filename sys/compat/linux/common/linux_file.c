@@ -56,6 +56,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_file.c,v 1.137 2026/09/20 13:43:51 riastradh E
 #include <sys/tty.h>
 #include <sys/socketvar.h>
 #include <sys/conf.h>
+#include <sys/rnd.h>
 #include <sys/pipe.h>
 #include <sys/fstrans.h>
 #include <sys/syscallargs.h>
@@ -651,6 +652,80 @@ linux_sys_fcntl(struct lwp *l, const struct linux_sys_fcntl_args *uap,
 	return sys_fcntl(l, &fca, retval);
 }
 
+/*
+ * The devices that Linux numbers by decree, by the driver and the minor
+ * number that they have here.  Programs check the numbers: daemon(3) of the
+ * GNU C library refuses a /dev/null that is not 1,3.
+ */
+static const struct linux_stddev {
+	const char	*driver;
+	devminor_t	minor;
+	devmajor_t	linux_major;
+	devminor_t	linux_minor;
+} linux_stddevs[] = {
+	{ "mem",	DEV_MEM,		1, 1 },
+	{ "mem",	DEV_KMEM,		1, 2 },
+	{ "mem",	DEV_NULL,		1, 3 },
+	{ "mem",	DEV_ZERO,		1, 5 },
+	{ "mem",	DEV_FULL,		1, 7 },
+	{ "rnd",	RND_DEV_RANDOM,		1, 8 },
+	{ "rnd",	RND_DEV_URANDOM,	1, 9 },
+	{ "ctty",	0,			5, 0 },
+	{ "cons",	0,			5, 1 },
+	{ "ptm",	0,			5, 2 },	/* ptmx */
+};
+
+/* The number of a device file, as a Linux program is to see it. */
+dev_t
+linux_rdev(const struct stat *st)
+{
+	const struct linux_stddev *sd;
+	const char *driver;
+	size_t i;
+
+	/*
+	 * The translations are of character devices; a block device's
+	 * major number means another driver.
+	 */
+	if (!S_ISCHR(st->st_mode))
+		return st->st_rdev;
+
+	driver = cdevsw_getname(major(st->st_rdev));
+	for (i = 0; driver != NULL && i < __arraycount(linux_stddevs); i++) {
+		sd = &linux_stddevs[i];
+		if (minor(st->st_rdev) == sd->minor &&
+		    strcmp(driver, sd->driver) == 0)
+			return makedev(sd->linux_major, sd->linux_minor);
+	}
+	return linux_fakedev(st->st_rdev, 1);
+}
+
+/* The other way, for mknod(2): a Linux program means Linux's numbers. */
+static dev_t
+linux_native_rdev(mode_t mode, unsigned int dev)
+{
+	const struct linux_stddev *sd;
+	devmajor_t major;
+	size_t i;
+
+	for (i = 0; S_ISCHR(mode) && i < __arraycount(linux_stddevs); i++) {
+		sd = &linux_stddevs[i];
+		if (dev != makedev(sd->linux_major, sd->linux_minor))
+			continue;
+		major = devsw_name2chr(sd->driver, NULL, 0);
+		if (major != NODEVMAJOR)
+			return makedev(major, sd->minor);
+	}
+
+	/*
+	 * Linux device numbers uses 8 bits for minor and 8 bits
+	 * for major. Due to how we map our major and minor,
+	 * this just fits into our dev_t. Just mask off the
+	 * upper 16bit to remove any random junk.
+	 */
+	return dev & 0xffff;
+}
+
 #if !defined(__aarch64__) && !defined(__amd64__)
 /*
  * Convert a NetBSD stat structure to a Linux stat structure.
@@ -674,7 +749,7 @@ bsd_to_linux_stat(struct stat *bsp, struct linux_stat *lsp)
 		lsp->lst_nlink = (linux_nlink_t)bsp->st_nlink;
 	lsp->lst_uid     = bsp->st_uid;
 	lsp->lst_gid     = bsp->st_gid;
-	lsp->lst_rdev    = linux_fakedev(bsp->st_rdev, 1);
+	lsp->lst_rdev    = linux_rdev(bsp);
 	lsp->lst_size    = bsp->st_size;
 	lsp->lst_blksize = bsp->st_blksize;
 	lsp->lst_blocks  = bsp->st_blocks;
@@ -991,15 +1066,10 @@ linux_sys_mknodat(struct lwp *l, const struct linux_sys_mknodat_args *uap,
 		return sys_mkfifoat(l, &bma, retval);
 	} else {
 
-		/*
-		 * Linux device numbers uses 8 bits for minor and 8 bits
-		 * for major. Due to how we map our major and minor,
-		 * this just fits into our dev_t. Just mask off the
-		 * upper 16bit to remove any random junk.
-		 */
-
 		return do_sys_mknodat(l, SCARG(uap, fd), SCARG(uap, path),
-		    SCARG(uap, mode), SCARG(uap, dev) & 0xffff, UIO_USERSPACE);
+		    SCARG(uap, mode),
+		    linux_native_rdev(SCARG(uap, mode), SCARG(uap, dev)),
+		    UIO_USERSPACE);
 	}
 }
 
