@@ -30,7 +30,10 @@
  *
  * Left out: signal dispositions; options that wait4() does not have; the
  * kinds of id but P_ALL and P_PID, which pass over children as P_PID
- * does; suspendsched(), after which the system stops.
+ * does; suspendsched(), after which the system stops; the signal an
+ * orphaned child asked for (exit_pdeathsig()), which exit1() sends once
+ * the child has its new parent: what it can do to the lists and counts
+ * is a stop or a continue, which are calls of their own here.
  *
  * Checked after each call (names as in the program):
  *   linked	each process is on the list of its parent, once, and on

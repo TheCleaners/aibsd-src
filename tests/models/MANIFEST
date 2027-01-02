@@ -551,7 +551,7 @@ kern/ChildList.run.c	sys/kern/kern_exit.c		proc_addchild		ca95c970851353c517cf91
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_remchild		ebb47dab7ee61c40a0282d0eedd69f128490c90ca802da5fed93426c1bcdab0d
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_reparent		22464031ebd01053118ac21b6ede832fe28d3cf1c5328b1e96ab11ce32447d73
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_changeparent		eee2733608ed020c2d39e2fe9d5fd53ef0a831c1748e1bba8766afb2101fb807
-kern/ChildList.run.c	sys/kern/kern_exit.c		exit1		d549e44e61d9f2e63241156f127d12246b19a737ff8eb94733824cc73c4e93b2
+kern/ChildList.run.c	sys/kern/kern_exit.c		exit1		7a4f74cadcb020659217fbd2e55b7a4eb4f27d132ba89840ed123e591a67e20f
 kern/ChildList.run.c	sys/kern/kern_exit.c		proc_free		c07a84e3d8770867a5b980b566d7f4079856a11996eed07d2e56fbfe5fa7ce64
 kern/ChildList.run.c	sys/kern/kern_exit.c		find_stopped_child		9c8def8e7c0d003a8b55169d892740edf08b2d1864996458a57c02a1dc24a6e3
 kern/ChildList.run.c	sys/kern/kern_exit.c		match_process		5a739e2b2a037b1ab9a6103588ca89941a780f14c68398636d9a9ab29a1df889
