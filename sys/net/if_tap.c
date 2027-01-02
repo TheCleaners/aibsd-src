@@ -338,7 +338,8 @@ tap_attach(device_t parent, device_t self, void *aux)
 
 	/* Those steps are mandatory for an Ethernet driver. */
 	if_initialize(ifp);
-	ifp->if_percpuq = if_percpuq_create(ifp);
+	/* tap_dev_write() counts and taps what it hands to the stack. */
+	ifp->if_percpuq = if_percpuq_create_flags(ifp, IF_PERCPUQ_COUNTED);
 	ether_ifattach(ifp, enaddr);
 	/* Opening the device will bring the link state up. */
 	ifp->if_link_state = LINK_STATE_DOWN;

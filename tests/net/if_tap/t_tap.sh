@@ -198,10 +198,45 @@ tap_bridged_cleanup()
 	cleanup
 }
 
+atf_test_case tap_input_counted_once cleanup
+tap_input_counted_once_head()
+{
+
+	atf_set "descr" "A frame written to the device is received," \
+	    "and with it counted and tapped, once"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "if_tap"
+}
+
+tap_input_counted_once_body()
+{
+
+	! ifconfig tap91 >/dev/null 2>&1 || atf_skip "tap91 exists"
+	atf_check mknod -m 600 tapdev c "$(stat -f %Hr /dev/tap0)" 91
+	touch tap91.made
+	atf_check ifconfig tap91 create
+	atf_check ifconfig tap91 up
+
+	# 60 bytes, to nobody here, of the experimental type 0x88b5
+	printf '\002\000\000\000\000\001' >frame
+	printf '\002\000\000\000\000\002\210\265' >>frame
+	dd if=/dev/zero bs=46 count=1 >>frame 2>/dev/null
+	atf_check -e ignore dd if=frame of=tapdev bs=60 count=1
+
+	atf_check -o match:"input: 1 packet," ifconfig -v tap91
+}
+
+tap_input_counted_once_cleanup()
+{
+
+	[ ! -e tap91.made ] || ifconfig tap91 destroy >/dev/null 2>&1
+}
+
 atf_init_test_cases()
 {
 
 	atf_add_test_case tap_create_destroy
 	atf_add_test_case tap_stand_alone
 	atf_add_test_case tap_bridged
+	atf_add_test_case tap_input_counted_once
 }
