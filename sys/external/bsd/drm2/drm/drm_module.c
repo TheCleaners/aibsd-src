@@ -41,12 +41,14 @@ __KERNEL_RCSID(0, "$NetBSD: drm_module.c,v 1.32 2023/09/05 20:15:10 riastradh Ex
 #include <sys/reboot.h>
 #include <sys/systm.h>
 
+#include <linux/device.h>
 #include <linux/init.h>
 #include <linux/moduleparam.h>
 #include <linux/static_init_netbsd.h>
 
 #include <video/cmdline.h>
 
+#include <drm/drm_mipi_dsi.h>
 #include <drm/drm_netbsd.h>
 #include <drm/drmfb.h>
 #include <drm/drm_print.h>
@@ -183,6 +185,20 @@ drm_apply_properties(prop_dictionary_t props)
 	prop_object_release(copy);
 }
 
+/*
+ * The DSI bus is registered by an init call and has no exit call: in
+ * Linux it is only ever part of the kernel.  Here it must go with the
+ * module, or drmkms_linux cannot be unloaded after it.
+ */
+static void
+drm_mipi_dsi_bus_fini(void)
+{
+
+	/* A load that failed may not have got as far as registering.  */
+	(void)bus_register(&mipi_dsi_bus_type);
+	bus_unregister(&mipi_dsi_bus_type);
+}
+
 static int
 drm_init(void)
 {
@@ -199,6 +215,7 @@ drm_init(void)
 	LINUX_STATIC_INIT_RUN();
 	error = LINUX_INITCALLS_RUN();
 	if (error) {
+		drm_mipi_dsi_bus_fini();
 		LINUX_STATIC_FINI_RUN();
 		return error;
 	}
@@ -234,6 +251,7 @@ drm_fini(void)
 
 	drm_sysctl_fini(&drm_def);
 	LINUX_EXITCALLS_RUN();
+	drm_mipi_dsi_bus_fini();
 	LINUX_STATIC_FINI_RUN();
 }
 
