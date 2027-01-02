@@ -131,6 +131,7 @@ struct pipe {
 #ifdef _KERNEL
 int	sysctl_dopipe(int *, u_int, void *, size_t *, void *, size_t);
 void	pipe_init(void);
+int	pipe_tee(struct file *, struct file *, size_t, bool, size_t *);
 #endif /* _KERNEL */
 
 #endif /* !_SYS_PIPE_H_ */

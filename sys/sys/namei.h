@@ -318,6 +318,9 @@ int nameiat_simple_kernel(struct vnode *, const char *, namei_simple_flags_t,
     struct vnode **);
 int nameiat_simple_user(struct vnode *, const char *, namei_simple_flags_t, 
     struct vnode **);
+/* The same below the directory of a file descriptor. */
+int fd_nameiat_simple_user(struct lwp *, int, const char *,
+    namei_simple_flags_t, struct vnode **);
 
 int	namei(struct nameidata *);
 uint32_t namei_hash(const char *, const char **);

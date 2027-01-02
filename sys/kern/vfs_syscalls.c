@@ -139,8 +139,6 @@ static int do_sys_readlinkat(struct lwp *, int, const char *, char *,
 static int do_sys_unlinkat(struct lwp *, int, const char *, int, enum uio_seg);
 
 static int fd_nameiat(struct lwp *, int, struct nameidata *);
-static int fd_nameiat_simple_user(struct lwp *, int, const char *,
-    namei_simple_flags_t, struct vnode **);
 
 /*
  * This table is used to maintain compatibility with 4.3BSD
@@ -257,7 +255,7 @@ out:
 	return error;
 }
 
-static int
+int
 fd_nameiat_simple_user(struct lwp *l, int fdat, const char *path,
     namei_simple_flags_t sflags, struct vnode **vp_ret)
 {
@@ -2687,31 +2685,19 @@ do_sys_mkfifoat(struct lwp *l, int fdat, const char *path, mode_t mode)
 }
 
 /*
- * Make a hard file link.
+ * Give the file of "vp" the name "link".
  */
-/* ARGSUSED */
 int
-do_sys_linkat(struct lwp *l, int fdpath, const char *path, int fdlink,
-    const char *link, int follow, register_t *retval)
+do_sys_linkat_vnode(struct lwp *l, struct vnode *vp, int fdlink,
+    const char *link)
 {
-	struct vnode *vp;
 	struct pathbuf *linkpb;
 	struct nameidata nd;
-	namei_simple_flags_t ns_flags;
 	int error;
 
-	if (follow & AT_SYMLINK_FOLLOW)
-		ns_flags = NSM_FOLLOW_TRYEMULROOT;
-	else
-		ns_flags = NSM_NOFOLLOW_TRYEMULROOT;
-
-	error = fd_nameiat_simple_user(l, fdpath, path, ns_flags, &vp);
-	if (error != 0)
-		return (error);
 	error = pathbuf_copyin(link, &linkpb);
-	if (error) {
-		goto out1;
-	}
+	if (error)
+		return error;
 	NDINIT(&nd, CREATE, LOCKPARENT | TRYEMULROOT, linkpb);
 	if ((error = fd_nameiat(l, fdlink, &nd)) != 0)
 		goto out2;
@@ -2734,8 +2720,6 @@ do_sys_linkat(struct lwp *l, int fdpath, const char *path, int fdlink,
 	vrele(nd.ni_dvp);
 out2:
 	pathbuf_destroy(linkpb);
-out1:
-	vrele(vp);
 	return (error);
 abortop:
 	VOP_ABORTOP(nd.ni_dvp, &nd.ni_cnd);
@@ -2746,6 +2730,31 @@ abortop:
 	if (nd.ni_vp != NULL)
 		vrele(nd.ni_vp);
 	goto out2;
+}
+
+/*
+ * Make a hard file link.
+ */
+/* ARGSUSED */
+int
+do_sys_linkat(struct lwp *l, int fdpath, const char *path, int fdlink,
+    const char *link, int follow, register_t *retval)
+{
+	struct vnode *vp;
+	namei_simple_flags_t ns_flags;
+	int error;
+
+	if (follow & AT_SYMLINK_FOLLOW)
+		ns_flags = NSM_FOLLOW_TRYEMULROOT;
+	else
+		ns_flags = NSM_NOFOLLOW_TRYEMULROOT;
+
+	error = fd_nameiat_simple_user(l, fdpath, path, ns_flags, &vp);
+	if (error != 0)
+		return (error);
+	error = do_sys_linkat_vnode(l, vp, fdlink, link);
+	vrele(vp);
+	return (error);
 }
 
 int
@@ -3229,6 +3238,58 @@ sys_pwritev(struct lwp *l, const struct sys_pwritev_args *uap,
 	    SCARG(uap, iovcnt), &offset, 0, retval);
 }
 
+/* Check R_OK, W_OK and X_OK against the locked "vp". */
+static int
+vn_access_mode(struct vnode *vp, int mode, kauth_cred_t cred)
+{
+	int vmode = 0, error;
+
+	if (mode & R_OK)
+		vmode |= VREAD;
+	if (mode & W_OK)
+		vmode |= VWRITE;
+	if (mode & X_OK)
+		vmode |= VEXEC;
+
+	error = VOP_ACCESS(vp, vmode, cred);
+	if (!error && (vmode & VWRITE))
+		error = vn_writechk(vp);
+	return error;
+}
+
+/* The credentials of access(2): the real user and group. */
+static kauth_cred_t
+access_cred(struct lwp *l)
+{
+	kauth_cred_t cred = kauth_cred_dup(l->l_cred);
+
+	kauth_cred_seteuid(cred, kauth_cred_getuid(l->l_cred));
+	kauth_cred_setegid(cred, kauth_cred_getgid(l->l_cred));
+	return cred;
+}
+
+/*
+ * faccessat(2) of a file that is at hand.
+ */
+int
+do_sys_access_vnode(struct lwp *l, struct vnode *vp, int mode, int flags)
+{
+	kauth_cred_t cred;
+	int error;
+
+	if ((mode & ~(R_OK | W_OK | X_OK)) != 0)
+		return SET_ERROR(EINVAL);
+	if (mode == 0)
+		return 0;
+	cred = (flags & AT_EACCESS) ? l->l_cred : access_cred(l);
+	vn_lock(vp, LK_SHARED | LK_RETRY);
+	error = vn_access_mode(vp, mode, cred);
+	VOP_UNLOCK(vp);
+	if ((flags & AT_EACCESS) == 0)
+		kauth_cred_free(cred);
+	return error;
+}
+
 /*
  * Check access permissions.
  */
@@ -3251,7 +3312,7 @@ do_sys_accessat(struct lwp *l, int fdat, const char *path,
 {
 	kauth_cred_t cred;
 	struct vnode *vp;
-	int error, nd_flag, vmode;
+	int error, nd_flag;
 	struct pathbuf *pb;
 	struct nameidata nd;
 
@@ -3273,9 +3334,7 @@ do_sys_accessat(struct lwp *l, int fdat, const char *path,
 
 	/* Override default credentials */
 	if (!(flags & AT_EACCESS)) {
-		cred = kauth_cred_dup(l->l_cred);
-		kauth_cred_seteuid(cred, kauth_cred_getuid(l->l_cred));
-		kauth_cred_setegid(cred, kauth_cred_getgid(l->l_cred));
+		cred = access_cred(l);
 	} else
 		cred = l->l_cred;
 	nd.ni_cnd.cn_cred = cred;
@@ -3289,17 +3348,7 @@ do_sys_accessat(struct lwp *l, int fdat, const char *path,
 
 	/* Flags == 0 means only check for existence. */
 	if (mode) {
-		vmode = 0;
-		if (mode & R_OK)
-			vmode |= VREAD;
-		if (mode & W_OK)
-			vmode |= VWRITE;
-		if (mode & X_OK)
-			vmode |= VEXEC;
-
-		error = VOP_ACCESS(vp, vmode, cred);
-		if (!error && (vmode & VWRITE))
-			error = vn_writechk(vp);
+		error = vn_access_mode(vp, mode, cred);
 	}
 	vput(vp);
 out:

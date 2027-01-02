@@ -68,6 +68,7 @@ __KERNEL_RCSID(0, "$NetBSD: sys_pipe.c,v 1.186 2026/10/06 02:02:32 riastradh Exp
 #include <sys/filio.h>
 #include <sys/kauth.h>
 #include <sys/kernel.h>
+#include <sys/kmem.h>
 #include <sys/mount.h>
 #include <sys/pipe.h>
 #include <sys/poll.h>
@@ -890,6 +891,193 @@ pipe_write(file_t *fp, off_t *offset, struct uio *uio, kauth_cred_t cred,
 
 	pipeunlock(rpipe);
 	mutex_exit(lock);
+	return error;
+}
+
+/*
+ * For pipe_tee(): wait until there is something to read, or nothing more to
+ * come, and copy up to "len" bytes of it to "buf".  Nothing is taken out.
+ * "*np" is how much there is to read, zero at the end of the input.
+ */
+static int
+pipe_peek(struct pipe *rpipe, void *buf, size_t len, bool nonblock, size_t *np)
+{
+	struct pipebuf *bp = &rpipe->pipe_buffer;
+	kmutex_t *lock = rpipe->pipe_lock;
+	unsigned int wakeup_state = 0;
+	int error;
+
+	*np = 0;
+	mutex_enter(lock);
+	++rpipe->pipe_busy;
+	for (;;) {
+		error = pipelock(rpipe, true);
+		if (error)
+			break;
+		if (bp->cnt > 0 || (rpipe->pipe_state & PIPE_EOF) != 0) {
+			const size_t n = MIN(len, bp->cnt);
+			const size_t first = MIN(n, bp->size - bp->out);
+
+			if (n > 0) {
+				memcpy(buf, (char *)bp->buffer + bp->out,
+				    first);
+				memcpy((char *)buf + first, bp->buffer,
+				    n - first);
+			}
+			*np = bp->cnt;
+			pipeunlock(rpipe);
+			break;
+		}
+		pipeunlock(rpipe);
+		if (nonblock) {
+			error = SET_ERROR(EAGAIN);
+			break;
+		}
+		if (wakeup_state & PIPE_RESTART) {
+			error = SET_ERROR(ERESTART);
+			break;
+		}
+		error = cv_wait_sig(&rpipe->pipe_rcv, lock);
+		if (error)
+			break;
+		wakeup_state = rpipe->pipe_state;
+	}
+	if (--rpipe->pipe_busy == 0)
+		cv_broadcast(&rpipe->pipe_draincv);
+	mutex_exit(lock);
+	return error;
+}
+
+/*
+ * For pipe_tee(): wait until the pipe that "wpipe" writes into has room, and
+ * put up to "len" bytes of "buf" there.  "*np" is how much went in, or with
+ * no "buf" how much room there is.
+ */
+static int
+pipe_append(struct pipe *wpipe, const void *buf, size_t len, bool nonblock,
+    size_t *np)
+{
+	struct pipe *rpipe;
+	struct pipebuf *bp;
+	kmutex_t *lock = wpipe->pipe_lock;
+	unsigned int wakeup_state = 0;
+	int error;
+
+	*np = 0;
+	mutex_enter(lock);
+	rpipe = wpipe->pipe_peer;
+	if (rpipe == NULL || (rpipe->pipe_state & PIPE_EOF) != 0) {
+		mutex_exit(lock);
+		return SET_ERROR(EPIPE);
+	}
+	++wpipe->pipe_busy;
+	bp = &rpipe->pipe_buffer;
+	for (;;) {
+		error = pipelock(rpipe, true);
+		if (error)
+			break;
+		if (rpipe->pipe_state & PIPE_EOF) {
+			pipeunlock(rpipe);
+			error = SET_ERROR(EPIPE);
+			break;
+		}
+		const size_t space = bp->size - bp->cnt;
+		if (space > 0) {
+			if (buf == NULL) {
+				*np = space;
+			} else {
+				const size_t n = MIN(len, space);
+				const size_t first = MIN(n, bp->size - bp->in);
+
+				memcpy((char *)bp->buffer + bp->in, buf,
+				    first);
+				memcpy(bp->buffer, (const char *)buf + first,
+				    n - first);
+				bp->in += n;
+				if (bp->in >= bp->size)
+					bp->in -= bp->size;
+				bp->cnt += n;
+				*np = n;
+				getnanotime(&rpipe->pipe_mtime);
+				cv_broadcast(&rpipe->pipe_rcv);
+				pipeselwakeup(rpipe, POLL_IN);
+				rpipe->pipe_state |= PIPE_SIGNALR;
+			}
+			pipeunlock(rpipe);
+			break;
+		}
+		pipeunlock(rpipe);
+		if (nonblock) {
+			error = SET_ERROR(EAGAIN);
+			break;
+		}
+		if (wakeup_state & PIPE_RESTART) {
+			error = SET_ERROR(ERESTART);
+			break;
+		}
+		cv_broadcast(&rpipe->pipe_rcv);
+		pipeselwakeup(rpipe, POLL_IN);
+		error = cv_wait_sig(&wpipe->pipe_wcv, lock);
+		if (error)
+			break;
+		wakeup_state = wpipe->pipe_state;
+	}
+	if (--wpipe->pipe_busy == 0)
+		cv_broadcast(&wpipe->pipe_draincv);
+	mutex_exit(lock);
+	return error;
+}
+
+/*
+ * tee(2) of Linux: put into the pipe that "out" writes a copy of what "in"
+ * has to be read, which stays there.  Waits for data and then for room,
+ * unless "nonblock".  The two pipes are never locked at once: the data goes
+ * through a buffer of our own.  "*done" is zero at the end of the input.
+ * The caller holds both files and sends the SIGPIPE that goes with EPIPE.
+ */
+int
+pipe_tee(file_t *in, file_t *out, size_t len, bool nonblock, size_t *done)
+{
+	struct pipe *ipipe, *opipe;
+	size_t avail, space, n;
+	void *buf;
+	bool same;
+	int error;
+
+	*done = 0;
+	if ((in->f_flag & FREAD) == 0 || (out->f_flag & FWRITE) == 0)
+		return SET_ERROR(EBADF);
+	if (in->f_type != DTYPE_PIPE || out->f_type != DTYPE_PIPE)
+		return SET_ERROR(EINVAL);
+	ipipe = in->f_pipe;
+	opipe = out->f_pipe;
+	mutex_enter(opipe->pipe_lock);
+	same = opipe->pipe_peer == ipipe;
+	mutex_exit(opipe->pipe_lock);
+	if (same)
+		return SET_ERROR(EINVAL);
+	if (len == 0)
+		return 0;
+
+	nonblock |= ((in->f_flag | out->f_flag) & FNONBLOCK) != 0;
+	len = MIN(len, BIG_PIPE_SIZE);
+
+	/* Wait for both before the buffer is there. */
+	error = pipe_peek(ipipe, NULL, 0, nonblock, &avail);
+	if (error != 0 || avail == 0)
+		return error;
+	error = pipe_append(opipe, NULL, 0, nonblock, &space);
+	if (error != 0)
+		return error;
+
+	len = MIN(len, MIN(avail, space));
+	buf = kmem_alloc(len, KM_SLEEP);
+	/* Somebody else may have read it all meanwhile, or filled it up. */
+	error = pipe_peek(ipipe, buf, len, nonblock, &avail);
+	n = MIN(len, avail);
+	if (error == 0 && n > 0)
+		error = pipe_append(opipe, buf, n, nonblock, done);
+	kmem_free(buf, len);
 	return error;
 }
 
