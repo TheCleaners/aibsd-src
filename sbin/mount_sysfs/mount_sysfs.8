@@ -25,7 +25,7 @@
 .\" LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
-.Dd December 28, 2026
+.Dd January 1, 2027
 .Dt MOUNT_SYSFS 8
 .Os
 .Sh NAME
@@ -56,8 +56,10 @@ to show it to Linux programs only, mount it on
 instead.
 .Pp
 The tree has the layout of Linux's, as far as there is something to put
-in it: the devices of drivers that come from Linux, which are the graphics
-drivers of
+in it: the
+.Xr pci 4
+devices, and the devices of drivers that come from Linux, which are the
+graphics drivers of
 .Xr drm 4 ,
 their attributes, and their sensors.
 Other devices are not in it; see
@@ -66,6 +68,57 @@ and
 .Xr envstat 8 .
 The tree is the same in every mount, and in no way depends on it being
 mounted.
+.Ss PCI devices
+Every function on the PCI buses that
+.Xr autoconf 9
+found is there, with or without a driver, as Linux shows it to
+.Xr lspci 8 :
+a directory named by its address,
+.Ar domain : Ns Ar bus : Ns Ar device . Ns Ar function ,
+those behind a bridge in the bridge's directory, and the others in
+.Pa /sys/devices/pci Ns Ar domain : Ns Ar bus .
+It has the files
+.Pa vendor ,
+.Pa device ,
+.Pa subsystem_vendor ,
+.Pa subsystem_device ,
+.Pa revision ,
+.Pa class ,
+.Pa irq ,
+.Pa resource
+.Pq the base address registers and the expansion ROM ,
+.Pa config
+.Pq the configuration space ,
+.Pa modalias ,
+.Pa numa_node ,
+.Pa enable ,
+.Pa local_cpus ,
+.Pa local_cpulist ,
+.Pa power_state
+and
+.Pa uevent ;
+.Pa boot_vga
+if it is a VGA display, and
+.Pa current_link_speed ,
+.Pa current_link_width ,
+.Pa max_link_speed
+and
+.Pa max_link_width
+if it is a PCI Express device.
+Only the superuser reads more of
+.Pa config
+than the header's first 64 bytes.
+The
+.Pa driver
+link names the driver that is attached to the device, as
+.Xr drvctl 8
+shows it; while a driver that comes from Linux is bound, it has Linux's
+name for it.
+.Pp
+The
+.Cm sysfs_pci
+module shows the PCI devices.
+Mounting the file system loads it where there is a PCI bus.
 .Pp
 The file system is always read-only, even where the mode of a file says
 that it can be written.
@@ -87,6 +140,8 @@ for possible options and their meanings.
 .Bl -tag -width "/sys/class/drm" -compact
 .It Pa /sys/bus/pci/devices
 links to the PCI devices, by address
+.It Pa /sys/bus/pci/drivers
+the drivers of PCI devices, with links to their devices
 .It Pa /sys/class/drm
 links to graphics cards, their render nodes and their connectors
 .It Pa /sys/class/hwmon
@@ -113,17 +168,32 @@ What a graphics card's driver says about its clocks:
 .Bd -literal -offset indent
 cat /sys/class/drm/card0/device/pp_dpm_sclk
 .Ed
+.Pp
+The vendor and product of every PCI device:
+.Bd -literal -offset indent
+grep . /sys/bus/pci/devices/*/vendor /sys/bus/pci/devices/*/device
+.Ed
 .Sh SEE ALSO
 .Xr amd-smi 1 ,
 .Xr mount 2 ,
 .Xr unmount 2 ,
 .Xr drm 4 ,
 .Xr envsys 4 ,
+.Xr pci 4 ,
 .Xr fstab 5 ,
 .Xr compat_linux 8 ,
-.Xr mount 8
+.Xr drvctl 8 ,
+.Xr mount 8 ,
+.Xr pcictl 8
 .Sh BUGS
 Attributes cannot be set.
 Changes are not announced: programs that wait for one with
 .Xr poll 2
 wait in vain.
+.Pp
+The
+.Pa resource Ns Ar N
+and
+.Pa rom
+files, through which Linux programs map or read a device's memory, are
+not there, and CardBus functions are not shown.
