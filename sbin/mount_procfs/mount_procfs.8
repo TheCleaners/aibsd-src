@@ -216,6 +216,17 @@ not guaranteed.
 Not implemented.
 .It Pa notepg
 Not implemented.
+.It Pa oom_score_adj
+On a mount with
+.Fl o Cm linux .
+The value a process gives the out-of-memory killer of Linux, from
+.Li \-1000
+to
+.Li 1000 ,
+as text.
+It is inherited and can be written; without privilege it cannot go below
+what was last set with it.
+The system does not choose a process to kill by it.
 .It Pa regs
 Allows read and write access to the process' register set.
 This file contains a binary data structure
