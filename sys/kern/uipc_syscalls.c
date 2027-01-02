@@ -1280,8 +1280,8 @@ pipe1(struct lwp *l, int *fildes, int flags)
 		goto free2;
 
 	/* make sure the descriptors are uni-directional */
-	rf->f_type = rf->f_type & ~(FWRITE);
-	wf->f_type = wf->f_type & ~(FREAD);
+	rf->f_flag &= ~FWRITE;
+	wf->f_flag &= ~FREAD;
 
 	/* remember this socket pair implements a pipe */
 	rso->so_state |= SS_ISAPIPE;

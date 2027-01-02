@@ -44,6 +44,7 @@ __RCSID("$NetBSD: t_pipe2.c,v 1.10 2025/07/17 19:50:40 kre Exp $");
 #include <stdlib.h>
 #include <errno.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 
 #ifndef	FD_CLOFORK
 #define	FD_CLOFORK 0
@@ -209,6 +210,29 @@ ATF_TC_BODY(pipe2_einval, tc)
 	ATF_REQUIRE_ERRNO(EINVAL, pipe2(fd, O_ASYNC) == -1);
 }
 
+ATF_TC(pipe2_directions);
+ATF_TC_HEAD(pipe2_directions, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Each end of a pipe goes one way, and both have the same type");
+}
+
+ATF_TC_BODY(pipe2_directions, tc)
+{
+	int fd[2];
+	struct stat rst, wst;
+	char c = 'x';
+
+	ATF_REQUIRE(pipe2(fd, 0) == 0);
+	ATF_CHECK_ERRNO(EBADF, write(fd[0], &c, 1) == -1);
+	ATF_CHECK_ERRNO(EBADF, read(fd[1], &c, 1) == -1);
+	ATF_CHECK_EQ(O_RDONLY, fcntl(fd[0], F_GETFL) & O_ACCMODE);
+	ATF_CHECK_EQ(O_WRONLY, fcntl(fd[1], F_GETFL) & O_ACCMODE);
+	ATF_REQUIRE(fstat(fd[0], &rst) == 0);
+	ATF_REQUIRE(fstat(fd[1], &wst) == 0);
+	ATF_CHECK_EQ(rst.st_mode & S_IFMT, wst.st_mode & S_IFMT);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -219,6 +243,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, pipe2_clofork);
 	ATF_TP_ADD_TC(tp, pipe2_nosigpipe);
 	ATF_TP_ADD_TC(tp, pipe2_einval);
+	ATF_TP_ADD_TC(tp, pipe2_directions);
 
 	return atf_no_error();
 }
