@@ -164,6 +164,29 @@ kpsignal(struct proc *p, ksiginfo_t *ksi, void *data)
 	rumpsig(p, ksi->ksi_signo);
 }
 
+int
+kpsignal2(struct proc *p, ksiginfo_t *ksi)
+{
+
+	rumpsig(p, ksi->ksi_signo);
+	return 0;
+}
+
+/* Signals are raised at once: no siginfo stays queued. */
+ksiginfo_t *
+sigfindtimer(struct proc *p, lwpid_t lid, unsigned int timer)
+{
+
+	return NULL;
+}
+
+bool
+sigposted(struct proc *p, lwpid_t lid, int signo)
+{
+
+	return sigismember(&p->p_sigpend.sp_set, signo);
+}
+
 void
 kpgsignal(struct pgrp *pgrp, ksiginfo_t *ksi, void *data, int checkctty)
 {

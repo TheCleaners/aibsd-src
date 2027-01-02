@@ -60,5 +60,7 @@ typedef struct linux_sigevent {
 int	linux_to_native_sigevent(struct sigevent *,
 	    const struct linux_sigevent *);
 int	linux_sigevent_copyin(const void *, void *, size_t);
+int	linux_timer_sigevent(struct lwp *, const void *, struct sigevent *,
+	    lwpid_t *);
 
 #endif /* _LINUX_SIGEVENT_H */

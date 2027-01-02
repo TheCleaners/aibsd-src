@@ -101,6 +101,7 @@ typedef struct ksiginfo {
 	TAILQ_ENTRY(ksiginfo)	ksi_list;
 	struct _ksiginfo	ksi_info;
 	lwpid_t			ksi_lid;	/* 0, or directed to LWP */
+	unsigned int		ksi_timer;	/* POSIX timer posting it, or 0 */
 } ksiginfo_t;
 
 #define	KSI_TRAP	0x01	/* signal caused by trap */
@@ -131,6 +132,7 @@ do {									\
 do {									\
 	(tksi)->ksi_info = (fksi)->ksi_info;				\
 	(tksi)->ksi_flags = (fksi)->ksi_flags;				\
+	(tksi)->ksi_timer = (fksi)->ksi_timer;				\
 } while (0)
 
 

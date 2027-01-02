@@ -951,6 +951,55 @@ linux_to_native_sigevent(struct sigevent *nsep,
 	return 0;
 }
 
+/*
+ * What timer_create(2) is to do when the timer expires.  Unlike
+ * mq_notify(2), it takes SIGEV_THREAD, which a C library implements
+ * itself, as a signal, and can be told which thread to signal.
+ */
+int
+linux_timer_sigevent(struct lwp *l, const void *uevp, struct sigevent *sep,
+    lwpid_t *lidp)
+{
+	struct proc *p = l->l_proc;
+	struct linux_sigevent lse;
+	bool ours;
+	int error;
+
+	memset(sep, 0, sizeof(*sep));
+	*lidp = 0;
+
+	error = copyin(uevp, &lse, sizeof(lse));
+	if (error != 0)
+		return error;
+
+	switch (lse.sigev_notify) {
+	case LINUX_SIGEV_NONE:
+		sep->sigev_notify = SIGEV_NONE;
+		return 0;
+	case LINUX_SIGEV_THREAD_ID:
+		mutex_enter(p->p_lock);
+		ours = lse._sigev_un.tid > 0 &&
+		    lwp_find(p, lse._sigev_un.tid) != NULL;
+		mutex_exit(p->p_lock);
+		if (!ours)
+			return EINVAL;
+		*lidp = lse._sigev_un.tid;
+		break;
+	case LINUX_SIGEV_SIGNAL:
+	case LINUX_SIGEV_THREAD:
+		break;
+	default:
+		return EINVAL;
+	}
+
+	if (lse.sigev_signo <= 0 || lse.sigev_signo >= LINUX__NSIG)
+		return EINVAL;
+	sep->sigev_notify = SIGEV_SIGNAL;
+	sep->sigev_signo = linux_to_native_signo[lse.sigev_signo];
+	sep->sigev_value = lse.sigev_value;
+	return 0;
+}
+
 int
 linux_sigevent_copyin(const void *src, void *dst, size_t size)
 {

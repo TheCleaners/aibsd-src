@@ -406,10 +406,10 @@ ATF_TC_BODY(timer_virtual_short_interval_overruns, tc)
 
 	/*
 	 * Ten ticks of CPU time at an interval of a few microseconds are
-	 * thousands of expirations: timer_getoverrun reports its maximum,
-	 * DELAYTIMER_MAX.  Counting one per tick would give about ten.
+	 * thousands of expirations, and timer_getoverrun reports them all.
+	 * Counting one per tick would give about ten.
 	 */
-	ATF_CHECK_EQ_MSG(over, DELAYTIMER_MAX, "%d overruns", over);
+	ATF_CHECK_MSG(over > 1000, "%d overruns", over);
 }
 
 ATF_TP_ADD_TCS(tp)

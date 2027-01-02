@@ -43,6 +43,7 @@ run_section()
 
 section siginfo "What siginfo says of the sender of a signal"
 section timers "POSIX timers and timer descriptors"
+section sigevent "Timer signals to a thread, their overruns and clocks"
 section wait "Stopped and continued children, and their resource usage"
 section msgflags "Message flags of send and recv"
 section accept4 "accept4"

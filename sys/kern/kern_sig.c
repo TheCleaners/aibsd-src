@@ -609,6 +609,52 @@ out:
 }
 
 /*
+ * sigfindtimer:
+ *
+ *	The pending siginfo that a POSIX timer posted, to the process or
+ *	to the LWP lid; NULL once it was accepted or discarded.
+ */
+ksiginfo_t *
+sigfindtimer(struct proc *p, lwpid_t lid, unsigned int timer)
+{
+	ksiginfo_t *ksi;
+	struct lwp *l;
+
+	KASSERT(mutex_owned(p->p_lock));
+	KASSERT(timer != 0);
+
+	TAILQ_FOREACH(ksi, &p->p_sigpend.sp_info, ksi_list) {
+		if (ksi->ksi_timer == timer)
+			return ksi;
+	}
+	if (lid != 0 && (l = lwp_find(p, lid)) != NULL) {
+		TAILQ_FOREACH(ksi, &l->l_sigpend.sp_info, ksi_list) {
+			if (ksi->ksi_timer == timer)
+				return ksi;
+		}
+	}
+	return NULL;
+}
+
+/*
+ * sigposted:
+ *
+ *	Whether the signal is pending for the process, or for the LWP lid.
+ */
+bool
+sigposted(struct proc *p, lwpid_t lid, int signo)
+{
+	struct lwp *l;
+
+	KASSERT(mutex_owned(p->p_lock));
+
+	if (sigismember(&p->p_sigpend.sp_set, signo))
+		return true;
+	return lid != 0 && (l = lwp_find(p, lid)) != NULL &&
+	    sigismember(&l->l_sigpend.sp_set, signo);
+}
+
+/*
  * sigrefusable:
  *
  *	Whether the sender may be told that there is no room for the
@@ -680,7 +726,8 @@ sigput(sigpend_t *sp, struct proc *p, ksiginfo_t *ksi)
 		}
 	}
 
-	if (count >= SIGQUEUE_MAX) {
+	/* A timer has at most one queued, and it must keep its siginfo. */
+	if (count >= SIGQUEUE_MAX && ksi->ksi_timer == 0) {
 		/*
 		 * The limit is on what sigqueue() queues, and only that
 		 * can be refused: the signal then does not become pending.

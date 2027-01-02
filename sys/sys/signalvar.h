@@ -178,6 +178,8 @@ void	sigclearall(struct proc *, const sigset_t *, ksiginfoq_t *);
 void	sigdropignored(struct lwp *);
 
 int	kpsignal2(struct proc *, ksiginfo_t *);
+ksiginfo_t *sigfindtimer(struct proc *, lwpid_t, unsigned int);
+bool	sigposted(struct proc *, lwpid_t, int);
 
 void	signal_init(void);
 

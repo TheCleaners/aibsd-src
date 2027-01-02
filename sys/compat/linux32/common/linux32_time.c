@@ -72,6 +72,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux32_time.c,v 1.41 2026/09/20 13:43:52 riastradh 
 
 #include <compat/linux32/common/linux32_types.h>
 #include <compat/linux32/common/linux32_signal.h>
+#include <compat/linux32/common/linux32_sigevent.h>
 #include <compat/linux32/common/linux32_machdep.h>
 #include <compat/linux32/common/linux32_sysctl.h>
 #include <compat/linux32/common/linux32_socketcall.h>
@@ -421,16 +422,21 @@ linux32_sys_timer_create(struct lwp *l,
 		syscallarg(struct linux32_sigevent *) evp;
 		syscallarg(timer_t *) timerid;
 	} */
+	struct sigevent ev;
+	lwpid_t lid = 0;
 	clockid_t id;
 	int error;
 
 	error = linux_to_native_timer_create_clockid(&id, SCARG(uap, clockid));
-	if (error == 0) {
-		error = timer_create1(SCARG_P32(uap, timerid), id,
-		    SCARG_P32(uap, evp), linux32_sigevent_copyin, l);
-	}
+	if (error == 0 && SCARG_P32(uap, evp) != NULL)
+		error = linux32_timer_sigevent(l, SCARG_P32(uap, evp), &ev,
+		    &lid);
+	if (error != 0)
+		return error;
 
-	return error;
+	/* Without a sigevent, Linux sends SIGALRM whatever the clock. */
+	return timer_create1(SCARG_P32(uap, timerid), id,
+	    SCARG_P32(uap, evp) != NULL ? &ev : NULL, lid, SIGALRM, l);
 }
 
 int

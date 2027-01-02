@@ -38,6 +38,27 @@ __asm__(
 "restorer:\n"
 "	movq	$15, %rax\n"
 "	syscall\n"
+/* spawn(fn, stack top): a thread that runs fn, then ends. */
+"	.globl	spawn\n"
+"spawn:\n"
+"	andq	$-16, %rsi\n"
+"	subq	$16, %rsi\n"
+"	movq	%rdi, (%rsi)\n"
+"	movq	$0x50f00, %rdi\n"	/* a thread of this process */
+"	xorl	%edx, %edx\n"
+"	xorl	%r10d, %r10d\n"
+"	xorl	%r8d, %r8d\n"
+"	movl	$56, %eax\n"
+"	syscall\n"
+"	testq	%rax, %rax\n"
+"	jnz	1f\n"
+"	popq	%rax\n"
+"	addq	$8, %rsp\n"
+"	call	*%rax\n"
+"	xorl	%edi, %edi\n"
+"	movl	$60, %eax\n"
+"	syscall\n"
+"1:	ret\n"
 );
 #define	SYS(x64, x32)	(x64)
 #else
@@ -75,12 +96,41 @@ __asm__(
 "restorer:\n"
 "	movl	$173, %eax\n"
 "	int	$0x80\n"
+"	.globl	spawn\n"
+"spawn:\n"
+"	pushl	%ebx\n"
+"	pushl	%esi\n"
+"	pushl	%edi\n"
+"	movl	16(%esp), %eax\n"
+"	movl	20(%esp), %ecx\n"
+"	andl	$-16, %ecx\n"
+"	subl	$16, %ecx\n"
+"	movl	%eax, (%ecx)\n"
+"	movl	$0x50f00, %ebx\n"
+"	xorl	%edx, %edx\n"
+"	xorl	%esi, %esi\n"
+"	xorl	%edi, %edi\n"
+"	movl	$120, %eax\n"
+"	int	$0x80\n"
+"	testl	%eax, %eax\n"
+"	jnz	1f\n"
+"	popl	%eax\n"
+"	addl	$12, %esp\n"
+"	call	*%eax\n"
+"	xorl	%ebx, %ebx\n"
+"	movl	$1, %eax\n"
+"	int	$0x80\n"
+"1:	popl	%edi\n"
+"	popl	%esi\n"
+"	popl	%ebx\n"
+"	ret\n"
 );
 #define	SYS(x64, x32)	(x32)
 #endif
 
 long sys6(long, long, long, long, long, long, long);
 void restorer(void) __asm__("restorer");
+long spawn(void (*)(void), void *);
 
 #define	call(n, ...)	call_(n, ## __VA_ARGS__, 0, 0, 0, 0, 0, 0)
 #define	call_(n, a, b, c, d, e, f, ...)					\
@@ -108,6 +158,9 @@ void restorer(void) __asm__("restorer");
 #define	NR_timer_create		SYS(222, 259)
 #define	NR_timer_settime	SYS(223, 260)
 #define	NR_timer_gettime	SYS(224, 261)
+#define	NR_timer_getoverrun	SYS(225, 262)
+#define	NR_timer_delete		SYS(226, 263)
+#define	NR_gettid		SYS(186, 224)
 #define	NR_timerfd_create	SYS(283, 322)
 #define	NR_timerfd_settime	SYS(286, 325)
 #define	NR_timerfd_gettime	SYS(287, 326)
@@ -407,6 +460,190 @@ sec_timers(void)
 	count = 0;
 	EQ(call(NR_read, fd, &count, 8), 8);
 	EQ((long)count, 1);
+}
+
+/*
+ * Timer notification, as C libraries and language runtimes use it: a
+ * signal to one thread (SIGEV_THREAD_ID), which SIGEV_THREAD is built on.
+ */
+
+#define	SIGALRM		14
+#define	SIGRT		40
+
+struct sigev {
+	long value;
+	int signo, notify, tid;
+	int pad[12];
+};
+
+static volatile struct {
+	int tid, go, done;
+	long got, code, value, timerid, overrun, more;
+} th, gone;
+
+static void
+waiter(void)
+{
+	struct ksiginfo si;
+
+	th.tid = call(NR_gettid);
+	while (!th.go)
+		msleep(1);
+	th.got = sigwait_now(BIT(SIGRT), &si, 5);
+	th.code = si.code;
+	th.value = si.u.timer.value;
+	th.timerid = si.u.timer.tid;
+	th.overrun = si.u.timer.overrun;
+	th.more = sigwait_now(BIT(SIGRT), &si, 0);
+	th.done = 1;
+}
+
+static void
+quitter(void)
+{
+
+	gone.tid = call(NR_gettid);
+	while (!gone.go)
+		msleep(1);
+}
+
+static void
+arm(int id, long first, long period)
+{
+	struct { long isec, insec, sec, nsec; } its;
+
+	its.isec = 0;
+	its.insec = period * 1000000;
+	its.sec = 0;
+	its.nsec = first * 1000000;
+	EQ(call(NR_timer_settime, id, 0, &its, 0), 0);
+}
+
+static void
+sec_sigevent(void)
+{
+	static char stack[2][16384] __attribute__((aligned(16)));
+	static char buf[1024 * 1024];
+	const int pid = call(NR_getpid);
+	struct ksiginfo si;
+	struct sigev sev;
+	int i, id, fd;
+
+	block(BIT(SIGRT));
+	EQ(call(NR_gettid), pid);
+	CHECK(spawn(waiter, stack[0] + sizeof(stack[0])) > 0);
+	CHECK(spawn(quitter, stack[1] + sizeof(stack[1])) > 0);
+	for (i = 0; i < 5000 && (th.tid == 0 || gone.tid == 0); i++)
+		msleep(1);
+	CHECK(th.tid != 0 && gone.tid != 0);
+
+	/* What cannot be asked for. */
+	memset(&sev, 0, sizeof(sev));
+	sev.signo = SIGRT;
+	sev.notify = 4;		/* SIGEV_THREAD_ID */
+	sev.tid = 1;		/* not ours */
+	EQ(call(NR_timer_create, 1, &sev, &id), -EINVAL);
+	sev.tid = 0;
+	EQ(call(NR_timer_create, 1, &sev, &id), -EINVAL);
+	sev.tid = -1;
+	EQ(call(NR_timer_create, 1, &sev, &id), -EINVAL);
+	sev.notify = 3;
+	EQ(call(NR_timer_create, 1, &sev, &id), -EINVAL);
+	sev.notify = 0;		/* SIGEV_SIGNAL */
+	sev.signo = 0;
+	EQ(call(NR_timer_create, 1, &sev, &id), -EINVAL);
+	sev.signo = 65;
+	EQ(call(NR_timer_create, 1, &sev, &id), -EINVAL);
+
+	/* To one thread, one signal however often the timer expired. */
+	sev.signo = SIGRT;
+	sev.notify = 4;
+	sev.tid = th.tid;
+	sev.value = 44;
+	id = -1;
+	if (EQ(call(NR_timer_create, 1, &sev, &id), 0)) {
+		arm(id, 10, 10);
+		msleep(1000);
+		EQ(sigwait_now(BIT(SIGRT), &si, 0), -EAGAIN);
+		th.go = 1;
+		for (i = 0; i < 6000 && !th.done; i++)
+			msleep(1);
+		EQ(th.got, SIGRT);
+		EQ(th.code, SI_TIMER);
+		EQ(th.value, 44);
+		EQ(th.timerid, id);
+		CHECK(th.overrun >= 40);
+		/*
+		 * The thread has ended and the timer runs on: the count
+		 * stays that of the signal that was accepted.
+		 */
+		msleep(50);
+		CHECK(call(NR_timer_getoverrun, id) >= 40);
+		EQ(th.more, -EAGAIN);
+		arm(id, 0, 0);
+		EQ(call(NR_timer_delete, id), 0);
+	}
+	th.go = 1;
+
+	/* A thread that has ended gets nothing, and nobody else does. */
+	sev.tid = gone.tid;
+	if (EQ(call(NR_timer_create, 1, &sev, &id), 0)) {
+		gone.go = 1;
+		msleep(50);
+		arm(id, 5, 0);
+		msleep(50);
+		EQ(sigwait_now(BIT(SIGRT), &si, 0), -EAGAIN);
+		EQ(call(NR_timer_delete, id), 0);
+	}
+	gone.go = 1;
+
+	/* The overruns are those of the signal that is taken. */
+	sev.notify = 2;		/* SIGEV_THREAD: to the process */
+	sev.tid = 0;
+	if (EQ(call(NR_timer_create, 7 /* CLOCK_BOOTTIME */, &sev, &id), 0)) {
+		arm(id, 50, 50);
+		msleep(400);
+		EQ(sigwait_now(BIT(SIGRT), &si, 0), SIGRT);
+		EQ(si.code, SI_TIMER);
+		EQ(si.u.timer.tid, id);
+		CHECK(si.u.timer.overrun >= 5);
+		EQ(call(NR_timer_getoverrun, id), si.u.timer.overrun);
+		EQ(sigwait_now(BIT(SIGRT), &si, 0), -EAGAIN);
+		EQ(call(NR_timer_delete, id), 0);
+	}
+
+	/* The first realtime signal, which C libraries keep to themselves. */
+	block(BIT(32));
+	sev.signo = 32;
+	sev.notify = 4;
+	sev.tid = pid;
+	sev.value = 45;
+	if (EQ(call(NR_timer_create, 0 /* CLOCK_REALTIME */, &sev, &id), 0)) {
+		arm(id, 5, 0);
+		EQ(sigwait_now(BIT(32), &si, 5), 32);
+		EQ(si.code, SI_TIMER);
+		EQ(si.u.timer.value, 45);
+		EQ(si.u.timer.overrun, 0);
+		EQ(call(NR_timer_delete, id), 0);
+	}
+
+	/*
+	 * Without a sigevent it is SIGALRM, and the process's CPU time
+	 * includes what the kernel does for it.
+	 */
+	catch(SIGALRM);
+	fd = call(NR_open, "/dev/zero", 0);
+	CHECK(fd >= 0);
+	if (EQ(call(NR_timer_create, 2 /* CLOCK_PROCESS_CPUTIME_ID */, 0,
+	    &id), 0)) {
+		got.signo = 0;
+		arm(id, 100, 0);
+		for (i = 0; i < 20000 && got.signo == 0; i++)
+			call(NR_read, fd, buf, sizeof(buf));
+		EQ(got.signo, SIGALRM);
+		EQ(got.code, SI_TIMER);
+		EQ(call(NR_timer_delete, id), 0);
+	}
 }
 
 static void
@@ -868,6 +1105,7 @@ static const struct {
 } sections[] = {
 	{ "siginfo", sec_siginfo },
 	{ "timers", sec_timers },
+	{ "sigevent", sec_sigevent },
 	{ "wait", sec_wait },
 	{ "msgflags", sec_msgflags },
 	{ "accept4", sec_accept4 },

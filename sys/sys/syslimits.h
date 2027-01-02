@@ -88,7 +88,7 @@
  * POSIX Realtime Extension (1003.1b-1993)
  */
 #if (_POSIX_C_SOURCE - 0) >= 199309L || defined(_NETBSD_SOURCE)
-#define	DELAYTIMER_MAX		   32	/* max timer_overrun() value */
+#define	DELAYTIMER_MAX	   2147483647	/* max timer_overrun() value */
 #endif
 
 /*

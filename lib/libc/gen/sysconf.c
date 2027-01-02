@@ -463,7 +463,7 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 	case _SC_THREAD_CPUTIME:
 		return _POSIX_THREAD_CPUTIME;
 	case _SC_DELAYTIMER_MAX:
-		return _POSIX_DELAYTIMER_MAX;
+		return DELAYTIMER_MAX;
 	case _SC_SIGQUEUE_MAX:
 		return _POSIX_SIGQUEUE_MAX;
 	case _SC_REALTIME_SIGNALS:

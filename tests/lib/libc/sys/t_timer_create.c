@@ -417,6 +417,95 @@ ATF_TC_BODY(timer_create_mono_past_abs, tc)
 	timer_signal_create(CLOCK_MONOTONIC, PAST, TIMER_ABSTIME);
 }
 
+ATF_TC(timer_getoverrun_taken);
+ATF_TC_HEAD(timer_getoverrun_taken, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "timer_getoverrun(2) counts for the signal that was accepted");
+}
+
+ATF_TC_BODY(timer_getoverrun_taken, tc)
+{
+	const struct timespec zero = { 0, 0 };
+	struct itimerspec its = {
+		.it_value = { 0, 10 * 1000 * 1000 },
+		.it_interval = { 0, 10 * 1000 * 1000 },
+	};
+	struct sigevent evt;
+	siginfo_t si;
+	sigset_t set;
+	timer_t tmr;
+
+	ATF_REQUIRE(sigemptyset(&set) == 0);
+	ATF_REQUIRE(sigaddset(&set, SIGRTMIN) == 0);
+	ATF_REQUIRE(sigprocmask(SIG_BLOCK, &set, NULL) == 0);
+
+	(void)memset(&evt, 0, sizeof(evt));
+	evt.sigev_notify = SIGEV_SIGNAL;
+	evt.sigev_signo = SIGRTMIN;
+	RL(timer_create(CLOCK_MONOTONIC, &evt, &tmr));
+	RL(timer_settime(tmr, 0, &its, NULL));
+	(void)sleep(1);
+
+	/*
+	 * A hundred expirations and one signal: the rest are overruns,
+	 * more of them than the 32 that POSIX asks for at least.
+	 */
+	ATF_REQUIRE_EQ(sigtimedwait(&set, &si, &zero), SIGRTMIN);
+	ATF_CHECK_EQ(si.si_code, SI_TIMER);
+	ATF_CHECK_MSG(timer_getoverrun(tmr) >= 40, "%d overruns",
+	    timer_getoverrun(tmr));
+	ATF_CHECK_ERRNO(EAGAIN, sigtimedwait(&set, &si, &zero) == -1);
+	RL(timer_delete(tmr));
+}
+
+ATF_TC(timer_same_signal);
+ATF_TC_HEAD(timer_same_signal, tc)
+{
+
+	atf_tc_set_md_var(tc, "descr",
+	    "Timers sharing a realtime signal each have their own pending");
+}
+
+ATF_TC_BODY(timer_same_signal, tc)
+{
+	const struct itimerspec its = { .it_value = { 0, 10 * 1000 * 1000 } };
+	const struct timespec zero = { 0, 0 };
+	struct sigevent evt;
+	siginfo_t si;
+	sigset_t set;
+	timer_t tmr[2];
+	union sigval v;
+	int i, seen = 0;
+
+	ATF_REQUIRE(sigemptyset(&set) == 0);
+	ATF_REQUIRE(sigaddset(&set, SIGRTMIN) == 0);
+	ATF_REQUIRE(sigprocmask(SIG_BLOCK, &set, NULL) == 0);
+
+	/* Somebody else's signal of that number is already pending. */
+	v.sival_int = 4;
+	RL(sigqueue(getpid(), SIGRTMIN, v));
+
+	(void)memset(&evt, 0, sizeof(evt));
+	evt.sigev_notify = SIGEV_SIGNAL;
+	evt.sigev_signo = SIGRTMIN;
+	for (i = 0; i < 2; i++) {
+		evt.sigev_value.sival_int = i + 1;
+		RL(timer_create(CLOCK_MONOTONIC, &evt, &tmr[i]));
+		RL(timer_settime(tmr[i], 0, &its, NULL));
+	}
+	(void)usleep(100 * 1000);
+
+	while (sigtimedwait(&set, &si, &zero) == SIGRTMIN) {
+		ATF_REQUIRE((seen & si.si_value.sival_int) == 0);
+		seen |= si.si_value.sival_int;
+	}
+	ATF_CHECK_EQ_MSG(seen, 4 | 2 | 1, "seen %#x", seen);
+	for (i = 0; i < 2; i++)
+		RL(timer_delete(tmr[i]));
+}
+
 ATF_TC(timer_invalidtime);
 ATF_TC_HEAD(timer_invalidtime, tc)
 {
@@ -662,6 +751,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, timer_create_mono_expire_abs);
 	ATF_TP_ADD_TC(tp, timer_create_real_past_abs);
 	ATF_TP_ADD_TC(tp, timer_create_mono_past_abs);
+	ATF_TP_ADD_TC(tp, timer_getoverrun_taken);
+	ATF_TP_ADD_TC(tp, timer_same_signal);
 	ATF_TP_ADD_TC(tp, timer_invalidtime);
 	ATF_TP_ADD_TC(tp, timer_create_mono_never_early);
 	ATF_TP_ADD_TC(tp, timer_create_real_never_early);

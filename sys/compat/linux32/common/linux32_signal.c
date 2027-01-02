@@ -709,51 +709,54 @@ native_to_linux32_si_status(int code, int status)
 	return sts;
 }
 
+/* The program's layout, which a native pointer would change. */
+__CTASSERT(sizeof(struct linux32_sigevent) == LINUX32_SIGEV_MAX);
+__CTASSERT(offsetof(struct linux32_sigevent, _sigev_un) == 12);
+
+/*
+ * linux_timer_sigevent() for a 32-bit program.
+ */
 int
-linux32_to_native_sigevent(struct sigevent *nsep,
-    const struct linux32_sigevent *lsep)
+linux32_timer_sigevent(struct lwp *l, const void *uevp, struct sigevent *sep,
+    lwpid_t *lidp)
 {
-	memset(nsep, 0, sizeof(*nsep));
-
-	switch (lsep->sigev_notify) {
-	case LINUX_SIGEV_SIGNAL:
-		nsep->sigev_notify = SIGEV_SIGNAL;
-		break;
-
-	case LINUX_SIGEV_NONE:
-		nsep->sigev_notify = SIGEV_NONE;
-		break;
-
-	case LINUX_SIGEV_THREAD:
-	case LINUX_SIGEV_THREAD_ID:
-	default:
-		return ENOTSUP;
-	}
-
-	nsep->sigev_value.sival_ptr =
-	    NETBSD32PTR64(lsep->sigev_value.sival_ptr);
-
-	if (lsep->sigev_signo < 0 || lsep->sigev_signo >= LINUX32__NSIG) {
-		return EINVAL;
-	}
-	nsep->sigev_signo = linux32_to_native_signo[lsep->sigev_signo];
-
-	return 0;
-}
-
-int
-linux32_sigevent_copyin(const void *src, void *dst, size_t size)
-{
+	struct proc *p = l->l_proc;
 	struct linux32_sigevent lse;
-	struct sigevent *sep = dst;
+	bool ours;
 	int error;
 
-	KASSERT(size == sizeof(*sep));
+	memset(sep, 0, sizeof(*sep));
+	*lidp = 0;
 
-	error = copyin(src, &lse, sizeof(lse));
-	if (error) {
+	error = copyin(uevp, &lse, sizeof(lse));
+	if (error != 0)
 		return error;
+
+	switch (lse.sigev_notify) {
+	case LINUX_SIGEV_NONE:
+		sep->sigev_notify = SIGEV_NONE;
+		return 0;
+	case LINUX_SIGEV_THREAD_ID:
+		mutex_enter(p->p_lock);
+		ours = lse._sigev_un.tid > 0 &&
+		    lwp_find(p, lse._sigev_un.tid) != NULL;
+		mutex_exit(p->p_lock);
+		if (!ours)
+			return EINVAL;
+		*lidp = lse._sigev_un.tid;
+		break;
+	case LINUX_SIGEV_SIGNAL:
+	case LINUX_SIGEV_THREAD:
+		break;
+	default:
+		return EINVAL;
 	}
 
-	return linux32_to_native_sigevent(sep, &lse);
+	if (lse.sigev_signo <= 0 || lse.sigev_signo >= LINUX32__NSIG)
+		return EINVAL;
+	sep->sigev_notify = SIGEV_SIGNAL;
+	sep->sigev_signo = linux32_to_native_signo[lse.sigev_signo];
+	sep->sigev_value.sival_ptr =
+	    NETBSD32PTR64(lse.sigev_value.sival_ptr);
+	return 0;
 }

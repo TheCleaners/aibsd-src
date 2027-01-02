@@ -53,14 +53,13 @@ typedef struct linux32_sigevent {
 		int pad[LINUX32_SIGEV_PAD];
 		int tid;
 		struct {
-			void (*func)(linux32_sigval_t);
-			void *attr;
+			netbsd32_voidp func;
+			netbsd32_voidp attr;
 		} _sigev_thread;
 	} _sigev_un;
 } linux32_sigevent_t;
 
-int	linux32_to_native_sigevent(struct sigevent *,
-	    const struct linux32_sigevent *);
-int	linux32_sigevent_copyin(const void *, void *, size_t);
+int	linux32_timer_sigevent(struct lwp *, const void *, struct sigevent *,
+	    lwpid_t *);
 
 #endif /* _LINUX32_SIGEVENT_H */

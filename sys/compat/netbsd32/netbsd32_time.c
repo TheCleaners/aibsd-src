@@ -413,21 +413,6 @@ out:
 	return 0;
 }
 
-static int
-netbsd32_timer_create_fetch(const void *src, void *dst, size_t size)
-{
-	struct sigevent *evp = dst;
-	struct netbsd32_sigevent ev32;
-	int error;
-
-	error = copyin(src, &ev32, sizeof(ev32));
-	if (error)
-		return error;
-
-	netbsd32_to_sigevent(&ev32, evp);
-	return 0;
-}
-
 int
 netbsd32_timer_create(struct lwp *l, const struct netbsd32_timer_create_args *uap, register_t *retval)
 {
@@ -437,9 +422,19 @@ netbsd32_timer_create(struct lwp *l, const struct netbsd32_timer_create_args *ua
 		syscallarg(netbsd32_timerp_t) timerid;
 	} */
 
-	return timer_create1(SCARG_P32(uap, timerid),
-	    SCARG(uap, clock_id), SCARG_P32(uap, evp),
-	    netbsd32_timer_create_fetch, l);
+	struct netbsd32_sigevent ev32;
+	struct sigevent ev;
+	int error;
+
+	if (SCARG_P32(uap, evp) != NULL) {
+		error = copyin(SCARG_P32(uap, evp), &ev32, sizeof(ev32));
+		if (error != 0)
+			return error;
+		netbsd32_to_sigevent(&ev32, &ev);
+	}
+
+	return timer_create1(SCARG_P32(uap, timerid), SCARG(uap, clock_id),
+	    SCARG_P32(uap, evp) != NULL ? &ev : NULL, 0, 0, l);
 }
 
 int

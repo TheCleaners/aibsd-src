@@ -1344,10 +1344,7 @@ ptimer_fire(struct itimer *it)
 
 	KASSERT(itimer_lock_held());
 
-	/*
-	 * XXX Can overrun, but we don't do signal queueing yet, anyway.
-	 * XXX Relying on the clock interrupt is stupid.
-	 */
+	/* XXX Relying on the clock interrupt is stupid. */
 	if (pt->pt_ev.sigev_notify != SIGEV_SIGNAL) {
 		return;
 	}
@@ -1356,6 +1353,9 @@ ptimer_fire(struct itimer *it)
 		TAILQ_INSERT_TAIL(&ptimer_queue, pt, pt_chain);
 		pt->pt_queued = true;
 		softint_schedule(ptimer_sih);
+	} else if (it->it_overruns < INT_MAX) {
+		/* The signal for the one before is not yet posted. */
+		it->it_overruns++;
 	}
 }
 
@@ -1381,15 +1381,24 @@ sys_timer_create(struct lwp *l, const struct sys_timer_create_args *uap,
 		syscallarg(timer_t *) timerid;
 	} */
 
+	struct sigevent ev;
+	int error;
+
+	if (SCARG(uap, evp) != NULL) {
+		error = copyin(SCARG(uap, evp), &ev, sizeof(ev));
+		if (error != 0)
+			return error;
+	}
+
 	return timer_create1(SCARG(uap, timerid), SCARG(uap, clock_id),
-	    SCARG(uap, evp), copyin, l);
+	    SCARG(uap, evp) != NULL ? &ev : NULL, 0, 0, l);
 }
 
 int
-timer_create1(timer_t *tid, clockid_t id, struct sigevent *evp,
-    copyin_t fetch_event, struct lwp *l)
+timer_create1(timer_t *tid, clockid_t id, const struct sigevent *evp,
+    lwpid_t lid, int defsig, struct lwp *l)
 {
-	int error;
+	static unsigned int serial;	/* under itimer_lock */
 	timer_t timerid;
 	struct itlist *itl;
 	struct ptimers *pts;
@@ -1404,19 +1413,17 @@ timer_create1(timer_t *tid, clockid_t id, struct sigevent *evp,
 	if ((pts = p->p_timers) == NULL)
 		pts = ptimers_alloc(p);
 
+	if (evp != NULL &&
+	    ((evp->sigev_notify < SIGEV_NONE) ||
+	     (evp->sigev_notify > SIGEV_SA) ||
+	     (evp->sigev_notify == SIGEV_SIGNAL &&
+	      (evp->sigev_signo <= 0 || evp->sigev_signo >= NSIG))))
+		return SET_ERROR(EINVAL);
+
 	pt = kmem_zalloc(sizeof(*pt), KM_SLEEP);
-	if (evp != NULL) {
-		if (((error =
-		    (*fetch_event)(evp, &pt->pt_ev, sizeof(pt->pt_ev))) != 0) ||
-		    ((pt->pt_ev.sigev_notify < SIGEV_NONE) ||
-			(pt->pt_ev.sigev_notify > SIGEV_SA)) ||
-			(pt->pt_ev.sigev_notify == SIGEV_SIGNAL &&
-			 (pt->pt_ev.sigev_signo <= 0 ||
-			  pt->pt_ev.sigev_signo >= NSIG))) {
-			kmem_free(pt, sizeof(*pt));
-			return (error ? error : SET_ERROR(EINVAL));
-		}
-	}
+	if (evp != NULL)
+		pt->pt_ev = *evp;
+	pt->pt_lid = lid;
 
 	/* Find a free timer slot, skipping those reserved for setitimer(). */
 	itimer_lock();
@@ -1442,6 +1449,8 @@ timer_create1(timer_t *tid, clockid_t id, struct sigevent *evp,
 			pt->pt_ev.sigev_signo = SIGPROF;
 			break;
 		}
+		if (defsig != 0)
+			pt->pt_ev.sigev_signo = defsig;
 		pt->pt_ev.sigev_value.sival_int = timerid;
 	}
 
@@ -1459,6 +1468,9 @@ timer_create1(timer_t *tid, clockid_t id, struct sigevent *evp,
 	itimer_init(&pt->pt_itimer, &ptimer_itimer_ops, id, itl);
 	pt->pt_proc = p;
 	pt->pt_poverruns = 0;
+	pt->pt_pprev = 0;
+	if ((pt->pt_serial = ++serial) == 0)
+		pt->pt_serial = ++serial;
 	pt->pt_entry = timerid;
 	pt->pt_queued = false;
 
@@ -1706,16 +1718,19 @@ sys_timer_getoverrun(struct lwp *l, const struct sys_timer_getoverrun_args *uap,
 	pts = p->p_timers;
 	if (pts == NULL || !IS_POSIX_TIMER(timerid))
 		return SET_ERROR(EINVAL);
+	mutex_enter(p->p_lock);
 	itimer_lock();
 	if ((it = pts->pts_timers[timerid]) == NULL) {
 		itimer_unlock();
+		mutex_exit(p->p_lock);
 		return SET_ERROR(EINVAL);
 	}
 	pt = container_of(it, struct ptimer, pt_itimer);
-	*retval = pt->pt_poverruns;
-	if (*retval >= DELAYTIMER_MAX)
-		*retval = DELAYTIMER_MAX;
+	/* The count is that of the signal last accepted (POSIX). */
+	*retval = sigfindtimer(p, pt->pt_lid, pt->pt_serial) != NULL ?
+	    pt->pt_pprev : pt->pt_poverruns;
 	itimer_unlock();
+	mutex_exit(p->p_lock);
 
 	return 0;
 }
@@ -1967,6 +1982,64 @@ ptimer_tick(lwp_t *l, bool user)
 #define	PTIMER_BATCH	32
 
 /*
+ * ptimer_signal:
+ *
+ *	A timer has expired: post its signal or, while the one it posted
+ *	is still pending, count the expiration in that one.  Called with
+ *	proc_lock, p->p_lock and itimer_lock held; releases the last.
+ */
+static void
+ptimer_signal(struct proc *p, struct ptimer *pt)
+{
+	struct itimer * const it = &pt->pt_itimer;
+	const int signo = pt->pt_ev.sigev_signo;
+	ksiginfo_t ksi, *kp;
+
+	/* The thread to signal has ended: nobody gets anything. */
+	if (pt->pt_lid != 0 && lwp_find(p, pt->pt_lid) == NULL) {
+		it->it_overruns = 0;
+		itimer_unlock();
+		return;
+	}
+
+	kp = pt->pt_serial != 0 ?
+	    sigfindtimer(p, pt->pt_lid, pt->pt_serial) : NULL;
+	if (kp != NULL) {
+		pt->pt_poverruns += MIN(INT_MAX - pt->pt_poverruns,
+		    it->it_overruns);
+		pt->pt_poverruns += pt->pt_poverruns < INT_MAX;
+		it->it_overruns = 0;
+		kp->ksi_uid = pt->pt_poverruns;		/* si_overrun */
+		itimer_unlock();
+		return;
+	}
+	/* A standard signal is pending only once, whoever sent it. */
+	if ((signo < SIGRTMIN || pt->pt_serial == 0) &&
+	    sigposted(p, pt->pt_lid, signo)) {
+		if (it->it_overruns < INT_MAX)
+			it->it_overruns++;
+		itimer_unlock();
+		return;
+	}
+
+	KSI_INIT(&ksi);
+	ksi.ksi_signo = signo;
+	ksi.ksi_code = SI_TIMER;
+	ksi.ksi_value = pt->pt_ev.sigev_value;
+	ksi.ksi_lid = pt->pt_lid;
+	pt->pt_pprev = pt->pt_poverruns;
+	pt->pt_poverruns = it->it_overruns;
+	it->it_overruns = 0;
+	if (pt->pt_serial != 0) {
+		ksi.ksi_timer = pt->pt_serial;
+		ksi.ksi_pid = pt->pt_entry;		/* si_timerid */
+		ksi.ksi_uid = pt->pt_poverruns;		/* si_overrun */
+	}
+	itimer_unlock();
+	kpsignal2(p, &ksi);
+}
+
+/*
  * ptimer_intr:
  *
  *	Software interrupt handler for processing per-process
@@ -1975,7 +2048,6 @@ ptimer_tick(lwp_t *l, bool user)
 static void
 ptimer_intr(void *cookie)
 {
-	ksiginfo_t ksi;
 	struct itimer *it;
 	struct ptimer *pt;
 	proc_t *p;
@@ -2004,20 +2076,24 @@ ptimer_intr(void *cookie)
 		if (pt->pt_ev.sigev_notify != SIGEV_SIGNAL) {
 			continue;
 		}
-		if (sigismember(&p->p_sigpend.sp_set, pt->pt_ev.sigev_signo)) {
-			if (it->it_overruns < INT_MAX)
-				it->it_overruns++;
-			continue;
-		}
+		/*
+		 * The process's signal lock comes before ours: let go,
+		 * take both, and look the timer up again.
+		 */
+		const int entry = pt->pt_entry;
+		const unsigned int pserial = pt->pt_serial;
 
-		KSI_INIT(&ksi);
-		ksi.ksi_signo = pt->pt_ev.sigev_signo;
-		ksi.ksi_code = SI_TIMER;
-		ksi.ksi_value = pt->pt_ev.sigev_value;
-		pt->pt_poverruns = it->it_overruns;
-		it->it_overruns = 0;
 		itimer_unlock();
-		kpsignal(p, &ksi, NULL);
+		mutex_enter(p->p_lock);
+		itimer_lock();
+		if (p->p_timers != NULL &&
+		    (it = p->p_timers->pts_timers[entry]) != NULL &&
+		    (pt = container_of(it, struct ptimer,
+			pt_itimer))->pt_serial == pserial)
+			ptimer_signal(p, pt);	/* releases itimer_lock */
+		else
+			itimer_unlock();
+		mutex_exit(p->p_lock);
 		itimer_lock();
 	}
 	itimer_unlock();

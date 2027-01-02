@@ -126,7 +126,10 @@ struct ptimer {
 
 	TAILQ_ENTRY(ptimer) pt_chain; /* link in signalling queue */
 	struct	sigevent pt_ev;	/* event notification info */
-	int	pt_poverruns;	/* Overruns associated w/ a delivery */
+	int	pt_poverruns;	/* Overruns of the last signal posted */
+	int	pt_pprev;	/* and of the one accepted before it */
+	unsigned int pt_serial;	/* marks its signals; 0 for setitimer() */
+	lwpid_t	pt_lid;		/* LWP to signal, or 0 for the process */
 	int	pt_entry;	/* slot in proc's timer table */
 	struct proc *pt_proc;	/* associated process */
 	bool	pt_queued;	/* true if linked into signalling queue */
@@ -214,8 +217,8 @@ int	nanosleep1(struct lwp *, clockid_t, int, struct timespec *,
 	    struct timespec *);
 int	settimeofday1(const struct timeval *, bool,
 	    const void *, struct lwp *, bool);
-int	timer_create1(timer_t *, clockid_t, struct sigevent *, copyin_t,
-	    struct lwp *);
+int	timer_create1(timer_t *, clockid_t, const struct sigevent *, lwpid_t,
+	    int, struct lwp *);
 int	inittimeleft(struct timespec *, struct timespec *);
 int	gettimeleft(struct timespec *, struct timespec *);
 void	timerupcall(struct lwp *);

@@ -382,8 +382,9 @@ linux_to_native_timer_create_clockid(clockid_t *nid, clockid_t lid)
 		 * We can't create a timer with every sort of clock ID
 		 * that the system understands, so filter them out.
 		 *
-		 * Map CLOCK_PROCESS_CPUTIME_ID to CLOCK_VIRTUAL.
-		 * We can't handle CLOCK_THREAD_CPUTIME_ID.
+		 * The process's CPU time is user and system time, as
+		 * CLOCK_PROF counts it.  We have no timers on the CPU
+		 * time of one thread (CLOCK_THREAD_CPUTIME_ID).
 		 */
 		switch (id) {
 		case CLOCK_REALTIME:
@@ -391,7 +392,7 @@ linux_to_native_timer_create_clockid(clockid_t *nid, clockid_t lid)
 			break;
 
 		case CLOCK_PROCESS_CPUTIME_ID:
-			id = CLOCK_VIRTUAL;
+			id = CLOCK_PROF;
 			break;
 
 		default:
@@ -412,16 +413,20 @@ linux_sys_timer_create(struct lwp *l,
 		syscallarg(struct linux_sigevent *) evp;
 		syscallarg(timer_t *) timerid;
 	} */
+	struct sigevent ev;
+	lwpid_t lid = 0;
 	clockid_t id;
 	int error;
 
 	error = linux_to_native_timer_create_clockid(&id, SCARG(uap, clockid));
-	if (error == 0) {
-		error = timer_create1(SCARG(uap, timerid), id,
-		    (void *)SCARG(uap, evp), linux_sigevent_copyin, l);
-	}
+	if (error == 0 && SCARG(uap, evp) != NULL)
+		error = linux_timer_sigevent(l, SCARG(uap, evp), &ev, &lid);
+	if (error != 0)
+		return error;
 
-	return error;
+	/* Without a sigevent, Linux sends SIGALRM whatever the clock. */
+	return timer_create1(SCARG(uap, timerid), id,
+	    SCARG(uap, evp) != NULL ? &ev : NULL, lid, SIGALRM, l);
 }
 
 int
