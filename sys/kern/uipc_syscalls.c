@@ -88,9 +88,12 @@ __KERNEL_RCSID(0, "$NetBSD: uipc_syscalls.c,v 1.217 2026/09/25 01:10:58 riastrad
 #include <sys/signalvar.h>
 #include <sys/socket.h>
 #include <sys/socketvar.h>
+#include <sys/pipe.h>
 #include <sys/syscallargs.h>
 #include <sys/systm.h>
 #include <sys/un.h>
+#include <sys/unpcb.h>
+#include <sys/kmem.h>
 
 #ifdef SCTP
 #include <netinet/sctp_peeloff.h>
@@ -1321,6 +1324,79 @@ pipe1(struct lwp *l, int *fildes, int flags)
 	(void)soclose(rso);
 	fd_abort(p, rf, rfd);
  free1:
+	return error;
+}
+
+/*
+ * tee(2) of Linux, for pipes made of a socket pair; sys_pipe.c has the
+ * other kind, and says what is asked.  The data is looked at with MSG_PEEK
+ * and sent from a buffer of our own.
+ */
+int
+pipe_tee(file_t *in, file_t *out, size_t len, bool nonblock, size_t *done)
+{
+	struct socket *rso, *wso;
+	struct unpcb *unp;
+	struct iovec iov;
+	struct uio uio;
+	void *buf;
+	size_t n;
+	bool same;
+	int error, flags;
+
+	*done = 0;
+	if ((in->f_flag & FREAD) == 0 || (out->f_flag & FWRITE) == 0)
+		return SET_ERROR(EBADF);
+	if (in->f_type != DTYPE_SOCKET || out->f_type != DTYPE_SOCKET)
+		return SET_ERROR(EINVAL);
+	rso = in->f_socket;
+	wso = out->f_socket;
+	if ((rso->so_state & SS_ISAPIPE) == 0 ||
+	    (wso->so_state & SS_ISAPIPE) == 0)
+		return SET_ERROR(EINVAL);
+	solock(wso);
+	unp = sotounpcb(wso);
+	same = unp->unp_conn != NULL && unp->unp_conn->unp_socket == rso;
+	sounlock(wso);
+	if (same)
+		return SET_ERROR(EINVAL);
+	if (len == 0)
+		return 0;
+
+	nonblock |= ((in->f_flag | out->f_flag) & FNONBLOCK) != 0;
+	len = MIN(len, PAGE_SIZE * 16);
+	buf = kmem_alloc(len, KM_SLEEP);
+
+	iov.iov_base = buf;
+	iov.iov_len = len;
+	uio.uio_iov = &iov;
+	uio.uio_iovcnt = 1;
+	uio.uio_offset = 0;
+	uio.uio_resid = len;
+	uio.uio_rw = UIO_READ;
+	UIO_SETUP_SYSSPACE(&uio);
+	flags = MSG_PEEK | (nonblock ? MSG_DONTWAIT : 0);
+	error = (*rso->so_receive)(rso, NULL, &uio, NULL, NULL, &flags);
+	n = len - uio.uio_resid;
+	if (error != 0 || n == 0)
+		goto out;
+
+	iov.iov_base = buf;
+	iov.iov_len = n;
+	uio.uio_iov = &iov;
+	uio.uio_iovcnt = 1;
+	uio.uio_offset = 0;
+	uio.uio_resid = n;
+	uio.uio_rw = UIO_WRITE;
+	error = (*wso->so_send)(wso, NULL, &uio, NULL, NULL,
+	    nonblock ? MSG_NBIO : 0, curlwp);
+	*done = n - uio.uio_resid;
+	/* As write(2) does: what went before a signal or a full pipe counts. */
+	if (*done != 0 && (error == ERESTART || error == EINTR ||
+	    error == EWOULDBLOCK))
+		error = 0;
+out:
+	kmem_free(buf, len);
 	return error;
 }
 #endif /* PIPE_SOCKETPAIR */

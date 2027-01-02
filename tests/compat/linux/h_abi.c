@@ -167,6 +167,7 @@ long spawn(void (*)(void), void *);
 #define	NR_timerfd_settime	SYS(286, 325)
 #define	NR_timerfd_gettime	SYS(287, 326)
 #define	NR_pipe2		SYS(293, 331)
+#define	NR_socketpair		SYS(53, 199)
 #define	NR_ioctl		SYS(16, 54)
 #define	NR_fcntl		SYS(72, 55)
 #define	NR_poll			SYS(7, 168)
@@ -1179,6 +1180,13 @@ sec_tee(void)
 	EQ(call(NR_tee, fd, b[1], 10, 0), -EINVAL);
 	EQ(call(NR_tee, a[0], fd, 10, 0), -EINVAL);
 	call(NR_close, fd);
+	/* Sockets are no pipes, even a pair of them. */
+	EQ(call(NR_socketpair, 1 /* AF_UNIX */, 1 /* SOCK_STREAM */, 0, c), 0);
+	EQ(call(NR_write, c[1], "pair", 4), 4);
+	EQ(call(NR_tee, c[0], b[1], 10, 0), -EINVAL);
+	EQ(call(NR_tee, a[0], c[1], 10, 0), -EINVAL);
+	call(NR_close, c[0]);
+	call(NR_close, c[1]);
 
 	/* It waits for something to copy. */
 	pid = later();
@@ -1195,6 +1203,8 @@ sec_tee(void)
 	EQ(call(NR_pipe2, c, NONBLOCK_), 0);
 	for (filled = 0; (n = call(NR_write, c[1], big, sizeof(big))) > 0;)
 		filled += n;
+	while (call(NR_write, c[1], big, 1) == 1)	/* to the last byte */
+		filled++;
 	EQ(call(NR_write, a[1], "x", 1), 1);
 	EQ(call(NR_tee, a[0], c[1], 1, SPLICE_NONBLOCK), -EAGAIN);
 	EQ(call(NR_tee, a[0], c[1], 1, 0), -EAGAIN);	/* by O_NONBLOCK */
