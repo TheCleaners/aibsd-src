@@ -378,7 +378,7 @@ const char *const linux32_syscallnames[] = {
 	/* 339 */	"netbsd32___futex_get_robust_list",
 	/* 340 */	"#340 (unimplemented splice)",
 	/* 341 */	"#341 (unimplemented sync_file_range)",
-	/* 342 */	"#342 (unimplemented tee)",
+	/* 342 */	"tee",
 	/* 343 */	"#343 (unimplemented vmsplice)",
 	/* 344 */	"#344 (unimplemented move_pages)",
 	/* 345 */	"#345 (unimplemented getcpu)",
@@ -475,7 +475,7 @@ const char *const linux32_syscallnames[] = {
 	/* 436 */	"#436 (unimplemented close_range)",
 	/* 437 */	"#437 (unimplemented openat2)",
 	/* 438 */	"#438 (unimplemented pidfd_getfd)",
-	/* 439 */	"#439 (unimplemented faccessat2)",
+	/* 439 */	"faccessat2",
 	/* 440 */	"#440 (unimplemented process_madvise)",
 	/* 441 */	"#441 (unimplemented epoll_pwait2)",
 	/* 442 */	"#442 (unimplemented mount_setattr)",
@@ -488,7 +488,7 @@ const char *const linux32_syscallnames[] = {
 	/* 449 */	"#449 (unimplemented)",
 	/* 450 */	"#450 (unimplemented)",
 	/* 451 */	"#451 (unimplemented)",
-	/* 452 */	"#452 (unimplemented)",
+	/* 452 */	"fchmodat2",
 	/* 453 */	"#453 (unimplemented)",
 	/* 454 */	"#454 (unimplemented)",
 	/* 455 */	"#455 (unimplemented)",
@@ -897,7 +897,7 @@ const char *const altlinux32_syscallnames[] = {
 	/* 339 */	"__futex_get_robust_list",
 	/* 340 */	NULL, /* unimplemented splice */
 	/* 341 */	NULL, /* unimplemented sync_file_range */
-	/* 342 */	NULL, /* unimplemented tee */
+	/* 342 */	NULL, /* tee */
 	/* 343 */	NULL, /* unimplemented vmsplice */
 	/* 344 */	NULL, /* unimplemented move_pages */
 	/* 345 */	NULL, /* unimplemented getcpu */
@@ -994,7 +994,7 @@ const char *const altlinux32_syscallnames[] = {
 	/* 436 */	NULL, /* unimplemented close_range */
 	/* 437 */	NULL, /* unimplemented openat2 */
 	/* 438 */	NULL, /* unimplemented pidfd_getfd */
-	/* 439 */	NULL, /* unimplemented faccessat2 */
+	/* 439 */	NULL, /* faccessat2 */
 	/* 440 */	NULL, /* unimplemented process_madvise */
 	/* 441 */	NULL, /* unimplemented epoll_pwait2 */
 	/* 442 */	NULL, /* unimplemented mount_setattr */
@@ -1007,7 +1007,7 @@ const char *const altlinux32_syscallnames[] = {
 	/* 449 */	NULL, /* unimplemented */
 	/* 450 */	NULL, /* unimplemented */
 	/* 451 */	NULL, /* unimplemented */
-	/* 452 */	NULL, /* unimplemented */
+	/* 452 */	NULL, /* fchmodat2 */
 	/* 453 */	NULL, /* unimplemented */
 	/* 454 */	NULL, /* unimplemented */
 	/* 455 */	NULL, /* unimplemented */

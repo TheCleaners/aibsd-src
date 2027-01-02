@@ -92,6 +92,22 @@ int linux_to_bsd_ioflags(int);
 int linux_to_bsd_atflags(int);
 int bsd_to_linux_statx(struct stat *, struct linux_statx *, unsigned int);
 int linux_statat(struct lwp *, int, const char *, int, struct stat *);
+int linux_is_empty_path(const char *, int, bool *);
+int linux_empty_file(struct lwp *, int, struct vnode **, file_t **);
+void linux_empty_done(int, struct vnode *, file_t *);
+int linux_do_linkat(struct lwp *, int, const char *, int, const char *, int,
+    register_t *);
+int linux_do_fchownat(struct lwp *, int, const char *, uid_t, gid_t, int);
+int linux_do_fchmodat2(struct lwp *, int, const char *, int, int);
+int linux_do_faccessat2(struct lwp *, int, const char *, int, int);
+int linux_do_tee(struct lwp *, int, int, size_t, unsigned int, register_t *);
+
+/* Flags of tee(2) and splice(2) */
+#define LINUX_SPLICE_F_MOVE		0x01
+#define LINUX_SPLICE_F_NONBLOCK		0x02
+#define LINUX_SPLICE_F_MORE		0x04
+#define LINUX_SPLICE_F_GIFT		0x08
+#define LINUX_SPLICE_F_ALL		0x0f
 
 struct linux_flock {
 	short       l_type;

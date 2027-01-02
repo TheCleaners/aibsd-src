@@ -1036,6 +1036,14 @@ struct netbsd32___futex_set_robust_list_args;
 
 struct netbsd32___futex_get_robust_list_args;
 
+struct linux32_sys_tee_args {
+	syscallarg(int) infd;
+	syscallarg(int) outfd;
+	syscallarg(netbsd32_size_t) len;
+	syscallarg(unsigned int) flags;
+};
+check_syscall_args(linux32_sys_tee)
+
 struct linux32_sys_utimensat_args {
 	syscallarg(int) fd;
 	syscallarg(netbsd32_charp) path;
@@ -1121,6 +1129,31 @@ struct linux32_sys_prlimit64_args {
 	syscallarg(netbsd32_rlimitp_t) old_rlp;
 };
 check_syscall_args(linux32_sys_prlimit64)
+
+struct linux32_sys_statx_args {
+	syscallarg(int) fd;
+	syscallarg(netbsd32_charp) path;
+	syscallarg(int) flag;
+	syscallarg(unsigned int) mask;
+	syscallarg(linux32_statxp) sp;
+};
+check_syscall_args(linux32_sys_statx)
+
+struct linux32_sys_faccessat2_args {
+	syscallarg(int) fd;
+	syscallarg(netbsd32_charp) path;
+	syscallarg(int) amode;
+	syscallarg(int) flags;
+};
+check_syscall_args(linux32_sys_faccessat2)
+
+struct linux32_sys_fchmodat2_args {
+	syscallarg(int) fd;
+	syscallarg(netbsd32_charp) path;
+	syscallarg(linux_umode_t) mode;
+	syscallarg(int) flags;
+};
+check_syscall_args(linux32_sys_fchmodat2)
 
 /*
  * System call prototypes.
@@ -1574,6 +1607,8 @@ int	netbsd32___futex_set_robust_list(struct lwp *, const struct netbsd32___futex
 
 int	netbsd32___futex_get_robust_list(struct lwp *, const struct netbsd32___futex_get_robust_list_args *, register_t *);
 
+int	linux32_sys_tee(struct lwp *, const struct linux32_sys_tee_args *, register_t *);
+
 int	linux32_sys_utimensat(struct lwp *, const struct linux32_sys_utimensat_args *, register_t *);
 
 int	linux32_sys_timerfd_create(struct lwp *, const struct linux32_sys_timerfd_create_args *, register_t *);
@@ -1597,5 +1632,11 @@ int	linux32_sys_preadv(struct lwp *, const struct linux32_sys_preadv_args *, reg
 int	linux32_sys_pwritev(struct lwp *, const struct linux32_sys_pwritev_args *, register_t *);
 
 int	linux32_sys_prlimit64(struct lwp *, const struct linux32_sys_prlimit64_args *, register_t *);
+
+int	linux32_sys_statx(struct lwp *, const struct linux32_sys_statx_args *, register_t *);
+
+int	linux32_sys_faccessat2(struct lwp *, const struct linux32_sys_faccessat2_args *, register_t *);
+
+int	linux32_sys_fchmodat2(struct lwp *, const struct linux32_sys_fchmodat2_args *, register_t *);
 
 #endif /* _LINUX32_SYS_SYSCALLARGS_H_ */

@@ -532,7 +532,7 @@ const char *const linux_syscallnames[] = {
 	/* 467 */	"__futex_get_robust_list",
 	/* 468 */	"#468 (unimplemented splice)",
 	/* 469 */	"sync_file_range",
-	/* 470 */	"#470 (unimplemented tee)",
+	/* 470 */	"tee",
 	/* 471 */	"#471 (unimplemented vmsplice)",
 	/* 472 */	"#472 (unimplemented move_pages)",
 	/* 473 */	"getcpu",
@@ -614,17 +614,17 @@ const char *const linux_syscallnames[] = {
 	/* 549 */	"faccessat2",
 	/* 550 */	"#550 (unimplemented)",
 	/* 551 */	"epoll_pwait2",
-	/* 552 */	"# filler",
-	/* 553 */	"# filler",
-	/* 554 */	"# filler",
-	/* 555 */	"# filler",
-	/* 556 */	"# filler",
-	/* 557 */	"# filler",
-	/* 558 */	"# filler",
-	/* 559 */	"# filler",
-	/* 560 */	"# filler",
-	/* 561 */	"# filler",
-	/* 562 */	"# filler",
+	/* 552 */	"#552 (unimplemented)",
+	/* 553 */	"#553 (unimplemented)",
+	/* 554 */	"#554 (unimplemented)",
+	/* 555 */	"#555 (unimplemented)",
+	/* 556 */	"#556 (unimplemented)",
+	/* 557 */	"#557 (unimplemented)",
+	/* 558 */	"#558 (unimplemented)",
+	/* 559 */	"#559 (unimplemented)",
+	/* 560 */	"#560 (unimplemented)",
+	/* 561 */	"#561 (unimplemented)",
+	/* 562 */	"fchmodat2",
 	/* 563 */	"# filler",
 	/* 564 */	"# filler",
 	/* 565 */	"# filler",
@@ -1585,7 +1585,7 @@ const char *const altlinux_syscallnames[] = {
 	/* 467 */	NULL, /* __futex_get_robust_list */
 	/* 468 */	NULL, /* unimplemented splice */
 	/* 469 */	NULL, /* sync_file_range */
-	/* 470 */	NULL, /* unimplemented tee */
+	/* 470 */	NULL, /* tee */
 	/* 471 */	NULL, /* unimplemented vmsplice */
 	/* 472 */	NULL, /* unimplemented move_pages */
 	/* 473 */	NULL, /* getcpu */
@@ -1667,17 +1667,17 @@ const char *const altlinux_syscallnames[] = {
 	/* 549 */	NULL, /* faccessat2 */
 	/* 550 */	NULL, /* unimplemented */
 	/* 551 */	NULL, /* epoll_pwait2 */
-	/* 552 */	NULL, /* filler */
-	/* 553 */	NULL, /* filler */
-	/* 554 */	NULL, /* filler */
-	/* 555 */	NULL, /* filler */
-	/* 556 */	NULL, /* filler */
-	/* 557 */	NULL, /* filler */
-	/* 558 */	NULL, /* filler */
-	/* 559 */	NULL, /* filler */
-	/* 560 */	NULL, /* filler */
-	/* 561 */	NULL, /* filler */
-	/* 562 */	NULL, /* filler */
+	/* 552 */	NULL, /* unimplemented */
+	/* 553 */	NULL, /* unimplemented */
+	/* 554 */	NULL, /* unimplemented */
+	/* 555 */	NULL, /* unimplemented */
+	/* 556 */	NULL, /* unimplemented */
+	/* 557 */	NULL, /* unimplemented */
+	/* 558 */	NULL, /* unimplemented */
+	/* 559 */	NULL, /* unimplemented */
+	/* 560 */	NULL, /* unimplemented */
+	/* 561 */	NULL, /* unimplemented */
+	/* 562 */	NULL, /* fchmodat2 */
 	/* 563 */	NULL, /* filler */
 	/* 564 */	NULL, /* filler */
 	/* 565 */	NULL, /* filler */

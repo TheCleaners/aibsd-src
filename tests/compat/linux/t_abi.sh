@@ -58,6 +58,8 @@ section termios "Terminal speeds and disabled control characters"
 section badflags "Flag words with unknown bits"
 section rlimit "Resource limits that the system does not have"
 section epoll "Event bits of epoll"
+section tee "Copying from one pipe to another"
+section emptypath "The *at calls with an empty path"
 
 atf_init_test_cases()
 {

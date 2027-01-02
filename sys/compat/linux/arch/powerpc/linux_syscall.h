@@ -666,6 +666,9 @@
 /* syscall: "ppoll" ret: "int" args: "struct pollfd *" "u_int" "struct linux_timespec *" "linux_sigset_t *" */
 #define	LINUX_SYS_ppoll	281
 
+/* syscall: "tee" ret: "ssize_t" args: "int" "int" "size_t" "unsigned int" */
+#define	LINUX_SYS_tee	284
+
 /* syscall: "openat" ret: "int" args: "int" "const char *" "int" "..." */
 #define	LINUX_SYS_openat	286
 
@@ -798,6 +801,9 @@
 /* syscall: "epoll_pwait2" ret: "int" args: "int" "struct linux_epoll_event *" "int" "const struct linux_timespec *" "const linux_sigset_t *" */
 #define	LINUX_SYS_epoll_pwait2	441
 
-#define	LINUX_SYS_MAXSYSCALL	442
+/* syscall: "fchmodat2" ret: "int" args: "int" "const char *" "linux_umode_t" "int" */
+#define	LINUX_SYS_fchmodat2	452
+
+#define	LINUX_SYS_MAXSYSCALL	453
 #define	LINUX_SYS_NSYSENT	512
 #endif /* _LINUX_SYS_SYSCALL_H_ */

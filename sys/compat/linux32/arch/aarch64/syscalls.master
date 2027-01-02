@@ -603,7 +603,8 @@
 		    netbsd32_voidp headp, netbsd32_size_tp lenp); }
 340	UNIMPL	splice
 341	UNIMPL	sync_file_range
-342	UNIMPL	tee
+342	STD		{ netbsd32_ssize_t|linux32_sys||tee(int infd, int outfd, \
+			    netbsd32_size_t len, unsigned int flags); }
 343	UNIMPL	vmsplice
 344	UNIMPL	move_pages
 345	UNIMPL	getcpu
@@ -713,7 +714,8 @@
 436	UNIMPL	close_range
 437	UNIMPL	openat2
 438	UNIMPL	pidfd_getfd
-439	UNIMPL	faccessat2
+439	STD		{ int|linux32_sys||faccessat2(int fd, netbsd32_charp path, \
+			    int amode, int flags); }
 440	UNIMPL	process_madvise
 441	UNIMPL	epoll_pwait2
 442	UNIMPL	mount_setattr
@@ -726,7 +728,8 @@
 449	UNIMPL
 450	UNIMPL
 451	UNIMPL
-452	UNIMPL
+452	STD		{ int|linux32_sys||fchmodat2(int fd, netbsd32_charp path, \
+			    linux_umode_t mode, int flags); }
 453	UNIMPL
 454	UNIMPL
 455	UNIMPL

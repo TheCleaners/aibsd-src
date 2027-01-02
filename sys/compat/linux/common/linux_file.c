@@ -760,6 +760,102 @@ linux_sys_lstat(struct lwp *l, const struct linux_sys_lstat_args *uap,
  * The following syscalls are mostly here because of the alternate path check.
  */
 
+/*
+ * With AT_EMPTY_PATH an empty path stands for the file of the descriptor
+ * itself, however it was opened, or for the current directory.
+ */
+int
+linux_is_empty_path(const char *path, int lflag, bool *empty)
+{
+	uint8_t c;
+	int error;
+
+	*empty = false;
+	if ((lflag & LINUX_AT_EMPTY_PATH) == 0)
+		return 0;
+	error = ufetch_8((const uint8_t *)path, &c);
+	if (error == 0)
+		*empty = c == '\0';
+	return error;
+}
+
+/*
+ * The file that such a call means.  "*vpp" is its vnode, referenced, if it
+ * has one.  "*fpp" is the file of the descriptor, held, unless the current
+ * directory is meant.  linux_empty_done() lets go of both.
+ */
+int
+linux_empty_file(struct lwp *l, int fd, struct vnode **vpp, file_t **fpp)
+{
+	struct cwdinfo * const cwdi = l->l_proc->p_cwdi;
+	file_t *fp;
+
+	*vpp = NULL;
+	*fpp = NULL;
+	if (fd == LINUX_AT_FDCWD) {
+		rw_enter(&cwdi->cwdi_lock, RW_READER);
+		*vpp = cwdi->cwdi_cdir;
+		vref(*vpp);
+		rw_exit(&cwdi->cwdi_lock);
+		return 0;
+	}
+	if ((fp = fd_getfile(fd)) == NULL)
+		return EBADF;
+	if (fp->f_type == DTYPE_VNODE || fp->f_type == DTYPE_PATH) {
+		*vpp = fp->f_vnode;
+		vref(*vpp);
+	}
+	*fpp = fp;
+	return 0;
+}
+
+void
+linux_empty_done(int fd, struct vnode *vp, file_t *fp)
+{
+
+	if (vp != NULL)
+		vrele(vp);
+	if (fp != NULL)
+		fd_putfile(fd);
+}
+
+int
+linux_do_linkat(struct lwp *l, int fd1, const char *name1, int fd2,
+    const char *name2, int lflag, register_t *retval)
+{
+	struct vnode *vp;
+	file_t *fp;
+	bool empty;
+	int error;
+
+	if (lflag & ~(LINUX_AT_SYMLINK_FOLLOW | LINUX_AT_EMPTY_PATH))
+		return EINVAL;
+	error = linux_is_empty_path(name1, lflag, &empty);
+	if (error != 0)
+		return error;
+	if (!empty)
+		return do_sys_linkat(l, fd1, name1, fd2, name2,
+		    lflag & LINUX_AT_SYMLINK_FOLLOW, retval);
+
+	error = linux_empty_file(l, fd1, &vp, &fp);
+	if (error != 0)
+		return error;
+	/*
+	 * A descriptor that was handed to us must not become a name, unless
+	 * we may look anywhere.
+	 */
+	if (vp == NULL)
+		error = EXDEV;
+	else if (fp != NULL && fp->f_cred != l->l_cred &&
+	    kauth_authorize_generic(l->l_cred, KAUTH_GENERIC_ISSUSER,
+	    NULL) != 0)
+		error = ENOENT;
+	else
+		error = do_sys_linkat_vnode(l, vp, fd2, name2);
+	linux_empty_done(fd1, vp, fp);
+	return error;
+}
+
 int
 linux_sys_linkat(struct lwp *l, const struct linux_sys_linkat_args *uap,
     register_t *retval)
@@ -771,18 +867,8 @@ linux_sys_linkat(struct lwp *l, const struct linux_sys_linkat_args *uap,
 		syscallarg(const char *) name2;
 		syscallarg(int) flags;
 	} */
-	int fd1 = SCARG(uap, fd1);
-	const char *name1 = SCARG(uap, name1);
-	int fd2 = SCARG(uap, fd2);
-	const char *name2 = SCARG(uap, name2);
-	int follow;
-
-	if (SCARG(uap, flags) &
-	    ~(LINUX_AT_SYMLINK_FOLLOW | LINUX_AT_EMPTY_PATH))
-		return EINVAL;
-	follow = SCARG(uap, flags) & LINUX_AT_SYMLINK_FOLLOW;
-
-	return do_sys_linkat(l, fd1, name1, fd2, name2, follow, retval);
+	return linux_do_linkat(l, SCARG(uap, fd1), SCARG(uap, name1),
+	    SCARG(uap, fd2), SCARG(uap, name2), SCARG(uap, flags), retval);
 }
 
 static int
@@ -932,6 +1018,37 @@ linux_sys_fchmodat(struct lwp *l, const struct linux_sys_fchmodat_args *uap,
 }
 
 int
+linux_do_fchownat(struct lwp *l, int fd, const char *path, uid_t uid,
+    gid_t gid, int lflag)
+{
+	struct vnode *vp;
+	file_t *fp;
+	bool empty;
+	int error;
+
+	if (lflag & ~(LINUX_AT_SYMLINK_NOFOLLOW | LINUX_AT_EMPTY_PATH))
+		return EINVAL;
+	error = linux_is_empty_path(path, lflag, &empty);
+	if (error != 0)
+		return error;
+	if (!empty)
+		return do_sys_chownat(l, fd, path, uid, gid,
+		    linux_to_bsd_atflags(lflag));
+
+	error = linux_empty_file(l, fd, &vp, &fp);
+	if (error != 0)
+		return error;
+	if (vp != NULL)
+		error = vn_change_owner(vp, uid, gid, l, 0);
+	else if (fp->f_ops->fo_chown != NULL)
+		error = (*fp->f_ops->fo_chown)(fp, uid, gid, l, 0);
+	else
+		error = EINVAL;
+	linux_empty_done(fd, vp, fp);
+	return error;
+}
+
+int
 linux_sys_fchownat(struct lwp *l, const struct linux_sys_fchownat_args *uap,
     register_t *retval)
 {
@@ -942,11 +1059,63 @@ linux_sys_fchownat(struct lwp *l, const struct linux_sys_fchownat_args *uap,
 		syscallarg(gid_t) group;
 		syscallarg(int) flag;
 	} */
-	int flag;
+	return linux_do_fchownat(l, SCARG(uap, fd), SCARG(uap, path),
+	    SCARG(uap, owner), SCARG(uap, group), SCARG(uap, flag));
+}
 
-	flag = linux_to_bsd_atflags(SCARG(uap, flag));
-	return do_sys_chownat(l, SCARG(uap, fd), SCARG(uap, path),
-			      SCARG(uap, owner), SCARG(uap, group), flag);
+int
+linux_do_fchmodat2(struct lwp *l, int fd, const char *path, int mode,
+    int lflag)
+{
+	struct vnode *vp;
+	file_t *fp;
+	bool empty;
+	int error;
+
+	if (lflag & ~(LINUX_AT_SYMLINK_NOFOLLOW | LINUX_AT_EMPTY_PATH))
+		return EINVAL;
+	error = linux_is_empty_path(path, lflag, &empty);
+	if (error != 0)
+		return error;
+	if (empty) {
+		error = linux_empty_file(l, fd, &vp, &fp);
+		if (error != 0)
+			return error;
+		if (vp != NULL)
+			error = vn_change_mode(vp, mode, l);
+		else if (fp->f_ops->fo_chmod != NULL)
+			error = (*fp->f_ops->fo_chmod)(fp, mode, l);
+		else
+			error = EINVAL;
+		linux_empty_done(fd, vp, fp);
+		return error;
+	}
+	if ((lflag & LINUX_AT_SYMLINK_NOFOLLOW) == 0)
+		return do_sys_chmodat(l, fd, path, mode, AT_SYMLINK_FOLLOW);
+
+	/* Linux has no modes for symbolic links. */
+	error = fd_nameiat_simple_user(l, fd, path,
+	    NSM_NOFOLLOW_TRYEMULROOT, &vp);
+	if (error != 0)
+		return error;
+	error = vp->v_type == VLNK ? EOPNOTSUPP : vn_change_mode(vp, mode, l);
+	vrele(vp);
+	return error;
+}
+
+int
+linux_sys_fchmodat2(struct lwp *l, const struct linux_sys_fchmodat2_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(int) fd;
+		syscallarg(const char *) path;
+		syscallarg(linux_umode_t) mode;
+		syscallarg(int) flags;
+	} */
+
+	return linux_do_fchmodat2(l, SCARG(uap, fd), SCARG(uap, path),
+	    SCARG(uap, mode), SCARG(uap, flags));
 }
 
 int
@@ -1148,6 +1317,39 @@ linux_to_bsd_atflags(int lflags)
 }
 
 int
+linux_do_faccessat2(struct lwp *l, int fd, const char *path, int mode,
+    int lflag)
+{
+	struct vnode *vp;
+	file_t *fp;
+	bool empty;
+	int error;
+
+	if (lflag & ~(LINUX_AT_EACCESS | LINUX_AT_SYMLINK_NOFOLLOW |
+	    LINUX_AT_EMPTY_PATH))
+		return EINVAL;
+	error = linux_is_empty_path(path, lflag, &empty);
+	if (error != 0)
+		return error;
+	if (!empty)
+		return do_sys_accessat(l, fd, path, mode,
+		    linux_to_bsd_atflags(lflag));
+
+	error = linux_empty_file(l, fd, &vp, &fp);
+	if (error != 0)
+		return error;
+	if (vp != NULL)
+		error = do_sys_access_vnode(l, vp, mode,
+		    linux_to_bsd_atflags(lflag));
+	else if ((mode & ~(R_OK | W_OK | X_OK)) != 0)
+		error = EINVAL;
+	else
+		error = (mode & X_OK) != 0 ? EACCES : 0;
+	linux_empty_done(fd, vp, fp);
+	return error;
+}
+
+int
 linux_sys_faccessat2(lwp_t *l, const struct linux_sys_faccessat2_args *uap,
     register_t *retval)
 {
@@ -1157,16 +1359,8 @@ linux_sys_faccessat2(lwp_t *l, const struct linux_sys_faccessat2_args *uap,
 		syscallarg(int) amode;
 		syscallarg(int) flags;
 	} */
-	int flag = linux_to_bsd_atflags(SCARG(uap, flags));
-	int mode = SCARG(uap, amode);
-	int fd = SCARG(uap, fd);
-	const char *path = SCARG(uap, path);
-
-	if (SCARG(uap, flags) & ~(LINUX_AT_EACCESS |
-	    LINUX_AT_SYMLINK_NOFOLLOW | LINUX_AT_EMPTY_PATH))
-		return EINVAL;
-
-	return do_sys_accessat(l, fd, path, mode, flag);
+	return linux_do_faccessat2(l, SCARG(uap, fd), SCARG(uap, path),
+	    SCARG(uap, amode), SCARG(uap, flags));
 }
 
 int
@@ -1651,3 +1845,52 @@ LINUX_NOT_SUPPORTED(linux_sys_fremovexattr)
  * so no need for mapping.
  */
 LINUX_NOT_SUPPORTED(linux_sys_fallocate)
+
+/*
+ * Copy what one pipe holds into another, without taking it out.  dash(1)
+ * reads lines from pipes with this.
+ */
+int
+linux_do_tee(struct lwp *l, int fdin, int fdout, size_t len,
+    unsigned int flags, register_t *retval)
+{
+	file_t *in, *out;
+	size_t done;
+	int error;
+
+	if ((flags & ~LINUX_SPLICE_F_ALL) != 0)
+		return EINVAL;
+	if ((in = fd_getfile(fdin)) == NULL)
+		return EBADF;
+	if ((out = fd_getfile(fdout)) == NULL) {
+		fd_putfile(fdin);
+		return EBADF;
+	}
+	error = pipe_tee(in, out, len,
+	    (flags & LINUX_SPLICE_F_NONBLOCK) != 0, &done);
+	if (error == EPIPE && (out->f_flag & FNOSIGPIPE) == 0) {
+		mutex_enter(&proc_lock);
+		psignal(l->l_proc, SIGPIPE);
+		mutex_exit(&proc_lock);
+	}
+	fd_putfile(fdout);
+	fd_putfile(fdin);
+	if (error == 0)
+		*retval = done;
+	return error;
+}
+
+int
+linux_sys_tee(struct lwp *l, const struct linux_sys_tee_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(int) infd;
+		syscallarg(int) outfd;
+		syscallarg(size_t) len;
+		syscallarg(unsigned int) flags;
+	} */
+
+	return linux_do_tee(l, SCARG(uap, infd), SCARG(uap, outfd),
+	    SCARG(uap, len), SCARG(uap, flags), retval);
+}

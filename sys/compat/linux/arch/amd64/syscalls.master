@@ -541,7 +541,8 @@
 274	NOARGS		{ int|sys||__futex_get_robust_list(lwpid_t lwpid, \
 			    void **headp, size_t *lenp); }
 275	UNIMPL		splice
-276	UNIMPL		tee
+276	STD		{ ssize_t|linux_sys||tee(int infd, int outfd, size_t len, \
+			    unsigned int flags); }
 277	STD		{ int|linux_sys||sync_file_range(int fd, \
 			    off_t offset, off_t nbytes, unsigned int flags); }
 278	UNIMPL		vmsplice
@@ -764,5 +765,9 @@
 449	UNIMPL		futex_waitv
 450	UNIMPL		set_mempolicy_home_node
 
+451	UNIMPL		cachestat
+452	STD		{ int|linux_sys||fchmodat2(int fd, const char *path, \
+			    linux_umode_t mode, int flags); }
+
 ; we want a "nosys" syscall, we'll just add an extra entry for it.
-451	STD		{ int|linux_sys||nosys(void); }
+453	STD		{ int|linux_sys||nosys(void); }

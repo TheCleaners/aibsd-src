@@ -1152,6 +1152,14 @@ struct sys___futex_set_robust_list_args;
 
 struct sys___futex_get_robust_list_args;
 
+struct linux_sys_tee_args {
+	syscallarg(int) infd;
+	syscallarg(int) outfd;
+	syscallarg(size_t) len;
+	syscallarg(unsigned int) flags;
+};
+check_syscall_args(linux_sys_tee)
+
 struct linux_sys_sync_file_range_args {
 	syscallarg(int) fd;
 	syscallarg(off_t) offset;
@@ -1409,6 +1417,14 @@ struct linux_sys_epoll_pwait2_args {
 	syscallarg(const linux_sigset_t *) sigmask;
 };
 check_syscall_args(linux_sys_epoll_pwait2)
+
+struct linux_sys_fchmodat2_args {
+	syscallarg(int) fd;
+	syscallarg(const char *) path;
+	syscallarg(linux_umode_t) mode;
+	syscallarg(int) flags;
+};
+check_syscall_args(linux_sys_fchmodat2)
 
 /*
  * System call prototypes.
@@ -1887,6 +1903,8 @@ int	sys___futex_set_robust_list(struct lwp *, const struct sys___futex_set_robus
 
 int	sys___futex_get_robust_list(struct lwp *, const struct sys___futex_get_robust_list_args *, register_t *);
 
+int	linux_sys_tee(struct lwp *, const struct linux_sys_tee_args *, register_t *);
+
 int	linux_sys_sync_file_range(struct lwp *, const struct linux_sys_sync_file_range_args *, register_t *);
 
 int	linux_sys_utimensat(struct lwp *, const struct linux_sys_utimensat_args *, register_t *);
@@ -1956,6 +1974,8 @@ int	linux_sys_openat2(struct lwp *, const struct linux_sys_openat2_args *, regis
 int	linux_sys_faccessat2(struct lwp *, const struct linux_sys_faccessat2_args *, register_t *);
 
 int	linux_sys_epoll_pwait2(struct lwp *, const struct linux_sys_epoll_pwait2_args *, register_t *);
+
+int	linux_sys_fchmodat2(struct lwp *, const struct linux_sys_fchmodat2_args *, register_t *);
 
 int	linux_sys_nosys(struct lwp *, const void *, register_t *);
 

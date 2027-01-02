@@ -390,6 +390,14 @@ struct linux_sys_ppoll_args {
 };
 check_syscall_args(linux_sys_ppoll)
 
+struct linux_sys_tee_args {
+	syscallarg(int) infd;
+	syscallarg(int) outfd;
+	syscallarg(size_t) len;
+	syscallarg(unsigned int) flags;
+};
+check_syscall_args(linux_sys_tee)
+
 struct sys_readlinkat_args;
 
 struct linux_sys_fstatat64_args {
@@ -1244,6 +1252,14 @@ struct linux_sys_epoll_pwait2_args {
 };
 check_syscall_args(linux_sys_epoll_pwait2)
 
+struct linux_sys_fchmodat2_args {
+	syscallarg(int) fd;
+	syscallarg(const char *) path;
+	syscallarg(linux_umode_t) mode;
+	syscallarg(int) flags;
+};
+check_syscall_args(linux_sys_fchmodat2)
+
 /*
  * System call prototypes.
  */
@@ -1367,6 +1383,8 @@ int	linux_sys_sendfile(struct lwp *, const struct linux_sys_sendfile_args *, reg
 int	linux_sys_pselect6(struct lwp *, const struct linux_sys_pselect6_args *, register_t *);
 
 int	linux_sys_ppoll(struct lwp *, const struct linux_sys_ppoll_args *, register_t *);
+
+int	linux_sys_tee(struct lwp *, const struct linux_sys_tee_args *, register_t *);
 
 int	sys_readlinkat(struct lwp *, const struct sys_readlinkat_args *, register_t *);
 
@@ -1706,5 +1724,7 @@ int	linux_sys_faccessat2(struct lwp *, const struct linux_sys_faccessat2_args *,
 int	linux_sys_nosys(struct lwp *, const void *, register_t *);
 
 int	linux_sys_epoll_pwait2(struct lwp *, const struct linux_sys_epoll_pwait2_args *, register_t *);
+
+int	linux_sys_fchmodat2(struct lwp *, const struct linux_sys_fchmodat2_args *, register_t *);
 
 #endif /* _LINUX_SYS_SYSCALLARGS_H_ */

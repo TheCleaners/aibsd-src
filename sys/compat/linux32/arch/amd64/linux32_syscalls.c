@@ -354,7 +354,7 @@ const char *const linux32_syscallnames[] = {
 	/* 312 */	"netbsd32___futex_get_robust_list",
 	/* 313 */	"#313 (unimplemented splice)",
 	/* 314 */	"#314 (unimplemented sync_file_range)",
-	/* 315 */	"#315 (unimplemented tee)",
+	/* 315 */	"tee",
 	/* 316 */	"#316 (unimplemented vmsplice)",
 	/* 317 */	"#317 (unimplemented move_pages)",
 	/* 318 */	"#318 (unimplemented getcpu)",
@@ -390,108 +390,108 @@ const char *const linux32_syscallnames[] = {
 	/* 348 */	"#348 (unimplemented process_vm_writev)",
 	/* 349 */	"#349 (unimplemented kcmp)",
 	/* 350 */	"#350 (unimplemented finit_module)",
-	/* 351 */	"# filler",
-	/* 352 */	"# filler",
-	/* 353 */	"# filler",
-	/* 354 */	"# filler",
-	/* 355 */	"# filler",
-	/* 356 */	"# filler",
-	/* 357 */	"# filler",
-	/* 358 */	"# filler",
-	/* 359 */	"# filler",
-	/* 360 */	"# filler",
-	/* 361 */	"# filler",
-	/* 362 */	"# filler",
-	/* 363 */	"# filler",
-	/* 364 */	"# filler",
-	/* 365 */	"# filler",
-	/* 366 */	"# filler",
-	/* 367 */	"# filler",
-	/* 368 */	"# filler",
-	/* 369 */	"# filler",
-	/* 370 */	"# filler",
-	/* 371 */	"# filler",
-	/* 372 */	"# filler",
-	/* 373 */	"# filler",
-	/* 374 */	"# filler",
-	/* 375 */	"# filler",
-	/* 376 */	"# filler",
-	/* 377 */	"# filler",
-	/* 378 */	"# filler",
-	/* 379 */	"# filler",
-	/* 380 */	"# filler",
-	/* 381 */	"# filler",
-	/* 382 */	"# filler",
-	/* 383 */	"# filler",
-	/* 384 */	"# filler",
-	/* 385 */	"# filler",
-	/* 386 */	"# filler",
-	/* 387 */	"# filler",
-	/* 388 */	"# filler",
-	/* 389 */	"# filler",
-	/* 390 */	"# filler",
-	/* 391 */	"# filler",
-	/* 392 */	"# filler",
-	/* 393 */	"# filler",
-	/* 394 */	"# filler",
-	/* 395 */	"# filler",
-	/* 396 */	"# filler",
-	/* 397 */	"# filler",
-	/* 398 */	"# filler",
-	/* 399 */	"# filler",
-	/* 400 */	"# filler",
-	/* 401 */	"# filler",
-	/* 402 */	"# filler",
-	/* 403 */	"# filler",
-	/* 404 */	"# filler",
-	/* 405 */	"# filler",
-	/* 406 */	"# filler",
-	/* 407 */	"# filler",
-	/* 408 */	"# filler",
-	/* 409 */	"# filler",
-	/* 410 */	"# filler",
-	/* 411 */	"# filler",
-	/* 412 */	"# filler",
-	/* 413 */	"# filler",
-	/* 414 */	"# filler",
-	/* 415 */	"# filler",
-	/* 416 */	"# filler",
-	/* 417 */	"# filler",
-	/* 418 */	"# filler",
-	/* 419 */	"# filler",
-	/* 420 */	"# filler",
-	/* 421 */	"# filler",
-	/* 422 */	"# filler",
-	/* 423 */	"# filler",
-	/* 424 */	"# filler",
-	/* 425 */	"# filler",
-	/* 426 */	"# filler",
-	/* 427 */	"# filler",
-	/* 428 */	"# filler",
-	/* 429 */	"# filler",
-	/* 430 */	"# filler",
-	/* 431 */	"# filler",
-	/* 432 */	"# filler",
-	/* 433 */	"# filler",
-	/* 434 */	"# filler",
-	/* 435 */	"# filler",
-	/* 436 */	"# filler",
-	/* 437 */	"# filler",
-	/* 438 */	"# filler",
-	/* 439 */	"# filler",
-	/* 440 */	"# filler",
-	/* 441 */	"# filler",
-	/* 442 */	"# filler",
-	/* 443 */	"# filler",
-	/* 444 */	"# filler",
-	/* 445 */	"# filler",
-	/* 446 */	"# filler",
-	/* 447 */	"# filler",
-	/* 448 */	"# filler",
-	/* 449 */	"# filler",
-	/* 450 */	"# filler",
-	/* 451 */	"# filler",
-	/* 452 */	"# filler",
+	/* 351 */	"#351 (unimplemented)",
+	/* 352 */	"#352 (unimplemented)",
+	/* 353 */	"#353 (unimplemented)",
+	/* 354 */	"#354 (unimplemented)",
+	/* 355 */	"#355 (unimplemented getrandom)",
+	/* 356 */	"#356 (unimplemented memfd_create)",
+	/* 357 */	"#357 (unimplemented bpf)",
+	/* 358 */	"#358 (unimplemented execveat)",
+	/* 359 */	"#359 (unimplemented)",
+	/* 360 */	"#360 (unimplemented)",
+	/* 361 */	"#361 (unimplemented)",
+	/* 362 */	"#362 (unimplemented)",
+	/* 363 */	"#363 (unimplemented)",
+	/* 364 */	"#364 (unimplemented)",
+	/* 365 */	"#365 (unimplemented)",
+	/* 366 */	"#366 (unimplemented)",
+	/* 367 */	"#367 (unimplemented)",
+	/* 368 */	"#368 (unimplemented)",
+	/* 369 */	"#369 (unimplemented)",
+	/* 370 */	"#370 (unimplemented)",
+	/* 371 */	"#371 (unimplemented)",
+	/* 372 */	"#372 (unimplemented)",
+	/* 373 */	"#373 (unimplemented)",
+	/* 374 */	"#374 (unimplemented)",
+	/* 375 */	"#375 (unimplemented)",
+	/* 376 */	"#376 (unimplemented)",
+	/* 377 */	"#377 (unimplemented)",
+	/* 378 */	"#378 (unimplemented)",
+	/* 379 */	"#379 (unimplemented)",
+	/* 380 */	"#380 (unimplemented)",
+	/* 381 */	"#381 (unimplemented)",
+	/* 382 */	"#382 (unimplemented)",
+	/* 383 */	"statx",
+	/* 384 */	"#384 (unimplemented)",
+	/* 385 */	"#385 (unimplemented)",
+	/* 386 */	"#386 (unimplemented)",
+	/* 387 */	"#387 (unimplemented)",
+	/* 388 */	"#388 (unimplemented)",
+	/* 389 */	"#389 (unimplemented)",
+	/* 390 */	"#390 (unimplemented)",
+	/* 391 */	"#391 (unimplemented)",
+	/* 392 */	"#392 (unimplemented)",
+	/* 393 */	"#393 (unimplemented)",
+	/* 394 */	"#394 (unimplemented)",
+	/* 395 */	"#395 (unimplemented)",
+	/* 396 */	"#396 (unimplemented)",
+	/* 397 */	"#397 (unimplemented)",
+	/* 398 */	"#398 (unimplemented)",
+	/* 399 */	"#399 (unimplemented)",
+	/* 400 */	"#400 (unimplemented)",
+	/* 401 */	"#401 (unimplemented)",
+	/* 402 */	"#402 (unimplemented)",
+	/* 403 */	"#403 (unimplemented)",
+	/* 404 */	"#404 (unimplemented)",
+	/* 405 */	"#405 (unimplemented)",
+	/* 406 */	"#406 (unimplemented)",
+	/* 407 */	"#407 (unimplemented)",
+	/* 408 */	"#408 (unimplemented)",
+	/* 409 */	"#409 (unimplemented)",
+	/* 410 */	"#410 (unimplemented)",
+	/* 411 */	"#411 (unimplemented)",
+	/* 412 */	"#412 (unimplemented)",
+	/* 413 */	"#413 (unimplemented)",
+	/* 414 */	"#414 (unimplemented)",
+	/* 415 */	"#415 (unimplemented)",
+	/* 416 */	"#416 (unimplemented)",
+	/* 417 */	"#417 (unimplemented)",
+	/* 418 */	"#418 (unimplemented)",
+	/* 419 */	"#419 (unimplemented)",
+	/* 420 */	"#420 (unimplemented)",
+	/* 421 */	"#421 (unimplemented)",
+	/* 422 */	"#422 (unimplemented)",
+	/* 423 */	"#423 (unimplemented)",
+	/* 424 */	"#424 (unimplemented)",
+	/* 425 */	"#425 (unimplemented)",
+	/* 426 */	"#426 (unimplemented)",
+	/* 427 */	"#427 (unimplemented)",
+	/* 428 */	"#428 (unimplemented)",
+	/* 429 */	"#429 (unimplemented)",
+	/* 430 */	"#430 (unimplemented)",
+	/* 431 */	"#431 (unimplemented)",
+	/* 432 */	"#432 (unimplemented)",
+	/* 433 */	"#433 (unimplemented)",
+	/* 434 */	"#434 (unimplemented)",
+	/* 435 */	"#435 (unimplemented)",
+	/* 436 */	"#436 (unimplemented)",
+	/* 437 */	"#437 (unimplemented)",
+	/* 438 */	"#438 (unimplemented)",
+	/* 439 */	"faccessat2",
+	/* 440 */	"#440 (unimplemented)",
+	/* 441 */	"#441 (unimplemented)",
+	/* 442 */	"#442 (unimplemented)",
+	/* 443 */	"#443 (unimplemented)",
+	/* 444 */	"#444 (unimplemented)",
+	/* 445 */	"#445 (unimplemented)",
+	/* 446 */	"#446 (unimplemented)",
+	/* 447 */	"#447 (unimplemented)",
+	/* 448 */	"#448 (unimplemented)",
+	/* 449 */	"#449 (unimplemented)",
+	/* 450 */	"#450 (unimplemented)",
+	/* 451 */	"#451 (unimplemented)",
+	/* 452 */	"fchmodat2",
 	/* 453 */	"# filler",
 	/* 454 */	"# filler",
 	/* 455 */	"# filler",
@@ -873,7 +873,7 @@ const char *const altlinux32_syscallnames[] = {
 	/* 312 */	"__futex_get_robust_list",
 	/* 313 */	NULL, /* unimplemented splice */
 	/* 314 */	NULL, /* unimplemented sync_file_range */
-	/* 315 */	NULL, /* unimplemented tee */
+	/* 315 */	NULL, /* tee */
 	/* 316 */	NULL, /* unimplemented vmsplice */
 	/* 317 */	NULL, /* unimplemented move_pages */
 	/* 318 */	NULL, /* unimplemented getcpu */
@@ -909,108 +909,108 @@ const char *const altlinux32_syscallnames[] = {
 	/* 348 */	NULL, /* unimplemented process_vm_writev */
 	/* 349 */	NULL, /* unimplemented kcmp */
 	/* 350 */	NULL, /* unimplemented finit_module */
-	/* 351 */	NULL, /* filler */
-	/* 352 */	NULL, /* filler */
-	/* 353 */	NULL, /* filler */
-	/* 354 */	NULL, /* filler */
-	/* 355 */	NULL, /* filler */
-	/* 356 */	NULL, /* filler */
-	/* 357 */	NULL, /* filler */
-	/* 358 */	NULL, /* filler */
-	/* 359 */	NULL, /* filler */
-	/* 360 */	NULL, /* filler */
-	/* 361 */	NULL, /* filler */
-	/* 362 */	NULL, /* filler */
-	/* 363 */	NULL, /* filler */
-	/* 364 */	NULL, /* filler */
-	/* 365 */	NULL, /* filler */
-	/* 366 */	NULL, /* filler */
-	/* 367 */	NULL, /* filler */
-	/* 368 */	NULL, /* filler */
-	/* 369 */	NULL, /* filler */
-	/* 370 */	NULL, /* filler */
-	/* 371 */	NULL, /* filler */
-	/* 372 */	NULL, /* filler */
-	/* 373 */	NULL, /* filler */
-	/* 374 */	NULL, /* filler */
-	/* 375 */	NULL, /* filler */
-	/* 376 */	NULL, /* filler */
-	/* 377 */	NULL, /* filler */
-	/* 378 */	NULL, /* filler */
-	/* 379 */	NULL, /* filler */
-	/* 380 */	NULL, /* filler */
-	/* 381 */	NULL, /* filler */
-	/* 382 */	NULL, /* filler */
-	/* 383 */	NULL, /* filler */
-	/* 384 */	NULL, /* filler */
-	/* 385 */	NULL, /* filler */
-	/* 386 */	NULL, /* filler */
-	/* 387 */	NULL, /* filler */
-	/* 388 */	NULL, /* filler */
-	/* 389 */	NULL, /* filler */
-	/* 390 */	NULL, /* filler */
-	/* 391 */	NULL, /* filler */
-	/* 392 */	NULL, /* filler */
-	/* 393 */	NULL, /* filler */
-	/* 394 */	NULL, /* filler */
-	/* 395 */	NULL, /* filler */
-	/* 396 */	NULL, /* filler */
-	/* 397 */	NULL, /* filler */
-	/* 398 */	NULL, /* filler */
-	/* 399 */	NULL, /* filler */
-	/* 400 */	NULL, /* filler */
-	/* 401 */	NULL, /* filler */
-	/* 402 */	NULL, /* filler */
-	/* 403 */	NULL, /* filler */
-	/* 404 */	NULL, /* filler */
-	/* 405 */	NULL, /* filler */
-	/* 406 */	NULL, /* filler */
-	/* 407 */	NULL, /* filler */
-	/* 408 */	NULL, /* filler */
-	/* 409 */	NULL, /* filler */
-	/* 410 */	NULL, /* filler */
-	/* 411 */	NULL, /* filler */
-	/* 412 */	NULL, /* filler */
-	/* 413 */	NULL, /* filler */
-	/* 414 */	NULL, /* filler */
-	/* 415 */	NULL, /* filler */
-	/* 416 */	NULL, /* filler */
-	/* 417 */	NULL, /* filler */
-	/* 418 */	NULL, /* filler */
-	/* 419 */	NULL, /* filler */
-	/* 420 */	NULL, /* filler */
-	/* 421 */	NULL, /* filler */
-	/* 422 */	NULL, /* filler */
-	/* 423 */	NULL, /* filler */
-	/* 424 */	NULL, /* filler */
-	/* 425 */	NULL, /* filler */
-	/* 426 */	NULL, /* filler */
-	/* 427 */	NULL, /* filler */
-	/* 428 */	NULL, /* filler */
-	/* 429 */	NULL, /* filler */
-	/* 430 */	NULL, /* filler */
-	/* 431 */	NULL, /* filler */
-	/* 432 */	NULL, /* filler */
-	/* 433 */	NULL, /* filler */
-	/* 434 */	NULL, /* filler */
-	/* 435 */	NULL, /* filler */
-	/* 436 */	NULL, /* filler */
-	/* 437 */	NULL, /* filler */
-	/* 438 */	NULL, /* filler */
-	/* 439 */	NULL, /* filler */
-	/* 440 */	NULL, /* filler */
-	/* 441 */	NULL, /* filler */
-	/* 442 */	NULL, /* filler */
-	/* 443 */	NULL, /* filler */
-	/* 444 */	NULL, /* filler */
-	/* 445 */	NULL, /* filler */
-	/* 446 */	NULL, /* filler */
-	/* 447 */	NULL, /* filler */
-	/* 448 */	NULL, /* filler */
-	/* 449 */	NULL, /* filler */
-	/* 450 */	NULL, /* filler */
-	/* 451 */	NULL, /* filler */
-	/* 452 */	NULL, /* filler */
+	/* 351 */	NULL, /* unimplemented */
+	/* 352 */	NULL, /* unimplemented */
+	/* 353 */	NULL, /* unimplemented */
+	/* 354 */	NULL, /* unimplemented */
+	/* 355 */	NULL, /* unimplemented getrandom */
+	/* 356 */	NULL, /* unimplemented memfd_create */
+	/* 357 */	NULL, /* unimplemented bpf */
+	/* 358 */	NULL, /* unimplemented execveat */
+	/* 359 */	NULL, /* unimplemented */
+	/* 360 */	NULL, /* unimplemented */
+	/* 361 */	NULL, /* unimplemented */
+	/* 362 */	NULL, /* unimplemented */
+	/* 363 */	NULL, /* unimplemented */
+	/* 364 */	NULL, /* unimplemented */
+	/* 365 */	NULL, /* unimplemented */
+	/* 366 */	NULL, /* unimplemented */
+	/* 367 */	NULL, /* unimplemented */
+	/* 368 */	NULL, /* unimplemented */
+	/* 369 */	NULL, /* unimplemented */
+	/* 370 */	NULL, /* unimplemented */
+	/* 371 */	NULL, /* unimplemented */
+	/* 372 */	NULL, /* unimplemented */
+	/* 373 */	NULL, /* unimplemented */
+	/* 374 */	NULL, /* unimplemented */
+	/* 375 */	NULL, /* unimplemented */
+	/* 376 */	NULL, /* unimplemented */
+	/* 377 */	NULL, /* unimplemented */
+	/* 378 */	NULL, /* unimplemented */
+	/* 379 */	NULL, /* unimplemented */
+	/* 380 */	NULL, /* unimplemented */
+	/* 381 */	NULL, /* unimplemented */
+	/* 382 */	NULL, /* unimplemented */
+	/* 383 */	NULL, /* statx */
+	/* 384 */	NULL, /* unimplemented */
+	/* 385 */	NULL, /* unimplemented */
+	/* 386 */	NULL, /* unimplemented */
+	/* 387 */	NULL, /* unimplemented */
+	/* 388 */	NULL, /* unimplemented */
+	/* 389 */	NULL, /* unimplemented */
+	/* 390 */	NULL, /* unimplemented */
+	/* 391 */	NULL, /* unimplemented */
+	/* 392 */	NULL, /* unimplemented */
+	/* 393 */	NULL, /* unimplemented */
+	/* 394 */	NULL, /* unimplemented */
+	/* 395 */	NULL, /* unimplemented */
+	/* 396 */	NULL, /* unimplemented */
+	/* 397 */	NULL, /* unimplemented */
+	/* 398 */	NULL, /* unimplemented */
+	/* 399 */	NULL, /* unimplemented */
+	/* 400 */	NULL, /* unimplemented */
+	/* 401 */	NULL, /* unimplemented */
+	/* 402 */	NULL, /* unimplemented */
+	/* 403 */	NULL, /* unimplemented */
+	/* 404 */	NULL, /* unimplemented */
+	/* 405 */	NULL, /* unimplemented */
+	/* 406 */	NULL, /* unimplemented */
+	/* 407 */	NULL, /* unimplemented */
+	/* 408 */	NULL, /* unimplemented */
+	/* 409 */	NULL, /* unimplemented */
+	/* 410 */	NULL, /* unimplemented */
+	/* 411 */	NULL, /* unimplemented */
+	/* 412 */	NULL, /* unimplemented */
+	/* 413 */	NULL, /* unimplemented */
+	/* 414 */	NULL, /* unimplemented */
+	/* 415 */	NULL, /* unimplemented */
+	/* 416 */	NULL, /* unimplemented */
+	/* 417 */	NULL, /* unimplemented */
+	/* 418 */	NULL, /* unimplemented */
+	/* 419 */	NULL, /* unimplemented */
+	/* 420 */	NULL, /* unimplemented */
+	/* 421 */	NULL, /* unimplemented */
+	/* 422 */	NULL, /* unimplemented */
+	/* 423 */	NULL, /* unimplemented */
+	/* 424 */	NULL, /* unimplemented */
+	/* 425 */	NULL, /* unimplemented */
+	/* 426 */	NULL, /* unimplemented */
+	/* 427 */	NULL, /* unimplemented */
+	/* 428 */	NULL, /* unimplemented */
+	/* 429 */	NULL, /* unimplemented */
+	/* 430 */	NULL, /* unimplemented */
+	/* 431 */	NULL, /* unimplemented */
+	/* 432 */	NULL, /* unimplemented */
+	/* 433 */	NULL, /* unimplemented */
+	/* 434 */	NULL, /* unimplemented */
+	/* 435 */	NULL, /* unimplemented */
+	/* 436 */	NULL, /* unimplemented */
+	/* 437 */	NULL, /* unimplemented */
+	/* 438 */	NULL, /* unimplemented */
+	/* 439 */	NULL, /* faccessat2 */
+	/* 440 */	NULL, /* unimplemented */
+	/* 441 */	NULL, /* unimplemented */
+	/* 442 */	NULL, /* unimplemented */
+	/* 443 */	NULL, /* unimplemented */
+	/* 444 */	NULL, /* unimplemented */
+	/* 445 */	NULL, /* unimplemented */
+	/* 446 */	NULL, /* unimplemented */
+	/* 447 */	NULL, /* unimplemented */
+	/* 448 */	NULL, /* unimplemented */
+	/* 449 */	NULL, /* unimplemented */
+	/* 450 */	NULL, /* unimplemented */
+	/* 451 */	NULL, /* unimplemented */
+	/* 452 */	NULL, /* fchmodat2 */
 	/* 453 */	NULL, /* filler */
 	/* 454 */	NULL, /* filler */
 	/* 455 */	NULL, /* filler */

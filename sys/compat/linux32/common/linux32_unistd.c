@@ -417,18 +417,9 @@ linux32_sys_linkat(struct lwp *l, const struct linux32_sys_linkat_args *uap, reg
 		syscallarg(netbsd32_charp) name2;
 		syscallarg(int) flags;
 	} */
-	int fd1 = SCARG(uap, fd1);
-	const char *name1 = SCARG_P32(uap, name1);
-	int fd2 = SCARG(uap, fd2);
-	const char *name2 = SCARG_P32(uap, name2);
-	int follow;
 
-	if (SCARG(uap, flags) &
-	    ~(LINUX_AT_SYMLINK_FOLLOW | LINUX_AT_EMPTY_PATH))
-		return EINVAL;
-	follow = SCARG(uap, flags) & LINUX_AT_SYMLINK_FOLLOW;
-
-	return do_sys_linkat(l, fd1, name1, fd2, name2, follow, retval);
+	return linux_do_linkat(l, SCARG(uap, fd1), SCARG_P32(uap, name1),
+	    SCARG(uap, fd2), SCARG_P32(uap, name2), SCARG(uap, flags), retval);
 }
 
 int
@@ -486,11 +477,9 @@ linux32_sys_fchownat(struct lwp *l, const struct linux32_sys_fchownat_args *uap,
 		syscallarg(gid_t) group;
 		syscallarg(int) flag;
 	} */
-	int flag;
 
-	flag = linux_to_bsd_atflags(SCARG(uap, flag));
-	return do_sys_chownat(l, SCARG(uap, fd), SCARG_P32(uap, path),
-			      SCARG(uap, owner), SCARG(uap, group), flag);
+	return linux_do_fchownat(l, SCARG(uap, fd), SCARG_P32(uap, path),
+	    SCARG(uap, owner), SCARG(uap, group), SCARG(uap, flag));
 }
 
 int
@@ -855,4 +844,49 @@ linux32_sys_fallocate(struct lwp *l,
 	 * so no need for mapping.
 	 */
 	return EOPNOTSUPP;
+}
+
+int
+linux32_sys_tee(struct lwp *l, const struct linux32_sys_tee_args *uap,
+    register_t *retval)
+{
+	/* {
+		syscallarg(int) infd;
+		syscallarg(int) outfd;
+		syscallarg(netbsd32_size_t) len;
+		syscallarg(unsigned int) flags;
+	} */
+
+	return linux_do_tee(l, SCARG(uap, infd), SCARG(uap, outfd),
+	    SCARG(uap, len), SCARG(uap, flags), retval);
+}
+
+int
+linux32_sys_fchmodat2(struct lwp *l,
+    const struct linux32_sys_fchmodat2_args *uap, register_t *retval)
+{
+	/* {
+		syscallarg(int) fd;
+		syscallarg(netbsd32_charp) path;
+		syscallarg(linux_umode_t) mode;
+		syscallarg(int) flags;
+	} */
+
+	return linux_do_fchmodat2(l, SCARG(uap, fd), SCARG_P32(uap, path),
+	    SCARG(uap, mode), SCARG(uap, flags));
+}
+
+int
+linux32_sys_faccessat2(struct lwp *l,
+    const struct linux32_sys_faccessat2_args *uap, register_t *retval)
+{
+	/* {
+		syscallarg(int) fd;
+		syscallarg(netbsd32_charp) path;
+		syscallarg(int) amode;
+		syscallarg(int) flags;
+	} */
+
+	return linux_do_faccessat2(l, SCARG(uap, fd), SCARG_P32(uap, path),
+	    SCARG(uap, amode), SCARG(uap, flags));
 }

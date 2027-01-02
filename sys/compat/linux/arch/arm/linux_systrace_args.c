@@ -2026,6 +2026,16 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 4;
 		break;
 	}
+	/* linux_sys_tee */
+	case 342: {
+		const struct linux_sys_tee_args *p = params;
+		iarg[0] = SCARG(p, infd); /* int */
+		iarg[1] = SCARG(p, outfd); /* int */
+		uarg[2] = SCARG(p, len); /* size_t */
+		uarg[3] = SCARG(p, flags); /* unsigned int */
+		*n_args = 4;
+		break;
+	}
 	/* linux_sys_getcpu */
 	case 345: {
 		const struct linux_sys_getcpu_args *p = params;
@@ -2299,6 +2309,16 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		uarg[3] = (intptr_t) SCARG(p, timeout); /* const struct linux_timespec * */
 		uarg[4] = (intptr_t) SCARG(p, sigmask); /* const linux_sigset_t * */
 		*n_args = 5;
+		break;
+	}
+	/* linux_sys_fchmodat2 */
+	case 452: {
+		const struct linux_sys_fchmodat2_args *p = params;
+		iarg[0] = SCARG(p, fd); /* int */
+		uarg[1] = (intptr_t) SCARG(p, path); /* const char * */
+		iarg[2] = SCARG(p, mode); /* linux_umode_t */
+		iarg[3] = SCARG(p, flags); /* int */
+		*n_args = 4;
 		break;
 	}
 	default:
@@ -5617,6 +5637,25 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* linux_sys_tee */
+	case 342:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "int";
+			break;
+		case 2:
+			p = "size_t";
+			break;
+		case 3:
+			p = "unsigned int";
+			break;
+		default:
+			break;
+		};
+		break;
 	/* linux_sys_getcpu */
 	case 345:
 		switch(ndx) {
@@ -6106,6 +6145,25 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		case 4:
 			p = "const linux_sigset_t *";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux_sys_fchmodat2 */
+	case 452:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "const char *";
+			break;
+		case 2:
+			p = "linux_umode_t";
+			break;
+		case 3:
+			p = "int";
 			break;
 		default:
 			break;
@@ -7290,6 +7348,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
+	/* linux_sys_tee */
+	case 342:
+		if (ndx == 0 || ndx == 1)
+			p = "ssize_t";
+		break;
 	/* linux_sys_getcpu */
 	case 345:
 		if (ndx == 0 || ndx == 1)
@@ -7434,6 +7497,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* linux_sys_epoll_pwait2 */
 	case 441:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* linux_sys_fchmodat2 */
+	case 452:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;

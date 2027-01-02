@@ -512,7 +512,8 @@
 			    linux_sigset_t *sigset); }
 282	UNIMPL		unshare
 283	UNIMPL		splice
-284	UNIMPL		tee
+284	STD		{ ssize_t|linux_sys||tee(int infd, int outfd, size_t len, \
+			    unsigned int flags); }
 285	UNIMPL		vmsplice
 286	STD		{ int|linux_sys||openat(int fd, const char *path, \
 			    int flags, ... linux_umode_t mode); }
@@ -727,3 +728,15 @@
 			    struct linux_epoll_event *events, int maxevents, \
 			    const struct linux_timespec *timeout, \
 			    const linux_sigset_t *sigmask); }
+442	UNIMPL
+443	UNIMPL
+444	UNIMPL
+445	UNIMPL
+446	UNIMPL
+447	UNIMPL
+448	UNIMPL
+449	UNIMPL
+450	UNIMPL
+451	UNIMPL
+452	STD		{ int|linux_sys||fchmodat2(int fd, const char *path, \
+			    linux_umode_t mode, int flags); }

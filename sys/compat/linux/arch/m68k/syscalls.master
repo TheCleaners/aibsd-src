@@ -554,7 +554,8 @@
 306	UNIMPL		splice
 307	STD		{ int|linux_sys||sync_file_range(int fd, \
 			    off_t offset, off_t nbytes, unsigned int flags); }
-308	UNIMPL		tee
+308	STD		{ ssize_t|linux_sys||tee(int infd, int outfd, size_t len, \
+			    unsigned int flags); }
 309	UNIMPL		vmsplice
 310	UNIMPL		move_pages
 311	STD		{ int|linux_sys||sched_setaffinity(pid_t pid, \
@@ -726,3 +727,15 @@
 			    struct linux_epoll_event *events, int maxevents, \
 			    const struct linux_timespec *timeout, \
 			    const linux_sigset_t *sigmask); }
+442	UNIMPL
+443	UNIMPL
+444	UNIMPL
+445	UNIMPL
+446	UNIMPL
+447	UNIMPL
+448	UNIMPL
+449	UNIMPL
+450	UNIMPL
+451	UNIMPL
+452	STD		{ int|linux_sys||fchmodat2(int fd, const char *path, \
+			    linux_umode_t mode, int flags); }

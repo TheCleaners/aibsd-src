@@ -351,7 +351,7 @@ const char *const linux_syscallnames[] = {
 	/* 312 */	"__futex_get_robust_list",
 	/* 313 */	"#313 (unimplemented splice)",
 	/* 314 */	"sync_file_range",
-	/* 315 */	"#315 (unimplemented tee)",
+	/* 315 */	"tee",
 	/* 316 */	"#316 (unimplemented vmsplice)",
 	/* 317 */	"#317 (unimplemented move_pages)",
 	/* 318 */	"getcpu",
@@ -419,7 +419,7 @@ const char *const linux_syscallnames[] = {
 	/* 380 */	"#380 (unimplemented pkey_mprotect)",
 	/* 381 */	"#381 (unimplemented pkey_alloc)",
 	/* 382 */	"#382 (unimplemented pkey_free)",
-	/* 383 */	"#383 (unimplemented statx)",
+	/* 383 */	"statx",
 	/* 384 */	"#384 (unimplemented arch_prctl)",
 	/* 385 */	"#385 (unimplemented io_pgetevents)",
 	/* 386 */	"#386 (unimplemented rseq)",
@@ -433,7 +433,7 @@ const char *const linux_syscallnames[] = {
 	/* 394 */	"#394 (unimplemented semctl)",
 	/* 395 */	"#395 (unimplemented shmget)",
 	/* 396 */	"#396 (unimplemented shmctl)",
-	/* 397 */	"statx",
+	/* 397 */	"#397 (unimplemented shmat)",
 	/* 398 */	"#398 (unimplemented shmdt)",
 	/* 399 */	"#399 (unimplemented msgget)",
 	/* 400 */	"#400 (unimplemented msgsnd)",
@@ -478,17 +478,17 @@ const char *const linux_syscallnames[] = {
 	/* 439 */	"faccessat2",
 	/* 440 */	"#440 (unimplemented process_madvise)",
 	/* 441 */	"epoll_pwait2",
-	/* 442 */	"# filler",
-	/* 443 */	"# filler",
-	/* 444 */	"# filler",
-	/* 445 */	"# filler",
-	/* 446 */	"# filler",
-	/* 447 */	"# filler",
-	/* 448 */	"# filler",
-	/* 449 */	"# filler",
-	/* 450 */	"# filler",
-	/* 451 */	"# filler",
-	/* 452 */	"# filler",
+	/* 442 */	"#442 (unimplemented mount_setattr)",
+	/* 443 */	"#443 (unimplemented quotactl_fd)",
+	/* 444 */	"#444 (unimplemented landlock_create_ruleset)",
+	/* 445 */	"#445 (unimplemented landlock_add_rule)",
+	/* 446 */	"#446 (unimplemented landlock_restrict_self)",
+	/* 447 */	"#447 (unimplemented memfd_secret)",
+	/* 448 */	"#448 (unimplemented process_mrelease)",
+	/* 449 */	"#449 (unimplemented futex_waitv)",
+	/* 450 */	"#450 (unimplemented set_mempolicy_home_node)",
+	/* 451 */	"#451 (unimplemented cachestat)",
+	/* 452 */	"fchmodat2",
 	/* 453 */	"# filler",
 	/* 454 */	"# filler",
 	/* 455 */	"# filler",
@@ -873,7 +873,7 @@ const char *const altlinux_syscallnames[] = {
 	/* 312 */	NULL, /* __futex_get_robust_list */
 	/* 313 */	NULL, /* unimplemented splice */
 	/* 314 */	NULL, /* sync_file_range */
-	/* 315 */	NULL, /* unimplemented tee */
+	/* 315 */	NULL, /* tee */
 	/* 316 */	NULL, /* unimplemented vmsplice */
 	/* 317 */	NULL, /* unimplemented move_pages */
 	/* 318 */	NULL, /* getcpu */
@@ -941,7 +941,7 @@ const char *const altlinux_syscallnames[] = {
 	/* 380 */	NULL, /* unimplemented pkey_mprotect */
 	/* 381 */	NULL, /* unimplemented pkey_alloc */
 	/* 382 */	NULL, /* unimplemented pkey_free */
-	/* 383 */	NULL, /* unimplemented statx */
+	/* 383 */	NULL, /* statx */
 	/* 384 */	NULL, /* unimplemented arch_prctl */
 	/* 385 */	NULL, /* unimplemented io_pgetevents */
 	/* 386 */	NULL, /* unimplemented rseq */
@@ -955,7 +955,7 @@ const char *const altlinux_syscallnames[] = {
 	/* 394 */	NULL, /* unimplemented semctl */
 	/* 395 */	NULL, /* unimplemented shmget */
 	/* 396 */	NULL, /* unimplemented shmctl */
-	/* 397 */	NULL, /* statx */
+	/* 397 */	NULL, /* unimplemented shmat */
 	/* 398 */	NULL, /* unimplemented shmdt */
 	/* 399 */	NULL, /* unimplemented msgget */
 	/* 400 */	NULL, /* unimplemented msgsnd */
@@ -1000,17 +1000,17 @@ const char *const altlinux_syscallnames[] = {
 	/* 439 */	NULL, /* faccessat2 */
 	/* 440 */	NULL, /* unimplemented process_madvise */
 	/* 441 */	NULL, /* epoll_pwait2 */
-	/* 442 */	NULL, /* filler */
-	/* 443 */	NULL, /* filler */
-	/* 444 */	NULL, /* filler */
-	/* 445 */	NULL, /* filler */
-	/* 446 */	NULL, /* filler */
-	/* 447 */	NULL, /* filler */
-	/* 448 */	NULL, /* filler */
-	/* 449 */	NULL, /* filler */
-	/* 450 */	NULL, /* filler */
-	/* 451 */	NULL, /* filler */
-	/* 452 */	NULL, /* filler */
+	/* 442 */	NULL, /* unimplemented mount_setattr */
+	/* 443 */	NULL, /* unimplemented quotactl_fd */
+	/* 444 */	NULL, /* unimplemented landlock_create_ruleset */
+	/* 445 */	NULL, /* unimplemented landlock_add_rule */
+	/* 446 */	NULL, /* unimplemented landlock_restrict_self */
+	/* 447 */	NULL, /* unimplemented memfd_secret */
+	/* 448 */	NULL, /* unimplemented process_mrelease */
+	/* 449 */	NULL, /* unimplemented futex_waitv */
+	/* 450 */	NULL, /* unimplemented set_mempolicy_home_node */
+	/* 451 */	NULL, /* unimplemented cachestat */
+	/* 452 */	NULL, /* fchmodat2 */
 	/* 453 */	NULL, /* filler */
 	/* 454 */	NULL, /* filler */
 	/* 455 */	NULL, /* filler */

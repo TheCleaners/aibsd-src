@@ -578,7 +578,8 @@
 340	UNIMPL		splice
 341	STD		{ int|linux_sys||sync_file_range(int fd, \
 			    off_t offset, off_t nbytes, unsigned int flags); }
-342	UNIMPL		tee
+342	STD		{ ssize_t|linux_sys||tee(int infd, int outfd, size_t len, \
+			    unsigned int flags); }
 343	UNIMPL		vmsplice
 344	UNIMPL		move_pages
 345	STD		{ int|linux_sys||getcpu(unsigned int *cpu, \
@@ -726,3 +727,15 @@
 			    struct linux_epoll_event *events, int maxevents, \
 			    const struct linux_timespec *timeout, \
 			    const linux_sigset_t *sigmask); }
+442	UNIMPL		mount_setattr
+443	UNIMPL		quotactl_fd
+444	UNIMPL		landlock_create_ruleset
+445	UNIMPL		landlock_add_rule
+446	UNIMPL		landlock_restrict_self
+447	UNIMPL		memfd_secret
+448	UNIMPL		process_mrelease
+449	UNIMPL		futex_waitv
+450	UNIMPL		set_mempolicy_home_node
+451	UNIMPL		cachestat
+452	STD		{ int|linux_sys||fchmodat2(int fd, const char *path, \
+			    linux_umode_t mode, int flags); }

@@ -762,6 +762,9 @@
 /* syscall: "sync_file_range" ret: "int" args: "int" "off_t" "off_t" "unsigned int" */
 #define	LINUX_SYS_sync_file_range	469
 
+/* syscall: "tee" ret: "ssize_t" args: "int" "int" "size_t" "unsigned int" */
+#define	LINUX_SYS_tee	470
+
 /* syscall: "getcpu" ret: "int" args: "unsigned int *" "unsigned int *" "struct linux_getcpu_cache *" */
 #define	LINUX_SYS_getcpu	473
 
@@ -849,6 +852,9 @@
 /* syscall: "epoll_pwait2" ret: "int" args: "int" "struct linux_epoll_event *" "int" "const struct linux_timespec *" "const linux_sigset_t *" */
 #define	LINUX_SYS_epoll_pwait2	551
 
-#define	LINUX_SYS_MAXSYSCALL	552
+/* syscall: "fchmodat2" ret: "int" args: "int" "const char *" "linux_umode_t" "int" */
+#define	LINUX_SYS_fchmodat2	562
+
+#define	LINUX_SYS_MAXSYSCALL	563
 #define	LINUX_SYS_NSYSENT	1024
 #endif /* _LINUX_SYS_SYSCALL_H_ */

@@ -346,7 +346,7 @@ const char *const linux_syscallnames[] = {
 	/* 273 */	"__futex_set_robust_list",
 	/* 274 */	"__futex_get_robust_list",
 	/* 275 */	"#275 (unimplemented splice)",
-	/* 276 */	"#276 (unimplemented tee)",
+	/* 276 */	"tee",
 	/* 277 */	"sync_file_range",
 	/* 278 */	"#278 (unimplemented vmsplice)",
 	/* 279 */	"#279 (unimplemented move_pages)",
@@ -521,9 +521,9 @@ const char *const linux_syscallnames[] = {
 	/* 448 */	"#448 (unimplemented process_mrelease)",
 	/* 449 */	"#449 (unimplemented futex_waitv)",
 	/* 450 */	"#450 (unimplemented set_mempolicy_home_node)",
-	/* 451 */	"nosys",
-	/* 452 */	"# filler",
-	/* 453 */	"# filler",
+	/* 451 */	"#451 (unimplemented cachestat)",
+	/* 452 */	"fchmodat2",
+	/* 453 */	"nosys",
 	/* 454 */	"# filler",
 	/* 455 */	"# filler",
 	/* 456 */	"# filler",
@@ -890,7 +890,7 @@ const char *const altlinux_syscallnames[] = {
 	/* 273 */	NULL, /* __futex_set_robust_list */
 	/* 274 */	NULL, /* __futex_get_robust_list */
 	/* 275 */	NULL, /* unimplemented splice */
-	/* 276 */	NULL, /* unimplemented tee */
+	/* 276 */	NULL, /* tee */
 	/* 277 */	NULL, /* sync_file_range */
 	/* 278 */	NULL, /* unimplemented vmsplice */
 	/* 279 */	NULL, /* unimplemented move_pages */
@@ -1065,9 +1065,9 @@ const char *const altlinux_syscallnames[] = {
 	/* 448 */	NULL, /* unimplemented process_mrelease */
 	/* 449 */	NULL, /* unimplemented futex_waitv */
 	/* 450 */	NULL, /* unimplemented set_mempolicy_home_node */
-	/* 451 */	NULL, /* nosys */
-	/* 452 */	NULL, /* filler */
-	/* 453 */	NULL, /* filler */
+	/* 451 */	NULL, /* unimplemented cachestat */
+	/* 452 */	NULL, /* fchmodat2 */
+	/* 453 */	NULL, /* nosys */
 	/* 454 */	NULL, /* filler */
 	/* 455 */	NULL, /* filler */
 	/* 456 */	NULL, /* filler */

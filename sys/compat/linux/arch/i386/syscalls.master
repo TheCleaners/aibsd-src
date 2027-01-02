@@ -543,7 +543,8 @@
 313	UNIMPL		splice
 314	STD		{ int|linux_sys||sync_file_range(int fd, \
 			    off_t offset, off_t nbytes, unsigned int flags); }
-315	UNIMPL		tee
+315	STD		{ ssize_t|linux_sys||tee(int infd, int outfd, size_t len, \
+			    unsigned int flags); }
 316	UNIMPL		vmsplice
 317	UNIMPL		move_pages
 318	STD		{ int|linux_sys||getcpu(unsigned int *cpu, \
@@ -633,7 +634,8 @@
 380	UNIMPL		pkey_mprotect
 381	UNIMPL		pkey_alloc
 382	UNIMPL		pkey_free
-383	UNIMPL		statx
+383	STD		{ int|linux_sys||statx(int fd, const char *path, \
+			    int flag, unsigned int mask, struct linux_statx *sp); }
 384	UNIMPL		arch_prctl
 385	UNIMPL		io_pgetevents
 386	UNIMPL		rseq
@@ -647,9 +649,7 @@
 394	UNIMPL		semctl
 395	UNIMPL		shmget
 396	UNIMPL		shmctl
-397	STD		{ int|linux_sys||statx(int fd, const char *path, \
-			    int flag, unsigned int mask, \
-			    struct linux_statx *sp); }
+397	UNIMPL		shmat
 398	UNIMPL		shmdt
 399	UNIMPL		msgget
 400	UNIMPL		msgsnd
@@ -701,3 +701,15 @@
 			    struct linux_epoll_event *events, int maxevents, \
 			    const struct linux_timespec *timeout, \
 			    const linux_sigset_t *sigmask); }
+442	UNIMPL		mount_setattr
+443	UNIMPL		quotactl_fd
+444	UNIMPL		landlock_create_ruleset
+445	UNIMPL		landlock_add_rule
+446	UNIMPL		landlock_restrict_self
+447	UNIMPL		memfd_secret
+448	UNIMPL		process_mrelease
+449	UNIMPL		futex_waitv
+450	UNIMPL		set_mempolicy_home_node
+451	UNIMPL		cachestat
+452	STD		{ int|linux_sys||fchmodat2(int fd, const char *path, \
+			    linux_umode_t mode, int flags); }

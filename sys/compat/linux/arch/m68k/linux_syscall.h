@@ -765,6 +765,9 @@
 /* syscall: "sync_file_range" ret: "int" args: "int" "off_t" "off_t" "unsigned int" */
 #define	LINUX_SYS_sync_file_range	307
 
+/* syscall: "tee" ret: "ssize_t" args: "int" "int" "size_t" "unsigned int" */
+#define	LINUX_SYS_tee	308
+
 /* syscall: "sched_setaffinity" ret: "int" args: "pid_t" "unsigned int" "unsigned long *" */
 #define	LINUX_SYS_sched_setaffinity	311
 
@@ -855,6 +858,9 @@
 /* syscall: "epoll_pwait2" ret: "int" args: "int" "struct linux_epoll_event *" "int" "const struct linux_timespec *" "const linux_sigset_t *" */
 #define	LINUX_SYS_epoll_pwait2	441
 
-#define	LINUX_SYS_MAXSYSCALL	442
+/* syscall: "fchmodat2" ret: "int" args: "int" "const char *" "linux_umode_t" "int" */
+#define	LINUX_SYS_fchmodat2	452
+
+#define	LINUX_SYS_MAXSYSCALL	453
 #define	LINUX_SYS_NSYSENT	512
 #endif /* _LINUX_SYS_SYSCALL_H_ */

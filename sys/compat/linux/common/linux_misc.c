@@ -1840,10 +1840,29 @@ int
 linux_do_sys_utimensat(struct lwp *l, int fd, const char *path, struct timespec *tsp, int flags, register_t *retval)
 {
 	int follow, error;
+	bool empty = false;
 
 	if (flags & ~(LINUX_AT_SYMLINK_NOFOLLOW | LINUX_AT_EMPTY_PATH))
 		return EINVAL;
 	follow = (flags & LINUX_AT_SYMLINK_NOFOLLOW) ? NOFOLLOW : FOLLOW;
+
+	if (path != NULL) {
+		error = linux_is_empty_path(path, flags, &empty);
+		if (error != 0)
+			return error;
+	}
+	if (empty) {
+		struct vnode *vp;
+		file_t *fp;
+
+		error = linux_empty_file(l, fd, &vp, &fp);
+		if (error != 0)
+			return error;
+		error = vp == NULL ? EINVAL : do_sys_utimensat(l, AT_FDCWD,
+		    vp, NULL, 0, tsp, UIO_SYSSPACE);
+		linux_empty_done(fd, vp, fp);
+		return error;
+	}
 
 	if (path == NULL && fd != AT_FDCWD) {
 		file_t *fp;

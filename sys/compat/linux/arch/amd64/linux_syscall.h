@@ -714,6 +714,9 @@
 /* syscall: "__futex_get_robust_list" ret: "int" args: "lwpid_t" "void **" "size_t *" */
 #define	LINUX_SYS___futex_get_robust_list	274
 
+/* syscall: "tee" ret: "ssize_t" args: "int" "int" "size_t" "unsigned int" */
+#define	LINUX_SYS_tee	276
+
 /* syscall: "sync_file_range" ret: "int" args: "int" "off_t" "off_t" "unsigned int" */
 #define	LINUX_SYS_sync_file_range	277
 
@@ -819,9 +822,12 @@
 /* syscall: "epoll_pwait2" ret: "int" args: "int" "struct linux_epoll_event *" "int" "const struct linux_timespec *" "const linux_sigset_t *" */
 #define	LINUX_SYS_epoll_pwait2	441
 
-/* syscall: "nosys" ret: "int" args: */
-#define	LINUX_SYS_nosys	451
+/* syscall: "fchmodat2" ret: "int" args: "int" "const char *" "linux_umode_t" "int" */
+#define	LINUX_SYS_fchmodat2	452
 
-#define	LINUX_SYS_MAXSYSCALL	452
+/* syscall: "nosys" ret: "int" args: */
+#define	LINUX_SYS_nosys	453
+
+#define	LINUX_SYS_MAXSYSCALL	454
 #define	LINUX_SYS_NSYSENT	512
 #endif /* _LINUX_SYS_SYSCALL_H_ */

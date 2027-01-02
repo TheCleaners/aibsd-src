@@ -144,6 +144,8 @@ long spawn(void (*)(void), void *);
 #define	NR_exit_group		SYS(231, 252)
 #define	NR_getpid		SYS(39, 20)
 #define	NR_getuid		SYS(102, 199)
+#define	NR_getgid		SYS(104, 200)
+#define	NR_getppid		SYS(110, 64)
 #define	NR_kill			SYS(62, 37)
 #define	NR_tgkill		SYS(234, 270)
 #define	NR_alarm		SYS(37, 27)
@@ -178,6 +180,12 @@ long spawn(void (*)(void), void *);
 #define	NR_epoll_create1	SYS(291, 329)
 #define	NR_epoll_ctl		SYS(233, 255)
 #define	NR_epoll_wait		SYS(232, 256)
+#define	NR_tee			SYS(276, 315)
+#define	NR_openat		SYS(257, 295)
+#define	NR_symlinkat		SYS(266, 304)
+#define	NR_fchownat		SYS(260, 298)
+#define	NR_fchmodat2		452
+#define	NR_statx		SYS(332, 383)
 
 #define	EPERM		1
 #define	EAGAIN		11
@@ -1099,6 +1107,267 @@ sec_epoll(void)
 	EQ(out.events & 1, 1);
 }
 
+/* tee(2): copy what one pipe holds into another, without taking it out. */
+
+#define	NONBLOCK_	04000		/* O_NONBLOCK */
+#define	SPLICE_NONBLOCK	2
+
+/* A child that does its part after the parent has gone to sleep. */
+static long
+later(void)
+{
+	const long pid = call(NR_fork);
+
+	if (pid == 0) {
+		call(NR_alarm, 20);
+		msleep(100);
+	}
+	return pid;
+}
+
+static void
+reap(long pid)
+{
+	int st = 0;
+
+	EQ(call(NR_wait4, pid, &st, 0, 0), pid);
+	EQ(st, 0);
+}
+
+static void
+sec_tee(void)
+{
+	static char big[4096], buf[64];
+	int a[2], b[2], c[2];
+	long fd, pid, n, filled;
+
+	EQ(call(NR_pipe2, a, 0), 0);
+	EQ(call(NR_pipe2, b, 0), 0);
+	if (call(NR_tee, a[0], b[1], 0, 0) == -38 /* ENOSYS */) {
+		EQ(-38, 0);
+		return;
+	}
+
+	/* The copy is made, and the original stays. */
+	EQ(call(NR_write, a[1], "hello\nworld\n", 12), 12);
+	EQ(call(NR_tee, a[0], b[1], 6, 0), 6);
+	EQ(call(NR_read, b[0], buf, sizeof(buf)), 6);
+	CHECK(buf[0] == 'h' && buf[5] == '\n');
+	EQ(call(NR_tee, a[0], b[1], 8192, 0), 12);
+	EQ(call(NR_read, b[0], buf, sizeof(buf)), 12);
+	CHECK(buf[6] == 'w');
+	EQ(call(NR_read, a[0], buf, sizeof(buf)), 12);
+	CHECK(buf[0] == 'h' && buf[11] == '\n');
+
+	/* Nothing to copy. */
+	EQ(call(NR_tee, a[0], b[1], 0, 0), 0);
+	EQ(call(NR_tee, a[0], b[1], 10, SPLICE_NONBLOCK), -EAGAIN);
+
+	/* What is refused. */
+	EQ(call(NR_tee, a[0], b[1], 10, 0x100), -EINVAL);
+	EQ(call(NR_tee, a[1], b[1], 10, 0), -9 /* EBADF */);
+	EQ(call(NR_tee, a[0], b[0], 10, 0), -9);
+	EQ(call(NR_tee, 999, b[1], 10, 0), -9);
+	EQ(call(NR_tee, a[0], 999, 10, 0), -9);
+	EQ(call(NR_tee, a[0], a[1], 10, 0), -EINVAL);
+	fd = call(NR_openat, -100, "tee_file", 0100 | 2 /* O_CREAT|O_RDWR */,
+	    0600);
+	CHECK(fd >= 0);
+	EQ(call(NR_tee, fd, b[1], 10, 0), -EINVAL);
+	EQ(call(NR_tee, a[0], fd, 10, 0), -EINVAL);
+	call(NR_close, fd);
+
+	/* It waits for something to copy. */
+	pid = later();
+	if (pid == 0) {
+		call(NR_write, a[1], "late", 4);
+		quit(0);
+	}
+	EQ(call(NR_tee, a[0], b[1], 100, 0), 4);
+	reap(pid);
+	EQ(call(NR_read, a[0], buf, sizeof(buf)), 4);
+	EQ(call(NR_read, b[0], buf, sizeof(buf)), 4);
+
+	/* A full pipe takes nothing... */
+	EQ(call(NR_pipe2, c, NONBLOCK_), 0);
+	for (filled = 0; (n = call(NR_write, c[1], big, sizeof(big))) > 0;)
+		filled += n;
+	EQ(call(NR_write, a[1], "x", 1), 1);
+	EQ(call(NR_tee, a[0], c[1], 1, SPLICE_NONBLOCK), -EAGAIN);
+	EQ(call(NR_tee, a[0], c[1], 1, 0), -EAGAIN);	/* by O_NONBLOCK */
+	/* ...until it is read from.  (b is empty and blocking.) */
+	for (n = 0; n < filled;) {
+		const long r = call(NR_read, c[0], big, sizeof(big));
+
+		if (r <= 0)
+			break;
+		n += r;
+	}
+	EQ(n, filled);
+	EQ(call(NR_tee, a[0], c[1], 100, 0), 1);
+	EQ(call(NR_read, c[0], buf, sizeof(buf)), 1);
+
+	/* It waits for room, too. */
+	EQ(call(NR_fcntl, c[1], 4 /* F_SETFL */, 0), 0);
+	EQ(call(NR_fcntl, c[1], 4, NONBLOCK_), 0);
+	for (filled = 0; (n = call(NR_write, c[1], big, sizeof(big))) > 0;)
+		filled += n;
+	EQ(call(NR_fcntl, c[1], 4, 0), 0);
+	pid = later();
+	if (pid == 0) {
+		for (n = 0; n < filled;) {
+			const long r = call(NR_read, c[0], big, sizeof(big));
+
+			if (r <= 0)
+				break;
+			n += r;
+		}
+		quit(0);
+	}
+	EQ(call(NR_tee, a[0], c[1], 1, 0), 1);
+	reap(pid);
+
+	/* A signal ends the wait. */
+	EQ(call(NR_read, a[0], buf, sizeof(buf)), 1);
+	catch(SIGUSR1);
+	pid = later();
+	if (pid == 0) {
+		const long parent = call(NR_getppid);
+
+		call(NR_kill, parent, SIGUSR1);
+		quit(0);
+	}
+	EQ(call(NR_tee, a[0], b[1], 10, 0), -4 /* EINTR */);
+	EQ(got.signo, SIGUSR1);
+	reap(pid);
+
+	/* The end of the input. */
+	call(NR_write, a[1], "end", 3);
+	call(NR_close, a[1]);
+	EQ(call(NR_tee, a[0], b[1], 10, 0), 3);
+	EQ(call(NR_read, b[0], buf, sizeof(buf)), 3);
+	EQ(call(NR_read, a[0], buf, sizeof(buf)), 3);
+	EQ(call(NR_tee, a[0], b[1], 10, 0), 0);
+
+	/* Nobody reads the output. */
+	EQ(call(NR_pipe2, a, 0), 0);
+	EQ(call(NR_write, a[1], "x", 1), 1);
+	call(NR_close, b[0]);
+	block(1ULL << (SIGPIPE - 1));
+	EQ(call(NR_tee, a[0], b[1], 1, 0), -32 /* EPIPE */);
+}
+
+/* The *at calls on the file itself: an empty path with AT_EMPTY_PATH. */
+
+#define	AT_CWD		(-100)
+#define	AT_NOFOLLOW	0x100
+#define	AT_EMPTY	0x1000
+#define	O_PATH_		010000000
+
+static struct {
+	unsigned int mask, blksize;
+	unsigned long long attributes;
+	unsigned int nlink, uid, gid;
+	unsigned short mode, spare0;
+	unsigned long long ino, size, blocks, attributes_mask;
+	struct { long long sec; unsigned int nsec; int pad; }
+	    atime, btime, ctime, mtime;
+	unsigned long long rest[16];
+} stx;
+
+static void
+statof(long fd)
+{
+
+	memset(&stx, 0, sizeof(stx));
+	EQ(call(NR_statx, fd, "", AT_EMPTY, 0x7ff, &stx), 0);
+}
+
+static void
+sec_emptypath(void)
+{
+	long fd, path, uid = call(NR_getuid), gid = call(NR_getgid);
+	/* struct timespec[2] of the program's own width */
+	long times[4] = { 1000, 0, 2000, 0 };
+	int p[2];
+
+	call(NR_unlinkat, AT_CWD, "ep_file", 0);
+	call(NR_unlinkat, AT_CWD, "ep_link", 0);
+	call(NR_unlinkat, AT_CWD, "ep_sym", 0);
+	fd = call(NR_openat, AT_CWD, "ep_file", 0100 | 2, 0644);
+	CHECK(fd >= 0);
+
+	/* Owner.  Only root can give a file away. */
+	if (uid == 0)
+		uid = 1234, gid = 1235;
+	EQ(call(NR_fchownat, fd, "", uid, gid, AT_EMPTY), 0);
+	statof(fd);
+	EQ(stx.uid, uid);
+	EQ(stx.gid, gid);
+	EQ(call(NR_fchownat, fd, "", -1, -1, 0), -2 /* ENOENT */);
+	EQ(call(NR_fchownat, AT_CWD, "", -1, -1, AT_EMPTY), 0);
+	EQ(call(NR_fchownat, 999, "", -1, -1, AT_EMPTY), -9);
+	EQ(call(NR_fchownat, AT_CWD, "ep_file", -1, -1, 0x4), -EINVAL);
+
+	/* Mode. */
+	EQ(call(NR_fchmodat2, fd, "", 0600, AT_EMPTY), 0);
+	statof(fd);
+	EQ(stx.mode & 07777, 0600);
+	EQ(call(NR_fchmodat2, AT_CWD, "ep_file", 0640, 0), 0);
+	statof(fd);
+	EQ(stx.mode & 07777, 0640);
+	EQ(call(NR_fchmodat2, fd, "", 0600, 0), -2);
+	EQ(call(NR_fchmodat2, AT_CWD, "ep_file", 0640, 0x40000000), -EINVAL);
+	EQ(call(NR_symlinkat, "ep_file", AT_CWD, "ep_sym"), 0);
+	EQ(call(NR_fchmodat2, AT_CWD, "ep_sym", 0600, AT_NOFOLLOW),
+	    -95 /* EOPNOTSUPP */);
+	statof(fd);
+	EQ(stx.mode & 07777, 0640);
+
+	/* Access. */
+	EQ(call(NR_faccessat2, fd, "", 0, AT_EMPTY), 0);
+	EQ(call(NR_faccessat2, fd, "", 4 /* R_OK */, AT_EMPTY), 0);
+	EQ(call(NR_faccessat2, fd, "", 1 /* X_OK */, AT_EMPTY),
+	    -13 /* EACCES */);
+	EQ(call(NR_faccessat2, AT_CWD, "", 1, AT_EMPTY), 0);
+	EQ(call(NR_faccessat2, fd, "", 0, 0), -2);
+
+	/* Times. */
+	EQ(call(NR_utimensat, fd, "", times, AT_EMPTY), 0);
+	statof(fd);
+	EQ(stx.mtime.sec, 2000);
+	EQ(call(NR_utimensat, fd, "", times, 0), -2);
+
+	/* A name for the file. */
+	EQ(call(NR_linkat, fd, "", AT_CWD, "ep_link", 0), -2);
+	EQ(call(NR_linkat, fd, "", AT_CWD, "ep_link", AT_EMPTY), 0);
+	statof(fd);
+	EQ(stx.nlink, 2);
+	EQ(call(NR_linkat, fd, "", AT_CWD, "ep_link", AT_EMPTY),
+	    -17 /* EEXIST */);
+
+	/* The same with a descriptor that is only a name for the file. */
+	path = call(NR_openat, AT_CWD, "ep_file", O_PATH_);
+	CHECK(path >= 0);
+	EQ(call(NR_fchownat, path, "", -1, -1, AT_EMPTY), 0);
+	EQ(call(NR_fchmodat2, path, "", 0604, AT_EMPTY), 0);
+	statof(path);
+	EQ(stx.mode & 07777, 0604);
+	EQ(call(NR_faccessat2, path, "", 4, AT_EMPTY), 0);
+	times[2] = 3000;
+	EQ(call(NR_utimensat, path, "", times, AT_EMPTY), 0);
+	statof(path);
+	EQ(stx.mtime.sec, 3000);
+
+	/* Not every descriptor is of a file in the tree. */
+	EQ(call(NR_pipe2, p, 0), 0);
+	EQ(call(NR_faccessat2, p[0], "", 0, AT_EMPTY), 0);
+
+	call(NR_unlinkat, AT_CWD, "ep_file", 0);
+	call(NR_unlinkat, AT_CWD, "ep_link", 0);
+	call(NR_unlinkat, AT_CWD, "ep_sym", 0);
+}
+
 static const struct {
 	const char *name;
 	void (*run)(void);
@@ -1120,6 +1389,8 @@ static const struct {
 	{ "badflags", sec_badflags },
 	{ "rlimit", sec_rlimit },
 	{ "epoll", sec_epoll },
+	{ "tee", sec_tee },
+	{ "emptypath", sec_emptypath },
 };
 
 void cmain(int, char **) __asm__("cmain") __attribute__((used, noreturn));

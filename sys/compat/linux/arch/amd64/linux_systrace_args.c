@@ -1943,6 +1943,16 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 3;
 		break;
 	}
+	/* linux_sys_tee */
+	case 276: {
+		const struct linux_sys_tee_args *p = params;
+		iarg[0] = SCARG(p, infd); /* int */
+		iarg[1] = SCARG(p, outfd); /* int */
+		uarg[2] = SCARG(p, len); /* size_t */
+		uarg[3] = SCARG(p, flags); /* unsigned int */
+		*n_args = 4;
+		break;
+	}
 	/* linux_sys_sync_file_range */
 	case 277: {
 		const struct linux_sys_sync_file_range_args *p = params;
@@ -2276,8 +2286,18 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 5;
 		break;
 	}
+	/* linux_sys_fchmodat2 */
+	case 452: {
+		const struct linux_sys_fchmodat2_args *p = params;
+		iarg[0] = SCARG(p, fd); /* int */
+		uarg[1] = (intptr_t) SCARG(p, path); /* const char * */
+		iarg[2] = SCARG(p, mode); /* linux_umode_t */
+		iarg[3] = SCARG(p, flags); /* int */
+		*n_args = 4;
+		break;
+	}
 	/* linux_sys_nosys */
-	case 451: {
+	case 453: {
 		*n_args = 0;
 		break;
 	}
@@ -5518,6 +5538,25 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* linux_sys_tee */
+	case 276:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "int";
+			break;
+		case 2:
+			p = "size_t";
+			break;
+		case 3:
+			p = "unsigned int";
+			break;
+		default:
+			break;
+		};
+		break;
 	/* linux_sys_sync_file_range */
 	case 277:
 		switch(ndx) {
@@ -6132,8 +6171,27 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* linux_sys_fchmodat2 */
+	case 452:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "const char *";
+			break;
+		case 2:
+			p = "linux_umode_t";
+			break;
+		case 3:
+			p = "int";
+			break;
+		default:
+			break;
+		};
+		break;
 	/* linux_sys_nosys */
-	case 451:
+	case 453:
 		break;
 	default:
 		break;
@@ -7255,6 +7313,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
+	/* linux_sys_tee */
+	case 276:
+		if (ndx == 0 || ndx == 1)
+			p = "ssize_t";
+		break;
 	/* linux_sys_sync_file_range */
 	case 277:
 		if (ndx == 0 || ndx == 1)
@@ -7430,8 +7493,13 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
+	/* linux_sys_fchmodat2 */
+	case 452:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
 	/* linux_sys_nosys */
-	case 451:
+	case 453:
 	default:
 		break;
 	};

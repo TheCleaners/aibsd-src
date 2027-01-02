@@ -717,6 +717,9 @@
 /* syscall: "netbsd32___futex_get_robust_list" ret: "int" args: "lwpid_t" "netbsd32_voidp" "netbsd32_size_tp" */
 #define	LINUX32_SYS_netbsd32___futex_get_robust_list	312
 
+/* syscall: "tee" ret: "netbsd32_ssize_t" args: "int" "int" "netbsd32_size_t" "unsigned int" */
+#define	LINUX32_SYS_tee	315
+
 /* syscall: "utimensat" ret: "int" args: "int" "netbsd32_charp" "linux32_timespecp_t" "int" */
 #define	LINUX32_SYS_utimensat	320
 
@@ -753,6 +756,15 @@
 /* syscall: "prlimit64" ret: "int" args: "pid_t" "int" "netbsd32_rlimitp_t" "netbsd32_rlimitp_t" */
 #define	LINUX32_SYS_prlimit64	340
 
-#define	LINUX32_SYS_MAXSYSCALL	351
+/* syscall: "statx" ret: "int" args: "int" "netbsd32_charp" "int" "unsigned int" "linux32_statxp" */
+#define	LINUX32_SYS_statx	383
+
+/* syscall: "faccessat2" ret: "int" args: "int" "netbsd32_charp" "int" "int" */
+#define	LINUX32_SYS_faccessat2	439
+
+/* syscall: "fchmodat2" ret: "int" args: "int" "netbsd32_charp" "linux_umode_t" "int" */
+#define	LINUX32_SYS_fchmodat2	452
+
+#define	LINUX32_SYS_MAXSYSCALL	453
 #define	LINUX32_SYS_NSYSENT	512
 #endif /* _LINUX32_SYS_SYSCALL_H_ */

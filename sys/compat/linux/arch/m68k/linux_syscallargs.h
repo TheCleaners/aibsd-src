@@ -1191,6 +1191,14 @@ struct linux_sys_sync_file_range_args {
 };
 check_syscall_args(linux_sys_sync_file_range)
 
+struct linux_sys_tee_args {
+	syscallarg(int) infd;
+	syscallarg(int) outfd;
+	syscallarg(size_t) len;
+	syscallarg(unsigned int) flags;
+};
+check_syscall_args(linux_sys_tee)
+
 struct linux_sys_sched_setaffinity_args {
 	syscallarg(pid_t) pid;
 	syscallarg(unsigned int) len;
@@ -1406,6 +1414,14 @@ struct linux_sys_epoll_pwait2_args {
 	syscallarg(const linux_sigset_t *) sigmask;
 };
 check_syscall_args(linux_sys_epoll_pwait2)
+
+struct linux_sys_fchmodat2_args {
+	syscallarg(int) fd;
+	syscallarg(const char *) path;
+	syscallarg(linux_umode_t) mode;
+	syscallarg(int) flags;
+};
+check_syscall_args(linux_sys_fchmodat2)
 
 /*
  * System call prototypes.
@@ -1895,6 +1911,8 @@ int	sys___futex_get_robust_list(struct lwp *, const struct sys___futex_get_robus
 
 int	linux_sys_sync_file_range(struct lwp *, const struct linux_sys_sync_file_range_args *, register_t *);
 
+int	linux_sys_tee(struct lwp *, const struct linux_sys_tee_args *, register_t *);
+
 int	linux_sys_sched_setaffinity(struct lwp *, const struct linux_sys_sched_setaffinity_args *, register_t *);
 
 int	linux_sys_sched_getaffinity(struct lwp *, const struct linux_sys_sched_getaffinity_args *, register_t *);
@@ -1954,5 +1972,7 @@ int	linux_sys_close_range(struct lwp *, const struct linux_sys_close_range_args 
 int	linux_sys_faccessat2(struct lwp *, const struct linux_sys_faccessat2_args *, register_t *);
 
 int	linux_sys_epoll_pwait2(struct lwp *, const struct linux_sys_epoll_pwait2_args *, register_t *);
+
+int	linux_sys_fchmodat2(struct lwp *, const struct linux_sys_fchmodat2_args *, register_t *);
 
 #endif /* _LINUX_SYS_SYSCALLARGS_H_ */

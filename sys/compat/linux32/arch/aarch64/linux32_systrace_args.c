@@ -1963,6 +1963,16 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		*n_args = 3;
 		break;
 	}
+	/* linux32_sys_tee */
+	case 342: {
+		const struct linux32_sys_tee_args *p = params;
+		iarg[0] = SCARG(p, infd); /* int */
+		iarg[1] = SCARG(p, outfd); /* int */
+		iarg[2] = SCARG(p, len); /* netbsd32_size_t */
+		uarg[3] = SCARG(p, flags); /* unsigned int */
+		*n_args = 4;
+		break;
+	}
 	/* linux32_sys_utimensat */
 	case 348: {
 		const struct linux32_sys_utimensat_args *p = params;
@@ -2091,6 +2101,26 @@ systrace_args(register_t sysnum, const void *params, uintptr_t *uarg, size_t *n_
 		uarg[3] = SCARG(p, mask); /* unsigned int */
 		uarg[4] = (intptr_t) SCARG(p, sp).i32; /* linux32_statxp */
 		*n_args = 5;
+		break;
+	}
+	/* linux32_sys_faccessat2 */
+	case 439: {
+		const struct linux32_sys_faccessat2_args *p = params;
+		iarg[0] = SCARG(p, fd); /* int */
+		uarg[1] = (intptr_t) SCARG(p, path).i32; /* netbsd32_charp */
+		iarg[2] = SCARG(p, amode); /* int */
+		iarg[3] = SCARG(p, flags); /* int */
+		*n_args = 4;
+		break;
+	}
+	/* linux32_sys_fchmodat2 */
+	case 452: {
+		const struct linux32_sys_fchmodat2_args *p = params;
+		iarg[0] = SCARG(p, fd); /* int */
+		uarg[1] = (intptr_t) SCARG(p, path).i32; /* netbsd32_charp */
+		iarg[2] = SCARG(p, mode); /* linux_umode_t */
+		iarg[3] = SCARG(p, flags); /* int */
+		*n_args = 4;
 		break;
 	}
 	/* linux32_sys_set_tls */
@@ -5336,6 +5366,25 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* linux32_sys_tee */
+	case 342:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "int";
+			break;
+		case 2:
+			p = "netbsd32_size_t";
+			break;
+		case 3:
+			p = "unsigned int";
+			break;
+		default:
+			break;
+		};
+		break;
 	/* linux32_sys_utimensat */
 	case 348:
 		switch(ndx) {
@@ -5567,6 +5616,44 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		case 4:
 			p = "linux32_statxp";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux32_sys_faccessat2 */
+	case 439:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "netbsd32_charp";
+			break;
+		case 2:
+			p = "int";
+			break;
+		case 3:
+			p = "int";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux32_sys_fchmodat2 */
+	case 452:
+		switch(ndx) {
+		case 0:
+			p = "int";
+			break;
+		case 1:
+			p = "netbsd32_charp";
+			break;
+		case 2:
+			p = "linux_umode_t";
+			break;
+		case 3:
+			p = "int";
 			break;
 		default:
 			break;
@@ -6720,6 +6807,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
+	/* linux32_sys_tee */
+	case 342:
+		if (ndx == 0 || ndx == 1)
+			p = "netbsd32_ssize_t";
+		break;
 	/* linux32_sys_utimensat */
 	case 348:
 		if (ndx == 0 || ndx == 1)
@@ -6787,6 +6879,16 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* linux32_sys_statx */
 	case 397:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* linux32_sys_faccessat2 */
+	case 439:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* linux32_sys_fchmodat2 */
+	case 452:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;

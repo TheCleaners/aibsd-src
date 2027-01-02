@@ -1391,8 +1391,10 @@ struct sysent linux_sysent[] = {
 		.sy_call = (sy_call_t *)linux_sys_sync_file_range
 	},		/* 314 = sync_file_range */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 315 = filler */
+		ns(struct linux_sys_tee_args),
+		.sy_flags = SYCALL_RET_WIDE,
+		.sy_call = (sy_call_t *)linux_sys_tee
+	},		/* 315 = tee */
 	{
 		.sy_call = linux_sys_nosys,
 	},		/* 316 = filler */
@@ -1630,8 +1632,10 @@ struct sysent linux_sysent[] = {
 		.sy_call = linux_sys_nosys,
 	},		/* 382 = filler */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 383 = filler */
+		ns(struct linux_sys_statx_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)linux_sys_statx
+	},		/* 383 = statx */
 	{
 		.sy_call = linux_sys_nosys,
 	},		/* 384 = filler */
@@ -1672,10 +1676,8 @@ struct sysent linux_sysent[] = {
 		.sy_call = linux_sys_nosys,
 	},		/* 396 = filler */
 	{
-		ns(struct linux_sys_statx_args),
-		.sy_flags = SYCALL_ARG_PTR,
-		.sy_call = (sy_call_t *)linux_sys_statx
-	},		/* 397 = statx */
+		.sy_call = linux_sys_nosys,
+	},		/* 397 = filler */
 	{
 		.sy_call = linux_sys_nosys,
 	},		/* 398 = filler */
@@ -1846,8 +1848,10 @@ struct sysent linux_sysent[] = {
 		.sy_call = linux_sys_nosys,
 	},		/* 451 = filler */
 	{
-		.sy_call = linux_sys_nosys,
-	},		/* 452 = filler */
+		ns(struct linux_sys_fchmodat2_args),
+		.sy_flags = SYCALL_ARG_PTR,
+		.sy_call = (sy_call_t *)linux_sys_fchmodat2
+	},		/* 452 = fchmodat2 */
 	{
 		.sy_call = linux_sys_nosys,
 	},		/* 453 = filler */
