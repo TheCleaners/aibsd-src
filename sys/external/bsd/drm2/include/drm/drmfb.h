@@ -62,6 +62,12 @@ struct drmfb_ops {
 	void	(*dfo_blank)(void *, bool);
 	/* Back to text from graphics (X left): show the console again.  */
 	void	(*dfo_restore)(void *);
+	/*
+	 * Nothing draws any more, drmfb is going: wait until what was
+	 * drawn has reached the display.  The driver may go next, and
+	 * what arrives then is lost, or worse.  (May sleep.)
+	 */
+	void	(*dfo_flush)(void *);
 };
 
 struct genfb_parameter_callback;

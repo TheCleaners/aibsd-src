@@ -97,6 +97,15 @@ drm_fbdev_netbsd_restore(void *cookie)
 	drm_fb_helper_restore_fbdev_mode_unlocked(info->par, false);
 }
 
+static void
+drm_fbdev_netbsd_flush(void *cookie)
+{
+	struct fb_info *const info = cookie;
+	struct drm_fb_helper *const fb_helper = info->par;
+
+	flush_work(&fb_helper->damage_work);
+}
+
 /* The panel's brightness, through the Linux backlight (linux_backlight.c). */
 static int
 drm_fbdev_netbsd_brightness_get(void *cookie, int *valp)
@@ -129,6 +138,7 @@ static const struct drmfb_ops drm_fbdev_netbsd_ops = {
 	.dfo_damage = drm_fbdev_netbsd_damage,
 	.dfo_blank = drm_fbdev_netbsd_blank,
 	.dfo_restore = drm_fbdev_netbsd_restore,
+	.dfo_flush = drm_fbdev_netbsd_flush,
 };
 
 /*

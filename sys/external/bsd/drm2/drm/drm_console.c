@@ -194,10 +194,19 @@ drm_console_restore(void *cookie)
 	(void)drm_client_modeset_commit(&dc->client);
 }
 
+static void
+drm_console_flush(void *cookie)
+{
+	struct drm_console *const dc = cookie;
+
+	flush_work(&dc->damage_work);
+}
+
 static const struct drmfb_ops drm_console_drmfb_ops = {
 	.dfo_damage = drm_console_damage,
 	.dfo_blank = drm_console_blank,
 	.dfo_restore = drm_console_restore,
+	.dfo_flush = drm_console_flush,
 };
 
 /* Setup */

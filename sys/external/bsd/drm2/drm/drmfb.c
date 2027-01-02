@@ -199,6 +199,7 @@ drmfb_detach(device_t self, int flags)
 	error = genfb_detach(&sc->sc_genfb, flags);
 	if (error)
 		return error;
+	(*sc->sc_ops->dfo_flush)(sc->sc_cookie);
 	pmf_device_deregister(self);
 	if (sc->sc_selfp != NULL && *sc->sc_selfp == self)
 		*sc->sc_selfp = NULL;
