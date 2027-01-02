@@ -462,6 +462,7 @@ procfs_loadvnode(struct mount *mp, struct vnode *vp,
 	case PFSsysrandom:	/* /proc/sys/kernel/random and its files */
 	case PFSsysfs:	/* /proc/sys/fs = dr-xr-xr-x */
 	case PFSmqueue:	/* /proc/sys/fs/mqueue = dr-xr-xr-x */
+	case PFSnet:	/* /proc/net = dr-xr-xr-x */
 	case PFSsysvipc:/* /proc/sysvipc = dr-xr-xr-x */
 		if (pfs->pfs_fd == -1) {
 			pfs->pfs_mode = S_IRUSR|S_IXUSR|S_IRGRP|S_IXGRP|
@@ -478,6 +479,9 @@ procfs_loadvnode(struct mount *mp, struct vnode *vp,
 	case PFSsysvipc_msg:	/* /proc/sysvipc/msg = -r--r--r-- */
 	case PFSsysvipc_sem:	/* /proc/sysvipc/sem = -r--r--r-- */
 	case PFSsysvipc_shm:	/* /proc/sysvipc/shm = -r--r--r-- */
+	case PFSnetdev:		/* /proc/net/dev = -r--r--r-- */
+	case PFSnetif_inet6:	/* /proc/net/if_inet6 = -r--r--r-- */
+	case PFSnetroute:	/* /proc/net/route = -r--r--r-- */
 		pfs->pfs_mode = S_IRUSR|S_IRGRP|S_IROTH;
 		vp->v_type = VREG;
 		break;

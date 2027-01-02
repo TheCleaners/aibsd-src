@@ -9,14 +9,15 @@
 .PATH:  ${S}/arch/x86/x86
 .endif
 
-# enable the SYSV and MQUEUE linux nodes
+# enable the SYSV and MQUEUE linux nodes, and the IP ones of net
 COPTS+=	-D SYSVSHM -D SYSVSEM -D SYSVMSG -D MQUEUE
+CPPFLAGS+=	-DINET -DINET6
 
 KMOD=	procfs
 SRCS=	procfs_note.c procfs_status.c procfs_subr.c \
 	procfs_vfsops.c procfs_vnops.c procfs_cmdline.c procfs_limit.c \
 	procfs_linux.c \
 	procfs_machdep.c procfs_map.c procfs_regs.c procfs_fpregs.c \
-	procfs_mem.c procfs_fd.c procfs_auxv.c
+	procfs_mem.c procfs_fd.c procfs_auxv.c procfs_net.c
 
 .include <bsd.kmodule.mk>

@@ -11,6 +11,7 @@ file	miscfs/procfs/procfs_limit.c	procfs
 file	miscfs/procfs/procfs_linux.c	procfs
 file	miscfs/procfs/procfs_map.c	procfs
 file	miscfs/procfs/procfs_mem.c	procfs
+file	miscfs/procfs/procfs_net.c	procfs
 file	miscfs/procfs/procfs_note.c	procfs
 file	miscfs/procfs/procfs_regs.c	procfs
 file	miscfs/procfs/procfs_status.c	procfs

@@ -206,12 +206,29 @@ static const struct proc_target proc_root_targets[] = {
 	{ DT_REG, N("loadavg"),	    PFSloadavg,        procfs_validfile_linux },
 	{ DT_REG, N("version"),     PFSversion,        procfs_validfile_linux },
 	{ DT_REG, N("vmstat"),	    PFSvmstat,	       procfs_validfile_linux },
+	{ DT_DIR, N("net"),         PFSnet,            procfs_validfile_linux },
 	{ DT_DIR, N("sys"),         PFSsys,            procfs_validfile_linux },
 	{ DT_DIR, N("sysvipc"),     PFSsysvipc,        procfs_validfile_linux },
 #undef N
 };
 static const int nproc_root_targets =
     sizeof(proc_root_targets) / sizeof(proc_root_targets[0]);
+
+/*
+ * List of files in the net directory
+ */
+static const struct proc_target proc_net_targets[] = {
+#define N(s) sizeof(s)-1, s
+	/*	  name		    type	    validp */
+	{ DT_DIR, N("."),	PFSnet,		procfs_validfile_linux },
+	{ DT_DIR, N(".."),	PFSroot,	NULL },
+	{ DT_REG, N("dev"),	PFSnetdev,	procfs_validfile_linux },
+	{ DT_REG, N("if_inet6"), PFSnetif_inet6, procfs_validfile_linux },
+	{ DT_REG, N("route"),	PFSnetroute,	procfs_validfile_linux },
+#undef N
+};
+static const int nproc_net_targets =
+    sizeof(proc_net_targets) / sizeof(proc_net_targets[0]);
 
 /*
  * List of files in the sys directory
@@ -803,7 +820,15 @@ procfs_getattr(void *v)
 	case PFSsysvipc_msg:
 	case PFSsysvipc_sem:
 	case PFSsysvipc_shm:
+	case PFSnetdev:
+	case PFSnetif_inet6:
+	case PFSnetroute:
 		vap->va_nlink = 1;
+		vap->va_uid = vap->va_gid = 0;
+		break;
+
+	case PFSnet:
+		vap->va_nlink = 2;
 		vap->va_uid = vap->va_gid = 0;
 		break;
 
@@ -967,6 +992,10 @@ procfs_getattr(void *v)
 	case PFSsysvipc_msg:
 	case PFSsysvipc_sem:
 	case PFSsysvipc_shm:
+	case PFSnet:
+	case PFSnetdev:
+	case PFSnetif_inet6:
+	case PFSnetroute:
 		vap->va_bytes = vap->va_size = 0;
 		break;
 	case PFSlimit:
@@ -1377,12 +1406,18 @@ procfs_lookup(void *v)
 	case PFSsys:
 	case PFSsysfs:
 	case PFSmqueue:
+	case PFSnet:
 	case PFSsysvipc: {
 		const struct proc_target *targets;
 		int ntargets;
 		pfstype parent;
 
 		switch (pfs->pfs_type) {
+		case PFSnet:
+			targets = proc_net_targets;
+			ntargets = nproc_net_targets;
+			parent = PFSroot;
+			break;
 		case PFSsys:
 			targets = proc_sys_targets;
 			ntargets = nproc_sys_targets;
@@ -1785,11 +1820,16 @@ procfs_readdir(void *v)
 	case PFSsys:
 	case PFSsysfs:
 	case PFSmqueue:
+	case PFSnet:
 	case PFSsysvipc: {
 		const struct proc_target *targets;
 		int ntargets;
 
 		switch (pfs->pfs_type) {
+		case PFSnet:
+			targets = proc_net_targets;
+			ntargets = nproc_net_targets;
+			break;
 		case PFSsys:
 			targets = proc_sys_targets;
 			ntargets = nproc_sys_targets;

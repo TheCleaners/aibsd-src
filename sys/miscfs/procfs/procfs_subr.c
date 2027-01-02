@@ -308,6 +308,12 @@ procfs_rw(void *v)
 		error = procfs_doauxv(curl, p, pfs, uio);
 		break;
 
+	case PFSnetdev:
+	case PFSnetif_inet6:
+	case PFSnetroute:
+		error = procfs_donet(curl, p, pfs, uio);
+		break;
+
 	case PFSsysvipc_msg:
 		error = procfs_dosysvipc_msg(curl, p, pfs, uio);
 		break;

@@ -109,6 +109,10 @@ typedef enum {
 	PFSmq_siz_def,	/* sys/fs/mqueue/msgsize_default (if -o linux) */
 	PFSmq_siz_max,	/* sys/fs/mqueue/msgsize_max (if -o linux) */
 	PFSmq_qmax,	/* sys/fs/mqueue/queues_max (if -o linux) */
+	PFSnet,		/* net subdirectory (if -o linux) */
+	PFSnetdev,	/* net/dev, the interfaces (if -o linux) */
+	PFSnetif_inet6,	/* net/if_inet6, IPv6 addresses (if -o linux) */
+	PFSnetroute,	/* net/route, IPv4 routes (if -o linux) */
 	PFSnote,	/* process notifier */
 	PFSnotepg,	/* process group notifier */
 	PFSoomadj,	/* oom_score_adj (if -o linux) */
@@ -284,6 +288,8 @@ int procfs_douptime(struct lwp *, struct proc *, struct pfsnode *,
 int procfs_domounts(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);
 int procfs_doemul(struct lwp *, struct proc *, struct pfsnode *,
+    struct uio *);
+int procfs_donet(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);
 int procfs_doversion(struct lwp *, struct proc *, struct pfsnode *,
     struct uio *);

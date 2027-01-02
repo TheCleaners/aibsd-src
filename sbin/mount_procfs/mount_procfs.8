@@ -328,6 +328,9 @@ mount option is used, the following files are also available:
 .It Pa /proc/loadavg
 .It Pa /proc/meminfo
 .It Pa /proc/mounts
+.It Pa /proc/net/dev
+.It Pa /proc/net/if_inet6
+.It Pa /proc/net/route
 .It Pa /proc/stat
 .It Pa /proc/sys/kernel
 .It Pa /proc/uptime
@@ -352,6 +355,10 @@ is a random identifier that stays the same until the system is restarted,
 and
 .Pa uuid
 is a new one at each reading.
+.Pp
+.Pa /proc/net
+lists the network interfaces with their counters, the IPv6 addresses and
+the IPv4 routes.
 .Pp
 A process that has exited and has not yet been waited for keeps its
 directory on such a mount, as on Linux, with the

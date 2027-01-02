@@ -145,10 +145,76 @@ oom_score_adj_cleanup() {
 	umount -f $(pwd)/proc 2>/dev/null || true
 }
 
+# The files of /proc/net are read with awk here: what matters is what each
+# field says, which is what Linux says too.
+atf_test_case net cleanup
+net_head() {
+	atf_set "descr" "The interfaces, IPv4 routes and IPv6 addresses in" \
+	    "/proc/net"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "if_tap"
+}
+
+net_body() {
+	h_ensure_emul_exists
+	mkdir proc
+	atf_check mount -t procfs -o linux procfs $(pwd)/proc
+	atf_check -o inline:"dev\nif_inet6\nroute\n" ls proc/net
+
+	! ifconfig tap92 >/dev/null 2>&1 || atf_skip "tap92 exists"
+	touch tap.made
+	atf_check ifconfig tap92 create
+	atf_check ifconfig tap92 up
+	atf_check ifconfig tap92 inet 192.0.2.1/24
+	atf_check ifconfig tap92 inet6 2001:db8::1/64
+	atf_check -o ignore route -n add -net 198.51.100.0/24 192.0.2.2
+	atf_check -o ignore route -n add -host 203.0.113.7 192.0.2.2
+	atf_check -o ignore ping -n -c 1 127.0.0.1
+
+	# Two lines of titles, then a name and 16 numbers.
+	atf_check -o match:'^Inter-\|   Receive' \
+	    -o match:'^ face \|bytes    packets errs' cat proc/net/dev
+	atf_check awk '
+	    NR > 2 { sub(":", " "); if (NF != 17) exit 1; seen[$1] = $3 + 0 }
+	    END { exit !("tap92" in seen && seen["lo0"] >= 1) }' proc/net/dev
+
+	# Addresses and masks are the numbers of their four bytes, loaded.
+	atf_check awk '
+	    length($0) != 127 { exit 1 }
+	    NR == 1 { exit !($1 == "Iface" && $2 == "Destination") }' \
+	    proc/net/route
+	atf_check awk -F'\t' '
+	    $1 == "tap92" { r[$2 " " $8] = $3 " " $4 }
+	    END { exit !(r["000200C0 00FFFFFF"] == "00000000 0001" &&
+		r["006433C6 00FFFFFF"] == "020200C0 0003" &&
+		r["077100CB FFFFFFFF"] == "020200C0 0007" &&
+		!("010200C0 FFFFFFFF" in r)) }' proc/net/route
+
+	# Address, index, prefix length, scope, flags, name.
+	atf_check awk '
+	    $1 == "20010db8000000000000000000000001" && $6 == "tap92" {
+		global = $3 " " $4 }
+	    $1 == "00000000000000000000000000000001" && $6 == "lo0" {
+		loop = $3 " " $4 }
+	    $6 == "tap92" && $1 ~ /^fe80000000000000/ { link = $3 " " $4 }
+	    END { exit !(global == "40 00" && loop == "80 10" &&
+		link == "40 20") }' proc/net/if_inet6
+
+	# Read a few bytes at a time, it is the same file.
+	atf_check -o save:whole cat proc/net/route
+	atf_check -o file:whole -e ignore dd if=proc/net/route bs=7
+}
+
+net_cleanup() {
+	umount $(pwd)/proc
+	[ -f tap.made ] && ifconfig tap92 destroy
+}
+
 atf_init_test_cases() {
 	atf_add_test_case oom_score_adj
 	atf_add_test_case zombie
 	atf_add_test_case held
 	atf_add_test_case procfs
 	atf_add_test_case self_exec
+	atf_add_test_case net
 }
