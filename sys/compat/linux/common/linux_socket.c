@@ -89,6 +89,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_socket.c,v 1.164 2026/10/17 14:59:45 alnsn Exp
 #include <compat/linux/common/linux_sched.h>
 #include <compat/linux/common/linux_socket.h>
 #include <compat/linux/common/linux_netlink.h>
+#include <compat/linux/common/linux_packet.h>
 #include <compat/linux/common/linux_fcntl.h>
 #if !defined(__aarch64__) && !defined(__alpha__) && !defined(__amd64__)
 #include <compat/linux/common/linux_socketcall.h>
@@ -240,9 +241,11 @@ linux_to_bsd_domain(int ldom)
 static int
 bsd_to_linux_domain(int bdom)
 {
-	/* Outside the table: no domain of ours has this number. */
+	/* Outside the table: no domain of ours has these numbers. */
 	if (bdom == AF_LINUX_NETLINK)
 		return LINUX_AF_NETLINK;
+	if (bdom == AF_LINUX_PACKET)
+		return LINUX_AF_PACKET;
 	if (bdom < 0 || bdom >= AF_MAX)
 		return (-1);
 
@@ -343,12 +346,21 @@ linux_sys_socket(struct lwp *l, const struct linux_sys_socket_args *uap, registe
 		return linux_netlink_socket(l, type, SCARG(uap, protocol),
 		    retval);
 	}
+	if (SCARG(uap, domain) == LINUX_AF_PACKET) {
+		const int type = linux_to_bsd_type(SCARG(uap, type));
+
+		if (type == -1)
+			return EINVAL;
+		return linux_packet_socket(l, type, SCARG(uap, protocol),
+		    retval);
+	}
 
 	memset(&bsa, 0, sizeof(bsa));
 	SCARG(&bsa, protocol) = SCARG(uap, protocol);
 	SCARG(&bsa, domain) = linux_to_bsd_domain(SCARG(uap, domain));
+	/* Programs look for a family by trying to use it. */
 	if (SCARG(&bsa, domain) == -1)
-		return EINVAL;
+		return EAFNOSUPPORT;
 	SCARG(&bsa, type) = linux_to_bsd_type(SCARG(uap, type));
 	if (SCARG(&bsa, type) == -1)
 		return EINVAL;
@@ -389,13 +401,14 @@ linux_sys_socketpair(struct lwp *l, const struct linux_sys_socketpair_args *uap,
 	} */
 	struct sys_socketpair_args bsa;
 
-	if (SCARG(uap, domain) == LINUX_AF_NETLINK)
+	if (SCARG(uap, domain) == LINUX_AF_NETLINK ||
+	    SCARG(uap, domain) == LINUX_AF_PACKET)
 		return EOPNOTSUPP;
 
 	memset(&bsa, 0, sizeof(bsa));
 	SCARG(&bsa, domain) = linux_to_bsd_domain(SCARG(uap, domain));
 	if (SCARG(&bsa, domain) == -1)
-		return EINVAL;
+		return EAFNOSUPPORT;
 	SCARG(&bsa, type) = linux_to_bsd_type(SCARG(uap, type));
 	if (SCARG(&bsa, type) == -1)
 		return EINVAL;
@@ -678,6 +691,19 @@ bsd_to_linux_cmsg(struct linux_cmsghdr *lc, const void **data, size_t *len,
 			lc->cmsg_type = LINUX_IP_TTL;
 			*data = &buf->val;
 			*len = sizeof(buf->val);
+			return true;
+		}
+		return false;
+
+	case LINUX_SOL_PACKET:
+		/* Of packet sockets; the data is Linux's already. */
+		switch (lc->cmsg_type) {
+		case LINUX_PK_CMSG_AUXDATA:
+			return true;
+		case LINUX_PK_CMSG_TSNS:
+		case LINUX_PK_CMSG_TS_NEW:
+		case LINUX_PK_CMSG_TSNS_NEW:
+			lc->cmsg_level = LINUX_SOL_SOCKET;
 			return true;
 		}
 		return false;
@@ -1051,6 +1077,33 @@ linux_copyout_from(struct osockaddr *name, int *ulen, socklen_t *klen,
 	return linux_copyout_name(name, ulen, klen, &sb);
 }
 
+/* do_sys_recvmsg_so(), with what some of our sockets do besides. */
+static int
+linux_recvmsg_so(struct lwp *l, int s, struct socket *so, struct msghdr *mp,
+    struct mbuf **from, struct mbuf **control, register_t *retval)
+{
+
+	if (linux_packet_so_p(so))
+		return linux_packet_recvmsg_so(l, s, so, mp, from, control,
+		    retval);
+	return linux_netlink_recvmsg_so(l, s, so, mp, from, control, retval);
+}
+
+/* The same for a descriptor. */
+static int
+linux_recvmsg(struct lwp *l, int s, struct msghdr *mp, struct mbuf **from,
+    struct mbuf **control, register_t *retval)
+{
+	struct socket *so;
+	int error;
+
+	if ((error = fd_getsock(s, &so)) != 0)
+		return error;
+	error = linux_recvmsg_so(l, s, so, mp, from, control, retval);
+	fd_putfile(s);
+	return error;
+}
+
 int
 linux_sys_recvfrom(struct lwp *l, const struct linux_sys_recvfrom_args *uap, register_t *retval)
 {
@@ -1081,8 +1134,7 @@ linux_sys_recvfrom(struct lwp *l, const struct linux_sys_recvfrom_args *uap, reg
 	aiov.iov_len = SCARG(uap, len);
 	msg.msg_flags = bflags & MSG_USERFLAGS;
 
-	error = linux_netlink_recvmsg(l, SCARG(uap, s), &msg, &from, NULL,
-	    retval);
+	error = linux_recvmsg(l, SCARG(uap, s), &msg, &from, NULL, retval);
 	if (error)
 		return error;
 
@@ -1139,6 +1191,18 @@ linux_copyout_msg_control(struct lwp *l, struct msghdr *mp,
 
 			buf.tv32[0] = tv.tv_sec;
 			buf.tv32[1] = tv.tv_usec;
+			dlen = sizeof(buf.tv32);
+		}
+		/* The old nanosecond stamp is two longs of the program's. */
+		if ((c32 || sizeof(long) == sizeof(int32_t)) &&
+		    cmsg->cmsg_level == LINUX_SOL_PACKET &&
+		    cmsg->cmsg_type == LINUX_PK_CMSG_TSNS) {
+			int64_t ts[2];
+
+			memcpy(ts, data, sizeof(ts));
+			buf.tv32[0] = ts[0];
+			buf.tv32[1] = ts[1];
+			data = buf.tv32;
 			dlen = sizeof(buf.tv32);
 		}
 		linux_cmsg.cmsg_len = hdrlen + dlen;
@@ -1214,7 +1278,7 @@ linux_do_recvmsg(struct lwp *l, int s, struct linux_msghdr *lmsg, int flags,
 	if (!c32)
 		msg.msg_flags |= MSG_IOVUSRSPACE;
 
-	error = linux_netlink_recvmsg(l, s, &msg, &from,
+	error = linux_recvmsg(l, s, &msg, &from,
 	    msg.msg_control != NULL ? &control : NULL, retval);
 	if (error != 0)
 		return error;
@@ -1716,6 +1780,28 @@ linux_set_keepalive(struct lwp *l, int s, int name, const void *optval,
 	return error;
 }
 
+/* Is this an option that a packet socket sets itself? */
+static bool
+linux_packet_setopt_p(int level, int name)
+{
+
+	if (level == LINUX_SOL_PACKET)
+		return true;
+	if (level != LINUX_SOL_SOCKET)
+		return false;
+	switch (name) {
+	case LINUX_SO_ATTACH_FILTER:
+	case LINUX_SO_DETACH_FILTER:
+	case LINUX_SO_LOCK_FILTER:
+	case LINUX_SO_TIMESTAMPNS:
+	case LINUX_SO_TIMESTAMPNS_NEW:
+	case LINUX_SO_TIMESTAMP_NEW:
+		return true;
+	default:
+		return false;
+	}
+}
+
 int
 linux_sys_setsockopt(struct lwp *l, const struct linux_sys_setsockopt_args *uap, register_t *retval)
 {
@@ -1740,6 +1826,11 @@ linux_sys_setsockopt(struct lwp *l, const struct linux_sys_setsockopt_args *uap,
 	    linux_netlink_fd_p(SCARG(uap, s)))
 		return linux_netlink_setbuf(l, SCARG(uap, s),
 		    linux_to_bsd_so_sockopt(SCARG(uap, optname)),
+		    SCARG(uap, optval), SCARG(uap, optlen));
+	if (linux_packet_setopt_p(SCARG(uap, level), SCARG(uap, optname)) &&
+	    linux_packet_fd_p(SCARG(uap, s)))
+		return linux_packet_setsockopt(l, SCARG(uap, s),
+		    SCARG(uap, level), SCARG(uap, optname),
 		    SCARG(uap, optval), SCARG(uap, optlen));
 
 	memset(&bsa, 0, sizeof(bsa));
@@ -1847,6 +1938,15 @@ linux_sys_getsockopt(struct lwp *l, const struct linux_sys_getsockopt_args *uap,
 		return linux_netlink_getsockopt(l, SCARG(uap, s),
 		    SCARG(uap, optname), SCARG(uap, optval),
 		    SCARG(uap, optlen));
+	/* We have no protocol numbers for a packet socket; it knows. */
+	if ((SCARG(uap, level) == LINUX_SOL_PACKET ||
+	    (SCARG(uap, level) == LINUX_SOL_SOCKET &&
+	    (SCARG(uap, optname) == LINUX_SO_PROTOCOL ||
+	    SCARG(uap, optname) == LINUX_SO_LOCK_FILTER))) &&
+	    linux_packet_fd_p(SCARG(uap, s)))
+		return linux_packet_getsockopt(l, SCARG(uap, s),
+		    SCARG(uap, level), SCARG(uap, optname),
+		    SCARG(uap, optval), SCARG(uap, optlen));
 
 	memset(&bga, 0, sizeof(bga));
 	SCARG(&bga, s) = SCARG(uap, s);
@@ -2013,6 +2113,9 @@ linux_if_get(const char *name, struct psref *psref)
 		if_put(ifp, psref);
 		ifp = NULL;
 	}
+	/* The name of the loopback interface there. */
+	if (ifp == NULL && strcmp(name, "lo") == 0)
+		ifp = if_get("lo0", psref);
 	return ifp;
 }
 
@@ -2045,6 +2148,9 @@ linux_ioctl_ifflags(struct file *fp, void *data, bool set)
 	if (ifp != NULL) {
 		flags = ifp->if_flags;
 		link_state = ifp->if_link_state;
+		/* Ours, if we were asked by another. */
+		if (set)
+			strlcpy(lreq.name, ifp->if_xname, sizeof(lreq.name));
 		if_put(ifp, &psref);
 	}
 	curlwp_bindx(bound);
@@ -2554,7 +2660,8 @@ linux_sys_bind(struct lwp *l, const struct linux_sys_bind_args *uap, register_t 
 		return (error);
 
 	error = do_sys_bind(l, SCARG(uap, s), (struct sockaddr *)&sb);
-	if (error == EAFNOSUPPORT && linux_netlink_fd_p(SCARG(uap, s)))
+	if (error == EAFNOSUPPORT && (linux_netlink_fd_p(SCARG(uap, s)) ||
+	    linux_packet_fd_p(SCARG(uap, s))))
 		error = EINVAL;
 	return error;
 }
@@ -2600,6 +2707,25 @@ linux_sys_getpeername(struct lwp *l, const struct linux_sys_getpeername_args *ua
 }
 
 /*
+ * The address of a packet socket, sockaddr_ll.  Our layout is that one, but
+ * for the length and the family at its start.
+ */
+static int
+linux_get_sa_packet(struct sockaddr_big *sb, socklen_t namelen,
+    sa_family_t family)
+{
+	const struct linux_sockaddr_ll *sll = (const void *)sb;
+
+	if (namelen < sizeof(*sll) || namelen <
+	    offsetof(struct linux_sockaddr_ll, sll_addr) + sll->sll_halen)
+		return EINVAL;
+	sb->sb_family = family;
+	sb->sb_len = sizeof(*sll);
+	ktrkuser("mbsoname", sb, sizeof(*sll));
+	return 0;
+}
+
+/*
  * Copy the osockaddr structure pointed to by name to sb, adjust
  * family and convert to sockaddr.
  */
@@ -2616,6 +2742,15 @@ linux_get_sa(struct lwp *l, int s, struct sockaddr_big *sb,
 	error = copyin(name, sb, namelen);
 	if (error)
 		return error;
+
+	if (((struct osockaddr *)sb)->sa_family == LINUX_AF_PACKET) {
+		error = linux_getsock_domain(s, &bdom);
+		if (error)
+			return error;
+		if (bdom != AF_LINUX_PACKET)
+			return EINVAL;
+		return linux_get_sa_packet(sb, namelen, AF_LINUX_PACKET);
+	}
 
 	/* The family has 16 bits there, where we have a length and 8. */
 	bdom = linux_to_bsd_domain(((struct osockaddr *)sb)->sa_family);
@@ -2634,6 +2769,9 @@ linux_get_sa(struct lwp *l, int s, struct sockaddr_big *sb,
 		/* Local sockets do insist on it. */
 		if (bdom == AF_LOCAL)
 			return EINVAL;
+		/* A packet socket takes its address like that to send. */
+		if (bdom == AF_LINUX_PACKET)
+			return linux_get_sa_packet(sb, namelen, AF_UNSPEC);
 	}
 
 	/*
@@ -2984,7 +3122,7 @@ linux_sys_recvmmsg(struct lwp *l, const struct linux_sys_recvmmsg_args *uap,
 			from = NULL;
 		}
 
-		error = linux_netlink_recvmsg_so(l, s, so, msg, &from,
+		error = linux_recvmsg_so(l, s, so, msg, &from,
 		    msg->msg_control != NULL ? &control : NULL, retval);
 		if (error) {
 			if (error == EAGAIN && dg > 0)

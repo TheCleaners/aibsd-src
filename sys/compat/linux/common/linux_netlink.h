@@ -152,8 +152,6 @@ int	linux_netlink_setbuf(struct lwp *, int, int, const void *,
 	    unsigned int);
 int	linux_netlink_recvmsg_so(struct lwp *, int, struct socket *,
 	    struct msghdr *, struct mbuf **, struct mbuf **, register_t *);
-int	linux_netlink_recvmsg(struct lwp *, int, struct msghdr *,
-	    struct mbuf **, struct mbuf **, register_t *);
 
 #endif /* _KERNEL */
 

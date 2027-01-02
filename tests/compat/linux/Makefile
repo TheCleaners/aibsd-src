@@ -13,6 +13,7 @@ TESTS_SH+=	t_madvise
 TESTS_SH+=	t_mmap
 TESTS_SH+=	t_netlink
 TESTS_SH+=	t_openat2
+TESTS_SH+=	t_packet
 TESTS_SH+=	t_pcisysfs
 TESTS_SH+=	t_process
 TESTS_SH+=	t_procfs
@@ -91,18 +92,19 @@ ${_P}:
 realall: ${_P}
 .endfor
 
-# h_abi needs nothing from the system and is built for both of the
-# architectures that an x86_64 kernel runs Linux programs of.
+# h_abi and h_packet need nothing from the system and are built for both of
+# the architectures that an x86_64 kernel runs Linux programs of.
 H_ABI_FLAGS=	-O1 -ffreestanding -fno-builtin -fno-stack-protector
 H_ABI_FLAGS+=	-fno-pie -no-pie -nostdlib -static
 
-.for _P _M in h_abi -m64 h_abi32 -m32
+.for _P _M _S in h_abi -m64 h_abi.c h_abi32 -m32 h_abi.c \
+    h_packet -m64 h_packet.c h_packet32 -m32 h_packet.c
 CLEANFILES+=		${_P}
 FILES+=			${_P}
 FILESMODE_${_P}=	${BINMODE}
 
 .if ${MACHINE_ARCH} == "x86_64"
-${_P}: h_abi.c
+${_P}: ${_S}
 	${_MKTARGET_CREATE}
 	${CC} ${_M} ${H_ABI_FLAGS} -o ${.TARGET} ${.ALLSRC}
 	${ELFEDIT} --output-osabi Linux ${.TARGET}

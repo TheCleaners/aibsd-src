@@ -49,6 +49,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_mod.c,v 1.17 2024/10/01 16:41:29 riastradh Exp
 #include <compat/linux/common/linux_sysctl.h>
 #include <compat/linux/common/linux_exec.h>
 #include <compat/linux/common/linux_netlink.h>
+#include <compat/linux/common/linux_packet.h>
 
 #if defined(EXEC_ELF32) && ELFSIZE == 32
 # define	MD1	",exec_elf32"
@@ -67,7 +68,7 @@ __KERNEL_RCSID(0, "$NetBSD: linux_mod.c,v 1.17 2024/10/01 16:41:29 riastradh Exp
 #endif
 
 #define REQ1    "compat_ossaudio,sysv_ipc,mqueue,compat_util"
-#define REQ2    ",compat_50,compat_43"
+#define REQ2    ",compat_50,compat_43,bpf,bpf_filter"
 
 MODULE(MODULE_CLASS_EXEC, compat_linux, REQ1 REQ2 MD1 MD2 MD3);
 
@@ -164,9 +165,16 @@ compat_linux_modcmd(modcmd_t cmd, void *arg)
 	switch (cmd) {
 	case MODULE_CMD_INIT:
 		linux_netlink_init();
-		error = exec_add(linux_execsw, __arraycount(linux_execsw));
-		if (error)
+		error = linux_packet_init();
+		if (error) {
 			(void)linux_netlink_fini();
+			return error;
+		}
+		error = exec_add(linux_execsw, __arraycount(linux_execsw));
+		if (error) {
+			(void)linux_packet_fini();
+			(void)linux_netlink_fini();
+		}
 		return error;
 
 	case MODULE_CMD_FINI:
@@ -174,10 +182,15 @@ compat_linux_modcmd(modcmd_t cmd, void *arg)
 		if (error)
 			return error;
 		/*
-		 * No Linux program is left to make a netlink socket, but
-		 * one they made may be open in a native program.
+		 * No Linux program is left to make a netlink or packet
+		 * socket, but one they made may be open in a native program.
 		 */
-		error = linux_netlink_fini();
+		error = linux_packet_fini();
+		if (error == 0) {
+			error = linux_netlink_fini();
+			if (error)
+				(void)linux_packet_init();
+		}
 		if (error) {
 			if (linux_enabled)
 				(void)exec_add(linux_execsw,

@@ -1363,18 +1363,3 @@ linux_netlink_recvmsg_so(struct lwp *l, int s, struct socket *so,
 	}
 	return error;
 }
-
-/* The same for a descriptor. */
-int
-linux_netlink_recvmsg(struct lwp *l, int s, struct msghdr *mp,
-    struct mbuf **from, struct mbuf **control, register_t *retval)
-{
-	struct socket *so;
-	int error;
-
-	if ((error = fd_getsock(s, &so)) != 0)
-		return error;
-	error = linux_netlink_recvmsg_so(l, s, so, mp, from, control, retval);
-	fd_putfile(s);
-	return error;
-}

@@ -823,6 +823,7 @@ int	m_tag_copy_chain(struct mbuf *, struct mbuf *);
 #define PACKET_TAG_80211_RECV_PARAMS	34 /* 802.11 rx statistics */
 #define PACKET_TAG_80211_TOA_PARAMS	35 /* 802.11 time of arrival */
 #define PACKET_TAG_BPF_CLIENT		36 /* sent by an in-kernel bpf listener */
+#define PACKET_TAG_LINUX_LINK		37 /* link header of a loopback frame */
 
 /*
  * Return the number of bytes in the mbuf chain, m.
