@@ -109,8 +109,8 @@ compat_70_iflist_addr(struct rt_walkarg *w, struct ifaddr *ifa,
 		ifam->ifam_flags = ifa->ifa_flags;
 		ifam->ifam_metric = ifa->ifa_metric;
 		ifam->ifam_addrs = info->rti_addrs;
-		if ((error = copyout(w->w_tmem, w->w_where, len)) == 0)
-			w->w_where = (char *)w->w_where + len;
+		memcpy(w->w_where, w->w_tmem, len);
+		w->w_where = (char *)w->w_where + len;
 	}
 	return error;
 }

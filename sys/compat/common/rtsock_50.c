@@ -121,7 +121,6 @@ compat_50_iflist(struct ifnet *ifp, struct rt_walkarg *w,
 {
 	struct if_msghdr50 *ifm;
 	struct if_data ifi;
-	int error;
 
 	ifm = (struct if_msghdr50 *)w->w_tmem;
 	if_export_if_data(ifp, &ifi, false);
@@ -148,9 +147,7 @@ compat_50_iflist(struct ifnet *ifp, struct rt_walkarg *w,
 	TIMESPEC_TO_TIMEVAL(&ifm->ifm_data.ifi_lastchange,
 	    &ifi.ifi_lastchange);
 	ifm->ifm_addrs = info->rti_addrs;
-	error = copyout(ifm, w->w_where, len);
-	if (error)
-		return error;
+	memcpy(w->w_where, ifm, len);
 	w->w_where = (char *)w->w_where + len;
 	return 0;
 }

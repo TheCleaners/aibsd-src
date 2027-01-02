@@ -689,6 +689,39 @@ route_address_removal6_cleanup()
 }
 
 
+atf_test_case route_sysctl_large cleanup
+route_sysctl_large_head()
+{
+	atf_set "descr" "A routing table larger than one buffer is listed whole"
+	atf_set "require.progs" "rump_server"
+}
+
+route_sysctl_large_body()
+{
+	local n=1200
+	local i=0
+
+	rump_server_start $SOCKSRC
+	export RUMP_SERVER=$SOCKSRC
+	atf_check -s exit:0 rump.ifconfig lo0 up
+	while [ $i -lt $n ]; do
+		atf_check -s exit:0 -o ignore rump.route -q add -host \
+		    10.200.$((i / 250)).$((i % 250 + 1)) 127.0.0.1
+		i=$((i + 1))
+	done
+	atf_check -s exit:0 -o match:"^ *$n\$" -x \
+	    "rump.netstat -rn -f inet | grep -c '^10\.200\.'"
+	atf_check -s exit:0 -o match:"^ *$n\$" -x \
+	    "rump.route -n show -inet | grep -c '^10\.200\.'"
+	unset RUMP_SERVER
+}
+
+route_sysctl_large_cleanup()
+{
+	$DEBUG && dump
+	env RUMP_SERVER=$SOCKSRC rump.halt
+}
+
 atf_init_test_cases()
 {
 
@@ -700,4 +733,5 @@ atf_init_test_cases()
 	atf_add_test_case route_command_add6
 	atf_add_test_case route_address_removal
 	atf_add_test_case route_address_removal6
+	atf_add_test_case route_sysctl_large
 }

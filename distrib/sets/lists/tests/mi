@@ -4852,6 +4852,7 @@
 ./usr/tests/net/route/t_flags6				tests-net-tests		atf,rump
 ./usr/tests/net/route/t_route				tests-net-tests		atf,rump
 ./usr/tests/net/route/t_rtcache				tests-net-tests		atf,rump
+./usr/tests/net/route/t_sysctl				tests-net-tests		atf,rump
 ./usr/tests/net/sys					tests-net-tests		compattestfile,atf
 ./usr/tests/net/sys/Atffile				tests-net-tests		compattestfile,atf
 ./usr/tests/net/sys/Kyuafile				tests-net-tests		compattestfile,atf,kyua

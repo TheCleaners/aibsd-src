@@ -222,10 +222,8 @@ sysctl_dumpentry(struct rtentry *rt, void *v)
 		rtm->rtm_index = rt->rt_ifp->if_index;
 		rtm->rtm_errno = rtm->rtm_pid = rtm->rtm_seq = 0;
 		rtm->rtm_addrs = info.rti_addrs;
-		if ((error = copyout(rtm, w->w_where, size)) != 0)
-			w->w_where = NULL;
-		else
-			w->w_where = (char *)w->w_where + size;
+		memcpy(w->w_where, rtm, size);
+		w->w_where = (char *)w->w_where + size;
 	}
 	return error;
 }
@@ -235,16 +233,15 @@ sysctl_iflist_if(struct ifnet *ifp, struct rt_walkarg *w,
     struct rt_addrinfo *info, size_t len)
 {
 	struct if_xmsghdr *ifm;
-	int error;
 
 	ifm = (struct if_xmsghdr *)w->w_tmem;
 	ifm->ifm_index = ifp->if_index;
 	ifm->ifm_flags = ifp->if_flags;
 	if_export_if_data(ifp, &ifm->ifm_data, false);
 	ifm->ifm_addrs = info->rti_addrs;
-	if ((error = copyout(ifm, w->w_where, len)) == 0)
-		w->w_where = (char *)w->w_where + len;
-	return error;
+	memcpy(w->w_where, ifm, len);
+	w->w_where = (char *)w->w_where + len;
+	return 0;
 }
 
 static int
@@ -265,8 +262,8 @@ sysctl_iflist_addr(struct rt_walkarg *w, struct ifaddr *ifa,
 		ifam->ifam_addrs = info->rti_addrs;
 		ifam->ifam_pid = 0;
 		ifam->ifam_addrflags = if_addrflags(ifa);
-		if ((error = copyout(w->w_tmem, w->w_where, len)) == 0)
-			w->w_where = (char *)w->w_where + len;
+		memcpy(w->w_where, w->w_tmem, len);
+		w->w_where = (char *)w->w_where + len;
 	}
 	return error;
 }
@@ -406,6 +403,8 @@ sysctl_rtable(SYSCTLFN_ARGS)
 	int	i, error = EINVAL;
 	u_char  af;
 	struct	rt_walkarg w;
+	char	*buf = NULL;
+	size_t	bufsize = 0, want, used;
 
 	if (namelen == 1 && name[0] == CTL_QUERY)
 		return sysctl_query(SYSCTLFN_CALL(rnode));
@@ -418,7 +417,19 @@ sysctl_rtable(SYSCTLFN_ARGS)
 	w.w_tmemneeded = 0;
 	w.w_tmemsize = 0;
 	w.w_tmem = NULL;
+	/*
+	 * The walk runs at splsoftnet(), where memory of the caller cannot
+	 * be touched: the messages are collected in a buffer of our own.
+	 * It starts small, and grows to what the walk says it needs.
+	 */
+	want = where ? MIN(*given, 64 * 1024) : 0;
 again:
+	if (want != bufsize) {
+		if (buf != NULL)
+			kmem_free(buf, bufsize);
+		buf = kmem_zalloc(want, KM_SLEEP);
+		bufsize = want;
+	}
 	/* we may return here if a later [re]alloc of the t_mem buffer fails */
 	if (w.w_tmemneeded) {
 		w.w_tmem = kmem_zalloc(w.w_tmemneeded, KM_SLEEP);
@@ -427,9 +438,9 @@ again:
 	}
 	w.w_op = name[1];
 	w.w_arg = name[2];
-	w.w_given = *given;
+	w.w_given = where ? bufsize : MIN(*given, INT_MAX);
 	w.w_needed = 0 - w.w_given;
-	w.w_where = where;
+	w.w_where = buf;
 
 	KERNEL_LOCK_UNLESS_NET_MPSAFE();
 	const int s = splsoftnet();
@@ -484,12 +495,28 @@ again:
 	if (error == ENOBUFS && w.w_tmem == 0 && w.w_tmemneeded)
 		goto again;
 
+	w.w_needed += w.w_given;
+
+	/* Again if it was our buffer that was too small, not the caller's. */
+	if (error == 0 && where && w.w_needed > bufsize && bufsize < *given) {
+		want = MIN(*given, (size_t)w.w_needed + w.w_needed / 8 + 1024);
+		goto again;
+	}
+
 	if (w.w_tmem)
 		kmem_free(w.w_tmem, w.w_tmemsize);
-	w.w_needed += w.w_given;
 	if (where) {
-		*given = (char *)w.w_where - (char *)where;
-		if (*given < w.w_needed)
+		used = buf == NULL ? 0 : (char *)w.w_where - buf;
+		if (used != 0) {
+			const int error1 = copyout(buf, where, used);
+
+			if (error1 != 0)
+				error = error1;
+		}
+		if (buf != NULL)
+			kmem_free(buf, bufsize);
+		*given = used;
+		if (error == 0 && used < (size_t)w.w_needed)
 			return ENOMEM;
 	} else {
 		*given = (11 * w.w_needed) / 10;

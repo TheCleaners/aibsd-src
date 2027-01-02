@@ -383,7 +383,7 @@ struct rt_walkarg {
 	int	w_arg;
 	int	w_given;
 	int	w_needed;
-	void *	w_where;
+	void *	w_where;	/* in the kernel: see sysctl_rtable() */
 	int	w_tmemsize;
 	int	w_tmemneeded;
 	void *	w_tmem;

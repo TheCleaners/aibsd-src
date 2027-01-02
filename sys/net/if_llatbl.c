@@ -122,10 +122,8 @@ lltable_dump_entry(struct lltable *llt, struct llentry *lle,
 		if (lle->la_flags & LLE_PUB)
 			rtm->rtm_flags |= RTF_ANNOUNCE;
 		rtm->rtm_addrs = info.rti_addrs;
-		if ((error = copyout(rtm, w->w_where, size)) != 0)
-			w->w_where = NULL;
-		else
-			w->w_where = (char *)w->w_where + size;
+		memcpy(w->w_where, rtm, size);
+		w->w_where = (char *)w->w_where + size;
 	}
 
 	return error;

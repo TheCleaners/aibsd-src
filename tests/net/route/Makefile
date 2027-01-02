@@ -10,5 +10,6 @@ TESTS_SH+=		t_${name}
 TESTS_SH_SRC_t_${name}=	../net_common.sh t_${name}.sh
 .endfor
 
+TESTS_C+=	t_sysctl
 
 .include <bsd.test.mk>
