@@ -51,6 +51,7 @@ typedef void (*pfil_ifunc_t)(void *, unsigned long, void *);
 /* events notified by PFIL_IFNET */
 #define	PFIL_IFNET_ATTACH	0
 #define	PFIL_IFNET_DETACH	1
+#define	PFIL_IFNET_DOWN		2	/* has gone down (IFF_UP cleared) */
 
 #define	PFIL_TYPE_AF		1	/* key is AF_* type */
 #define	PFIL_TYPE_IFNET		2	/* key is ifnet or ifaddr pointer */

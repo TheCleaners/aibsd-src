@@ -901,6 +901,8 @@ pfil_ifnet_wrapper(void *arg, u_long cmd, void *arg2)
 
 		pfi_destroy_groups(ifp);
 		break;
+	case PFIL_IFNET_DOWN:
+		break;
 	default:
 		panic("pfil_ifnet_wrapper: unexpected cmd %lu", cmd);
 	}

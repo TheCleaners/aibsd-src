@@ -2700,6 +2700,7 @@ _if_down(struct ifnet *ifp)
 		if (dp->dom_if_down)
 			dp->dom_if_down(ifp);
 	}
+	pfil_run_ifhooks(if_pfil, PFIL_IFNET_DOWN, ifp);
 }
 
 static void
