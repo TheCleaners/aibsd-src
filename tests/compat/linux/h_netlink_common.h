@@ -505,6 +505,8 @@ attr_check(const struct nlh *h, size_t fixed)
 
 static char dump_buf[32768] __aligned(8);
 static unsigned dump_datagrams;
+/* Whether the DONE of the last dump came in a datagram of its own. */
+static int dump_done_alone __unused;
 /* Set while interfaces come and go: a dump may then say it was disturbed. */
 static int dump_may_be_disturbed;
 
@@ -558,6 +560,7 @@ nl_dump_read(int s, uint32_t seq, uint32_t port,
 				memcpy(&e, DATA(h), sizeof(e));
 				CHECK(e <= 0);
 				CHECK(off + ALIGN4(h->len) >= n);
+				dump_done_alone = off == 0;
 				return e < 0 ? e : count;
 			}
 			if (fn != NULL)

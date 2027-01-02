@@ -88,6 +88,7 @@ struct nl_writer {
 	uint32_t		w_port;
 	uint16_t		w_flags;
 	int			w_error;
+	bool			w_new_datagram;	/* for the next message */
 	size_t			w_len;		/* of the message being built */
 	uint8_t			w_msg[LINUX_NL_MSGMAX] __aligned(4);
 };
@@ -257,7 +258,9 @@ linux_nl_msg_end(struct nl_writer *w)
 	h->nlmsg_len = w->w_len;
 	c = SIMPLEQ_EMPTY(&w->w_chunks) ? NULL :
 	    SIMPLEQ_LAST(&w->w_chunks, nl_chunk, c_entry);
-	if (c == NULL || c->c_len + w->w_len > sizeof(c->c_data)) {
+	if (c == NULL || w->w_new_datagram ||
+	    c->c_len + w->w_len > sizeof(c->c_data)) {
+		w->w_new_datagram = false;
 		c = nl_chunk_alloc(w->w_user);
 		if (c == NULL) {
 			w->w_error = ENOBUFS;
@@ -598,6 +601,11 @@ nl_dump(struct socket *so, struct nl_pcb *np, const struct nl_handler *nh,
 	/* The end of the dump carries what went wrong, if anything. */
 	w->w_error = 0;
 	lerror = nl_linux_errno(error);
+	/*
+	 * Programs look for DONE at the head of a datagram only, as Linux
+	 * sends it apart from the objects of the older dumps.
+	 */
+	w->w_new_datagram = true;
 	done = linux_nl_msg_begin(w, LINUX_NLMSG_DONE, sizeof(*done));
 	*done = lerror;
 	linux_nl_msg_end(w);

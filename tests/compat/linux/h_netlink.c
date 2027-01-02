@@ -754,6 +754,11 @@ test_dump(void)
 	nl_dump_request(s, RTM_GETLINK_, L_AF_UNSPEC, ++seq);
 	CHECK((links = nl_dump_read(s, seq, port, seen_link, &sn)) > 0);
 	CHECK(have_nothing(s));
+	/*
+	 * Programs look for DONE at the head of a datagram only, so Linux
+	 * sends it apart from the objects in these dumps.
+	 */
+	CHECK(dump_done_alone);
 	/* ip link asks for AF_PACKET. */
 	nl_dump_request(s, RTM_GETLINK_, L_AF_PACKET, ++seq);
 	CHECK(nl_dump_read(s, seq, port, seen_link, &sn) == links);
@@ -766,6 +771,10 @@ test_dump(void)
 			n = nl_dump_read(s, seq, port, kinds[i].fn, &sn);
 			CHECK(n >= 0);
 			CHECK(have_nothing(s));
+			if (kinds[i].type == RTM_GETROUTE_ ||
+			    (kinds[i].type == RTM_GETADDR_ &&
+			    families[f] != L_AF_INET6))
+				CHECK(dump_done_alone);
 			total[f] = n;
 		}
 		if (!on_linux)
